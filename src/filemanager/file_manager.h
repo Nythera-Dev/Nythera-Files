@@ -9,6 +9,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/checksum.h"
 #include "filemanager/dialogs/checksum_dialog.h"
+#include "filemanager/dialogs/custom_action_dialog_controller.h"
 #include "filemanager/dialogs/custom_search_dialog_controller.h"
 #include "filemanager/dialogs/help_dialog.h"
 #include "filemanager/dialogs/integration_dialog_controller.h"
@@ -441,6 +442,7 @@ private:
       },
   };
   filemanager::IntegrationDialogController m_integrationDialogs{m_modalDialog, m_settings};
+  filemanager::CustomActionDialogController m_customActionDialog{m_modalDialog, m_settings};
   filemanager::CustomSearchDialogController m_customSearches{
       m_wayland,
       m_renderContext,

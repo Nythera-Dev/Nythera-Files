@@ -497,7 +497,9 @@ private:
     Button close, apply;
     Label status;
     apply.setText("Apply");
-    PropertiesWindow window(manager.m_wayland, manager.m_renderContext, manager.m_settings, manager.m_operations, {});
+    PropertiesWindow window(
+        manager.m_wayland, manager.m_renderContext, manager.m_settings, manager.m_runtimeState, manager.m_operations, {}
+    );
     window.m_closeButton = &close;
     window.m_applyButton = &apply;
     window.m_footerStatus = &status;

@@ -7,6 +7,7 @@
 #include "core/files/directory_scanner.h"
 #include "core/files/file_display_format.h"
 #include "filemanager/configuration_notice.h"
+#include "filemanager/custom_actions.h"
 #include "filemanager/file_columns.h"
 #include "filemanager/fzf_search.h"
 #include "filemanager/integration_preferences.h"
@@ -201,6 +202,11 @@ namespace filemanager {
     [[nodiscard]] std::string fileAssociation(std::string_view mime) const;
     [[nodiscard]] std::map<std::string, std::string> fileAssociations() const;
     bool setFileAssociation(std::string_view mime, std::string_view desktopId);
+
+    [[nodiscard]] std::optional<CustomAction> customAction(std::string_view id) const;
+    [[nodiscard]] std::vector<CustomAction> customActions() const;
+    bool setCustomAction(const CustomAction& action);
+    bool removeCustomAction(std::string_view id);
 
     [[nodiscard]] bool avoidRedundantExtractionFolders() const;
     bool setAvoidRedundantExtractionFolders(bool enabled);

@@ -180,6 +180,16 @@ GUI changes edit the winning definition or use the owning table's file for a new
 
 Existing installations need their legacy Files preferences and runtime geometry transferred from the shared state file before switching to this layout. The new runtime leaves the old state file in place.
 
+## Templates and custom actions
+
+Under **Settings → Integrations**, use **Open Templates Folder** to add, rename, or remove user templates with normal file operations. Files uses the XDG Templates folder, or `~/Templates` when no location is configured. Visible regular files directly in that folder appear in **Create New** the next time it opens. Files uses the template filename as the initial name and adds a suffix if the name is occupied. The bundled OpenDocument templates stay available in Administrator Mode where creation is permitted. User templates are available in ordinary tabs.
+
+Under **Custom Actions**, add, edit, or remove commands for selected files and folders. Every selected item must match the action's conditions. For files, MIME filters support exact types and wildcards such as `image/*` and are inferred from filenames. Filename patterns support shell-style globs and semicolon-separated alternatives. An action can appear in the item context menu, the **Tools** menu, or both. Actions use local paths in ordinary filesystem views, including accessible paths in Administrator Mode.
+
+Files parses the command into arguments before expanding field codes. Use `%f` or `%F` for one path or the full selection and `%u` or `%U` for the corresponding file URLs. Each code must occupy its own argument. Without a code, Files appends the selection as separate path arguments. Use `%%` for a literal percent sign. Files starts the program directly with normal user permissions and uses the displayed directory as its working directory. It sets `NoNewPrivs` in the custom action child before execution.
+
+Simple commands using those field codes can be copied from other file managers. The Desktop Entry specification defines the common field codes and application launcher actions. Dolphin service menus, Thunar custom actions, and DES-EMA profiles have different discovery, filtering, and execution rules. Files stores actions as `[files.custom_actions.<id>]` in TOML. Third-party definition files and shell fragments require manual adaptation. [Desktop Entry specification](https://specifications.freedesktop.org/desktop-entry/latest-single/) · [Dolphin service menus](https://develop.kde.org/docs/apps/dolphin/service-menus/) · [Thunar custom actions](https://docs.xfce.org/xfce/thunar/custom-actions) · [DES-EMA profiles](https://hellosystem.github.io/docs/developer/filer-context-menus)
+
 ## How It Fits Together
 
 Nythera is split into three related projects:

@@ -112,6 +112,9 @@ _nythera_files_sources = files(
   'src/filemanager/file_manager_preview_pane.cpp',
   'src/filemanager/file_manager_quick_look.cpp',
   'src/filemanager/file_manager_settings.cpp',
+  'src/filemanager/custom_actions.cpp',
+  'src/filemanager/document_templates.cpp',
+  'src/filemanager/dialogs/custom_action_dialog_controller.cpp',
   'src/filemanager/files_appearance_controller.cpp',
   'src/filemanager/files_runtime_state.cpp',
   'src/filemanager/wastebin_maintenance_controller.cpp',
@@ -555,6 +558,13 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   test('stage4a_integrations', stage4a_integrations_test_exe, timeout: 25)
+
+  stage4b_integrations_test_exe = executable('stage4b_integrations_test',
+    sources: files('tests/stage4b_integrations_test.cpp'), dependencies: nythera_files_test_dep,
+    link_depends: files_assets,
+    override_options: ['b_ndebug=false'],
+  )
+  test('stage4b_integrations', stage4b_integrations_test_exe, timeout: 30)
 
   file_manager_sort_test_exe = executable('file_manager_sort_test',
     sources: files('tests/file_manager_sort_test.cpp'), dependencies: nythera_files_test_dep,

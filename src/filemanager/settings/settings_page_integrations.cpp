@@ -1,3 +1,4 @@
+#include "filemanager/document_templates.h"
 #include "filemanager/external_tools.h"
 #include "filemanager/file_launch_controller.h"
 #include "filemanager/settings/preference_rows.h"
@@ -90,6 +91,55 @@ namespace filemanager {
             .onClick = ctx.manageAssociations,
         })
     );
+
+    const auto outline = [scale = ctx.scale](std::string label, std::function<void()> click, bool enabled = true) {
+      return ui::button({
+          .text = std::move(label),
+          .fontSize = Style::fontSizeCaption * scale,
+          .enabled = enabled,
+          .variant = ButtonVariant::Outline,
+          .minHeight = Style::controlHeightSm * scale,
+          .onClick = std::move(click),
+      });
+    };
+    auto* templates = addPreferenceCard(parent, "Document Templates", "file-plus", ctx.scale, ctx.cards);
+    const auto directory = document_templates::userDirectory();
+    addPreferenceRow(
+        *templates, ctx,
+        {
+            .title = "User templates",
+            .subtitle = directory.empty()
+                ? "The XDG Templates folder is disabled."
+                : "Add, rename or remove files in the Templates folder. They appear in Create New.",
+            .control = outline("Open Templates Folder", ctx.openTemplatesDirectory, !directory.empty()),
+            .scale = ctx.scale,
+        }
+    );
+
+    auto* actions = addPreferenceCard(parent, "Custom Actions", "terminal-2", ctx.scale, ctx.cards);
+    preferenceRow(
+        *actions, ctx, "Selection commands", "Custom actions run with your normal user permissions.",
+        {"files", "custom_actions"}, outline("Add Action…", [edit = ctx.editCustomAction] { edit(std::nullopt); })
+    );
+    for (const auto& action : ctx.settings.customActions()) {
+      std::string description = action.enabled ? action.description : "Disabled";
+      if (description.empty())
+        description = action.command;
+      addPreferenceRow(
+          *actions, ctx,
+          {
+              .title = action.name,
+              .subtitle = std::move(description),
+              .control = ui::row(
+                  {.align = FlexAlign::Center, .gap = Style::spaceXs * ctx.scale},
+                  outline("Edit…", [edit = ctx.editCustomAction, id = action.id] { edit(id); }),
+                  outline("Remove…", [remove = ctx.removeCustomAction, id = action.id] { remove(id); })
+              ),
+              .scale = ctx.scale,
+          },
+          0.F, true
+      );
+    }
   }
 
 } // namespace filemanager

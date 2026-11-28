@@ -430,6 +430,24 @@ namespace filemanager {
               if (m_callbacks.manageAssociations)
                 m_callbacks.manageAssociations(surface(), saveFromDialog);
             },
+        .editCustomAction =
+            [this, saveFromDialog](auto id) {
+              if (m_callbacks.editCustomAction)
+                m_callbacks.editCustomAction(surface(), std::move(id), saveFromDialog);
+            },
+        .removeCustomAction =
+            [this, saveFromDialog](auto id) {
+              if (m_callbacks.removeCustomAction)
+                m_callbacks.removeCustomAction(surface(), std::move(id), saveFromDialog);
+            },
+        .openTemplatesDirectory =
+            [this] {
+              if (m_callbacks.openTemplatesDirectory) {
+                auto error = m_callbacks.openTemplatesDirectory();
+                if (!error.empty())
+                  showStatus(std::move(error), true);
+              }
+            },
     };
   }
 

@@ -2,7 +2,6 @@
 
 #include "config/config_service.h"
 #include "core/files/display_text.h"
-#include "core/files/resource_paths.h"
 #include "filemanager/file_archive_actions.h"
 #include "filemanager/file_columns.h"
 #include "filemanager/file_interaction.h"
@@ -28,59 +27,17 @@ namespace filemanager {
 
   namespace {
 
-    ContextMenuControlEntry createNewMenuEntry(std::optional<bool> symlinkDirectory) {
+    ContextMenuControlEntry
+    createNewMenuEntry(std::optional<bool> symlinkDirectory, std::vector<ContextMenuControlEntry> templates) {
       std::vector<ContextMenuControlEntry> children{
           {.id = menu_id::kCreateFolder, .label = "Folder…", .actionGlyph = "folder-plus"},
           {.id = menu_id::kCreateEmptyFile, .label = "Empty File…", .actionGlyph = "file-plus"},
           {.id = menu_id::kCreateTextFile, .label = "Text File…", .actionGlyph = "file-text"}
       };
-      struct OfficeType {
-        std::int32_t id;
-        const char* label;
-        const char* mime;
-        const char* asset;
-      };
-      constexpr std::array officeTypes{
-          OfficeType{
-              menu_id::kCreateDocument, "Document…", "application/vnd.oasis.opendocument.text",
-              "templates/filemanager/office/blank.odt"
-          },
-          OfficeType{
-              menu_id::kCreateSpreadsheet, "Spreadsheet…", "application/vnd.oasis.opendocument.spreadsheet",
-              "templates/filemanager/office/blank.ods"
-          },
-          OfficeType{
-              menu_id::kCreatePresentation, "Presentation…", "application/vnd.oasis.opendocument.presentation",
-              "templates/filemanager/office/blank.odp"
-          }
-      };
-      std::vector<ContextMenuControlEntry> officeEntries;
-      for (const auto& type : officeTypes) {
-        std::error_code assetError;
-        if (!std::filesystem::is_regular_file(paths::assetPath(type.asset), assetError) || assetError)
-          continue;
-        GList* compatible = g_app_info_get_recommended_for_type(type.mime);
-        GAppInfo* selected = nullptr;
-        for (GList* item = compatible; item; item = item->next) {
-          auto* app = G_APP_INFO(item->data);
-          if (!FileLaunchController::applicationIconNames(app).empty()) {
-            selected = app;
-            break;
-          }
-        }
-        if (selected) {
-          ContextMenuControlEntry entry{.id = type.id, .label = type.label};
-          entry.gutterIconNames = FileLaunchController::applicationIconNames(selected);
-          officeEntries.push_back(std::move(entry));
-        }
-        for (GList* item = compatible; item; item = item->next)
-          g_object_unref(item->data);
-        g_list_free(compatible);
-      }
-      if (!officeEntries.empty()) {
+      if (!templates.empty()) {
         children.push_back({.separator = true});
         children.insert(
-            children.end(), std::make_move_iterator(officeEntries.begin()), std::make_move_iterator(officeEntries.end())
+            children.end(), std::make_move_iterator(templates.begin()), std::make_move_iterator(templates.end())
         );
       }
       children.push_back({.separator = true});
@@ -396,7 +353,38 @@ namespace filemanager {
     const auto& tab = m_tabs.activeTab();
     const auto caps = tab.capabilities();
     const auto selection = m_callbacks.symlinkSelection ? m_callbacks.symlinkSelection() : std::nullopt;
-    auto entry = createNewMenuEntry(selection ? std::optional(selection->second) : std::nullopt);
+    std::vector<ContextMenuControlEntry> templates;
+    const bool canCreate = caps.canCreate && !tab.session.browsingTrash() && tab.session.currentDirectoryWritable();
+    for (const auto& type : document_templates::bundled()) {
+      GList* compatible = g_app_info_get_recommended_for_type(type.mime.c_str());
+      ContextMenuControlEntry row{
+          .id = type.builtinMenuId,
+          .label = type.label,
+          .enabled = canCreate,
+          .gutterFallbackGlyph = "file-text",
+      };
+      for (GList* item = compatible; item; item = item->next) {
+        row.gutterIconNames = FileLaunchController::applicationIconNames(G_APP_INFO(item->data));
+        if (!row.gutterIconNames.empty())
+          break;
+      }
+      g_list_free_full(compatible, g_object_unref);
+      templates.push_back(std::move(row));
+    }
+    // The Administrator helper may read bundled sources. User-controlled
+    // template sources are copied only through the ordinary operations backend.
+    if (!tab.administratorBrowsing && !tab.session.browsingArchive() && !tab.session.browsingRecent()) {
+      for (auto& type : document_templates::user()) {
+        const auto found = std::ranges::find(m_userTemplates, type.source, &document_templates::Entry::source);
+        const int id = menu_id::kFirstUserTemplate + static_cast<int>(found - m_userTemplates.begin());
+        if (!menu_id::isUserTemplate(id))
+          break;
+        if (found == m_userTemplates.end())
+          m_userTemplates.push_back(type);
+        templates.push_back({.id = id, .label = type.label, .enabled = canCreate, .actionGlyph = "file-text"});
+      }
+    }
+    auto entry = createNewMenuEntry(selection ? std::optional(selection->second) : std::nullopt, std::move(templates));
     if (tab.administratorBrowsing) {
       const bool allowBasic =
           caps.canCreateBasic && !tab.session.browsingTrash() && tab.session.currentDirectoryWritable();
@@ -405,6 +393,20 @@ namespace filemanager {
         child.enabled = child.enabled && allowBasic;
     }
     return entry;
+  }
+
+  std::optional<document_templates::Entry> FileMenuController::documentTemplate(int id) const {
+    if (menu_id::isUserTemplate(id)) {
+      const auto index = static_cast<std::size_t>(id - menu_id::kFirstUserTemplate);
+      if (index < m_userTemplates.size() && document_templates::isUserTemplate(m_userTemplates[index].source))
+        return m_userTemplates[index];
+    } else {
+      const auto entries = document_templates::bundled();
+      const auto found = std::ranges::find(entries, id, &document_templates::Entry::builtinMenuId);
+      if (found != entries.end())
+        return *found;
+    }
+    return std::nullopt;
   }
 
   std::vector<ContextMenuControlEntry> FileMenuController::fileMenuEntries() const {
@@ -793,6 +795,69 @@ namespace filemanager {
     return entries;
   }
 
+  void FileMenuController::appendCustomActions(
+      std::vector<ContextMenuControlEntry>& entries, custom_actions::Placement placement
+  ) {
+    const bool tools = placement == custom_actions::Placement::Tools;
+    const auto& tab = m_tabs.activeTab();
+    const auto& session = tab.session;
+    auto& menu = m_customActionMenus[tools];
+    menu = {};
+    if (session.browsingTrash()
+        || session.browsingArchive()
+        || session.browsingRecent()
+        || !session.path().is_absolute())
+      return;
+    menu.tab = tab.id;
+    menu.navigation = session.navigationGeneration();
+    menu.selection = tab.selectedPathsOrdered();
+    for (auto& action : m_settings.customActions()) {
+      if (!custom_actions::eligible(action, placement, menu.selection))
+        continue;
+      const auto found = std::ranges::find(m_customActionIds, action.id);
+      const auto index = static_cast<int>(found - m_customActionIds.begin());
+      if (index >= menu_id::kEndCustomActions - menu_id::kFirstToolsCustomAction)
+        break;
+      if (found == m_customActionIds.end())
+        m_customActionIds.push_back(action.id);
+      const int id = (tools ? menu_id::kFirstToolsCustomAction : menu_id::kFirstContextCustomAction) + index;
+      if (menu.actions.empty())
+        entries.push_back({.separator = true});
+      ContextMenuControlEntry row{.id = id, .label = action.name, .gutterFallbackGlyph = "terminal-2"};
+      if (!action.icon.empty())
+        row.gutterIconNames.push_back(action.icon);
+      entries.push_back(std::move(row));
+      menu.actions.emplace(id, std::move(action));
+    }
+  }
+
+  bool FileMenuController::dispatchCustomAction(int id) {
+    if (id < menu_id::kFirstContextCustomAction || id >= menu_id::kEndCustomActions)
+      return false;
+    const bool tools = id >= menu_id::kFirstToolsCustomAction;
+    const auto& menu = m_customActionMenus[tools];
+    const auto& tab = m_tabs.activeTab();
+    const auto found = menu.actions.find(id);
+    const auto current = found == menu.actions.end() ? std::nullopt : m_settings.customAction(found->second.id);
+    std::string error = "This custom action is no longer available for the selection.";
+    if (current
+        && *current == found->second
+        && tab.id == menu.tab
+        && tab.session.navigationGeneration() == menu.navigation
+        && tab.selectedPathsOrdered() == menu.selection
+        && !tab.session.browsingArchive()
+        && !tab.session.browsingTrash()
+        && !tab.session.browsingRecent()) {
+      error = custom_actions::execute(
+          *current, tools ? custom_actions::Placement::Tools : custom_actions::Placement::Context, menu.selection,
+          tab.session.path()
+      );
+    }
+    if (!error.empty() && m_callbacks.onStatus)
+      m_callbacks.onStatus(std::move(error));
+    return true;
+  }
+
   std::vector<ContextMenuControlEntry> FileMenuController::toolsMenuEntries() {
     const auto& tab = m_tabs.activeTab();
     std::vector<ContextMenuControlEntry> rows = m_launcher.externalToolMenuRows();
@@ -823,6 +888,7 @@ namespace filemanager {
         .actionIconNames = {"security-high-symbolic", "dialog-password-symbolic"},
         .actionGlyph = "shield",
     });
+    appendCustomActions(rows, custom_actions::Placement::Tools);
     return rows;
   }
 
@@ -1149,6 +1215,7 @@ namespace filemanager {
           std::next(entries.begin()),
           {.id = menu_id::kOpenContainingFolder, .label = "Open Containing Folder", .actionGlyph = "folder-open"}
       );
+    appendCustomActions(entries, custom_actions::Placement::Context);
     auto* output = m_wayland.lastPointerOutput();
     if (!output)
       output = m_wayland.outputForSurface(surface->wlSurface());
@@ -1330,6 +1397,12 @@ namespace filemanager {
   }
 
   void FileMenuController::activateEntry(const ContextMenuControlEntry& entry) {
+    if (dispatchCustomAction(entry.id))
+      return;
+    if (menu_id::isUserTemplate(entry.id)) {
+      (void)dispatchFileMutationAction(entry);
+      return;
+    }
     if (dispatchSearchAndArchiveAction(entry) || dispatchToolsAndAdminAction(entry))
       return;
     if (dispatchTabAndPreviewAction(entry) || dispatchFileAndLaunchAction(entry))
@@ -1794,7 +1867,8 @@ namespace filemanager {
     const auto& tab = m_tabs.activeTab();
     const auto& session = tab.session;
     const auto caps = tab.capabilities();
-    const bool createsItem = entry.id >= menu_id::kCreateFolder && entry.id <= menu_id::kSelectionSymlink;
+    const bool createsItem = menu_id::isUserTemplate(entry.id)
+        || (entry.id >= menu_id::kCreateFolder && entry.id <= menu_id::kSelectionSymlink);
     if (m_places.hasActiveDeviceOperations()
         && ((entry.id >= menu_id::kCopy && entry.id <= menu_id::kDeletePermanently)
             || createsItem
@@ -1890,7 +1964,8 @@ namespace filemanager {
     default:
       break;
     }
-    if ((entry.id >= menu_id::kCreateDocument && entry.id <= menu_id::kCreatePresentation)
+    if (menu_id::isUserTemplate(entry.id)
+        || (entry.id >= menu_id::kCreateDocument && entry.id <= menu_id::kCreatePresentation)
         || (entry.id >= menu_id::kCreateFolder && entry.id <= menu_id::kCreateTextFile)) {
       if (m_callbacks.createNewItem)
         m_callbacks.createNewItem(entry.id);

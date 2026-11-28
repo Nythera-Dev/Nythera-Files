@@ -53,6 +53,10 @@ namespace filemanager {
       std::function<void(std::string_view)> applyFolderWidths;
       std::function<void(ToplevelSurface*, external_tools::Tool, IntegrationDialogController::Save)> editCustomTool;
       std::function<void(ToplevelSurface*, IntegrationDialogController::Save)> manageAssociations;
+      std::function<void(ToplevelSurface*, std::optional<std::string>, IntegrationDialogController::Save)>
+          editCustomAction;
+      std::function<void(ToplevelSurface*, std::string, IntegrationDialogController::Save)> removeCustomAction;
+      std::function<std::string()> openTemplatesDirectory;
     };
 
     SettingsWindow(

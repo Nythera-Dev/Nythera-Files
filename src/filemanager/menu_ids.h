@@ -171,6 +171,14 @@ namespace filemanager::menu_id {
 
   inline constexpr int kFirstExternalToolApp = 40000;
 
+  // Session-local rows. The persistent action identifier is the configuration table key.
+  inline constexpr int kFirstUserTemplate = 1000000000;
+  inline constexpr int kFirstContextCustomAction = 1100000000;
+  inline constexpr int kFirstToolsCustomAction = 1200000000;
+  inline constexpr int kEndCustomActions = 1300000000;
+
+  inline constexpr bool isUserTemplate(int id) { return id >= kFirstUserTemplate && id < kFirstContextCustomAction; }
+
   inline constexpr std::size_t kToolsMenuIndex = 3;
   inline constexpr std::size_t kHelpMenuIndex = 4;
 

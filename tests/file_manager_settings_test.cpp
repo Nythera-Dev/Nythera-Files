@@ -638,6 +638,12 @@ namespace {
     checkReset({"files", "file_associations"});
     TEST_CHECK(!reopened.hasFileAssociations());
 
+    const CustomAction action{.id = "reset-test", .name = "Example", .command = "/bin/true %f"};
+    TEST_CHECK(settings.setCustomAction(action));
+    TEST_CHECK(reopened.reload() && reopened.customAction(action.id) == action);
+    checkReset({"files", "custom_actions"});
+    TEST_CHECK(!reopened.customAction(action.id));
+
     for (const auto& path : allResettablePreferenceKeys())
       TEST_CHECK(std::ranges::contains(tested, path));
 

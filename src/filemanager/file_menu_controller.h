@@ -2,6 +2,7 @@
 
 #include "filemanager/dialogs/checksum_dialog.h"
 #include "filemanager/dialogs/help_dialog.h"
+#include "filemanager/document_templates.h"
 #include "filemanager/file_clipboard_controller.h"
 #include "filemanager/file_launch_controller.h"
 #include "filemanager/file_list_header.h"
@@ -166,6 +167,7 @@ namespace filemanager {
     [[nodiscard]] bool applicationMenuCollapsed() const noexcept { return m_applicationMenuCollapsed; }
 
     [[nodiscard]] ContextMenuControlEntry newItemMenu() const;
+    [[nodiscard]] std::optional<document_templates::Entry> documentTemplate(int id) const;
     [[nodiscard]] std::vector<ContextMenuControlEntry> fileMenuEntries() const;
     [[nodiscard]] std::vector<ContextMenuControlEntry> editMenuEntries() const;
     [[nodiscard]] std::vector<ContextMenuControlEntry> viewMenuEntries() const;
@@ -182,6 +184,8 @@ namespace filemanager {
   private:
     void openMainContextMenu(ContextMenuPopupRequest request, bool highlightOnOpen, bool preferSurfaceOutput);
     bool dispatchSearchAndArchiveAction(const ContextMenuControlEntry& entry);
+    void appendCustomActions(std::vector<ContextMenuControlEntry>& entries, custom_actions::Placement placement);
+    bool dispatchCustomAction(int id);
     bool dispatchToolsAndAdminAction(const ContextMenuControlEntry& entry);
     bool dispatchFileAndLaunchAction(const ContextMenuControlEntry& entry);
     bool dispatchTabAndPreviewAction(const ContextMenuControlEntry& entry);
@@ -227,6 +231,15 @@ namespace filemanager {
     bool m_applicationMenuCollapsed = false;
     bool m_nextPlacesHighlightOnOpen = false;
 
+    mutable std::vector<document_templates::Entry> m_userTemplates;
+    std::vector<std::string> m_customActionIds;
+    struct CustomActionMenu {
+      TabId tab = kInvalidTabId;
+      std::uint64_t navigation = 0;
+      std::vector<std::string> selection;
+      std::map<int, CustomAction> actions;
+    };
+    std::array<CustomActionMenu, 2> m_customActionMenus;
     std::optional<std::filesystem::path> m_contextMenuTarget;
   };
 

@@ -49,6 +49,9 @@ namespace filemanager {
     std::function<void(FolderViewTarget)> configureFolderView;
     std::function<void(external_tools::Tool)> editCustomTool;
     std::function<void()> manageAssociations;
+    std::function<void(std::optional<std::string>)> editCustomAction;
+    std::function<void(std::string)> removeCustomAction;
+    std::function<void()> openTemplatesDirectory;
   };
 
   void buildGeneralSettingsPage(Flex& parent, const SettingsPageContext& ctx);

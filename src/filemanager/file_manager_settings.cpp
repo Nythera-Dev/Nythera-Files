@@ -177,6 +177,8 @@ namespace filemanager {
     if (path == ConfigKeyPath{"files", "file_associations"})
       return hasFileAssociations();
     const auto* value = find(m_preferences, path);
+    if (path == ConfigKeyPath{"files", "custom_actions"})
+      return value && value->as_table() && !value->as_table()->empty();
     if (path.size() >= 2 && path[0] == "files" && path[1] == "folder_views") {
       const auto* table = value ? value->as_table() : nullptr;
       if (!table)
@@ -268,7 +270,9 @@ namespace filemanager {
     };
     const auto removeDefinitions = [&](const auto& remove, const ConfigKeyPath& key) -> void {
       // Remove fields before their table so the TOML editor can retain their comments.
-      if (key.size() >= 2 && key[0] == "files" && (key[1] == "folder_views" || key[1] == "file_associations")) {
+      if (key.size() >= 2
+          && key[0] == "files"
+          && (key[1] == "folder_views" || key[1] == "file_associations" || key[1] == "custom_actions")) {
         const auto* node = find(current.config.merged, key);
         if (const auto* table = node ? node->as_table() : nullptr) {
           for (const auto& [name, _] : *table) {
@@ -936,6 +940,74 @@ namespace filemanager {
   bool FileManagerSettings::setFileAssociation(std::string_view mime, std::string_view desktopId) {
     const ConfigKeyPath key{"files", "file_associations", std::string(mime)};
     return desktopId.empty() ? reset(key) : save({{key, literal(std::string(desktopId))}});
+  }
+
+  std::optional<CustomAction> FileManagerSettings::customAction(std::string_view id) const {
+    const auto value = m_preferences["files"]["custom_actions"][id];
+    if (!value.is_table())
+      return std::nullopt;
+    return CustomAction{
+        .id = std::string(id),
+        .name = value["name"].value_or(std::string{}),
+        .description = value["description"].value_or(std::string{}),
+        .command = value["command"].value_or(std::string{}),
+        .icon = value["icon"].value_or(std::string{}),
+        .mimeTypes = value["mime_types"].value_or(std::string{}),
+        .pattern = value["pattern"].value_or(std::string("*")),
+        .files = value["files"].value_or(true),
+        .directories = value["directories"].value_or(false),
+        .multiple = value["multiple"].value_or(false),
+        .contextMenu = value["context_menu"].value_or(true),
+        .toolsMenu = value["tools_menu"].value_or(false),
+        .enabled = value["enabled"].value_or(true),
+    };
+  }
+
+  std::vector<CustomAction> FileManagerSettings::customActions() const {
+    std::vector<CustomAction> result;
+    if (const auto* table = m_preferences["files"]["custom_actions"].as_table()) {
+      for (const auto& [id, value] : *table)
+        result.push_back(*customAction(id.str()));
+    }
+    std::ranges::sort(result, {}, &CustomAction::name);
+    return result;
+  }
+
+  bool FileManagerSettings::setCustomAction(const CustomAction& action) {
+    m_lastSaveError = custom_actions::validationError(action);
+    if (action.id.empty()) {
+      m_lastSaveError = "Custom action ID is missing";
+      return false;
+    }
+    if (!m_lastSaveError.empty())
+      return false;
+    const auto previous = customAction(action.id).value_or(CustomAction{});
+    std::vector<Change> changes;
+    const auto set = [&](std::string_view key, const auto& value, const auto& old, const auto& fallback) {
+      if (value != old)
+        changes.emplace_back(
+            ConfigKeyPath{"files", "custom_actions", action.id, std::string(key)},
+            value == fallback ? std::nullopt : std::optional(literal(value))
+        );
+    };
+    const CustomAction defaults;
+    set("name", action.name, previous.name, defaults.name);
+    set("description", action.description, previous.description, defaults.description);
+    set("command", action.command, previous.command, defaults.command);
+    set("icon", action.icon, previous.icon, defaults.icon);
+    set("mime_types", action.mimeTypes, previous.mimeTypes, defaults.mimeTypes);
+    set("pattern", action.pattern, previous.pattern, defaults.pattern);
+    set("files", action.files, previous.files, defaults.files);
+    set("directories", action.directories, previous.directories, defaults.directories);
+    set("multiple", action.multiple, previous.multiple, defaults.multiple);
+    set("context_menu", action.contextMenu, previous.contextMenu, defaults.contextMenu);
+    set("tools_menu", action.toolsMenu, previous.toolsMenu, defaults.toolsMenu);
+    set("enabled", action.enabled, previous.enabled, defaults.enabled);
+    return save(std::move(changes));
+  }
+
+  bool FileManagerSettings::removeCustomAction(std::string_view id) {
+    return reset({"files", "custom_actions", std::string(id)});
   }
 
   bool FileManagerSettings::avoidRedundantExtractionFolders() const {

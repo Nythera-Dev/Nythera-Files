@@ -2026,38 +2026,39 @@ void FileManager::createNewItem(int id) {
   auto& tab = activeTab();
   auto& session = tab.session;
   const auto caps = tab.capabilities();
-  if (id >= kCreateDocument && id <= kCreatePresentation) {
-    if (!caps.canCreate) {
-      setStatus("This action is unavailable in Administrator Mode");
+  const bool userTemplate = filemanager::menu_id::isUserTemplate(id);
+  if ((id >= kCreateDocument && id <= kCreatePresentation) || userTemplate) {
+    if (!caps.canCreate || (userTemplate && tab.administratorBrowsing)) {
+      setStatus("This action is unavailable in the current mode");
       return;
     }
-    if (session.browsingTrash() || !currentDirectoryWritable()) {
+    if (session.browsingTrash()
+        || session.browsingArchive()
+        || session.browsingRecent()
+        || !currentDirectoryWritable()) {
       setStatus("This directory does not support file creation");
       return;
     }
-    const char* extension = id == kCreateDocument ? ".odt" : id == kCreateSpreadsheet ? ".ods" : ".odp";
-    const char* asset = id == kCreateDocument ? "templates/filemanager/office/blank.odt"
-        : id == kCreateSpreadsheet            ? "templates/filemanager/office/blank.ods"
-                                              : "templates/filemanager/office/blank.odp";
-    const std::string defaultName = id == kCreateDocument ? "New Document"
-        : id == kCreateSpreadsheet                        ? "New Spreadsheet"
-                                                          : "New Presentation";
+    const auto entry = m_menus.documentTemplate(id);
+    if (!entry) {
+      setStatus("This template is no longer available");
+      return;
+    }
     if (tab.administratorBrowsing) {
       if (!m_operations.createFileFromTemplate(
-              paths::assetPath(asset).string(), (session.path() / (defaultName + extension)).string(),
+              entry->source.string(), (session.path() / entry->defaultName).string(),
               filemanager::adminOperationContext(&tab)
           ))
         setStatus("Wait for the current Administrator operation to finish");
       return;
     }
     std::error_code destinationError;
-    auto destination =
-        filemanager::creationDestinationWithExtension(session.path(), defaultName, extension, destinationError);
+    auto destination = filemanager::creationDestination(session.path(), entry->defaultName, false, destinationError);
     if (!destination) {
       setStatus(destinationError ? destinationError.message() : "Could not choose a filename");
       return;
     }
-    if (const auto opId = m_operations.createFileFromTemplate(paths::assetPath(asset).string(), destination->string());
+    if (const auto opId = m_operations.createFileFromTemplate(entry->source.string(), destination->string());
         opId != 0) {
       m_createRequests[opId] = CreateRequest{tab.id, session.navigationGeneration(), *destination};
     }
@@ -2159,6 +2160,25 @@ filemanager::SettingsWindow& FileManager::settingsWindow() {
                               ) { m_integrationDialogs.editCustomTool(parent, tool, std::move(save)); },
             .manageAssociations =
                 [this](auto* parent, auto save) { m_integrationDialogs.manageAssociations(parent, std::move(save)); },
+            .editCustomAction = [this](
+                                    auto* parent, auto id, auto save
+                                ) { m_customActionDialog.edit(parent, std::move(id), std::move(save)); },
+            .removeCustomAction = [this](
+                                      auto* parent, auto id, auto save
+                                  ) { m_customActionDialog.remove(parent, std::move(id), std::move(save)); },
+            .openTemplatesDirectory = [this]() -> std::string {
+              std::error_code error;
+              const auto directory = filemanager::document_templates::ensureUserDirectory(error);
+              if (error)
+                return "Could not open the Templates folder: " + error.message();
+              if (directory.empty())
+                return "The XDG Templates folder is disabled.";
+              if (openFolderInNewTab(directory, true) == filemanager::kInvalidTabId)
+                return "Could not open the Templates folder.";
+              if (m_surface)
+                m_wayland.activateSurface(m_surface->wlSurface());
+              return {};
+            },
         }
     );
   }

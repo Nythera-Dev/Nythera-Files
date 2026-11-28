@@ -508,6 +508,26 @@
           "value_type": {"type": "string"},
           "category": "integrations"
         },
+        "custom_actions": {
+          "type": "table_map",
+          "key_rule": "non_empty",
+          "required_keys": ["name", "command"],
+          "value_fields": {
+            "name": {"type": "string"},
+            "description": {"type": "string"},
+            "command": {"type": "string"},
+            "icon": {"type": "string"},
+            "mime_types": {"type": "string"},
+            "pattern": {"type": "string"},
+            "files": {"type": "bool"},
+            "directories": {"type": "bool"},
+            "multiple": {"type": "bool"},
+            "context_menu": {"type": "bool"},
+            "tools_menu": {"type": "bool"},
+            "enabled": {"type": "bool"}
+          },
+          "category": "integrations"
+        },
         "avoid_redundant_extraction_folders": {
           "type": "bool",
           "default": true,
