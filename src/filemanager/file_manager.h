@@ -37,6 +37,7 @@
 #include "filemanager/protected_file_manager.h"
 #include "filemanager/recent_activity_store.h"
 #include "filemanager/search_bar_controller.h"
+#include "filemanager/search_history_store.h"
 #include "filemanager/search_thumbnails.h"
 #include "filemanager/settings/settings_window.h"
 #include "filemanager/tab_bar_controller.h"
@@ -269,6 +270,8 @@ private:
   void configureSearchBackend(filemanager::DirectorySession& session);
   void toggleSearchOption(bool filemanager::SearchOptions::* option);
   void selectSearchScope(filemanager::SearchSelection selection);
+  [[nodiscard]] std::pair<filemanager::SearchSelection, std::optional<filemanager::CustomSearch>>
+  defaultSearchSelection() const;
   void refreshSearchSettings(const filemanager::SearchSettings& previous);
   [[nodiscard]] filemanager::ModalDialogHost& activeModalDialog() {
     return m_customSearches.isChildOpen() ? m_customSearches.childHost() : m_modalDialog;
@@ -368,6 +371,7 @@ private:
   filemanager::FileManagerSettings m_settings{m_configService};
   filemanager::FilesRuntimeState m_runtimeState;
   filemanager::RecentActivityStore m_recentActivity;
+  filemanager::SearchHistoryStore m_searchHistory;
   filemanager::InstanceCoordinator m_instanceCoordinator;
   Timer m_instanceRetryTimer;
   std::optional<std::pair<filemanager::TabId, std::filesystem::path>> m_lastRecordedLocation;
@@ -821,6 +825,7 @@ private:
       m_menuAnimations,
       m_dispatcher,
       m_settings,
+      m_searchHistory,
       m_tabs,
       m_listHeader,
       m_menus,

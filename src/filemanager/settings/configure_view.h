@@ -11,10 +11,13 @@ namespace filemanager {
     std::span<const FileColumn> availableColumns = kFileColumns;
     bool inherited = false;
     bool hasTemporaryWidths = false;
+    bool includeShowHidden = true;
+    bool extraViewModified = false;
     std::function<nythera::config::ConfigKeyPath(std::string_view)> keyPath;
     std::function<void(std::function<void(TabViewState&)>)> edit;
     std::function<void(std::function<void(FileColumns&)>)> editWidths;
     std::function<void()> resetWidths;
+    std::function<void(Flex&)> appendViewRows;
   };
 
   void buildConfigureView(

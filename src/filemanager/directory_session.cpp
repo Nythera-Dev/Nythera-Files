@@ -532,13 +532,16 @@ namespace filemanager {
   }
 
   void DirectorySession::configureSearchScope(
-      SearchSelection selection, std::optional<CustomSearch> profile, SearchLocations excluded, SearchOptions standard
+      SearchSelection selection, std::optional<CustomSearch> profile, SearchLocations excluded, SearchOptions standard,
+      GlobalSearchPolicy globalPolicy
   ) {
     const bool changed = selection != m_searchSelection
         || profile != m_searchProfile
         || excluded != m_globalSearchExclusions
+        || globalPolicy != m_globalSearchPolicy
         || (!profile && standard != m_standardSearchOptions);
     m_standardSearchOptions = standard;
+    m_globalSearchPolicy = globalPolicy;
     if (!changed)
       return;
     m_searchSelection = std::move(selection);
@@ -580,10 +583,10 @@ namespace filemanager {
         },
         backend,
         [current = m_path, selection = m_searchSelection, profile = m_searchProfile,
-         excluded = m_globalSearchExclusions, options] {
+         excluded = m_globalSearchExclusions, options, globalPolicy = m_globalSearchPolicy] {
           return resolveSearchScope(
               selection, current, g_get_home_dir(), profile ? &*profile : nullptr, excluded, discoverSearchMounts(),
-              options.followSymlinks
+              options.followSymlinks, globalPolicy
           );
         },
         std::move(filters)

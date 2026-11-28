@@ -349,6 +349,37 @@
           "default": 32,
           "category": "files_and_folders"
         },
+        "search_default_scope": {
+          "type": "enum",
+          "values": ["recursive", "folder", "home", "local", "all", "custom"],
+          "default": "recursive",
+          "category": "search"
+        },
+        "search_default_custom_scope": {
+          "type": "string",
+          "default": "",
+          "category": "search"
+        },
+        "search_global_include_system": {
+          "type": "bool",
+          "default": false,
+          "category": "search"
+        },
+        "search_global_include_internal": {
+          "type": "bool",
+          "default": true,
+          "category": "search"
+        },
+        "search_global_include_removable": {
+          "type": "bool",
+          "default": true,
+          "category": "search"
+        },
+        "search_global_include_network": {
+          "type": "bool",
+          "default": true,
+          "category": "search"
+        },
         "fzf_search": {
           "type": "bool",
           "default": true,
@@ -363,6 +394,16 @@
         "search_grid_view": {
           "type": "bool",
           "default": false,
+          "category": "search"
+        },
+        "search_folders_first": {
+          "type": "bool",
+          "default": true,
+          "category": "search"
+        },
+        "search_hidden_last": {
+          "type": "bool",
+          "default": true,
           "category": "search"
         },
         "search_sort_field": {
@@ -383,11 +424,36 @@
           "default": 1.0,
           "category": "search"
         },
+        "search_list_view_scale": {
+          "type": "number",
+          "min": 0.8,
+          "max": 1.8,
+          "category": "search"
+        },
+        "search_grid_view_scale": {
+          "type": "number",
+          "min": 0.8,
+          "max": 1.8,
+          "category": "search"
+        },
+        "search_list_side_padding": {
+          "type": "number",
+          "min": 0.0,
+          "max": 48.0,
+          "default": 8.0,
+          "category": "search"
+        },
+        "search_thumbnail_policy": {
+          "type": "enum",
+          "values": ["never", "local", "all"],
+          "default": "local",
+          "category": "search"
+        },
         "search_column_layout": {
           "type": "csv_toggle_permutation",
           "tokens": ["Name", "Size", "Modified", "Type", "Location", "Accessed"],
           "optional_prefix": "-",
-          "required_visible": ["Name", "Location"],
+          "required_visible": ["Name"],
           "required_hidden": ["Accessed"],
           "default": "Name,Location,Size,Modified,Type,-Accessed",
           "category": "search"
@@ -398,6 +464,17 @@
           "min": 0.0,
           "max": 10000.0,
           "zero_allowed_indices": [0],
+          "category": "search"
+        },
+        "search_history_enabled": {
+          "type": "bool",
+          "default": true,
+          "category": "search"
+        },
+        "search_history_retention": {
+          "type": "enum",
+          "values": ["7d", "30d", "90d", "indefinite"],
+          "default": "30d",
           "category": "search"
         },
         "avoid_redundant_extraction_folders": {

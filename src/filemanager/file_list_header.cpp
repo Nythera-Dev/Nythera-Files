@@ -182,28 +182,25 @@ namespace filemanager {
     m_gridMode = state.gridMode;
     m_sortField = state.sortField;
     m_sortOrder = state.sortOrder;
-    m_viewScale = search ? state.viewScale : state.scale();
+    m_viewScale = state.scale();
     m_viewScaleLoaded = true;
     const bool switched = m_searchView != search;
     if (switched) {
       m_savedViewOffsets[static_cast<std::size_t>(m_searchView)] = m_scrollOffset;
       m_searchView = search;
     }
-    if (search) {
-      m_sidePadding = Style::spaceSm;
-      if (switched)
-        reloadColumnPreferences();
-    } else {
-      setDirectoryScales(state.viewScale, state.gridScale);
-      if (!sameViewField(m_columnLayout, state.columns) || !sameViewField(m_preferredColumns, state.widths)) {
-        m_columnLayout = state.columns;
-        m_preferredColumns = state.widths;
-        m_scrollOffset = 0.0F;
-      }
-      m_sidePadding = state.sidePadding;
+    setDirectoryScales(state.viewScale, state.gridScale);
+    if (!sameViewField(m_columnLayout, state.columns) || !sameViewField(m_preferredColumns, state.widths)) {
+      m_columnLayout = state.columns;
+      m_preferredColumns = state.widths;
+      m_scrollOffset = 0.0F;
     }
-    if (switched)
+    m_sidePadding = state.sidePadding;
+    if (switched) {
+      if (search)
+        reloadColumnPreferences();
       m_scrollOffset = m_savedViewOffsets[static_cast<std::size_t>(search)];
+    }
     if (m_strip)
       m_strip->setPadding(5.0F, m_sidePadding);
     updateColumnHeaders();
@@ -268,8 +265,7 @@ namespace filemanager {
       return;
     cancelGesture();
     m_gridMode = gridMode;
-    if (!m_searchView)
-      m_viewScale = gridMode ? m_directoryGridScale : m_directoryListScale;
+    m_viewScale = gridMode ? m_directoryGridScale : m_directoryListScale;
     m_pendingFit.clear();
     m_dividerClick.reset();
     if (m_callbacks.onViewStateChanged)
@@ -286,10 +282,7 @@ namespace filemanager {
     if (scale == m_viewScale)
       return;
     m_viewScale = scale;
-    if (m_searchView) {
-      if (!m_settings.saveViewScale(m_viewScale, true) && m_callbacks.onStatus)
-        m_callbacks.onStatus("Unable to save file view zoom");
-    } else if (m_gridMode) {
+    if (m_gridMode) {
       m_directoryGridScale = scale;
     } else {
       m_directoryListScale = scale;

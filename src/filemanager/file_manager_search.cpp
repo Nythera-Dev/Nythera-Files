@@ -21,6 +21,29 @@ void FileManager::refreshSearchQuery(std::string query) {
   updateStatusBar();
 }
 
+std::pair<filemanager::SearchSelection, std::optional<filemanager::CustomSearch>>
+FileManager::defaultSearchSelection() const {
+  const auto scope = m_settings.searchDefaultScope();
+  const auto includeSystem = m_settings.searchGlobalIncludeSystem();
+  if (scope == filemanager::SearchScope::Custom) {
+    const auto name = m_settings.searchDefaultCustomScope();
+    const auto& profiles = m_settings.searchSettings().profiles;
+    if (const auto found = std::ranges::find(profiles, name, &filemanager::CustomSearch::name);
+        found != profiles.end()) {
+      return {
+          filemanager::SearchSelection{.scope = filemanager::SearchScope::Custom, .profile = found->name},
+          *found,
+      };
+    }
+    return {filemanager::SearchSelection{.scope = filemanager::SearchScope::Recursive}, std::nullopt};
+  }
+  const bool drive = scope == filemanager::SearchScope::Local || scope == filemanager::SearchScope::All;
+  return {
+      filemanager::SearchSelection{.scope = scope, .includeSystem = drive && includeSystem},
+      std::nullopt,
+  };
+}
+
 void FileManager::focusSearch() {
   if (activeTab().administratorBrowsing || !activeSession().canSearch()) {
     setStatus("Search is available in regular folders");
@@ -35,7 +58,10 @@ void FileManager::focusSearch() {
     loadSearchView();
     configureSearchBackend(activeSession());
     const auto& settings = m_settings.searchSettings();
-    activeSession().configureSearchScope({}, std::nullopt, settings.exclusions, settings.standardOptions);
+    const auto [selection, profile] = defaultSearchSelection();
+    activeSession().configureSearchScope(
+        selection, profile, settings.exclusions, settings.standardOptions, m_settings.globalSearchPolicy()
+    );
   }
   activeSession().openSearch();
   syncSearchUi();
@@ -54,8 +80,16 @@ void FileManager::toggleSearch() {
 void FileManager::closeSearch() {
   if (!activeSession().searchOpen())
     return;
-  if (activeSession().search().active())
+  if (activeSession().search().active()) {
+    if (m_settings.searchHistoryEnabled() && !activeTab().administratorBrowsing) {
+      const auto& query = activeSession().search().query();
+      if (!query.empty()) {
+        m_searchHistory.setRetention(m_settings.searchHistoryRetention());
+        (void)m_searchHistory.update([&](auto& store) { return store.recordQuery(query); });
+      }
+    }
     resetSearchSelection();
+  }
   activeSession().closeSearch();
   updateStatusBar();
 }
@@ -123,7 +157,7 @@ void FileManager::selectSearchScope(filemanager::SearchSelection selection) {
     resetSearchSelection();
   activeSession().configureSearchScope(
       std::move(selection), std::move(profile), m_settings.searchSettings().exclusions,
-      m_settings.searchSettings().standardOptions
+      m_settings.searchSettings().standardOptions, m_settings.globalSearchPolicy()
   );
   syncSearchUi();
 }
@@ -132,6 +166,7 @@ void FileManager::refreshSearchSettings(const filemanager::SearchSettings& previ
   if (m_settingsWindow)
     m_settingsWindow->onPreferencesReloaded();
   const auto& settings = m_settings.searchSettings();
+  const auto globalPolicy = m_settings.globalSearchPolicy();
   const bool exclusionsChanged = previous.exclusions != settings.exclusions;
   const bool standardChanged = previous.standardOptions != settings.standardOptions;
   const auto findIn = [](const filemanager::SearchSettings& s, std::string_view name) {
@@ -148,15 +183,18 @@ void FileManager::refreshSearchSettings(const filemanager::SearchSettings& previ
     if (selection.scope == filemanager::SearchScope::Custom) {
       profile = findIn(settings, selection.profile);
       profileChanged = profile != findIn(previous, selection.profile);
-      if (!profile)
-        selection = {};
+      if (!profile) {
+        auto [fallbackSelection, fallbackProfile] = defaultSearchSelection();
+        selection = std::move(fallbackSelection);
+        profile = std::move(fallbackProfile);
+      }
     }
     const bool restart = exclusionsChanged || profileChanged || (!profile && standardChanged);
     if (restart || standardChanged) {
       if (restart && tab->id == activeTab().id && session.search().active())
         resetSearchSelection();
       session.configureSearchScope(
-          std::move(selection), std::move(profile), settings.exclusions, settings.standardOptions
+          std::move(selection), std::move(profile), settings.exclusions, settings.standardOptions, globalPolicy
       );
     }
   }
@@ -219,7 +257,7 @@ void FileManager::updateSearchThumbnails(Renderer& renderer) {
       eligiblePaths.push_back(entries[index].absPath.string());
   });
   m_searchThumbnails.updateVisible(
-      eligiblePaths, gridMode ? ThumbnailService::kDefaultTargetPx : 64, m_settings.thumbnailPolicy()
+      eligiblePaths, gridMode ? ThumbnailService::kDefaultTargetPx : 64, m_settings.searchThumbnailPolicy()
   );
   m_grid->visitVisibleTiles([&](Node& tile, std::size_t index) {
     const auto handle =

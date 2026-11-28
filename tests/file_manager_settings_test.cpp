@@ -566,6 +566,58 @@ namespace {
     TEST_CHECK(formatRgbaHex(*reopened.themeColorOverride(ColorRole::Primary)) == formatRgbaHex(primary));
     checkReset({"theme", "colors"});
 
+    roundTrip(
+        {"files", "search_default_scope"}, &FileManagerSettings::setSearchDefaultScope,
+        &FileManagerSettings::searchDefaultScope, SearchScope::All
+    );
+    TEST_CHECK(settings.setSearchDefaultCustomScope("Projects"));
+    TEST_CHECK(reopened.reload() && reopened.searchDefaultCustomScope() == "Projects");
+    checkReset({"files", "search_default_custom_scope"});
+    TEST_CHECK(reopened.searchDefaultCustomScope().empty());
+    boolean(
+        "search_global_include_system", &FileManagerSettings::setSearchGlobalIncludeSystem,
+        &FileManagerSettings::searchGlobalIncludeSystem
+    );
+    boolean(
+        "search_global_include_internal", &FileManagerSettings::setSearchGlobalIncludeInternal,
+        &FileManagerSettings::searchGlobalIncludeInternal
+    );
+    boolean(
+        "search_global_include_removable", &FileManagerSettings::setSearchGlobalIncludeRemovable,
+        &FileManagerSettings::searchGlobalIncludeRemovable
+    );
+    boolean(
+        "search_global_include_network", &FileManagerSettings::setSearchGlobalIncludeNetwork,
+        &FileManagerSettings::searchGlobalIncludeNetwork
+    );
+    viewRoundTrip("search_folders_first", true, &FileViewSettings::foldersFirst, false);
+    viewRoundTrip("search_hidden_last", true, &FileViewSettings::hiddenLast, false);
+    const auto searchViewRoundTrip = [&](std::string key, float TabViewState::* member, float value) {
+      const auto previous = settings.loadSearchView();
+      auto next = previous;
+      next.*member = value;
+      TEST_CHECK(settings.saveSearchView(next, previous));
+      TEST_CHECK(reopened.reload());
+      TEST_CHECK(reopened.loadSearchView().*member == value);
+      checkReset({"files", std::move(key)});
+      TEST_CHECK(reopened.loadSearchView().*member == previous.*member);
+    };
+    searchViewRoundTrip("search_list_view_scale", &TabViewState::viewScale, 1.15F);
+    searchViewRoundTrip("search_grid_view_scale", &TabViewState::gridScale, 1.45F);
+    searchViewRoundTrip("search_list_side_padding", &TabViewState::sidePadding, 16.0F);
+    roundTrip(
+        {"files", "search_thumbnail_policy"}, &FileManagerSettings::setSearchThumbnailPolicy,
+        &FileManagerSettings::searchThumbnailPolicy, ThumbnailPolicy::All
+    );
+    boolean(
+        "search_history_enabled", &FileManagerSettings::setSearchHistoryEnabled,
+        &FileManagerSettings::searchHistoryEnabled
+    );
+    roundTrip(
+        {"files", "search_history_retention"}, &FileManagerSettings::setSearchHistoryRetention,
+        &FileManagerSettings::searchHistoryRetention, RecentRetention::Days90
+    );
+
     for (const auto& path : allResettablePreferenceKeys())
       TEST_CHECK(std::ranges::contains(tested, path));
 

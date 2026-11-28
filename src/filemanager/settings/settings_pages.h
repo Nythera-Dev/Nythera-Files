@@ -42,6 +42,7 @@ namespace filemanager {
     std::function<bool(const std::filesystem::path&, std::string&)> exportTheme;
     std::function<void(std::string, Color, std::function<void(Color)>)> pickColor;
     std::function<bool()> clearRecentHistory;
+    std::function<bool()> clearSearchHistory;
     std::function<void(std::string, bool)> showStatus;
     std::optional<std::pair<std::string, FileColumns>> currentFolderWidths;
     std::function<void(std::string_view)> applyFolderWidths;

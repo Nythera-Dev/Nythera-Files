@@ -6,6 +6,7 @@
 #include "filemanager/file_manager_settings.h"
 #include "filemanager/file_menu_controller.h"
 #include "filemanager/search_content.h"
+#include "filemanager/search_history_store.h"
 #include "filemanager/tab_manager.h"
 #include "render/animation/animation_manager.h"
 #include "render/scene/input_dispatcher.h"
@@ -49,9 +50,9 @@ namespace filemanager {
 
     SearchBarController(
         WaylandConnection& wayland, AnimationManager& animations, InputDispatcher& dispatcher,
-        FileManagerSettings& settings, TabManager& tabs, FileListHeaderController& listHeader,
-        FileMenuController& menus, ModalDialogHost& modalDialog, CustomSearchDialogController& customSearches,
-        Callbacks callbacks
+        FileManagerSettings& settings, SearchHistoryStore& searchHistory, TabManager& tabs,
+        FileListHeaderController& listHeader, FileMenuController& menus, ModalDialogHost& modalDialog,
+        CustomSearchDialogController& customSearches, Callbacks callbacks
     );
 
     void buildSearchBar(Flex& pane, float extraTopSpacing);
@@ -80,9 +81,11 @@ namespace filemanager {
 
     void openScopeMenu();
     void openModeMenu();
+    void openHistoryMenu();
     void openFilterMenu(std::size_t field);
     bool activateScopeEntry(const ContextMenuControlEntry& entry);
     bool activateFilterEntry(const ContextMenuControlEntry& entry);
+    bool activateHistoryEntry(const ContextMenuControlEntry& entry);
 
     void submitFilters();
     void changeMetadata(const std::function<void(SearchFilterDraft&)>& change);
@@ -111,11 +114,14 @@ namespace filemanager {
     };
 
     void buildSearchFilters(Flex& pane);
+    void recordCurrentQuery();
+    bool stepHistory(bool older);
 
     WaylandConnection& m_wayland;
     AnimationManager& m_animations;
     InputDispatcher& m_dispatcher;
     FileManagerSettings& m_settings;
+    SearchHistoryStore& m_searchHistory;
     TabManager& m_tabs;
     FileListHeaderController& m_listHeader;
     FileMenuController& m_menus;
@@ -128,8 +134,13 @@ namespace filemanager {
     SearchFilterUi m_searchFilterUi;
     Input* m_searchInput = nullptr;
     Button* m_searchButton = nullptr;
+    Button* m_searchHistoryButton = nullptr;
     Button* m_searchModeButton = nullptr;
     Button* m_searchScopeButton = nullptr;
+    std::vector<std::string> m_historyItems;
+    std::optional<std::size_t> m_historyIndex;
+    std::string m_historyDraft;
+    bool m_recallingHistory = false;
     bool m_compactSearchScope = false;
     TabId m_searchUiTab = kInvalidTabId;
     Label* m_searchStatus = nullptr;

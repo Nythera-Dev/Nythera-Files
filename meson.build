@@ -127,6 +127,7 @@ _nythera_files_sources = files(
   'src/filemanager/dialogs/custom_search_dialog_controller.cpp',
   'src/filemanager/dialogs/search_date_picker.cpp',
   'src/filemanager/file_manager_search_settings.cpp',
+  'src/filemanager/search_history_store.cpp',
   'src/filemanager/search_thumbnails.cpp',
   'src/filemanager/preview/thumbnail_provider.cpp',
   'src/filemanager/preview/file_preview.cpp',
@@ -538,6 +539,13 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   test('stage3b_settings_behaviour', stage3b_settings_behaviour_test_exe, timeout: 20)
+
+  stage3c_settings_behaviour_test_exe = executable('stage3c_settings_behaviour_test',
+    sources: files('tests/stage3c_settings_behaviour_test.cpp'), dependencies: nythera_files_test_dep,
+    link_depends: files_assets,
+    override_options: ['b_ndebug=false'],
+  )
+  test('stage3c_settings_behaviour', stage3c_settings_behaviour_test_exe, timeout: 20)
 
   file_manager_sort_test_exe = executable('file_manager_sort_test',
     sources: files('tests/file_manager_sort_test.cpp'), dependencies: nythera_files_test_dep,

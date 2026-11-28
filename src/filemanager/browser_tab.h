@@ -121,6 +121,11 @@ namespace filemanager {
       session.setHiddenLast(viewState.hiddenLast);
     }
 
+    void applySearchViewOptions() {
+      session.setFoldersFirst(searchViewState.foldersFirst);
+      session.setHiddenLast(searchViewState.hiddenLast);
+    }
+
     [[nodiscard]] std::filesystem::path viewDirectory() const {
       if (session.browsingArchive() || session.browsingRecent() || session.browsingTrash())
         return {};

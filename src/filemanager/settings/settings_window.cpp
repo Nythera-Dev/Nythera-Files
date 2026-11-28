@@ -408,6 +408,7 @@ namespace filemanager {
               });
             },
         .clearRecentHistory = m_callbacks.onClearRecentHistory,
+        .clearSearchHistory = m_callbacks.onClearSearchHistory,
         .showStatus = [this](std::string msg, bool err) { showStatus(std::move(msg), err); },
         .currentFolderWidths =
             m_selectedCategory == SettingsCategory::FilesAndFolders && m_callbacks.currentFolderWidths

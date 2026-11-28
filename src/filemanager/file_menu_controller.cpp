@@ -1351,6 +1351,8 @@ namespace filemanager {
       return true;
     if (m_callbacks.activateSearchFilterEntry && m_callbacks.activateSearchFilterEntry(entry))
       return true;
+    if (m_callbacks.activateSearchHistoryEntry && m_callbacks.activateSearchHistoryEntry(entry))
+      return true;
     if (entry.id >= menu_id::kFirstSearchMode
         && entry.id < menu_id::kFirstSearchMode + static_cast<int>(kSearchModeLabels.size())) {
       if (m_callbacks.selectSearchMode)

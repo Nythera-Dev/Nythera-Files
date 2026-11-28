@@ -1,5 +1,6 @@
 #include "filemanager/search_bar_controller.h"
 
+#include "core/input/key_symbols.h"
 #include "filemanager/dialogs/search_date_picker.h"
 #include "filemanager/menu_ids.h"
 #include "render/render_context.h"
@@ -74,12 +75,13 @@ namespace filemanager {
 
   SearchBarController::SearchBarController(
       WaylandConnection& wayland, AnimationManager& animations, InputDispatcher& dispatcher,
-      FileManagerSettings& settings, TabManager& tabs, FileListHeaderController& listHeader, FileMenuController& menus,
-      ModalDialogHost& modalDialog, CustomSearchDialogController& customSearches, Callbacks callbacks
+      FileManagerSettings& settings, SearchHistoryStore& searchHistory, TabManager& tabs,
+      FileListHeaderController& listHeader, FileMenuController& menus, ModalDialogHost& modalDialog,
+      CustomSearchDialogController& customSearches, Callbacks callbacks
   )
-      : m_wayland(wayland), m_animations(animations), m_dispatcher(dispatcher), m_settings(settings), m_tabs(tabs),
-        m_listHeader(listHeader), m_menus(menus), m_modalDialog(modalDialog), m_customSearches(customSearches),
-        m_callbacks(std::move(callbacks)) {}
+      : m_wayland(wayland), m_animations(animations), m_dispatcher(dispatcher), m_settings(settings),
+        m_searchHistory(searchHistory), m_tabs(tabs), m_listHeader(listHeader), m_menus(menus),
+        m_modalDialog(modalDialog), m_customSearches(customSearches), m_callbacks(std::move(callbacks)) {}
 
   void SearchBarController::detachUi() {
     m_searchBar = nullptr;
@@ -87,8 +89,12 @@ namespace filemanager {
     m_searchFilterUi = {};
     m_searchInput = nullptr;
     m_searchButton = nullptr;
+    m_searchHistoryButton = nullptr;
     m_searchModeButton = nullptr;
     m_searchScopeButton = nullptr;
+    m_historyIndex.reset();
+    m_historyItems.clear();
+    m_historyDraft.clear();
     m_searchStatus = nullptr;
     m_searchSpinner = nullptr;
     m_searchStatusArea = nullptr;
@@ -142,7 +148,18 @@ namespace filemanager {
     m_searchInput = input.get();
     input->setPlaceholder("Search this folder and subfolders");
     input->setFlexGrow(1.0F);
+    input->setOnKeyEvent([this](std::uint32_t key, std::uint32_t modifiers) {
+      if ((modifiers & (KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super)) != 0 || !m_settings.searchHistoryEnabled())
+        return false;
+      if (KeySymbol::isUp(key))
+        return stepHistory(true);
+      if (KeySymbol::isDown(key))
+        return stepHistory(false);
+      return false;
+    });
     input->setOnChange([this](const std::string& query) {
+      if (!m_recallingHistory)
+        m_historyIndex.reset();
       if (m_callbacks.refreshSearchQuery)
         m_callbacks.refreshSearchQuery(query);
     });
@@ -154,6 +171,14 @@ namespace filemanager {
       }
     });
     m_searchBar->addChild(std::move(input));
+
+    auto history = std::make_unique<Button>();
+    m_searchHistoryButton = history.get();
+    history->setVariant(ButtonVariant::Ghost);
+    history->setGlyph("history");
+    history->setTooltip("Search history");
+    history->setOnClick([this] { openHistoryMenu(); });
+    m_searchBar->addChild(std::move(history));
 
     auto scope = std::make_unique<Button>();
     m_searchScopeButton = scope.get();
@@ -298,7 +323,8 @@ namespace filemanager {
     const auto input = [&](Flex& parent, Value field, std::string_view placeholder, auto member) {
       auto control = std::make_unique<Input>();
       ui.values[field] = control.get();
-      control->setFontSize(Style::fontSizeCaption);
+      if (field != ContentText)
+        control->setFontSize(Style::fontSizeCaption);
       control->setMinLayoutWidth(field == ContentText ? kContentInputMinWidth : kNumericWidth);
       if (field == ContentText)
         control->setFlexGrow(1.0F);
@@ -404,6 +430,7 @@ namespace filemanager {
     m_searchButton->setSelected(open);
     if ((open != m_searchTools->visible() || m_searchUiTab != tab.id)) {
       m_searchUiTab = tab.id;
+      m_historyIndex.reset();
       m_searchInput->setValue(session.search().query());
       m_searchBar->setVisible(open);
       m_searchTools->setVisible(open);
@@ -420,6 +447,12 @@ namespace filemanager {
     syncFilters();
     if (!open)
       return;
+
+    const bool historyEnabled = m_settings.searchHistoryEnabled();
+    if (m_searchHistoryButton) {
+      m_searchHistoryButton->setVisible(historyEnabled);
+      m_searchHistoryButton->setParticipatesInLayout(historyEnabled);
+    }
 
     syncScopeButton();
     m_searchInput->setPlaceholder(
@@ -540,12 +573,16 @@ namespace filemanager {
     const auto label = selection.scope == SearchScope::Custom
         ? std::string_view(selection.profile)
         : kSearchScopeLabels[static_cast<std::size_t>(selection.scope)];
+    const bool includeSystem = selection.includeSystemExplicit
+        ? selection.includeSystem
+        : (selection.includeSystem || m_settings.searchGlobalIncludeSystem());
     const float width = m_compactSearchScope ? 78.0F : 196.0F;
     m_searchScopeButton->setMinWidth(width);
     m_searchScopeButton->setMaxWidth(width);
     m_searchScopeButton->setText(m_compactSearchScope ? "Scope" : label);
     m_searchScopeButton->setTooltip(
-        selection.includeSystem ? std::string(label) + " · Includes system directories" : std::string(label)
+        driveScope(selection.scope) && includeSystem ? std::string(label) + " · Includes system directories"
+                                                     : std::string(label)
     );
   }
 
@@ -729,11 +766,14 @@ namespace filemanager {
       });
     }
     if (driveScope(selection.scope)) {
+      const bool effectiveIncludeSystem = selection.includeSystemExplicit
+          ? selection.includeSystem
+          : (selection.includeSystem || m_settings.searchGlobalIncludeSystem());
       entries.push_back({
           .id = menu_id::kSearchIncludeSystem,
           .label = "Include system directories",
           .checkmark = true,
-          .toggleState = selection.includeSystem ? 1 : 0,
+          .toggleState = effectiveIncludeSystem ? 1 : 0,
           .indentLevel = 1,
       });
     }
@@ -811,14 +851,22 @@ namespace filemanager {
     } else if (entry.id < kFirstSearchScope + static_cast<int>(SearchScope::Custom)) {
       const auto scope = static_cast<SearchScope>(entry.id - kFirstSearchScope);
       const auto& previous = session.searchSelection();
+      const bool keepPreviousSystem = driveScope(scope) && driveScope(previous.scope);
+      const bool includeSystem =
+          keepPreviousSystem ? previous.includeSystem : (driveScope(scope) && m_settings.searchGlobalIncludeSystem());
+      const bool includeSystemExplicit = keepPreviousSystem && previous.includeSystemExplicit;
       if (m_callbacks.selectSearchScope)
         m_callbacks.selectSearchScope(
-            {.scope = scope, .includeSystem = driveScope(scope) && driveScope(previous.scope) && previous.includeSystem}
+            {.scope = scope, .includeSystem = includeSystem, .includeSystemExplicit = includeSystemExplicit}
         );
     } else if (entry.id == kSearchIncludeSystem) {
       auto selection = session.searchSelection();
       if (driveScope(selection.scope) && m_callbacks.selectSearchScope) {
-        selection.includeSystem = !selection.includeSystem;
+        const bool effectiveIncludeSystem = selection.includeSystemExplicit
+            ? selection.includeSystem
+            : (selection.includeSystem || m_settings.searchGlobalIncludeSystem());
+        selection.includeSystem = !effectiveIncludeSystem;
+        selection.includeSystemExplicit = true;
         m_callbacks.selectSearchScope(std::move(selection));
       }
     } else if (entry.id == kUseCustomSearch) {
@@ -869,6 +917,96 @@ namespace filemanager {
     return true;
   }
 
+  void SearchBarController::recordCurrentQuery() {
+    const auto& tab = m_tabs.activeTab();
+    if (!m_settings.searchHistoryEnabled() || tab.administratorBrowsing)
+      return;
+    const auto& query = tab.session.search().query();
+    if (query.empty())
+      return;
+    m_searchHistory.setRetention(m_settings.searchHistoryRetention());
+    (void)m_searchHistory.update([&](auto& store) { return store.recordQuery(query); });
+  }
+
+  bool SearchBarController::stepHistory(bool older) {
+    if (!m_searchInput)
+      return false;
+    if (!m_historyIndex) {
+      if (!older)
+        return false;
+      m_searchHistory.setRetention(m_settings.searchHistoryRetention());
+      (void)m_searchHistory.load();
+      m_historyItems = m_searchHistory.recentQueries(20);
+      if (m_historyItems.empty())
+        return false;
+      m_historyDraft = m_searchInput->value();
+      m_historyIndex = 0;
+    } else if (older) {
+      if (*m_historyIndex + 1 < m_historyItems.size())
+        ++(*m_historyIndex);
+    } else {
+      if (*m_historyIndex > 0) {
+        --(*m_historyIndex);
+      } else {
+        m_historyIndex.reset();
+        m_recallingHistory = true;
+        m_searchInput->setValue(m_historyDraft);
+        m_recallingHistory = false;
+        return true;
+      }
+    }
+    m_recallingHistory = true;
+    m_searchInput->setValue(m_historyItems[*m_historyIndex]);
+    m_recallingHistory = false;
+    return true;
+  }
+
+  void SearchBarController::openHistoryMenu() {
+    const auto& session = m_tabs.activeTab().session;
+    if (!m_searchHistoryButton || !session.searchOpen() || !m_settings.searchHistoryEnabled())
+      return;
+    m_searchHistory.setRetention(m_settings.searchHistoryRetention());
+    (void)m_searchHistory.load();
+    m_historyItems = m_searchHistory.recentQueries(15);
+    std::vector<ContextMenuControlEntry> entries;
+    if (m_historyItems.empty()) {
+      entries.push_back({.label = "No recent searches", .enabled = false});
+    } else {
+      for (std::size_t index = 0; index < m_historyItems.size(); ++index) {
+        entries.push_back({
+            .id = menu_id::kFirstSearchHistoryEntry + static_cast<int>(index),
+            .label = m_historyItems[index],
+        });
+      }
+      entries.push_back({.separator = true});
+      entries.push_back({.id = menu_id::kSearchHistoryClear, .label = "Clear search history"});
+    }
+    m_menus.openSearchDropdown(
+        std::move(entries), *m_searchHistoryButton, m_wayland.lastInputSource() == WaylandSeat::InputSource::Keyboard
+    );
+  }
+
+  bool SearchBarController::activateHistoryEntry(const ContextMenuControlEntry& entry) {
+    if (entry.id == menu_id::kSearchHistoryClear) {
+      m_historyIndex.reset();
+      m_historyItems.clear();
+      (void)m_searchHistory.update([](auto& store) { return store.clear(); });
+      return true;
+    }
+    if (entry.id < menu_id::kFirstSearchHistoryEntry || entry.id >= menu_id::kFirstSearchHistoryEntry + 20)
+      return false;
+    const auto index = static_cast<std::size_t>(entry.id - menu_id::kFirstSearchHistoryEntry);
+    if (index >= m_historyItems.size() || !m_searchInput || !m_tabs.activeTab().session.searchOpen())
+      return true;
+    m_historyIndex.reset();
+    m_recallingHistory = true;
+    m_searchInput->setValue(m_historyItems[index]);
+    m_recallingHistory = false;
+    submitFilters();
+    focusInput();
+    return true;
+  }
+
   void SearchBarController::submitFilters() {
     auto& session = m_tabs.activeTab().session;
     auto& draft = session.searchFilters();
@@ -877,6 +1015,7 @@ namespace filemanager {
       if (m_callbacks.refreshSearchQuery)
         m_callbacks.refreshSearchQuery(session.search().query());
     }
+    recordCurrentQuery();
     session.submitSearch();
   }
 

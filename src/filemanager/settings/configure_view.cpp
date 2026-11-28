@@ -200,9 +200,12 @@ namespace filemanager {
   ) {
     const Editor ui{ctx, target};
     const auto& view = target.view;
-    constexpr std::array viewKeys{"grid_view",   "sort_field",  "sort_descending", "folders_first",
-                                  "hidden_last", "show_hidden", "list_view_scale", "grid_view_scale"};
-    if (!ctx.modifiedOnly || std::ranges::any_of(viewKeys, [&](auto key) { return ui.modified(key); })) {
+    constexpr std::array viewKeys{"grid_view",   "sort_field",      "sort_descending", "folders_first",
+                                  "hidden_last", "list_view_scale", "grid_view_scale"};
+    const bool anyViewModified = target.extraViewModified
+        || (target.includeShowHidden && ui.modified("show_hidden"))
+        || std::ranges::any_of(viewKeys, [&](auto key) { return ui.modified(key); });
+    if (!ctx.modifiedOnly || anyViewModified) {
       auto& card = *addPreferenceCard(parent, title, "layout-grid", ctx.scale, ctx.cards);
       ui.row(
           card, "grid_view", "Default view",
@@ -235,9 +238,11 @@ namespace filemanager {
       ui.row(
           card, "hidden_last", "Hidden items last", ui.toggle(view.hiddenLast, ui.setter(&TabViewState::hiddenLast))
       );
-      ui.row(
-          card, "show_hidden", "Show hidden items", ui.toggle(view.showHidden, ui.setter(&TabViewState::showHidden))
-      );
+      if (target.includeShowHidden) {
+        ui.row(
+            card, "show_hidden", "Show hidden items", ui.toggle(view.showHidden, ui.setter(&TabViewState::showHidden))
+        );
+      }
       const auto scale = [&](std::string_view key, std::string label, float TabViewState::* member) {
         ui.row(
             card, key, std::move(label),
@@ -249,6 +254,8 @@ namespace filemanager {
       };
       scale("list_view_scale", "List scale", &TabViewState::viewScale);
       scale("grid_view_scale", "Grid scale", &TabViewState::gridScale);
+      if (target.appendViewRows)
+        target.appendViewRows(card);
     }
 
     const bool layoutModified = ui.modified("list_column_layout");
@@ -298,7 +305,11 @@ namespace filemanager {
         card, "list_column_widths", "Column widths",
         ui.choice(
             {"Automatic", "Custom"}, custom,
-            [edit = target.editWidths](std::size_t index) {
+            [edit = target.editWidths, reset = target.resetWidths](std::size_t index) {
+              if (index == 0 && reset) {
+                reset();
+                return;
+              }
               edit([=](FileColumns& widths) {
                 widths = FileColumns{};
                 if (index == 1)

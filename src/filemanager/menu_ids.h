@@ -122,6 +122,8 @@ namespace filemanager::menu_id {
   inline constexpr int kSearchFollowLinks = 30058;
   inline constexpr int kSaveFolderView = 30059;
   inline constexpr int kResetFolderView = 30060;
+  inline constexpr int kSearchHistoryClear = 30061;
+  inline constexpr int kFirstSearchHistoryEntry = 30070;
 
   inline constexpr int kCompactToolsMenu = 30100;
   inline constexpr int kFirstToolMenuRow = 30101;

@@ -1,313 +1,148 @@
 #include "filemanager/file_columns.h"
 #include "filemanager/fzf_search.h"
 #include "filemanager/search_scope.h"
+#include "filemanager/settings/configure_view.h"
+#include "filemanager/settings/preference_rows.h"
 #include "filemanager/settings/settings_pages.h"
 #include "filemanager/settings/settings_presentation.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
-#include "ui/controls/checkbox.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
 #include "ui/controls/list_editor.h"
-#include "ui/controls/select.h"
-#include "ui/controls/slider.h"
-#include "ui/controls/toggle.h"
 #include "ui/style.h"
 
 #include <algorithm>
 #include <array>
-#include <cmath>
-#include <cstddef>
 #include <format>
 #include <vector>
 
 namespace filemanager {
 
   void buildSearchSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
-    auto* matchingCard = addPreferenceCard(parent, "Matching & Ranking", "adjustments", ctx.scale, ctx.cards);
+    const auto& searchSettings = ctx.settings.searchSettings();
 
-    addPreferenceRow(
-        *matchingCard, ctx,
-        {
-            .title = "Enable fzf matching",
-            .subtitle = "Use fzf for fast interactive filtering and ranked search results when installed.",
-            .control = ui::toggle({
-                .checked = ctx.settings.fzfSearchEnabled(),
-                .scale = ctx.scale,
-                .onChange =
-                    [mutate = ctx.mutate](bool checked) {
-                      mutate([checked](FileManagerSettings& settings) {
-                        return settings.setFzfSearchEnabled(checked);
-                      });
-                    },
-            }),
-            .scale = ctx.scale,
-            .showReset = ctx.settings.hasPreferenceKey({"files", "fzf_search"}),
-            .onReset = [mutate = ctx.mutate] {
-              mutate([](FileManagerSettings& settings) { return settings.reset({"files", "fzf_search"}); });
-            },
-        }
-    );
+    // 1. Search Defaults
+    const bool showDefaultsCard = !ctx.modifiedOnly
+        || ctx.settings.hasPreferenceKey({"files", "search_default_scope"})
+        || ctx.settings.hasPreferenceKey({"files", "search_default_custom_scope"})
+        || ctx.settings.hasPreferenceKey({"files", "search_default_mode"})
+        || ctx.settings.hasPreferenceKey({"files", "fzf_search"});
+    if (showDefaultsCard) {
+      auto& defaultsCard = *addPreferenceCard(parent, "Search Defaults", "search", ctx.scale, ctx.cards);
+      std::vector<std::string> scopeLabels;
+      scopeLabels.reserve(kSearchScopeLabels.size());
+      for (const auto label : kSearchScopeLabels)
+        scopeLabels.emplace_back(label);
+      choicePreference(
+          defaultsCard, ctx, "Default search scope", "Initial scope selected when opening Search in a folder.",
+          {"files", "search_default_scope"}, std::move(scopeLabels),
+          {SearchScope::Recursive, SearchScope::Folder, SearchScope::Home, SearchScope::Local, SearchScope::All,
+           SearchScope::Custom},
+          ctx.settings.searchDefaultScope(), &FileManagerSettings::setSearchDefaultScope
+      );
 
-    const auto currentMode = ctx.settings.searchDefaultMode();
-    std::vector<std::string> modeLabels;
-    modeLabels.reserve(kSearchModeLabels.size());
-    for (const auto label : kSearchModeLabels)
-      modeLabels.emplace_back(label);
-    const std::size_t modeIndex =
-        static_cast<std::size_t>(currentMode) < kSearchModeLabels.size() ? static_cast<std::size_t>(currentMode) : 0;
-    addPreferenceRow(
-        *matchingCard, ctx,
-        {
-            .title = "Default matching mode",
-            .subtitle = "Matching strategy used when fzf search starts without an explicit prefix operator.",
-            .control = ui::select({
-                .options = std::move(modeLabels),
-                .selectedIndex = modeIndex,
-                .fontSize = Style::fontSizeCaption * ctx.scale,
-                .controlHeight = Style::controlHeightSm * ctx.scale,
-                .width = 170.0F * ctx.scale,
-                .onSelectionChanged =
-                    [mutate = ctx.mutate](std::size_t index, std::string_view) {
-                      if (index >= kSearchModeLabels.size())
-                        return;
-                      const auto mode = static_cast<SearchMode>(index);
-                      mutate([mode](FileManagerSettings& settings) { return settings.setSearchDefaultMode(mode); });
-                    },
-            }),
-            .scale = ctx.scale,
-            .showReset = ctx.settings.hasPreferenceKey({"files", "search_default_mode"}),
-            .onReset = [mutate = ctx.mutate] {
-              mutate([](FileManagerSettings& settings) { return settings.reset({"files", "search_default_mode"}); });
-            },
-        }
-    );
-
-    auto* resultsCard = addPreferenceCard(parent, "Search Results Presentation", "list-details", ctx.scale, ctx.cards);
-    const auto searchView = ctx.settings.loadFileView(true);
-    const float searchScale = ctx.settings.loadViewScale(1.0F, true);
-
-    addPreferenceRow(
-        *resultsCard, ctx,
-        {
-            .title = "Results view mode",
-            .subtitle = "Presentation used when displaying search results.",
-            .control = ui::select({
-                .options = std::vector<std::string>{"List", "Grid"},
-                .selectedIndex = searchView.gridMode ? std::size_t{1} : std::size_t{0},
-                .fontSize = Style::fontSizeCaption * ctx.scale,
-                .controlHeight = Style::controlHeightSm * ctx.scale,
-                .width = 160.0F * ctx.scale,
-                .onSelectionChanged =
-                    [mutate = ctx.mutate, searchView](std::size_t index, std::string_view) {
-                      auto next = searchView;
-                      next.gridMode = index == 1;
-                      mutate([next, searchView](FileManagerSettings& settings) {
-                        return settings.saveFileView(next, searchView, true);
-                      });
-                    },
-            }),
-            .scale = ctx.scale,
-            .showReset = ctx.settings.hasPreferenceKey({"files", "search_grid_view"}),
-            .onReset = [mutate = ctx.mutate] {
-              mutate([](FileManagerSettings& settings) { return settings.reset({"files", "search_grid_view"}); });
-            },
-        }
-    );
-
-    constexpr std::array<FileDialogSortField, 5> searchSortFields{
-        FileDialogSortField::Name, FileDialogSortField::Size,     FileDialogSortField::Modified,
-        FileDialogSortField::Type, FileDialogSortField::Location,
-    };
-    std::size_t searchSortIndex = 0;
-    for (std::size_t i = 0; i < searchSortFields.size(); ++i) {
-      if (searchSortFields[i] == searchView.sortField) {
-        searchSortIndex = i;
-        break;
-      }
-    }
-    addPreferenceRow(
-        *resultsCard, ctx,
-        {
-            .title = "Sort results by",
-            .subtitle = "Default attribute used to order search results.",
-            .control = ui::select({
-                .options = std::vector<std::string>{"Name", "Size", "Date Modified", "Type", "Location"},
-                .selectedIndex = searchSortIndex,
-                .fontSize = Style::fontSizeCaption * ctx.scale,
-                .controlHeight = Style::controlHeightSm * ctx.scale,
-                .width = 170.0F * ctx.scale,
-                .onSelectionChanged =
-                    [mutate = ctx.mutate, searchView, searchSortFields](std::size_t index, std::string_view) {
-                      if (index >= searchSortFields.size())
-                        return;
-                      auto next = searchView;
-                      next.sortField = searchSortFields[index];
-                      mutate([next, searchView](FileManagerSettings& settings) {
-                        return settings.saveFileView(next, searchView, true);
-                      });
-                    },
-            }),
-            .scale = ctx.scale,
-            .showReset = ctx.settings.hasPreferenceKey({"files", "search_sort_field"}),
-            .onReset = [mutate = ctx.mutate] {
-              mutate([](FileManagerSettings& settings) { return settings.reset({"files", "search_sort_field"}); });
-            },
-        }
-    );
-
-    addPreferenceRow(
-        *resultsCard, ctx,
-        {
-            .title = "Results sort order",
-            .subtitle = "Order search results ascending or descending.",
-            .control = ui::select({
-                .options = std::vector<std::string>{"Ascending", "Descending"},
-                .selectedIndex =
-                    searchView.sortOrder == FileDialogSortOrder::Descending ? std::size_t{1} : std::size_t{0},
-                .fontSize = Style::fontSizeCaption * ctx.scale,
-                .controlHeight = Style::controlHeightSm * ctx.scale,
-                .width = 160.0F * ctx.scale,
-                .onSelectionChanged =
-                    [mutate = ctx.mutate, searchView](std::size_t index, std::string_view) {
-                      auto next = searchView;
-                      next.sortOrder = index == 1 ? FileDialogSortOrder::Descending : FileDialogSortOrder::Ascending;
-                      mutate([next, searchView](FileManagerSettings& settings) {
-                        return settings.saveFileView(next, searchView, true);
-                      });
-                    },
-            }),
-            .scale = ctx.scale,
-            .showReset = ctx.settings.hasPreferenceKey({"files", "search_sort_descending"}),
-            .onReset = [mutate = ctx.mutate] {
-              mutate([](FileManagerSettings& settings) { return settings.reset({"files", "search_sort_descending"}); });
-            },
-        }
-    );
-
-    Slider* scaleSlider = nullptr;
-    Label* scaleLabel = nullptr;
-    auto scaleSliderNode = ui::slider({
-        .out = &scaleSlider,
-        .minValue = 80.0,
-        .maxValue = 180.0,
-        .step = 5.0,
-        .value = static_cast<double>(std::round(searchScale * 100.0F)),
-        .width = 160.0F * ctx.scale,
-    });
-    auto scaleLabelNode = ui::label({
-        .out = &scaleLabel,
-        .text = std::format("{}%", static_cast<int>(std::lround(searchScale * 100.0F))),
-        .fontSize = Style::fontSizeCaption * ctx.scale,
-        .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-        .minWidth = 44.0F * ctx.scale,
-    });
-    scaleSlider->setOnValueChanged([scaleLabel](double value) {
-      if (scaleLabel != nullptr)
-        scaleLabel->setText(std::format("{}%", static_cast<int>(std::lround(value))));
-    });
-    scaleSlider->setOnDragEnd([mutate = ctx.mutate, scaleSlider, scaleLabel] {
-      const float clamped = std::clamp(static_cast<float>(scaleSlider->value()) / 100.0F, 0.8F, 1.8F);
-      if (scaleLabel != nullptr)
-        scaleLabel->setText(std::format("{}%", static_cast<int>(std::lround(clamped * 100.0F))));
-      mutate([clamped](FileManagerSettings& settings) { return settings.saveViewScale(clamped, true); });
-    });
-    auto scaleControl = ui::row(
-        {
-            .align = FlexAlign::Center,
-            .gap = Style::spaceSm * ctx.scale,
-        },
-        std::move(scaleSliderNode), std::move(scaleLabelNode)
-    );
-    addPreferenceRow(
-        *resultsCard, ctx,
-        {
-            .title = "Results view scale",
-            .subtitle = "Independent zoom factor for search results (80% – 180%).",
-            .control = std::move(scaleControl),
-            .scale = ctx.scale,
-            .showReset = ctx.settings.hasPreferenceKey({"files", "search_view_scale"}),
-            .onReset = [mutate = ctx.mutate] {
-              mutate([](FileManagerSettings& settings) { return settings.reset({"files", "search_view_scale"}); });
-            },
-        }
-    );
-
-    FileColumnLayout searchLayout = kDefaultSearchColumnLayout;
-    ctx.settings.loadListColumnLayout(searchLayout, true);
-    auto columnsWrap = ui::row({
-        .align = FlexAlign::Center,
-        .wrap = true,
-        .gap = Style::spaceMd * ctx.scale,
-    });
-    for (std::size_t i = 0; i < kFileColumns.size(); ++i) {
-      const auto column = kFileColumns[i];
-      if (column == FileColumn::Accessed)
-        continue;
-      const bool isName = column == FileColumn::Name;
-      const std::string_view label = column == FileColumn::Created ? "Location" : kFileColumnLabels[i];
-      auto check = std::make_unique<Checkbox>();
-      check->setScale(ctx.scale);
-      check->setChecked(searchLayout.visible[i]);
-      check->setEnabled(!isName);
-      check->setOnChange([mutate = ctx.mutate, searchLayout, i](bool checked) {
-        auto next = searchLayout;
-        next.visible[i] = checked;
-        next.visible[columnIndex(FileColumn::Accessed)] = false;
-        mutate([next](FileManagerSettings& settings) { return settings.saveListColumnLayout(next, true); });
-      });
-      columnsWrap->addChild(
-          ui::row(
-              {.align = FlexAlign::Center, .gap = Style::spaceXs * ctx.scale}, std::move(check),
+      if (ctx.settings.searchDefaultScope() == SearchScope::Custom
+          || ctx.settings.hasPreferenceKey({"files", "search_default_custom_scope"})) {
+        const auto currentCustom = ctx.settings.searchDefaultCustomScope();
+        if (searchSettings.profiles.empty()) {
+          preferenceRow(
+              defaultsCard, ctx, "Default custom scope", "Create a custom search scope below to use it as the default.",
+              {"files", "search_default_custom_scope"},
               ui::label({
-                  .text = std::string(label),
+                  .text = currentCustom.empty() ? "No custom scopes" : currentCustom,
                   .fontSize = Style::fontSizeCaption * ctx.scale,
-                  .color = colorSpecFromRole(isName ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface),
+                  .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
               })
-          )
+          );
+        } else {
+          std::vector<std::string> profileNames;
+          profileNames.reserve(searchSettings.profiles.size());
+          for (const auto& profile : searchSettings.profiles)
+            profileNames.push_back(profile.name);
+          const auto found = std::ranges::find(profileNames, currentCustom);
+          const std::size_t selected =
+              found != profileNames.end() ? static_cast<std::size_t>(found - profileNames.begin()) : 0;
+          preferenceRow(
+              defaultsCard, ctx, "Default custom scope",
+              "Saved custom scope selected when opening Search with Custom scopes as default.",
+              {"files", "search_default_custom_scope"},
+              ui::select({
+                  .options = std::move(profileNames),
+                  .selectedIndex = selected,
+                  .fontSize = Style::fontSizeCaption * ctx.scale,
+                  .controlHeight = Style::controlHeightSm * ctx.scale,
+                  .width = 195.F * ctx.scale,
+                  .onSelectionChanged = [mutate = ctx.mutate](std::size_t, std::string_view label) {
+                    mutate([name = std::string(label)](FileManagerSettings& settings) {
+                      return settings.setSearchDefaultCustomScope(name);
+                    });
+                  },
+              })
+          );
+        }
+      }
+
+      std::vector<std::string> modeLabels;
+      modeLabels.reserve(kSearchModeLabels.size());
+      for (const auto label : kSearchModeLabels)
+        modeLabels.emplace_back(label);
+      choicePreference(
+          defaultsCard, ctx, "Default matching mode",
+          "Matching strategy used when fzf search starts without an explicit prefix operator.",
+          {"files", "search_default_mode"}, std::move(modeLabels),
+          {SearchMode::Contiguous, SearchMode::Fuzzy, SearchMode::StartsWith, SearchMode::EndsWith, SearchMode::Exclude,
+           SearchMode::Exact, SearchMode::None},
+          ctx.settings.searchDefaultMode(), &FileManagerSettings::setSearchDefaultMode
+      );
+      togglePreference(
+          defaultsCard, ctx, "Enable fzf matching",
+          "Use fzf for fast interactive filtering and ranked search results when installed.", {"files", "fzf_search"},
+          ctx.settings.fzfSearchEnabled(), &FileManagerSettings::setFzfSearchEnabled
       );
     }
-    const bool hasSearchColumnOverrides = ctx.settings.hasPreferenceKey({"files", "search_column_layout"})
-        || ctx.settings.hasPreferenceKey({"files", "search_column_widths"});
-    if (!ctx.modifiedOnly || hasSearchColumnOverrides)
-      resultsCard->addChild(std::move(columnsWrap));
-    addPreferenceRow(
-        *resultsCard, ctx,
-        {
-            .title = "Search result columns",
-            .subtitle = "Reset search result column visibility, order, and widths to defaults.",
-            .control = ui::button({
-                .text = "Reset Columns",
-                .fontSize = Style::fontSizeCaption * ctx.scale,
-                .enabled = hasSearchColumnOverrides,
-                .variant = ButtonVariant::Default,
-                .minHeight = Style::controlHeightSm * ctx.scale,
-                .paddingV = Style::spaceXs * ctx.scale,
-                .paddingH = Style::spaceSm * ctx.scale,
-                .radius = Style::scaledRadiusSm(ctx.scale),
-                .onClick =
-                    [mutate = ctx.mutate] {
-                      mutate([](FileManagerSettings& settings) {
-                        const std::array<nythera::config::ConfigKeyPath, 2> paths{{
-                            {"files", "search_column_layout"},
-                            {"files", "search_column_widths"},
-                        }};
-                        return settings.resetKeys(paths);
-                      });
-                    },
-            }),
-            .scale = ctx.scale,
-        },
-        0.F, hasSearchColumnOverrides
-    );
 
-    const auto& searchSettings = ctx.settings.searchSettings();
+    // 2. Global Search
+    const bool showGlobalCard = !ctx.modifiedOnly
+        || ctx.settings.hasPreferenceKey({"files", "search_global_include_system"})
+        || ctx.settings.hasPreferenceKey({"files", "search_global_include_internal"})
+        || ctx.settings.hasPreferenceKey({"files", "search_global_include_removable"})
+        || ctx.settings.hasPreferenceKey({"files", "search_global_include_network"});
+    if (showGlobalCard) {
+      auto& globalCard = *addPreferenceCard(parent, "Global Search", "world", ctx.scale, ctx.cards);
+      togglePreference(
+          globalCard, ctx, "Include root and system paths",
+          "Include the root filesystem (/) when searching Local drives or All drives.",
+          {"files", "search_global_include_system"}, ctx.settings.searchGlobalIncludeSystem(),
+          &FileManagerSettings::setSearchGlobalIncludeSystem
+      );
+      togglePreference(
+          globalCard, ctx, "Include mounted internal filesystems",
+          "Include mounted internal partitions when searching Local drives or All drives.",
+          {"files", "search_global_include_internal"}, ctx.settings.searchGlobalIncludeInternal(),
+          &FileManagerSettings::setSearchGlobalIncludeInternal
+      );
+      togglePreference(
+          globalCard, ctx, "Include mounted removable filesystems",
+          "Include mounted USB drives, SD cards, and optical media when searching Local drives or All drives.",
+          {"files", "search_global_include_removable"}, ctx.settings.searchGlobalIncludeRemovable(),
+          &FileManagerSettings::setSearchGlobalIncludeRemovable
+      );
+      togglePreference(
+          globalCard, ctx, "Include mounted network filesystems",
+          "Include mounted SMB, NFS, SSHFS, and GVfs network locations when searching All drives.",
+          {"files", "search_global_include_network"}, ctx.settings.searchGlobalIncludeNetwork(),
+          &FileManagerSettings::setSearchGlobalIncludeNetwork
+      );
+    }
+
+    // 3. Global Search Exclusions
     auto* exclusionsCard = addPreferenceCard(parent, "Global Search Exclusions", "filter-off", ctx.scale, ctx.cards);
     if (!ctx.modifiedOnly || !searchSettings.exclusions.empty()) {
       exclusionsCard->addChild(
           ui::label({
-              .text = "Absolute paths excluded from all searches and custom search profiles.",
+              .text = "Absolute paths excluded from all searches and custom search scopes.",
               .fontSize = Style::fontSizeCaption * ctx.scale,
               .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
               .maxLines = 0,
@@ -353,92 +188,252 @@ namespace filemanager {
         });
       });
       exclusionsCard->addChild(std::move(editor));
-    }
 
-    auto* profilesCard = addPreferenceCard(parent, "Custom Search Scopes", "folder-search", ctx.scale, ctx.cards);
-    addPreferenceRow(
-        *profilesCard, ctx,
-        {
-            .title = "Named search profiles",
-            .subtitle = "Manage saved custom search locations and per-profile exclusions.",
-            .control = ui::button({
-                .text = "Manage Profiles…",
-                .fontSize = Style::fontSizeCaption * ctx.scale,
-                .variant = ButtonVariant::Default,
-                .minHeight = Style::controlHeightSm * ctx.scale,
-                .paddingV = Style::spaceXs * ctx.scale,
-                .paddingH = Style::spaceSm * ctx.scale,
-                .radius = Style::scaledRadiusSm(ctx.scale),
-                .onClick =
-                    [manage = ctx.manageCustomSearches] {
-                      if (manage)
-                        manage();
-                    },
-            }),
-            .scale = ctx.scale,
-        },
-        0.F, !searchSettings.profiles.empty()
-    );
-
-    if (ctx.modifiedOnly && searchSettings.profiles.empty())
-      return;
-    if (searchSettings.profiles.empty()) {
-      profilesCard->addChild(
-          ui::label({
-              .text = "No custom search profiles defined.",
-              .fontSize = Style::fontSizeCaption * ctx.scale,
-              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-          })
-      );
-    } else {
-      for (const auto& profile : searchSettings.profiles) {
+      if (!searchSettings.exclusions.empty()) {
         addPreferenceRow(
-            *profilesCard, ctx,
+            *exclusionsCard, ctx,
             {
-                .title = profile.name,
-                .subtitle = std::format(
-                    "{} included path{} · {} excluded", profile.included.size(),
-                    profile.included.size() == 1 ? "" : "s", profile.excluded.size()
-                ),
-                .control = ui::row(
-                    {.align = FlexAlign::Center, .gap = Style::spaceXs * ctx.scale},
-                    ui::button({
-                        .glyph = "edit",
-                        .glyphSize = Style::fontSizeCaption * ctx.scale,
-                        .variant = ButtonVariant::Ghost,
-                        .tooltip = "Edit custom search profile",
-                        .minWidth = Style::controlHeightSm * ctx.scale,
-                        .minHeight = Style::controlHeightSm * ctx.scale,
-                        .padding = Style::spaceXs * ctx.scale,
-                        .radius = Style::scaledRadiusSm(ctx.scale),
-                        .onClick =
-                            [edit = ctx.editCustomSearch, profile] {
-                              if (edit)
-                                edit(profile);
-                            },
-                    }),
-                    ui::button({
-                        .glyph = "trash",
-                        .glyphSize = Style::fontSizeCaption * ctx.scale,
-                        .variant = ButtonVariant::Ghost,
-                        .tooltip = "Remove custom search profile",
-                        .minWidth = Style::controlHeightSm * ctx.scale,
-                        .minHeight = Style::controlHeightSm * ctx.scale,
-                        .padding = Style::spaceXs * ctx.scale,
-                        .radius = Style::scaledRadiusSm(ctx.scale),
-                        .onClick =
-                            [mutateSearch = ctx.mutateSearch, profile] {
-                              mutateSearch([profile](FileManagerSettings& settings) {
-                                return settings.editCustomSearch(profile, std::nullopt);
-                              });
-                            },
-                    })
-                ),
+                .title = "Clear global exclusions",
+                .subtitle = "Remove all globally excluded search paths.",
+                .control = ui::button({
+                    .text = "Clear Exclusions",
+                    .fontSize = Style::fontSizeCaption * ctx.scale,
+                    .variant = ButtonVariant::Default,
+                    .minHeight = Style::controlHeightSm * ctx.scale,
+                    .paddingV = Style::spaceXs * ctx.scale,
+                    .paddingH = Style::spaceSm * ctx.scale,
+                    .radius = Style::scaledRadiusSm(ctx.scale),
+                    .onClick =
+                        [mutateSearch = ctx.mutateSearch] {
+                          mutateSearch([](FileManagerSettings& settings) { return settings.saveSearchExclusions({}); });
+                        },
+                }),
                 .scale = ctx.scale,
             },
             0.F, true
         );
       }
+    }
+
+    // 4. Custom Search Scopes
+    auto* profilesCard = addPreferenceCard(parent, "Custom Search Scopes", "folder-search", ctx.scale, ctx.cards);
+    addPreferenceRow(
+        *profilesCard, ctx,
+        {
+            .title = "Named search scopes",
+            .subtitle = "Configure custom included paths, per-scope exclusions, and root cross-mount options.",
+            .control = ui::row(
+                {.align = FlexAlign::Center, .gap = Style::spaceXs * ctx.scale},
+                ui::button({
+                    .text = "New Scope…",
+                    .fontSize = Style::fontSizeCaption * ctx.scale,
+                    .variant = ButtonVariant::Default,
+                    .minHeight = Style::controlHeightSm * ctx.scale,
+                    .paddingV = Style::spaceXs * ctx.scale,
+                    .paddingH = Style::spaceSm * ctx.scale,
+                    .radius = Style::scaledRadiusSm(ctx.scale),
+                    .onClick =
+                        [edit = ctx.editCustomSearch] {
+                          if (edit)
+                            edit(std::nullopt);
+                        },
+                }),
+                ui::button({
+                    .text = "Manage Scopes…",
+                    .fontSize = Style::fontSizeCaption * ctx.scale,
+                    .variant = ButtonVariant::Default,
+                    .minHeight = Style::controlHeightSm * ctx.scale,
+                    .paddingV = Style::spaceXs * ctx.scale,
+                    .paddingH = Style::spaceSm * ctx.scale,
+                    .radius = Style::scaledRadiusSm(ctx.scale),
+                    .onClick =
+                        [manage = ctx.manageCustomSearches] {
+                          if (manage)
+                            manage();
+                        },
+                })
+            ),
+            .scale = ctx.scale,
+        },
+        0.F, !searchSettings.profiles.empty()
+    );
+
+    if (!ctx.modifiedOnly || !searchSettings.profiles.empty()) {
+      if (searchSettings.profiles.empty()) {
+        profilesCard->addChild(
+            ui::label({
+                .text = "No custom search scopes defined.",
+                .fontSize = Style::fontSizeCaption * ctx.scale,
+                .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+            })
+        );
+      } else {
+        for (const auto& profile : searchSettings.profiles) {
+          std::string subtitle = std::format(
+              "{} included path{} · {} excluded", profile.included.size(), profile.included.size() == 1 ? "" : "s",
+              profile.excluded.size()
+          );
+          if (explicitlyIncludesRoot(profile.included))
+            subtitle += profile.includeMounts ? " · Crosses mounts from /" : " · Single filesystem from /";
+          addPreferenceRow(
+              *profilesCard, ctx,
+              {
+                  .title = profile.name,
+                  .subtitle = std::move(subtitle),
+                  .control = ui::row(
+                      {.align = FlexAlign::Center, .gap = Style::spaceXs * ctx.scale},
+                      ui::button({
+                          .glyph = "edit",
+                          .glyphSize = Style::fontSizeCaption * ctx.scale,
+                          .variant = ButtonVariant::Ghost,
+                          .tooltip = "Edit custom search scope",
+                          .minWidth = Style::controlHeightSm * ctx.scale,
+                          .minHeight = Style::controlHeightSm * ctx.scale,
+                          .padding = Style::spaceXs * ctx.scale,
+                          .radius = Style::scaledRadiusSm(ctx.scale),
+                          .onClick =
+                              [edit = ctx.editCustomSearch, profile] {
+                                if (edit)
+                                  edit(profile);
+                              },
+                      }),
+                      ui::button({
+                          .glyph = "trash",
+                          .glyphSize = Style::fontSizeCaption * ctx.scale,
+                          .variant = ButtonVariant::Ghost,
+                          .tooltip = "Remove custom search scope",
+                          .minWidth = Style::controlHeightSm * ctx.scale,
+                          .minHeight = Style::controlHeightSm * ctx.scale,
+                          .padding = Style::spaceXs * ctx.scale,
+                          .radius = Style::scaledRadiusSm(ctx.scale),
+                          .onClick =
+                              [mutateSearch = ctx.mutateSearch, profile] {
+                                mutateSearch([profile](FileManagerSettings& settings) {
+                                  return settings.editCustomSearch(profile, std::nullopt);
+                                });
+                              },
+                      })
+                  ),
+                  .scale = ctx.scale,
+              },
+              0.F, true
+          );
+        }
+      }
+    }
+
+    // 5. Search Results Presentation (shared ConfigureView editor)
+    using Field = FileDialogSortField;
+    constexpr std::array<FileColumn, 5> searchColumns{
+        FileColumn::Name, kSearchLocationSlot, FileColumn::Size, FileColumn::Modified, FileColumn::Type,
+    };
+    const auto searchView = ctx.settings.loadSearchView();
+    buildConfigureView(
+        parent, ctx,
+        {
+            .view = searchView,
+            .sortFields = {Field::Name, Field::Size, Field::Type, Field::Modified, Field::Location},
+            .columnLabels = kSearchFileColumnLabels,
+            .availableColumns = searchColumns,
+            .includeShowHidden = false,
+            .extraViewModified = ctx.settings.hasPreferenceKey({"files", "search_thumbnail_policy"}),
+            .keyPath = [](std::string_view key) { return FileManagerSettings::searchViewKey(key); },
+            .edit =
+                [mutate = ctx.mutate](auto update) {
+                  mutate([&](FileManagerSettings& settings) {
+                    const auto previous = settings.loadSearchView();
+                    auto next = previous;
+                    update(next);
+                    return settings.saveSearchView(next, previous);
+                  });
+                },
+            .editWidths =
+                [mutate = ctx.mutate, widths = searchView.widths](auto update) {
+                  mutate([&](FileManagerSettings& settings) {
+                    const auto previous = settings.loadSearchView();
+                    auto next = previous;
+                    next.widths = widths;
+                    update(next.widths);
+                    return settings.saveSearchView(next, previous);
+                  });
+                },
+            .resetWidths =
+                [mutate = ctx.mutate] {
+                  mutate([](FileManagerSettings& settings) {
+                    return settings.reset({"files", "search_column_widths"});
+                  });
+                },
+            .appendViewRows =
+                [&ctx](Flex& card) {
+                  choicePreference(
+                      card, ctx, "Generate thumbnails", "Control where thumbnails are generated for search results.",
+                      {"files", "search_thumbnail_policy"}, {"Never", "Local Filesystems Only", "All Filesystems"},
+                      {ThumbnailPolicy::Never, ThumbnailPolicy::Local, ThumbnailPolicy::All},
+                      ctx.settings.searchThumbnailPolicy(), &FileManagerSettings::setSearchThumbnailPolicy
+                  );
+                },
+        },
+        "Search Results Presentation"
+    );
+
+    if (ctx.settings.hasPreferenceKey({"files", "search_view_scale"})) {
+      auto& legacyCard = *addPreferenceCard(parent, "Legacy Search Scale", "zoom-in", ctx.scale, ctx.cards);
+      addPreferenceRow(
+          legacyCard, ctx,
+          {
+              .title = "Shared search fallback scale",
+              .subtitle = "Used when a search list or grid scale has no separate default.",
+              .control = ui::label({.text = std::format("{:.0f}%", ctx.settings.loadViewScale(1.0F, true) * 100.0F)}),
+              .scale = ctx.scale,
+              .showReset = true,
+              .onReset = [mutate = ctx.mutate] {
+                mutate([](FileManagerSettings& settings) { return settings.reset({"files", "search_view_scale"}); });
+              },
+          }
+      );
+    }
+
+    // 6. Search History
+    const bool showHistoryCard = !ctx.modifiedOnly
+        || ctx.settings.hasPreferenceKey({"files", "search_history_enabled"})
+        || ctx.settings.hasPreferenceKey({"files", "search_history_retention"});
+    if (showHistoryCard) {
+      auto& historyCard = *addPreferenceCard(parent, "Search History", "history", ctx.scale, ctx.cards);
+      const bool historyEnabled = ctx.settings.searchHistoryEnabled();
+      togglePreference(
+          historyCard, ctx, "Record search history",
+          "Remember recent search queries for quick recall. Administrator Mode searches are never recorded.",
+          {"files", "search_history_enabled"}, historyEnabled, &FileManagerSettings::setSearchHistoryEnabled
+      );
+      choicePreference(
+          historyCard, ctx, "Keep search history for", {}, {"files", "search_history_retention"},
+          {"7 days", "30 days", "90 days", "Indefinitely"},
+          {RecentRetention::Days7, RecentRetention::Days30, RecentRetention::Days90, RecentRetention::Indefinite},
+          ctx.settings.searchHistoryRetention(), &FileManagerSettings::setSearchHistoryRetention, historyEnabled
+      );
+      addPreferenceRow(
+          historyCard, ctx,
+          {
+              .title = "Clear search history",
+              .subtitle = "Remove all saved search queries across Files windows.",
+              .control = ui::button({
+                  .text = "Clear History",
+                  .fontSize = Style::fontSizeCaption * ctx.scale,
+                  .variant = ButtonVariant::Default,
+                  .minHeight = Style::controlHeightSm * ctx.scale,
+                  .paddingV = Style::spaceXs * ctx.scale,
+                  .paddingH = Style::spaceSm * ctx.scale,
+                  .radius = Style::scaledRadiusSm(ctx.scale),
+                  .onClick =
+                      [clear = ctx.clearSearchHistory, status = ctx.showStatus] {
+                        const bool ok = clear && clear();
+                        if (status)
+                          status(ok ? "Search history cleared" : "Could not clear search history", !ok);
+                      },
+              }),
+              .scale = ctx.scale,
+          }
+      );
     }
   }
 

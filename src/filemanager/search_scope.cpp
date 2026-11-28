@@ -73,6 +73,30 @@ namespace filemanager {
         return Kind::Local;
       return Kind::Other;
     }
+
+    bool removableMountHeuristic(const fs::path& target, std::string_view type) {
+      if (type == "iso9660" || type == "udf")
+        return true;
+      return under("/media", target) || under("/run/media", target);
+    }
+
+    bool sysfsRemovableDevice(std::string_view device) {
+      if (device.empty())
+        return false;
+      const auto readFlag = [](const fs::path& sysfsPath) -> std::optional<bool> {
+        std::ifstream file(sysfsPath);
+        char flag = '\0';
+        if (!(file >> flag))
+          return std::nullopt;
+        return flag == '1';
+      };
+      const fs::path base = fs::path("/sys/dev/block") / device;
+      if (const auto direct = readFlag(base / "removable"))
+        return *direct;
+      if (const auto parent = readFlag(base / ".." / "removable"))
+        return *parent;
+      return false;
+    }
   } // namespace
 
   std::string trimSearchText(std::string_view text) {
@@ -106,7 +130,8 @@ namespace filemanager {
     return std::ranges::any_of(paths, [](const auto& path) { return path.native() == "/"; });
   }
 
-  std::vector<SearchMount> readSearchMounts(std::istream& input) {
+  std::vector<SearchMount>
+  readSearchMounts(std::istream& input, const std::function<bool(const SearchMount&)>& isRemovable) {
     std::vector<SearchMount> mounts;
     for (std::string line; std::getline(input, line);) {
       std::istringstream fields(line);
@@ -118,8 +143,13 @@ namespace filemanager {
       if (!(fields >> type >> source))
         continue;
       const auto target = fs::path(unescapeMountField(path));
-      if (validSearchLocation(target))
-        mounts.push_back({target, unescapeMountField(root), std::move(device), mountKind(type, source)});
+      if (validSearchLocation(target)) {
+        const auto kind = mountKind(type, source);
+        SearchMount mount{target, unescapeMountField(root), std::move(device), kind, false};
+        if (kind == Kind::Local)
+          mount.removable = isRemovable ? isRemovable(mount) : removableMountHeuristic(target, type);
+        mounts.push_back(std::move(mount));
+      }
     }
     // Keep the innermost mount at a stacked mount point.
     std::ranges::reverse(mounts);
@@ -130,7 +160,9 @@ namespace filemanager {
 
   std::vector<SearchMount> discoverSearchMounts() {
     std::ifstream input("/proc/self/mountinfo");
-    return readSearchMounts(input);
+    return readSearchMounts(input, [](const SearchMount& mount) {
+      return sysfsRemovableDevice(mount.device) || removableMountHeuristic(mount.path, {});
+    });
   }
 
   bool searchPathExcluded(const SearchPlan& plan, const fs::path& path) {
@@ -239,7 +271,8 @@ namespace filemanager {
 
   SearchPlan resolveSearchScope(
       const SearchSelection& selection, const fs::path& current, const fs::path& home, const CustomSearch* profile,
-      const SearchLocations& globalExclusions, const std::vector<SearchMount>& mounts, bool followSymlinks
+      const SearchLocations& globalExclusions, const std::vector<SearchMount>& mounts, bool followSymlinks,
+      const GlobalSearchPolicy& globalPolicy
   ) {
     using enum SearchScope;
     SearchPlan plan;
@@ -314,15 +347,25 @@ namespace filemanager {
       add(home);
       break;
     case Local:
-    case All:
+    case All: {
       add(home);
-      if (selection.includeSystem)
+      const bool effectiveIncludeSystem = selection.includeSystemExplicit
+          ? selection.includeSystem
+          : (selection.includeSystem || globalPolicy.includeSystem);
+      if (effectiveIncludeSystem)
         add("/");
       for (const auto& mount : mounts) {
-        if (mount.path != "/" && (mount.kind == Kind::Local || (selection.scope == All && mount.kind == Kind::Network)))
+        if (mount.path == "/")
+          continue;
+        if (mount.kind == Kind::Local) {
+          if (mount.removable ? globalPolicy.includeRemovable : globalPolicy.includeInternal)
+            add(mount.path);
+        } else if (selection.scope == All && mount.kind == Kind::Network && globalPolicy.includeNetwork) {
           add(mount.path);
+        }
       }
       break;
+    }
     case Custom:
       if (profile) {
         for (const auto& path : profile->included)

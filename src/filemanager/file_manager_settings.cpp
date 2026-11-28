@@ -183,7 +183,12 @@ namespace filemanager {
         return std::ranges::any_of(*table, [](const auto& entry) { return !entry.second.as_table()->empty(); });
       return !table->empty();
     }
-    if (path.size() == 2 && path[0] == "files" && (path[1] == "list_view_scale" || path[1] == "grid_view_scale"))
+    if (path.size() == 2
+        && path[0] == "files"
+        && (path[1] == "list_view_scale"
+            || path[1] == "grid_view_scale"
+            || path[1] == "search_list_view_scale"
+            || path[1] == "search_grid_view_scale"))
       return value != nullptr;
     const auto* defaultValue = preferenceDefault(path);
     return value && (!defaultValue || !matchesDefault(*value, *defaultValue));
@@ -284,6 +289,13 @@ namespace filemanager {
         if (key.size() == 2 && key[0] == "files" && (key[1] == "list_view_scale" || key[1] == "grid_view_scale")) {
           const auto proposed = toml::parse("value = " + *value)["value"].value_or(1.0);
           if (std::abs(proposed - current.config.merged["files"]["view_scale"].value_or(1.0)) < 0.000001)
+            value.reset();
+        }
+        if (key.size() == 2
+            && key[0] == "files"
+            && (key[1] == "search_list_view_scale" || key[1] == "search_grid_view_scale")) {
+          const auto proposed = toml::parse("value = " + *value)["value"].value_or(1.0);
+          if (std::abs(proposed - current.config.merged["files"]["search_view_scale"].value_or(1.0)) < 0.000001)
             value.reset();
         }
         if (const auto* defaultValue = preferenceDefault(key); value && defaultValue) {
@@ -399,13 +411,169 @@ namespace filemanager {
     return save({{{"files", "search_default_mode"}, literal(std::string(searchModeToConfig(mode)))}});
   }
 
+  SearchScope FileManagerSettings::searchDefaultScope() const {
+    const auto value = m_preferences["files"]["search_default_scope"].value_or<std::string_view>("recursive");
+    if (value == "folder")
+      return SearchScope::Folder;
+    if (value == "home")
+      return SearchScope::Home;
+    if (value == "local")
+      return SearchScope::Local;
+    if (value == "all")
+      return SearchScope::All;
+    if (value == "custom")
+      return SearchScope::Custom;
+    return SearchScope::Recursive;
+  }
+
+  bool FileManagerSettings::setSearchDefaultScope(SearchScope scope) {
+    std::string_view key = "recursive";
+    switch (scope) {
+    case SearchScope::Recursive:
+      key = "recursive";
+      break;
+    case SearchScope::Folder:
+      key = "folder";
+      break;
+    case SearchScope::Home:
+      key = "home";
+      break;
+    case SearchScope::Local:
+      key = "local";
+      break;
+    case SearchScope::All:
+      key = "all";
+      break;
+    case SearchScope::Custom:
+      key = "custom";
+      break;
+    }
+    return save({{{"files", "search_default_scope"}, literal(std::string(key))}});
+  }
+
+  std::string FileManagerSettings::searchDefaultCustomScope() const {
+    return std::string(m_preferences["files"]["search_default_custom_scope"].value_or<std::string_view>(""));
+  }
+
+  bool FileManagerSettings::setSearchDefaultCustomScope(std::string_view name) {
+    return save({{{"files", "search_default_custom_scope"}, literal(std::string(name))}});
+  }
+
+  bool FileManagerSettings::searchGlobalIncludeSystem() const {
+    return m_preferences["files"]["search_global_include_system"].value_or(false);
+  }
+
+  bool FileManagerSettings::setSearchGlobalIncludeSystem(bool include) {
+    return save({{{"files", "search_global_include_system"}, literal(include)}});
+  }
+
+  bool FileManagerSettings::searchGlobalIncludeInternal() const {
+    return m_preferences["files"]["search_global_include_internal"].value_or(true);
+  }
+
+  bool FileManagerSettings::setSearchGlobalIncludeInternal(bool include) {
+    return save({{{"files", "search_global_include_internal"}, literal(include)}});
+  }
+
+  bool FileManagerSettings::searchGlobalIncludeRemovable() const {
+    return m_preferences["files"]["search_global_include_removable"].value_or(true);
+  }
+
+  bool FileManagerSettings::setSearchGlobalIncludeRemovable(bool include) {
+    return save({{{"files", "search_global_include_removable"}, literal(include)}});
+  }
+
+  bool FileManagerSettings::searchGlobalIncludeNetwork() const {
+    return m_preferences["files"]["search_global_include_network"].value_or(true);
+  }
+
+  bool FileManagerSettings::setSearchGlobalIncludeNetwork(bool include) {
+    return save({{{"files", "search_global_include_network"}, literal(include)}});
+  }
+
+  GlobalSearchPolicy FileManagerSettings::globalSearchPolicy() const {
+    return {
+        .includeSystem = searchGlobalIncludeSystem(),
+        .includeInternal = searchGlobalIncludeInternal(),
+        .includeRemovable = searchGlobalIncludeRemovable(),
+        .includeNetwork = searchGlobalIncludeNetwork(),
+    };
+  }
+
+  ThumbnailPolicy FileManagerSettings::searchThumbnailPolicy() const {
+    const auto policy = m_preferences["files"]["search_thumbnail_policy"].value_or<std::string_view>("local");
+    if (policy == "never")
+      return ThumbnailPolicy::Never;
+    if (policy == "all")
+      return ThumbnailPolicy::All;
+    return ThumbnailPolicy::Local;
+  }
+
+  bool FileManagerSettings::setSearchThumbnailPolicy(ThumbnailPolicy policy) {
+    const std::string value = policy == ThumbnailPolicy::Never ? "never"
+        : policy == ThumbnailPolicy::All                       ? "all"
+                                                               : "local";
+    return save({{{"files", "search_thumbnail_policy"}, literal(value)}});
+  }
+
+  bool FileManagerSettings::searchHistoryEnabled() const {
+    return m_preferences["files"]["search_history_enabled"].value_or(true);
+  }
+
+  bool FileManagerSettings::setSearchHistoryEnabled(bool enabled) {
+    return save({{{"files", "search_history_enabled"}, literal(enabled)}});
+  }
+
+  RecentRetention FileManagerSettings::searchHistoryRetention() const {
+    const auto value = m_preferences["files"]["search_history_retention"].value_or<std::string_view>("30d");
+    if (value == "7d")
+      return RecentRetention::Days7;
+    if (value == "90d")
+      return RecentRetention::Days90;
+    if (value == "indefinite")
+      return RecentRetention::Indefinite;
+    return RecentRetention::Days30;
+  }
+
+  bool FileManagerSettings::setSearchHistoryRetention(RecentRetention retention) {
+    const std::string_view key = retention == RecentRetention::Days7 ? "7d"
+        : retention == RecentRetention::Days90                       ? "90d"
+        : retention == RecentRetention::Indefinite                   ? "indefinite"
+                                                                     : "30d";
+    return save({{{"files", "search_history_retention"}, literal(std::string(key))}});
+  }
+
+  ConfigKeyPath FileManagerSettings::searchViewKey(std::string_view key) {
+    if (key == "grid_view")
+      return {"files", "search_grid_view"};
+    if (key == "folders_first")
+      return {"files", "search_folders_first"};
+    if (key == "hidden_last")
+      return {"files", "search_hidden_last"};
+    if (key == "sort_field")
+      return {"files", "search_sort_field"};
+    if (key == "sort_descending")
+      return {"files", "search_sort_descending"};
+    if (key == "list_view_scale")
+      return {"files", "search_list_view_scale"};
+    if (key == "grid_view_scale")
+      return {"files", "search_grid_view_scale"};
+    if (key == "list_column_layout")
+      return {"files", "search_column_layout"};
+    if (key == "list_column_widths")
+      return {"files", "search_column_widths"};
+    if (key == "list_side_padding")
+      return {"files", "search_list_side_padding"};
+    return {"files", std::string(key)};
+  }
+
   FileViewSettings FileManagerSettings::loadFileView(bool search) const {
     const auto files = m_preferences["files"];
     return {
         .gridMode = files[search ? "search_grid_view" : "grid_view"].value_or(false),
         .showHidden = files["show_hidden"].value_or(false),
-        .foldersFirst = files["folders_first"].value_or(true),
-        .hiddenLast = files["hidden_last"].value_or(true),
+        .foldersFirst = files[search ? "search_folders_first" : "folders_first"].value_or(true),
+        .hiddenLast = files[search ? "search_hidden_last" : "hidden_last"].value_or(true),
         .sortField = static_cast<FileDialogSortField>(
             files[search ? "search_sort_field" : "sort_field"].value_or(std::int64_t{0})
         ),
@@ -423,9 +591,10 @@ namespace filemanager {
         changes.emplace_back(ConfigKeyPath{"files", std::move(key)}, literal(next));
     };
     add(search ? "search_grid_view" : "grid_view", settings.gridMode, previous.gridMode);
-    add("show_hidden", settings.showHidden, previous.showHidden);
-    add("folders_first", settings.foldersFirst, previous.foldersFirst);
-    add("hidden_last", settings.hiddenLast, previous.hiddenLast);
+    if (!search)
+      add("show_hidden", settings.showHidden, previous.showHidden);
+    add(search ? "search_folders_first" : "folders_first", settings.foldersFirst, previous.foldersFirst);
+    add(search ? "search_hidden_last" : "hidden_last", settings.hiddenLast, previous.hiddenLast);
     add(search ? "search_sort_field" : "sort_field", static_cast<std::int64_t>(settings.sortField),
         static_cast<std::int64_t>(previous.sortField));
     add(search ? "search_sort_descending" : "sort_descending", settings.sortOrder == FileDialogSortOrder::Descending,
@@ -463,6 +632,19 @@ namespace filemanager {
     std::string viewLiteral(float value) { return std::format("{:.6f}", value); }
     std::string viewLiteral(bool value) { return literal(value); }
 
+    void readSearchViewField(toml::node_view<const toml::node> node, FileColumnLayout& layout) {
+      if (const auto value = node.value_exact<std::string_view>())
+        parseSearchFileColumnLayout(*value, layout);
+    }
+
+    void readSearchViewField(toml::node_view<const toml::node> node, auto& field) { readViewField(node, field); }
+
+    std::string searchViewLiteral(const FileColumnLayout& columns) {
+      return literal(serializeSearchFileColumnLayout(columns));
+    }
+
+    std::string searchViewLiteral(const auto& value) { return viewLiteral(value); }
+
     TabViewState readDirectoryView(const toml::table& preferences, std::string_view id) {
       const auto files = preferences["files"];
       const auto folder = files["folder_views"][id];
@@ -472,6 +654,18 @@ namespace filemanager {
         readViewField(files[key], view.*member);
         if (!id.empty())
           readViewField(folder[key], view.*member);
+      });
+      return view;
+    }
+
+    TabViewState readSearchView(const toml::table& preferences) {
+      const auto files = preferences["files"];
+      TabViewState view;
+      view.columns = kDefaultSearchColumnLayout;
+      view.gridScale = view.viewScale = files["search_view_scale"].value_or(1.0F);
+      visitSearchViewFields([&](auto key, auto member) {
+        const auto mapped = FileManagerSettings::searchViewKey(key);
+        readSearchViewField(files[mapped.back()], view.*member);
       });
       return view;
     }
@@ -508,6 +702,17 @@ namespace filemanager {
 
   TabViewState FileManagerSettings::loadDirectoryView(std::string_view overrideId) const {
     return readDirectoryView(m_preferences, overrideId);
+  }
+
+  TabViewState FileManagerSettings::loadSearchView() const { return readSearchView(m_preferences); }
+
+  bool FileManagerSettings::saveSearchView(const TabViewState& next, const TabViewState& previous) {
+    std::vector<Change> changes;
+    visitSearchViewFields([&](auto key, auto member) {
+      if (!sameViewField(next.*member, previous.*member))
+        changes.emplace_back(searchViewKey(key), searchViewLiteral(next.*member));
+    });
+    return save(std::move(changes));
   }
 
   std::string FileManagerSettings::folderViewId(const toml::table& preferences, const fs::path& directory) {

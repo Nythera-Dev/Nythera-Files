@@ -49,6 +49,19 @@ namespace filemanager {
     visit("list_side_padding", &TabViewState::sidePadding);
   }
 
+  inline void visitSearchViewFields(auto&& visit) {
+    visit("grid_view", &TabViewState::gridMode);
+    visit("folders_first", &TabViewState::foldersFirst);
+    visit("hidden_last", &TabViewState::hiddenLast);
+    visit("sort_field", &TabViewState::sortField);
+    visit("sort_descending", &TabViewState::sortOrder);
+    visit("list_view_scale", &TabViewState::viewScale);
+    visit("grid_view_scale", &TabViewState::gridScale);
+    visit("list_column_layout", &TabViewState::columns);
+    visit("list_column_widths", &TabViewState::widths);
+    visit("list_side_padding", &TabViewState::sidePadding);
+  }
+
   inline bool sameViewField(const FileColumnLayout& a, const FileColumnLayout& b) {
     return a.order == b.order && a.visible == b.visible;
   }

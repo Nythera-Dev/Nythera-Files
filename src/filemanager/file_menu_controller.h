@@ -65,6 +65,7 @@ namespace filemanager {
       std::function<bool(int)> activateArchiveAction;
       std::function<bool(const ContextMenuControlEntry&)> activateSearchScopeEntry;
       std::function<bool(const ContextMenuControlEntry&)> activateSearchFilterEntry;
+      std::function<bool(const ContextMenuControlEntry&)> activateSearchHistoryEntry;
       std::function<void(SearchMode)> selectSearchMode;
       std::function<void(TabId, std::optional<std::filesystem::path>)> enterAdministratorMode;
       std::function<void(bool verify)> showChecksumDialog;

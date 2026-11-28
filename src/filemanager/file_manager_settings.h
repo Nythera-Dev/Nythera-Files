@@ -125,6 +125,31 @@ namespace filemanager {
     [[nodiscard]] SearchMode searchDefaultMode() const;
     [[nodiscard]] bool setSearchDefaultMode(SearchMode mode);
 
+    // Stage 3C: Search defaults, global inclusion policy, search presentation, and history
+    [[nodiscard]] SearchScope searchDefaultScope() const;
+    [[nodiscard]] bool setSearchDefaultScope(SearchScope scope);
+    [[nodiscard]] std::string searchDefaultCustomScope() const;
+    [[nodiscard]] bool setSearchDefaultCustomScope(std::string_view name);
+    [[nodiscard]] bool searchGlobalIncludeSystem() const;
+    [[nodiscard]] bool setSearchGlobalIncludeSystem(bool include);
+    [[nodiscard]] bool searchGlobalIncludeInternal() const;
+    [[nodiscard]] bool setSearchGlobalIncludeInternal(bool include);
+    [[nodiscard]] bool searchGlobalIncludeRemovable() const;
+    [[nodiscard]] bool setSearchGlobalIncludeRemovable(bool include);
+    [[nodiscard]] bool searchGlobalIncludeNetwork() const;
+    [[nodiscard]] bool setSearchGlobalIncludeNetwork(bool include);
+    [[nodiscard]] GlobalSearchPolicy globalSearchPolicy() const;
+    [[nodiscard]] ThumbnailPolicy searchThumbnailPolicy() const;
+    [[nodiscard]] bool setSearchThumbnailPolicy(ThumbnailPolicy policy);
+    [[nodiscard]] bool searchHistoryEnabled() const;
+    [[nodiscard]] bool setSearchHistoryEnabled(bool enabled);
+    [[nodiscard]] RecentRetention searchHistoryRetention() const;
+    [[nodiscard]] bool setSearchHistoryRetention(RecentRetention retention);
+
+    [[nodiscard]] static nythera::config::ConfigKeyPath searchViewKey(std::string_view key);
+    [[nodiscard]] TabViewState loadSearchView() const;
+    [[nodiscard]] bool saveSearchView(const TabViewState& next, const TabViewState& previous);
+
     [[nodiscard]] FileViewSettings loadFileView(bool search = false) const;
     [[nodiscard]] bool
     saveFileView(const FileViewSettings& settings, const FileViewSettings& previous, bool search = false);

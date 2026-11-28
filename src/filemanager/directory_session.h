@@ -124,7 +124,7 @@ namespace filemanager {
     void setSearchMode(SearchMode mode);
     void configureSearchScope(
         SearchSelection selection, std::optional<CustomSearch> profile, SearchLocations excluded,
-        SearchOptions standard = {}
+        SearchOptions standard = {}, GlobalSearchPolicy globalPolicy = {}
     );
     [[nodiscard]] SearchOptions searchOptions() const noexcept {
       return m_searchProfile ? m_searchProfile->options : m_standardSearchOptions;
@@ -252,6 +252,7 @@ namespace filemanager {
     SearchMode m_selectedSearchMode = SearchMode::Contiguous;
     SearchSelection m_searchSelection;
     SearchOptions m_standardSearchOptions;
+    GlobalSearchPolicy m_globalSearchPolicy;
     std::optional<CustomSearch> m_searchProfile;
     SearchLocations m_globalSearchExclusions;
     bool m_searchOpen = false;

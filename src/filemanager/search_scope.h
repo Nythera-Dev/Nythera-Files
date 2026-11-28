@@ -38,7 +38,16 @@ namespace filemanager {
     SearchScope scope = SearchScope::Recursive;
     bool includeSystem = false;
     std::string profile;
+    bool includeSystemExplicit = false;
     bool operator==(const SearchSelection&) const = default;
+  };
+
+  struct GlobalSearchPolicy {
+    bool includeSystem = false;
+    bool includeInternal = true;
+    bool includeRemovable = true;
+    bool includeNetwork = true;
+    bool operator==(const GlobalSearchPolicy&) const = default;
   };
 
   struct SearchMount {
@@ -47,6 +56,7 @@ namespace filemanager {
     std::filesystem::path filesystemPath;
     std::string device;
     Kind kind;
+    bool removable = false;
   };
 
   struct SearchRoot {
@@ -80,7 +90,8 @@ namespace filemanager {
   [[nodiscard]] bool validSearchLocation(const std::filesystem::path& path);
   [[nodiscard]] bool validCustomSearchName(std::string_view name);
   [[nodiscard]] bool explicitlyIncludesRoot(const SearchLocations& paths);
-  [[nodiscard]] std::vector<SearchMount> readSearchMounts(std::istream& input);
+  [[nodiscard]] std::vector<SearchMount>
+  readSearchMounts(std::istream& input, const std::function<bool(const SearchMount&)>& isRemovable = {});
   [[nodiscard]] std::vector<SearchMount> discoverSearchMounts();
   [[nodiscard]] bool searchPathExcluded(const SearchPlan& plan, const std::filesystem::path& path);
   [[nodiscard]] int openSearchDescendant(int root, const char* relative, unsigned long flags);
@@ -113,7 +124,7 @@ namespace filemanager {
   [[nodiscard]] SearchPlan resolveSearchScope(
       const SearchSelection& selection, const std::filesystem::path& current, const std::filesystem::path& home,
       const CustomSearch* profile, const SearchLocations& globalExclusions, const std::vector<SearchMount>& mounts,
-      bool followSymlinks = false
+      bool followSymlinks = false, const GlobalSearchPolicy& globalPolicy = {}
   );
 
 } // namespace filemanager
