@@ -1029,16 +1029,13 @@ namespace filemanager {
     else {
       if (!targetIsDir && caps.canLaunchApps && canOpenTarget) {
         m_launcher.appendOpenWithEntries(session.entries()[index], entries);
-#ifdef NYTHERA_FILES_ARCHIVES
-        if (!tab.administratorBrowsing && !session.entries()[index].isSymlink) {
-          const auto format = archive_backend::formatFromName(session.entries()[index].name);
-          if (format && std::ranges::any_of(archive_backend::capabilities(), [&](const auto& cap) {
-                return cap.format == *format && cap.extract;
-              })) {
-            entries.front() = {.id = menu_id::kOpen, .label = "Open", .actionGlyph = "folder-open"};
-          }
+        if (canBrowseArchive(tab, session.entries()[index])) {
+          entries.front() = {.id = menu_id::kOpen, .label = "Open", .actionGlyph = "folder-open"};
+          entries.insert(
+              entries.begin() + 1,
+              {.id = menu_id::kBrowseArchive, .label = "Browse Archive in Files", .actionGlyph = "archive"}
+          );
         }
-#endif
       } else if (!targetIsDir) {
         entries.insert(
             entries.begin() + 1,
@@ -1488,6 +1485,11 @@ namespace filemanager {
       }
       if (m_contextMenuTarget)
         m_launcher.openApplicationChooser(*m_contextMenuTarget);
+      return true;
+    }
+    if (entry.id == menu_id::kBrowseArchive) {
+      if (m_contextMenuTarget && m_callbacks.browseArchive)
+        m_callbacks.browseArchive(*m_contextMenuTarget);
       return true;
     }
     if (entry.id == menu_id::kOpen) {

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "filemanager/integration_preferences.h"
+
 #include <algorithm>
 #include <array>
 #include <filesystem>
@@ -14,8 +16,6 @@
 
 namespace filemanager::external_tools {
 
-  enum class Tool { Terminal, DiskUsage, Compare };
-
   using App = std::shared_ptr<GDesktopAppInfo>;
 
   inline App takeApp(GDesktopAppInfo* owned) { return owned ? App(owned, g_object_unref) : App{}; }
@@ -23,6 +23,7 @@ namespace filemanager::external_tools {
   struct Choice {
     App app;
     std::string desktopAction;
+    std::string customCommand;
   };
 
   struct Applications {
@@ -101,6 +102,52 @@ namespace filemanager::external_tools {
     return false;
   }
 
+  inline bool archiveMime(std::string_view mime) {
+    constexpr std::array types{
+        "application/zip",
+        "application/x-7z-compressed",
+        "application/x-rar",
+        "application/vnd.rar",
+        "application/x-tar",
+        "application/gzip",
+        "application/x-gzip",
+        "application/x-compressed-tar",
+        "application/x-xz-compressed-tar",
+        "application/x-bzip-compressed-tar",
+        "application/x-zstd-compressed-tar",
+        "application/x-xz",
+        "application/x-bzip",
+        "application/x-bzip2",
+        "application/zstd",
+        "application/x-lzma",
+        "application/x-lzma-compressed-tar",
+        "application/x-lzip",
+        "application/x-lz4",
+        "application/x-cpio",
+        "application/x-archive",
+        "application/x-ar",
+        "application/x-lha",
+        "application/x-zoo",
+        "application/x-compress",
+        "application/x-iso9660-image",
+        "application/java-archive",
+    };
+    if (mime.empty())
+      return false;
+    const std::string candidate(mime);
+    return std::ranges::find(types, mime) != types.end()
+        || std::ranges::any_of(types, [&](const char* type) { return g_content_type_equals(candidate.c_str(), type); });
+  }
+
+  inline bool handlesMime(GAppInfo* app, const char* mime) {
+    if (!mime || !*mime)
+      return false;
+    for (auto type = g_app_info_get_supported_types(app); type && *type; ++type)
+      if (g_content_type_is_a(mime, *type))
+        return true;
+    return false;
+  }
+
   inline bool supports(GDesktopAppInfo* app, Tool tool) {
     if (g_desktop_app_info_get_is_hidden(app) || g_desktop_app_info_get_boolean(app, G_KEY_FILE_DESKTOP_KEY_TERMINAL))
       return false;
@@ -109,6 +156,15 @@ namespace filemanager::external_tools {
       return false;
     if (tool == Tool::Terminal)
       return hasCategory(app, "TerminalEmulator");
+
+    if (tool == Tool::Archive) {
+      if (!execTakesInputs(command, false))
+        return false;
+      for (auto type = g_app_info_get_supported_types(G_APP_INFO(app)); type && *type; ++type)
+        if (archiveMime(*type))
+          return true;
+      return false;
+    }
 
     // XDG has no dedicated categories for these roles. Match desktop IDs with known
     // positional argument interfaces rather than guessing from localized names.
@@ -160,9 +216,10 @@ namespace filemanager::external_tools {
     return false;
   }
 
-  inline std::array<Applications, 3> discover() {
+  inline std::array<Applications, preferenceKeys.size()>
+  discover(std::string_view archiveType = {}, bool includeExcludedTerminals = false) {
     const auto terminal = terminalPreferences();
-    std::array<Applications, 3> result;
+    std::array<Applications, preferenceKeys.size()> result;
     auto& terminals = result[0];
     for (const auto& candidate : terminal.candidates) {
       const auto colon = candidate.find(':');
@@ -180,9 +237,13 @@ namespace filemanager::external_tools {
 
     // g_app_info_get_default_for_type can also pick an arbitrary registered
     // handler. Only treat an explicit MIME Apps association as a user preference.
-    const std::array mimeTypes{"", "inode/directory", "text/x-patch"};
+    const std::array mimeTypes{
+        std::string{}, std::string("inode/directory"), std::string("text/x-patch"), std::string(archiveType)
+    };
     for (std::size_t i = 1; i < result.size(); ++i) {
-      auto* app = g_app_info_get_default_for_type(mimeTypes[i], FALSE);
+      if (mimeTypes[i].empty())
+        continue;
+      auto* app = g_app_info_get_default_for_type(mimeTypes[i].c_str(), FALSE);
       if (!app)
         continue;
       if (!G_IS_DESKTOP_APP_INFO(app)) {
@@ -190,7 +251,8 @@ namespace filemanager::external_tools {
         continue;
       }
       App desktop(G_DESKTOP_APP_INFO(app), g_object_unref);
-      if (supports(desktop.get(), static_cast<Tool>(i)) && hasExplicitMimeDefault(app, mimeTypes[i])) {
+      if (supports(desktop.get(), static_cast<Tool>(i))
+          && (i == static_cast<std::size_t>(Tool::Archive) || hasExplicitMimeDefault(app, mimeTypes[i].c_str()))) {
         result[i].preferred = desktop;
         result[i].choices.push_back({std::move(desktop), {}});
       }
@@ -209,9 +271,12 @@ namespace filemanager::external_tools {
         auto& applications = result[i];
         if (applications.preferred && g_app_info_equal(info, G_APP_INFO(applications.preferred.get())))
           continue;
-        if (i == 0 && terminal.excluded.contains(id) && terminal.excluded.at(id))
+        if (i == 0 && !includeExcludedTerminals && terminal.excluded.contains(id) && terminal.excluded.at(id))
           continue;
-        if (supports(app.get(), static_cast<Tool>(i)))
+        if (supports(app.get(), static_cast<Tool>(i))
+            && (i != static_cast<std::size_t>(Tool::Archive)
+                || archiveType.empty()
+                || handlesMime(info, mimeTypes[i].c_str())))
           applications.choices.push_back({app, {}});
       }
     }
@@ -230,18 +295,24 @@ namespace filemanager::external_tools {
     auto& diskUsage = result[static_cast<std::size_t>(Tool::DiskUsage)];
     if (!diskUsage.preferred && !diskUsage.choices.empty())
       diskUsage.preferred = diskUsage.choices.front().app;
+    auto& archives = result[static_cast<std::size_t>(Tool::Archive)];
+    if (!archives.preferred && !archives.choices.empty())
+      archives.preferred = archives.choices.front().app;
     return result;
   }
 
   inline bool validTargets(Tool tool, std::span<const std::string> paths) {
     const bool compare = tool == Tool::Compare;
+    const bool regular = compare || tool == Tool::Archive;
     return paths.size() == (compare ? 2 : 1)
         && (!compare || paths[0] != paths[1])
-        && std::ranges::all_of(paths, [compare](const std::filesystem::path& path) {
+        && std::ranges::all_of(paths, [regular, tool](const std::filesystem::path& path) {
              if (!path.is_absolute())
                return false;
              std::error_code error;
-             return compare ? std::filesystem::is_regular_file(path, error)
+             if (tool == Tool::Archive)
+               return std::filesystem::is_regular_file(std::filesystem::symlink_status(path, error));
+             return regular ? std::filesystem::is_regular_file(path, error)
                             : std::filesystem::is_directory(path, error);
            });
   }
@@ -274,6 +345,69 @@ namespace filemanager::external_tools {
       joined += tokens[i];
     }
     return joined;
+  }
+
+  inline App customEntry(const std::string& command, Tool tool, const std::filesystem::path& target, GError** error) {
+    gchar** raw = nullptr;
+    if (!g_shell_parse_argv(command.c_str(), nullptr, &raw, error))
+      return {};
+    const std::unique_ptr<char*, decltype(&g_strfreev)> args(raw, g_strfreev);
+    const std::filesystem::path executable(args.get()[0]);
+    const std::unique_ptr<char, decltype(&g_free)> resolved(
+        !executable.has_parent_path() || executable.is_absolute() ? g_find_program_in_path(executable.c_str())
+                                                                  : nullptr,
+        g_free
+    );
+    if (!resolved) {
+      g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND, "Custom executable is unavailable");
+      return {};
+    }
+    std::vector<std::string> tokens{quoteExecArgument(resolved.get())};
+    for (auto arg = args.get() + 1; *arg; ++arg)
+      tokens.push_back(quoteExecArgument(*arg));
+    if (tool != Tool::Terminal)
+      tokens.push_back(tool == Tool::Compare ? "%F" : "%f");
+    const std::unique_ptr<GKeyFile, decltype(&g_key_file_unref)> file(g_key_file_new(), g_key_file_unref);
+    g_key_file_set_string(file.get(), group, G_KEY_FILE_DESKTOP_KEY_TYPE, "Application");
+    g_key_file_set_string(file.get(), group, G_KEY_FILE_DESKTOP_KEY_NAME, executable.filename().c_str());
+    g_key_file_set_string(file.get(), group, G_KEY_FILE_DESKTOP_KEY_EXEC, joinExecTokens(tokens).c_str());
+    if (!target.empty())
+      g_key_file_set_string(
+          file.get(), group, G_KEY_FILE_DESKTOP_KEY_PATH,
+          (tool == Tool::Archive || tool == Tool::Compare ? target.parent_path() : target).c_str()
+      );
+    return takeApp(g_desktop_app_info_new_from_keyfile(file.get()));
+  }
+
+  inline Choice explicitChoice(Tool tool, const Preference& preference, const char* archiveType = nullptr) {
+    switch (preference.mode) {
+    case Preference::Mode::Automatic:
+      return {};
+    case Preference::Mode::Application: {
+      if (preference.value.empty())
+        return {};
+      auto app = takeApp(g_desktop_app_info_new(preference.value.c_str()));
+      if (app && supports(app.get(), tool) && (!archiveType || handlesMime(G_APP_INFO(app.get()), archiveType)))
+        return {std::move(app), {}};
+      return {};
+    }
+    case Preference::Mode::Custom:
+      return {customEntry(preference.value, tool, {}, nullptr), {}, preference.value};
+    }
+    return {};
+  }
+
+  inline Choice preferredChoice(
+      const Applications& apps, Tool tool, const Preference& preference, const char* archiveType = nullptr
+  ) {
+    if (auto explicitApp = explicitChoice(tool, preference, archiveType); explicitApp.app)
+      return explicitApp;
+    const auto automatic = std::ranges::find(apps.choices, apps.preferred, &Choice::app);
+    if (automatic != apps.choices.end())
+      return *automatic;
+    if (preference.mode != Preference::Mode::Automatic && !apps.choices.empty())
+      return apps.choices.front();
+    return {};
   }
 
   inline std::string terminalOption(GKeyFile* file, const std::string& actionGroup, const char* name) {
@@ -419,11 +553,14 @@ namespace filemanager::external_tools {
     if (!validTargets(tool, paths)) {
       g_set_error_literal(
           error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
-          tool == Tool::Compare ? "Choose two local files to compare" : "A local directory is required"
+          tool == Tool::Compare       ? "Choose two local files to compare"
+              : tool == Tool::Archive ? "Choose a local archive"
+                                      : "A local directory is required"
       );
       return false;
     }
-    const auto app = launchEntry(choice, tool, paths.front(), error);
+    const auto app = choice.customCommand.empty() ? launchEntry(choice, tool, paths.front(), error)
+                                                  : customEntry(choice.customCommand, tool, paths.front(), error);
     if (!app)
       return false;
     GList* files = nullptr;

@@ -362,6 +362,10 @@ namespace filemanager {
   }
 
   SettingsPageContext SettingsWindow::makePageContext() {
+    const auto saveFromDialog = [this, alive = std::weak_ptr<bool>(m_alive)](const auto& fn) {
+      const auto life = alive.lock();
+      return life && *life && mutatePreferences(fn);
+    };
     return {
         .settings = m_settings,
         .scale = 1.0F,
@@ -416,6 +420,16 @@ namespace filemanager {
             : std::nullopt,
         .applyFolderWidths = m_callbacks.applyFolderWidths,
         .configureFolderView = [this](FolderViewTarget folder) { openFolderView(std::move(folder)); },
+        .editCustomTool =
+            [this, saveFromDialog](external_tools::Tool tool) {
+              if (m_callbacks.editCustomTool)
+                m_callbacks.editCustomTool(surface(), tool, saveFromDialog);
+            },
+        .manageAssociations =
+            [this, saveFromDialog] {
+              if (m_callbacks.manageAssociations)
+                m_callbacks.manageAssociations(surface(), saveFromDialog);
+            },
     };
   }
 

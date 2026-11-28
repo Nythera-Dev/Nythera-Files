@@ -99,7 +99,10 @@ namespace filemanager {
 
     void
     navigate(const std::filesystem::path& requestedPath, bool recordHistory = true, std::string_view revealName = {});
-    void navigateLocation(BrowserLocation location, bool recordHistory = true, std::string_view revealName = {});
+    void navigateLocation(
+        BrowserLocation location, bool recordHistory = true, std::string_view revealName = {},
+        std::function<bool()> onUnsupportedArchive = {}
+    );
     [[nodiscard]] BrowserLocation location() const { return {m_path, m_archiveDirectory}; }
     [[nodiscard]] bool browsingArchive() const noexcept { return m_archiveDirectory.has_value(); }
     [[nodiscard]] const std::optional<std::string>& archiveDirectory() const noexcept { return m_archiveDirectory; }
@@ -238,6 +241,13 @@ namespace filemanager {
     std::unordered_map<std::string, std::string> m_trashOriginalPaths;
     std::vector<BrowserLocation> m_backHistory;
     std::vector<BrowserLocation> m_forwardHistory;
+    struct ArchiveFallback {
+      BrowserLocation origin;
+      std::vector<BrowserLocation> forwardHistory;
+      bool recordedHistory = false;
+      std::function<bool()> openExternally;
+    };
+    std::optional<ArchiveFallback> m_archiveFallback;
     struct ArchiveCredentials;
     std::optional<std::string> m_archiveDirectory;
     std::shared_ptr<const archive_backend::Catalogue> m_archiveCatalogue;

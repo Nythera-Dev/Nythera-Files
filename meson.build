@@ -141,6 +141,7 @@ _nythera_files_sources = files(
   'src/filemanager/drag_preview_renderer.cpp',
   'src/filemanager/file_clipboard_controller.cpp',
   'src/filemanager/file_launch_controller.cpp',
+  'src/filemanager/application_associations.cpp',
   'src/filemanager/file_menu_controller.cpp',
   'src/filemanager/file_selection_controller.cpp',
   'src/filemanager/file_transfer_controller.cpp',
@@ -164,6 +165,7 @@ _nythera_files_sources = files(
   'src/filemanager/settings/configure_view.cpp',
   'src/filemanager/settings/settings_page_general.cpp',
   'src/filemanager/settings/settings_page_integrations.cpp',
+  'src/filemanager/dialogs/integration_dialog_controller.cpp',
   'src/filemanager/settings/settings_page_navigation.cpp',
   'src/filemanager/settings/settings_page_search.cpp',
   'src/filemanager/settings/settings_page_shortcuts.cpp',
@@ -546,6 +548,13 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   test('stage3c_settings_behaviour', stage3c_settings_behaviour_test_exe, timeout: 20)
+
+  stage4a_integrations_test_exe = executable('stage4a_integrations_test',
+    sources: files('tests/stage4a_integrations_test.cpp'), dependencies: nythera_files_test_dep,
+    link_depends: files_assets,
+    override_options: ['b_ndebug=false'],
+  )
+  test('stage4a_integrations', stage4a_integrations_test_exe, timeout: 25)
 
   file_manager_sort_test_exe = executable('file_manager_sort_test',
     sources: files('tests/file_manager_sort_test.cpp'), dependencies: nythera_files_test_dep,

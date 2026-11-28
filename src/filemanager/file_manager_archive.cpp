@@ -17,6 +17,35 @@
 #include <array>
 
 namespace filemanager {
+  bool canRouteArchive(const BrowserTab& tab, const FileEntry& entry, bool afterNativeFailure) {
+    const auto& session = tab.session;
+    const bool externalAccess = session.browsingArchive() ? afterNativeFailure && session.path() == entry.absPath
+                                                          : tab.capabilities().canRunExternalTools;
+    return externalAccess
+        && !entry.isDir
+        && !entry.isSymlink
+        && entry.absPath.is_absolute()
+        && !entry.type.starts_with("inode/")
+        && !session.browsingTrash()
+        && !tab.administratorBrowsing
+        && !tab.hasActiveAdminSession();
+  }
+
+  bool canBrowseArchive(const BrowserTab& tab, const FileEntry& entry) {
+#ifdef NYTHERA_FILES_ARCHIVES
+    if (!canRouteArchive(tab, entry))
+      return false;
+    const auto format = archive_backend::formatFromName(entry.name);
+    return format && std::ranges::any_of(archive_backend::capabilities(), [&](const auto& cap) {
+             return cap.extract && cap.format == *format;
+           });
+#else
+    (void)tab;
+    (void)entry;
+    return false;
+#endif
+  }
+
   ArchiveSelection archiveSelection(const BrowserTab& tab, const std::vector<std::string>& paths) {
     ArchiveSelection result;
 #ifdef NYTHERA_FILES_ARCHIVES

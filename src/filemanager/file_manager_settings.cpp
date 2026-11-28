@@ -174,6 +174,8 @@ namespace filemanager {
   }
 
   bool FileManagerSettings::hasPreferenceKey(const ConfigKeyPath& path) const {
+    if (path == ConfigKeyPath{"files", "file_associations"})
+      return hasFileAssociations();
     const auto* value = find(m_preferences, path);
     if (path.size() >= 2 && path[0] == "files" && path[1] == "folder_views") {
       const auto* table = value ? value->as_table() : nullptr;
@@ -266,7 +268,7 @@ namespace filemanager {
     };
     const auto removeDefinitions = [&](const auto& remove, const ConfigKeyPath& key) -> void {
       // Remove fields before their table so the TOML editor can retain their comments.
-      if (key.size() >= 2 && key[0] == "files" && key[1] == "folder_views") {
+      if (key.size() >= 2 && key[0] == "files" && (key[1] == "folder_views" || key[1] == "file_associations")) {
         const auto* node = find(current.config.merged, key);
         if (const auto* table = node ? node->as_table() : nullptr) {
           for (const auto& [name, _] : *table) {
@@ -882,6 +884,58 @@ namespace filemanager {
         : mode == PreviewMode::Hidden                               ? "hidden"
                                                                     : "full";
     return save({{{"files", "preview_mode"}, literal(std::string(value))}});
+  }
+
+  external_tools::Preference FileManagerSettings::toolPreference(external_tools::Tool tool) const {
+    using Mode = external_tools::Preference::Mode;
+    const auto value =
+        m_preferences["files"][external_tools::preferenceKeys.at(static_cast<std::size_t>(tool))].value_or(
+            std::string{}
+        );
+    if (value.starts_with("desktop:") && value.size() > 8)
+      return {Mode::Application, value.substr(8)};
+    if (value.starts_with("command:") && value.size() > 8)
+      return {Mode::Custom, value.substr(8)};
+    return {};
+  }
+
+  bool FileManagerSettings::setToolPreference(external_tools::Tool tool, const external_tools::Preference& preference) {
+    using Mode = external_tools::Preference::Mode;
+    const auto key = external_tools::preferenceKeys.at(static_cast<std::size_t>(tool));
+    if (preference.mode == Mode::Automatic)
+      return reset({"files", key});
+    const auto prefix = preference.mode == Mode::Application ? "desktop:" : "command:";
+    return save({{{"files", key}, literal(prefix + preference.value)}});
+  }
+
+  bool FileManagerSettings::preferExternalArchives() const {
+    return m_preferences["files"]["prefer_external_archives"].value_or(false);
+  }
+
+  bool FileManagerSettings::setPreferExternalArchives(bool external) {
+    return save({{{"files", "prefer_external_archives"}, literal(external)}});
+  }
+
+  bool FileManagerSettings::hasFileAssociations() const {
+    const auto* table = m_preferences["files"]["file_associations"].as_table();
+    return table && !table->empty();
+  }
+
+  std::string FileManagerSettings::fileAssociation(std::string_view mime) const {
+    return m_preferences["files"]["file_associations"][mime].value_or(std::string{});
+  }
+
+  std::map<std::string, std::string> FileManagerSettings::fileAssociations() const {
+    std::map<std::string, std::string> result;
+    if (const auto* table = m_preferences["files"]["file_associations"].as_table())
+      for (const auto& [mime, id] : *table)
+        result.emplace(mime.str(), id.value_or(std::string{}));
+    return result;
+  }
+
+  bool FileManagerSettings::setFileAssociation(std::string_view mime, std::string_view desktopId) {
+    const ConfigKeyPath key{"files", "file_associations", std::string(mime)};
+    return desktopId.empty() ? reset(key) : save({{key, literal(std::string(desktopId))}});
   }
 
   bool FileManagerSettings::avoidRedundantExtractionFolders() const {

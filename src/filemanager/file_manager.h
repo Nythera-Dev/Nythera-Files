@@ -11,6 +11,7 @@
 #include "filemanager/dialogs/checksum_dialog.h"
 #include "filemanager/dialogs/custom_search_dialog_controller.h"
 #include "filemanager/dialogs/help_dialog.h"
+#include "filemanager/dialogs/integration_dialog_controller.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
 #include "filemanager/dialogs/progress_window.h"
 #include "filemanager/dialogs/trash_fallback_dialog.h"
@@ -439,6 +440,7 @@ private:
           .setStatus = [this](std::string text) { setStatus(std::move(text)); },
       },
   };
+  filemanager::IntegrationDialogController m_integrationDialogs{m_modalDialog, m_settings};
   filemanager::CustomSearchDialogController m_customSearches{
       m_wayland,
       m_renderContext,
@@ -778,6 +780,7 @@ private:
       m_renderContext,
       m_tabs,
       m_protectedFiles,
+      m_settings,
       {
           .mainSurface = [this] { return m_surface.get(); },
           .selectedPaths = [this]() -> const std::unordered_set<std::string>& { return activeTab().selectedPaths(); },

@@ -618,6 +618,26 @@ namespace {
         &FileManagerSettings::searchHistoryRetention, RecentRetention::Days90
     );
 
+    boolean(
+        "prefer_external_archives", &FileManagerSettings::setPreferExternalArchives,
+        &FileManagerSettings::preferExternalArchives
+    );
+    namespace tools = external_tools;
+    for (std::size_t i = 0; i < tools::preferenceKeys.size(); ++i) {
+      const auto tool = static_cast<tools::Tool>(i);
+      const tools::Preference value{tools::Preference::Mode::Application, "example.desktop"};
+      TEST_CHECK(settings.setToolPreference(tool, value));
+      TEST_CHECK(reopened.reload());
+      TEST_CHECK(reopened.toolPreference(tool) == value);
+      checkReset({"files", tools::preferenceKeys[i]});
+      TEST_CHECK(reopened.toolPreference(tool) == tools::Preference{});
+    }
+    TEST_CHECK(settings.setFileAssociation("text/plain", "example.desktop"));
+    TEST_CHECK(reopened.reload());
+    TEST_CHECK(reopened.fileAssociation("text/plain") == "example.desktop");
+    checkReset({"files", "file_associations"});
+    TEST_CHECK(!reopened.hasFileAssociations());
+
     for (const auto& path : allResettablePreferenceKeys())
       TEST_CHECK(std::ranges::contains(tested, path));
 

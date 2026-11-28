@@ -161,7 +161,7 @@ namespace {
       filter.reset(archive_read_new());
       auto* a = filter.get();
       if (!a || !nativeFilter(*outer))
-        throwFileError(FileErrorKind::Unsupported, "Native archive filter is unavailable.");
+        throw UnsupportedArchive("Native archive filter is unavailable.");
       requireArchive(support(a), a, work);
       requireArchive(archive_read_support_format_raw(a), a, work);
       requireArchive(archive_read_open(a, this, nullptr, readEncoded, nullptr), a, work);
@@ -231,7 +231,7 @@ namespace {
         if ((format == ARCHIVE_FORMAT_7ZIP || sevenZipSignature) && (!expected || *expected == Format::SevenZip))
           throwFileError(FileErrorKind::EncryptedSevenZip, "Encrypted 7z requires the optional 7-Zip executable.");
         if (format != ARCHIVE_FORMAT_ZIP || !work.callbacks.password)
-          throwFileError(FileErrorKind::Unsupported, "Encrypted archives are unsupported.");
+          throw UnsupportedArchive("Encrypted archives are unsupported.");
       }
       passwordAttempts = 0;
       if (work.failure)
@@ -270,7 +270,7 @@ namespace {
         const auto all = capabilities();
         const auto cap = std::ranges::find(all, *detected, &Capability::format);
         if (cap == all.end() || !cap->extract)
-          throwFileError(FileErrorKind::Unsupported, "Archive extraction format is unavailable.");
+          throw UnsupportedArchive("Archive extraction format is unavailable.");
       }
       if (status == ARCHIVE_EOF) {
         if (base == ARCHIVE_FORMAT_RAR_V5)

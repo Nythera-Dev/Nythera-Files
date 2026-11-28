@@ -9,6 +9,7 @@
 #include "filemanager/configuration_notice.h"
 #include "filemanager/file_columns.h"
 #include "filemanager/fzf_search.h"
+#include "filemanager/integration_preferences.h"
 #include "filemanager/preview/preview_options.h"
 #include "filemanager/search_scope.h"
 #include "filemanager/tab_presentation.h"
@@ -192,6 +193,15 @@ namespace filemanager {
 
     [[nodiscard]] PreviewMode previewMode() const;
     [[nodiscard]] bool setPreviewMode(PreviewMode mode);
+    [[nodiscard]] external_tools::Preference toolPreference(external_tools::Tool tool) const;
+    bool setToolPreference(external_tools::Tool tool, const external_tools::Preference& preference);
+    [[nodiscard]] bool preferExternalArchives() const;
+    bool setPreferExternalArchives(bool external);
+    [[nodiscard]] bool hasFileAssociations() const;
+    [[nodiscard]] std::string fileAssociation(std::string_view mime) const;
+    [[nodiscard]] std::map<std::string, std::string> fileAssociations() const;
+    bool setFileAssociation(std::string_view mime, std::string_view desktopId);
+
     [[nodiscard]] bool avoidRedundantExtractionFolders() const;
     bool setAvoidRedundantExtractionFolders(bool enabled);
     [[nodiscard]] ThumbnailPolicy thumbnailPolicy() const;

@@ -25,6 +25,8 @@ class RenderContext;
 
 namespace filemanager {
 
+  class FileManagerSettings;
+
   /// Coordinates MIME probing, application discovery, Open With, external tools,
   /// and protected/standard file launching.
   class FileLaunchController {
@@ -39,7 +41,7 @@ namespace filemanager {
 
     FileLaunchController(
         WaylandConnection& wayland, RenderContext& renderContext, TabManager& tabs,
-        ProtectedFileManager& protectedFiles, Callbacks callbacks
+        ProtectedFileManager& protectedFiles, FileManagerSettings& settings, Callbacks callbacks
     );
     ~FileLaunchController();
 
@@ -57,6 +59,9 @@ namespace filemanager {
 
     [[nodiscard]] std::vector<ContextMenuControlEntry> externalToolMenuRows();
     bool launchExternalTool(std::size_t index);
+    bool openArchiveExternally(
+        const BrowserTab& tab, const FileEntry& entry, bool nativeAvailable, bool afterNativeFailure = false
+    );
 
     void launchFileUri(TabId tabId, GFile* file, std::string success = {}, std::function<void()> onSuccess = {});
     void openProtectedFileWithDefault(TabId tabId, const std::filesystem::path& path);
@@ -76,12 +81,18 @@ namespace filemanager {
     RenderContext& m_renderContext;
     TabManager& m_tabs;
     ProtectedFileManager& m_protectedFiles;
+    FileManagerSettings& m_settings;
     Callbacks m_callbacks;
 
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
     std::unique_ptr<SearchPickerPopup> m_applicationPicker;
     std::vector<std::shared_ptr<GAppInfo>> m_openWithApplications;
-    std::vector<std::pair<external_tools::Tool, external_tools::Choice>> m_externalTools;
+    struct ToolAction {
+      external_tools::Tool tool;
+      external_tools::Choice choice;
+      bool primary = false;
+    };
+    std::vector<ToolAction> m_externalTools;
     std::vector<std::shared_ptr<GAppInfo>> m_applicationChooserApps;
     std::string m_applicationChooserMime;
     std::shared_ptr<GCancellable> m_applicationMimeRequest;

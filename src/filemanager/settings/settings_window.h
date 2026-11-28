@@ -1,5 +1,6 @@
 #pragma once
 
+#include "filemanager/dialogs/integration_dialog_controller.h"
 #include "filemanager/file_manager_settings.h"
 #include "filemanager/files_runtime_state.h"
 #include "filemanager/settings/settings_category.h"
@@ -50,6 +51,8 @@ namespace filemanager {
       std::function<bool()> onClearSearchHistory;
       std::function<std::optional<std::pair<std::string, FileColumns>>()> currentFolderWidths;
       std::function<void(std::string_view)> applyFolderWidths;
+      std::function<void(ToplevelSurface*, external_tools::Tool, IntegrationDialogController::Save)> editCustomTool;
+      std::function<void(ToplevelSurface*, IntegrationDialogController::Save)> manageAssociations;
     };
 
     SettingsWindow(

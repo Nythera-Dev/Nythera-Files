@@ -108,7 +108,10 @@ namespace filemanager {
     navigateLocation(BrowserLocation{requestedPath}, recordHistory, revealName);
   }
 
-  void DirectorySession::navigateLocation(BrowserLocation target, bool recordHistory, std::string_view revealName) {
+  void DirectorySession::navigateLocation(
+      BrowserLocation target, bool recordHistory, std::string_view revealName,
+      std::function<bool()> onUnsupportedArchive
+  ) {
     if (m_active && m_callbacks.onCancelFileGesture)
       m_callbacks.onCancelFileGesture();
     const auto& requestedPath = target.path;
@@ -127,6 +130,12 @@ namespace filemanager {
     if (recent)
       path = "recent:/";
     const bool pathChanged = path != m_path || m_archiveDirectory != target.archiveDirectory;
+    m_archiveFallback.reset();
+    if (target.archiveDirectory && pathChanged && onUnsupportedArchive)
+      m_archiveFallback = ArchiveFallback{
+          location(), recordHistory ? m_forwardHistory : std::vector<BrowserLocation>{}, recordHistory,
+          std::move(onUnsupportedArchive)
+      };
     if (m_callbacks.onBeforeNavigate)
       m_callbacks.onBeforeNavigate(path, pathChanged);
     closeSearch();
@@ -245,7 +254,18 @@ namespace filemanager {
             return;
           auto& session = *job.session;
           session.m_loading = false;
+          auto fallback = std::exchange(session.m_archiveFallback, std::nullopt);
           if (!catalogue) {
+            if (fallback
+                && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED)
+                && fallback->openExternally()) {
+              if (fallback->recordedHistory) {
+                session.m_backHistory.pop_back();
+                session.m_forwardHistory = std::move(fallback->forwardHistory);
+              }
+              session.navigateLocation(std::move(fallback->origin), false);
+              return;
+            }
             if (session.m_callbacks.onEnumerateFailed)
               session.m_callbacks.onEnumerateFailed(error ? error->message : "Could not read this archive.");
             return;
@@ -266,6 +286,8 @@ namespace filemanager {
         g_task_return_pointer(worker, new std::shared_ptr(std::move(catalogue)), [](gpointer result) {
           delete static_cast<std::shared_ptr<const archive_backend::Catalogue>*>(result);
         });
+      } catch (const archive_backend::UnsupportedArchive& error) {
+        g_task_return_new_error(worker, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "%s", error.what());
       } catch (const std::exception& error) {
         g_task_return_new_error(worker, G_IO_ERROR, G_IO_ERROR_FAILED, "%s", error.what());
       }

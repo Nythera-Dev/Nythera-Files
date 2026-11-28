@@ -129,6 +129,7 @@ namespace filemanager::menu_id {
   inline constexpr int kFirstToolMenuRow = 30101;
   inline constexpr int kCalculateChecksum = 30104;
   inline constexpr int kVerifyChecksum = 30105;
+  inline constexpr int kExternalArchiveToolRow = 30106;
   inline constexpr int kActAsAdministrator = 30150;
   inline constexpr int kOpenFolderAsAdministrator = 30151;
   inline constexpr int kSaveProtectedChanges = 30152;
@@ -166,6 +167,7 @@ namespace filemanager::menu_id {
   inline constexpr int kAvoidRedundantExtractionFolders = 30428;
   inline constexpr int kExtractSelected = 30429;
   inline constexpr int kOpenArchiveMemberWith = 30430;
+  inline constexpr int kBrowseArchive = 30431;
 
   inline constexpr int kFirstExternalToolApp = 40000;
 

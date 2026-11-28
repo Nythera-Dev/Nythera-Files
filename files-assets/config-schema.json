@@ -477,6 +477,37 @@
           "default": "30d",
           "category": "search"
         },
+        "preferred_terminal": {
+          "type": "string",
+          "default": "",
+          "category": "integrations"
+        },
+        "preferred_disk_usage": {
+          "type": "string",
+          "default": "",
+          "category": "integrations"
+        },
+        "preferred_file_comparison": {
+          "type": "string",
+          "default": "",
+          "category": "integrations"
+        },
+        "preferred_archive_manager": {
+          "type": "string",
+          "default": "",
+          "category": "integrations"
+        },
+        "prefer_external_archives": {
+          "type": "bool",
+          "default": false,
+          "category": "integrations"
+        },
+        "file_associations": {
+          "type": "table_map",
+          "key_rule": "non_empty",
+          "value_type": {"type": "string"},
+          "category": "integrations"
+        },
         "avoid_redundant_extraction_folders": {
           "type": "bool",
           "default": true,

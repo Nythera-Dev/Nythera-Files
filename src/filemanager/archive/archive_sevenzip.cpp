@@ -68,7 +68,7 @@ namespace filemanager::archive_backend::detail {
     ) {
       const auto program = sevenZipProgram();
       if (!program)
-        throwFileError(FileErrorKind::Unsupported, "Encrypted 7z archives require the optional 7-Zip executable.");
+        throw UnsupportedArchive("Encrypted 7z archives require the optional 7-Zip executable.");
       if ((writing && password.empty())
           || password.find_first_of("\r\n") != std::string_view::npos
           || password.contains('\0'))
@@ -94,7 +94,7 @@ namespace filemanager::archive_backend::detail {
       }
       g_autoptr(GSubprocess) child = g_subprocess_launcher_spawnv(launcher, argv.data(), nullptr);
       if (!child)
-        throwFileError(FileErrorKind::Unsupported, "Could not start the optional 7-Zip executable.");
+        throw UnsupportedArchive("Could not start the optional 7-Zip executable.");
 
       struct Communication {
         bool done = false;
@@ -274,7 +274,7 @@ namespace filemanager::archive_backend::detail {
       case Method::Copy:
         return "Copy";
       default:
-        throwFileError(FileErrorKind::Unsupported, "Unsupported encrypted 7z compression method.");
+        throw UnsupportedArchive("Unsupported encrypted 7z compression method.");
       }
     }
   } // namespace
@@ -368,7 +368,7 @@ namespace filemanager::archive_backend::detail {
 
   void readEncryptedSevenZip(const Source& source, Stage& stage, Work& work) {
     if (!sevenZipProgram())
-      throwFileError(FileErrorKind::Unsupported, "Encrypted 7z archives require the optional 7-Zip executable.");
+      throw UnsupportedArchive("Encrypted 7z archives require the optional 7-Zip executable.");
     if (!work.callbacks.password)
       throwFileError(FileErrorKind::Unsupported, "Encrypted 7z archives require a password.");
     bool retry = false;

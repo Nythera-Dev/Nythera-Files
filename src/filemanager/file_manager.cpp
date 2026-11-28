@@ -11,6 +11,7 @@
 #include "core/ui_phase.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/byte_size_format.h"
+#include "filemanager/file_archive_actions.h"
 #include "filemanager/file_breadcrumbs.h"
 #include "filemanager/file_columns.h"
 #include "filemanager/file_creation.h"
@@ -885,6 +886,14 @@ FileManager::FileManager(StartupOptions options)
               .launchNewWindow = [this](const std::filesystem::path& path) { launchNewWindow(path); },
               .activateSelected = [this] { activateSelected(); },
               .activatePath = [this](const std::filesystem::path& path) { activatePath(path); },
+              .browseArchive =
+                  [this](const auto& path) {
+                    const auto& tab = activeTab();
+                    const auto& entries = tab.session.entries();
+                    const auto entry = std::ranges::find(entries, path, &FileEntry::absPath);
+                    if (entry != entries.end() && filemanager::canBrowseArchive(tab, *entry))
+                      navigateLocation({path, std::string{}});
+                  },
               .openArchiveMember =
                   [this](const std::filesystem::path& member, bool withApp) { openArchiveMember(member, withApp); },
               .pinPlace = [this](const std::filesystem::path& path) { pinPlace(path); },
@@ -2145,6 +2154,11 @@ filemanager::SettingsWindow& FileManager::settingsWindow() {
                     applyActiveView();
                   }
                 },
+            .editCustomTool = [this](
+                                  auto* parent, auto tool, auto save
+                              ) { m_integrationDialogs.editCustomTool(parent, tool, std::move(save)); },
+            .manageAssociations =
+                [this](auto* parent, auto save) { m_integrationDialogs.manageAssociations(parent, std::move(save)); },
         }
     );
   }
@@ -2186,6 +2200,7 @@ void FileManager::openProperties(const std::filesystem::path& path) {
 }
 
 void FileManager::applyFilesPreferences(const toml::table& previous) {
+  m_integrationDialogs.onPreferencesChanged();
   const auto& current = m_settings.preferences();
   const auto changed = [&](std::string_view key) { return previous["files"][key] != current["files"][key]; };
   if (changed("fzf_search") || changed("search_default_mode")) {
@@ -2615,22 +2630,15 @@ void FileManager::activatePath(const std::filesystem::path& path) {
       openArchiveMember(entry.absPath, false);
     return;
   }
-#ifdef NYTHERA_FILES_ARCHIVES
-  if (!entry.isDir
-      && !entry.isSymlink
-      && !session.browsingTrash()
-      && !tab.administratorBrowsing
-      && !tab.hasActiveAdminSession()) {
-    const auto format = filemanager::archive_backend::formatFromName(entry.name);
-    const auto capabilities = filemanager::archive_backend::capabilities();
-    if (format && std::ranges::any_of(capabilities, [&](const auto& item) {
-          return item.extract && item.format == *format;
-        })) {
-      navigateLocation({entry.absPath, std::string{}});
-      return;
-    }
+  const bool nativeArchive = filemanager::canBrowseArchive(tab, entry);
+  if (m_launcher.openArchiveExternally(tab, entry, nativeArchive))
+    return;
+  if (nativeArchive) {
+    tab.session.navigateLocation({entry.absPath, std::string{}}, true, {}, [this, id = tab.id, entry] {
+      return activeTab().id == id && m_launcher.openArchiveExternally(activeTab(), entry, false, true);
+    });
+    return;
   }
-#endif
   if (entry.isDir) {
     navigate(entry.absPath);
     return;

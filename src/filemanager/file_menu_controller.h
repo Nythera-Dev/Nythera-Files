@@ -72,6 +72,7 @@ namespace filemanager {
       std::function<void(const std::filesystem::path&)> launchNewWindow;
       std::function<void()> activateSelected;
       std::function<void(const std::filesystem::path&)> activatePath;
+      std::function<void(const std::filesystem::path&)> browseArchive;
       std::function<void(const std::filesystem::path&, bool withApp)> openArchiveMember;
       std::function<void(const std::filesystem::path&)> pinPlace;
       std::function<void(const std::filesystem::path&)> openProperties;

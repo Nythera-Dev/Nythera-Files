@@ -1,7 +1,10 @@
 #include "filemanager/file_launch_controller.h"
 
 #include "config/config_service.h"
+#include "filemanager/application_associations.h"
+#include "filemanager/file_archive_actions.h"
 #include "filemanager/file_interaction.h"
+#include "filemanager/file_manager_settings.h"
 #include "filemanager/property_operations.h"
 #include "render/render_context.h"
 
@@ -15,6 +18,30 @@ namespace filemanager {
 
   namespace {
 
+    std::string archiveType(const FileEntry& entry) {
+      if (external_tools::archiveMime(entry.type))
+        return entry.type;
+      g_autofree char* guessed = g_content_type_guess(entry.name.c_str(), nullptr, 0, nullptr);
+      return guessed && external_tools::archiveMime(guessed) ? guessed : std::string{};
+    }
+
+    bool unavailable(const GError* error) {
+      return g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND)
+          || g_error_matches(error, G_SPAWN_ERROR, G_SPAWN_ERROR_NOENT);
+    }
+
+    bool launchToolChoice(
+        const external_tools::Choice& choice, const external_tools::Choice& fallback, external_tools::Tool tool,
+        std::span<const std::string> targets, GError** error
+    ) {
+      if (choice.app && external_tools::launch(choice, tool, targets, error))
+        return true;
+      if (!fallback.app || (choice.app && !unavailable(*error)))
+        return false;
+      g_clear_error(error);
+      return external_tools::launch(fallback, tool, targets, error);
+    }
+
     ContextMenuControlEntry applicationMenuEntry(std::int32_t id, GAppInfo* app) {
       ContextMenuControlEntry entry{.id = id, .label = FileLaunchController::applicationDisplayName(app)};
       entry.iconNames = FileLaunchController::applicationIconNames(app);
@@ -25,10 +52,10 @@ namespace filemanager {
 
   FileLaunchController::FileLaunchController(
       WaylandConnection& wayland, RenderContext& renderContext, TabManager& tabs, ProtectedFileManager& protectedFiles,
-      Callbacks callbacks
+      FileManagerSettings& settings, Callbacks callbacks
   )
       : m_wayland(wayland), m_renderContext(renderContext), m_tabs(tabs), m_protectedFiles(protectedFiles),
-        m_callbacks(std::move(callbacks)) {}
+        m_settings(settings), m_callbacks(std::move(callbacks)) {}
 
   FileLaunchController::~FileLaunchController() {
     if (m_alive)
@@ -98,8 +125,10 @@ namespace filemanager {
     }
     if (!mimeStorage.empty()) {
       const char* mime = mimeStorage.c_str();
-      std::shared_ptr<GAppInfo> defaultApp(g_app_info_get_default_for_type(mime, FALSE), g_object_unref);
-      if (defaultApp) {
+      auto defaultApp = application_associations::effectiveDefault(mime, m_settings.fileAssociation(mime));
+      const auto& tab = m_tabs.activeTab();
+      const bool defaultIsMain = defaultApp && !(canRouteArchive(tab, target) && !archiveType(target).empty());
+      if (defaultIsMain) {
         entries.front() = applicationMenuEntry(menu_id::kOpen, defaultApp.get());
         entries.front().label = "Open with " + applicationDisplayName(defaultApp.get());
         entries.front().gutterIconNames = std::move(entries.front().iconNames);
@@ -109,7 +138,7 @@ namespace filemanager {
       GList* compatible = g_app_info_get_all_for_type(mime);
       for (GList* item = compatible; item; item = item->next) {
         auto* app = G_APP_INFO(item->data);
-        if (!g_app_info_get_id(app) || (defaultApp && g_app_info_equal(defaultApp.get(), app))) {
+        if (!g_app_info_get_id(app) || (defaultIsMain && g_app_info_equal(defaultApp.get(), app))) {
           g_object_unref(app);
           continue;
         }
@@ -192,75 +221,16 @@ namespace filemanager {
     m_applicationChooserMime = std::move(mime);
     m_applicationChooserApps.clear();
     std::vector<SearchPickerOption> options;
-    std::unordered_set<std::string> recommendedIds;
-    std::unordered_set<std::string> associatedIds;
-    if (!m_applicationChooserMime.empty()) {
-      GList* recommended = g_app_info_get_recommended_for_type(m_applicationChooserMime.c_str());
-      for (GList* item = recommended; item; item = item->next) {
-        const char* id = g_app_info_get_id(G_APP_INFO(item->data));
-        if (id && *id)
-          recommendedIds.emplace(id);
-      }
-      g_list_free_full(recommended, g_object_unref);
-      associatedIds = recommendedIds;
-      GList* associated = g_app_info_get_all_for_type(m_applicationChooserMime.c_str());
-      for (GList* item = associated; item; item = item->next) {
-        const char* id = g_app_info_get_id(G_APP_INFO(item->data));
-        if (id && *id)
-          associatedIds.emplace(id);
-      }
-      g_list_free_full(associated, g_object_unref);
+    for (auto& [app, compatible] : application_associations::applicationChoices(m_applicationChooserMime)) {
+      options.push_back({
+          .value = std::to_string(m_applicationChooserApps.size()),
+          .label = applicationDisplayName(app.get()),
+          .description = compatible ? "Compatible with this file" : "Installed application",
+          .iconNames = applicationIconNames(app.get()),
+          .compatible = compatible,
+      });
+      m_applicationChooserApps.push_back(std::move(app));
     }
-
-    std::unordered_set<std::string> seen;
-    auto appendApps = [&](GList* apps) {
-      for (GList* item = apps; item; item = item->next) {
-        auto* app = G_APP_INFO(item->data);
-        const char* id = g_app_info_get_id(app);
-        if (!id
-            || !*id
-            || !g_app_info_should_show(app)
-            || (!g_app_info_supports_files(app) && !g_app_info_supports_uris(app))
-            || !seen.emplace(id).second) {
-          g_object_unref(app);
-          continue;
-        }
-        const bool compatible = associatedIds.contains(id);
-        const std::size_t index = m_applicationChooserApps.size();
-        options.push_back(
-            SearchPickerOption{
-                .value = std::to_string(index),
-                .label = applicationDisplayName(app),
-                .description = compatible ? "Compatible with this file" : "Installed application",
-                .iconNames = applicationIconNames(app),
-                .compatible = compatible
-            }
-        );
-        m_applicationChooserApps.emplace_back(app, g_object_unref);
-      }
-      g_list_free(apps);
-    };
-
-    if (!m_applicationChooserMime.empty()) {
-      GAppInfo* defaultApp = g_app_info_get_default_for_type(m_applicationChooserMime.c_str(), FALSE);
-      if (defaultApp != nullptr) {
-        const char* id = g_app_info_get_id(defaultApp);
-        if (id && *id) {
-          associatedIds.emplace(id);
-          GList* defaultList = nullptr;
-          defaultList = g_list_append(defaultList, defaultApp);
-          appendApps(defaultList);
-        } else {
-          g_object_unref(defaultApp);
-        }
-      }
-    }
-
-    if (!m_applicationChooserMime.empty()) {
-      appendApps(g_app_info_get_recommended_for_type(m_applicationChooserMime.c_str()));
-      appendApps(g_app_info_get_all_for_type(m_applicationChooserMime.c_str()));
-    }
-    appendApps(g_app_info_get_all());
     m_applicationPicker->setOnSelectWithOption([this, tabId = tab.id,
                                                 target](const std::string& value, bool setAsDefault) {
       const auto* origin = m_tabs.findTab(tabId);
@@ -315,7 +285,7 @@ namespace filemanager {
         .nativeParentSurface = surface ? surface->wlSurface() : nullptr
     };
     if (!m_applicationChooserMime.empty())
-      request.optionToggleLabel = "Set as default for this file type";
+      request.optionToggleLabel = "Set as system default for this file type";
     m_applicationPicker->open(std::move(request));
   }
 
@@ -352,6 +322,15 @@ namespace filemanager {
     const auto& session = tab.session;
     if (session.browsingTrash() || !tab.capabilities().canRunExternalTools || session.loading())
       return {};
+    if (tool == external_tools::Tool::Archive) {
+      const auto path = tab.selectedPath();
+      if (!path || tab.selectedPaths().size() != 1)
+        return {};
+      const auto entry = std::ranges::find(session.entries(), *path, &FileEntry::absPath);
+      if (entry == session.entries().end() || !canRouteArchive(tab, *entry) || archiveType(*entry).empty())
+        return {};
+      return {path->string()};
+    }
     if (tool == external_tools::Tool::Compare) {
       if (!m_callbacks.selectedPaths || !m_callbacks.selectedPathsOrdered)
         return {};
@@ -380,9 +359,16 @@ namespace filemanager {
     namespace tools = external_tools;
     const auto& tab = m_tabs.activeTab();
     const auto caps = tab.capabilities();
-    const auto applications = tools::discover();
-    constexpr std::array labels{"Open Terminal Here", "Analyse Disk Usage…", "Compare Files…"};
-    constexpr std::array fallbackGlyphs{"terminal-2", "chart-pie", "file-diff"};
+    const auto archiveTargets = externalToolTargets(tools::Tool::Archive);
+    const auto archiveEntry = archiveTargets.empty()
+        ? tab.session.entries().end()
+        : std::ranges::find(tab.session.entries(), std::filesystem::path(archiveTargets.front()), &FileEntry::absPath);
+    const auto mime = archiveEntry == tab.session.entries().end() ? std::string{} : archiveType(*archiveEntry);
+    const auto applications = tools::discover(mime);
+    constexpr std::array labels{
+        "Open Terminal Here", "Analyse Disk Usage…", "Compare Files…", "Open in Archive Manager…"
+    };
+    constexpr std::array fallbackGlyphs{"terminal-2", "chart-pie", "file-diff", "archive"};
     const auto iconsFor = [](GDesktopAppInfo* app) {
       auto names = applicationIconNames(G_APP_INFO(app));
       if (GIcon* icon = g_app_info_get_icon(G_APP_INFO(app)); G_IS_FILE_ICON(icon)) {
@@ -399,12 +385,17 @@ namespace filemanager {
     for (std::size_t i = 0; i < labels.size(); ++i) {
       const auto tool = static_cast<tools::Tool>(i);
       const auto& apps = applications[i];
-      const auto targets = externalToolTargets(tool);
+      const auto targets = tool == tools::Tool::Archive ? archiveTargets : externalToolTargets(tool);
+      const auto preferred = tools::preferredChoice(
+          apps, tool, m_settings.toolPreference(tool),
+          tool == tools::Tool::Archive && !mime.empty() ? mime.c_str() : nullptr
+      );
       ContextMenuControlEntry entry{
-          .id = menu_id::kFirstToolMenuRow + static_cast<int>(i),
+          .id = tool == tools::Tool::Archive ? menu_id::kExternalArchiveToolRow
+                                             : menu_id::kFirstToolMenuRow + static_cast<int>(i),
           .label = labels[i],
           .enabled = caps.canRunExternalTools
-              && !apps.choices.empty()
+              && (preferred.app || !apps.choices.empty())
               && (tools::validTargets(tool, targets)
                   || (tool == tools::Tool::Compare && tab.hasActiveAdminSession() && targets.size() == 2)),
           .hasSubmenu = true,
@@ -412,16 +403,17 @@ namespace filemanager {
           .splitSubmenu = true,
           .gutterFallbackGlyph = fallbackGlyphs[i],
       };
-      if (apps.preferred)
-        entry.gutterIconNames = iconsFor(apps.preferred.get());
+      if (preferred.app)
+        entry.gutterIconNames = iconsFor(preferred.app.get());
       if (entry.enabled) {
+        if (preferred.app) {
+          entry.id = menu_id::kFirstExternalToolApp + static_cast<int>(m_externalTools.size());
+          entry.activateMainSection = true;
+          m_externalTools.push_back({tool, {}, true});
+        }
         for (const auto& choice : apps.choices) {
           const auto id = menu_id::kFirstExternalToolApp + static_cast<int>(m_externalTools.size());
-          m_externalTools.emplace_back(tool, choice);
-          if (choice.app == apps.preferred) {
-            entry.id = id;
-            entry.activateMainSection = true;
-          }
+          m_externalTools.push_back({tool, choice});
           entry.submenuEntries.push_back({
               .id = id,
               .label = applicationDisplayName(G_APP_INFO(choice.app.get())),
@@ -429,6 +421,10 @@ namespace filemanager {
               .gutterFallbackGlyph = fallbackGlyphs[i],
           });
         }
+      }
+      if (entry.submenuEntries.empty()) {
+        entry.hasSubmenu = false;
+        entry.splitSubmenu = false;
       }
       rows.push_back(std::move(entry));
     }
@@ -438,9 +434,27 @@ namespace filemanager {
   bool FileLaunchController::launchExternalTool(std::size_t index) {
     if (!m_tabs.activeTab().capabilities().canRunExternalTools || index >= m_externalTools.size())
       return false;
-    const auto [tool, choice] = m_externalTools[index];
+    auto [tool, choice, primary] = m_externalTools[index];
     const auto targets = externalToolTargets(tool);
     const auto& tab = m_tabs.activeTab();
+    external_tools::Choice fallback;
+    if (primary) {
+      std::string mime;
+      if (tool == external_tools::Tool::Archive && !targets.empty()) {
+        const auto entry =
+            std::ranges::find(tab.session.entries(), std::filesystem::path(targets.front()), &FileEntry::absPath);
+        if (entry != tab.session.entries().end())
+          mime = archiveType(*entry);
+      }
+      const auto apps = external_tools::discover(mime)[static_cast<std::size_t>(tool)];
+      choice =
+          external_tools::explicitChoice(tool, m_settings.toolPreference(tool), mime.empty() ? nullptr : mime.c_str());
+      fallback = external_tools::preferredChoice(apps, tool, {});
+      // Automatic compare/terminal may only offer alternatives, preserving their menu behaviour.
+      // If a configured primary disappeared after opening the menu, use an available alternative.
+      if (!fallback.app && !apps.choices.empty())
+        fallback = apps.choices.front();
+    }
     if (tab.hasActiveAdminSession()
         && tool == external_tools::Tool::Compare
         && targets.size() == 2
@@ -455,11 +469,11 @@ namespace filemanager {
       };
       prepare(
           targets.front(),
-          [prepare, second = targets.back(), choice, status = m_callbacks.onStatus](const auto& first) {
-            prepare(second, [first, choice, status](const auto& last) {
+          [prepare, second = targets.back(), choice, fallback, status = m_callbacks.onStatus](const auto& first) {
+            prepare(second, [first, choice, fallback, status](const auto& last) {
               const std::array paths{first.string(), last.string()};
               g_autoptr(GError) error = nullptr;
-              const bool launched = external_tools::launch(choice, external_tools::Tool::Compare, paths, &error);
+              const bool launched = launchToolChoice(choice, fallback, external_tools::Tool::Compare, paths, &error);
               if (status)
                 status(
                     launched ? "Opened comparison. Use Save Changes Back for edited temporary copies."
@@ -471,13 +485,43 @@ namespace filemanager {
       return true;
     }
     GError* error = nullptr;
-    if (external_tools::launch(choice, tool, targets, &error)) {
+    if (launchToolChoice(choice, fallback, tool, targets, &error)) {
       if (m_callbacks.onStatus)
         m_callbacks.onStatus("");
     } else if (m_callbacks.onStatus) {
       m_callbacks.onStatus(error ? error->message : "Could not launch the selected tool");
     }
     g_clear_error(&error);
+    return true;
+  }
+
+  bool FileLaunchController::openArchiveExternally(
+      const BrowserTab& tab, const FileEntry& entry, bool nativeAvailable, bool afterNativeFailure
+  ) {
+    namespace tools = external_tools;
+    if (!canRouteArchive(tab, entry, afterNativeFailure) || (nativeAvailable && !m_settings.preferExternalArchives()))
+      return false;
+    const auto mime = archiveType(entry);
+    const std::array targets{entry.absPath.string()};
+    if (mime.empty() || !tools::validTargets(tools::Tool::Archive, targets))
+      return false;
+    constexpr auto tool = tools::Tool::Archive;
+    const auto apps = tools::discover(mime)[static_cast<std::size_t>(tool)];
+    auto choice = tools::explicitChoice(tool, m_settings.toolPreference(tool), mime.c_str());
+    if (!choice.app) {
+      const auto id = m_settings.fileAssociation(mime);
+      choice = tools::explicitChoice(tool, {tools::Preference::Mode::Application, id}, mime.c_str());
+    }
+    const auto fallback = tools::preferredChoice(apps, tool, {});
+    if (archiveOpenRoute(nativeAvailable, m_settings.preferExternalArchives(), choice.app || fallback.app)
+        != ArchiveOpenRoute::External)
+      return false;
+    g_autoptr(GError) error = nullptr;
+    if (!launchToolChoice(choice, fallback, tool, targets, &error))
+      return false;
+    recordLocalOpen(tab, entry.absPath);
+    if (m_callbacks.onStatus)
+      m_callbacks.onStatus("");
     return true;
   }
 
@@ -506,39 +550,85 @@ namespace filemanager {
     });
   }
 
-  void
-  FileLaunchController::launchFileUri(TabId tabId, GFile* file, std::string success, std::function<void()> onSuccess) {
-    char* uri = g_file_get_uri(file);
+  void FileLaunchController::launchFileUri(
+      TabId tabId, GFile* target, std::string success, std::function<void()> onSuccess
+  ) {
     struct LaunchRequest {
       FileLaunchController* controller;
       std::weak_ptr<bool> alive;
       TabId tabId;
       std::string success;
       std::function<void()> onSuccess;
-    };
-    g_app_info_launch_default_for_uri_async(
-        uri, nullptr, nullptr,
-        [](GObject*, GAsyncResult* result, gpointer data) {
-          std::unique_ptr<LaunchRequest> request(static_cast<LaunchRequest*>(data));
-          GError* error = nullptr;
-          const bool launched = g_app_info_launch_default_for_uri_finish(result, &error);
-          if (const auto locked = request->alive.lock(); locked && *locked) {
-            if (launched && request->onSuccess)
-              request->onSuccess();
-            std::string message = !launched ? (error == nullptr ? "Could not open this file" : error->message)
-                                            : std::move(request->success);
-            if (request->tabId == request->controller->m_tabs.activeTabId()) {
-              if (request->controller->m_callbacks.onStatus)
-                request->controller->m_callbacks.onStatus(std::move(message));
-            } else if (auto* originTab = request->controller->m_tabs.findTab(request->tabId)) {
-              originTab->lastStatusMessage = std::move(message);
-            }
+
+      void finish(bool launched, const GError* error) {
+        if (const auto locked = alive.lock(); locked && *locked) {
+          if (launched && onSuccess)
+            onSuccess();
+          std::string message = launched ? std::move(success) : (error ? error->message : "Could not open this file");
+          if (tabId == controller->m_tabs.activeTabId()) {
+            if (controller->m_callbacks.onStatus)
+              controller->m_callbacks.onStatus(std::move(message));
+          } else if (auto* tab = controller->m_tabs.findTab(tabId)) {
+            tab->lastStatusMessage = std::move(message);
           }
-          g_clear_error(&error);
+        }
+      }
+
+      static void launch(LaunchRequest* pending, GFile* file, std::string mime = {}) {
+        const auto life = pending->alive.lock();
+        if (!life || !*life) {
+          delete pending;
+          return;
+        }
+        g_autofree char* uri = g_file_get_uri(file);
+        g_autofree char* localPath = g_file_get_path(file);
+        const auto app = application_associations::installedApplication(
+            pending->controller->m_settings.fileAssociation(mime), !localPath
+        );
+        if (app) {
+          GList uris{uri, nullptr, nullptr};
+          g_app_info_launch_uris_async(
+              app.get(), &uris, nullptr, nullptr,
+              [](GObject* source, GAsyncResult* result, gpointer data) {
+                std::unique_ptr<LaunchRequest> request(static_cast<LaunchRequest*>(data));
+                g_autoptr(GError) error = nullptr;
+                const bool launched = g_app_info_launch_uris_finish(G_APP_INFO(source), result, &error);
+                request->finish(launched, error);
+              },
+              pending
+          );
+          return;
+        }
+        g_app_info_launch_default_for_uri_async(
+            uri, nullptr, nullptr,
+            [](GObject*, GAsyncResult* result, gpointer data) {
+              std::unique_ptr<LaunchRequest> request(static_cast<LaunchRequest*>(data));
+              g_autoptr(GError) error = nullptr;
+              const bool launched = g_app_info_launch_default_for_uri_finish(result, &error);
+              request->finish(launched, error);
+            },
+            pending
+        );
+      }
+    };
+
+    auto* request = new LaunchRequest{this, m_alive, tabId, std::move(success), std::move(onSuccess)};
+    if (!m_settings.hasFileAssociations()) {
+      LaunchRequest::launch(request, target);
+      return;
+    }
+    g_file_query_info_async(
+        target, G_FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE, G_FILE_QUERY_INFO_NONE, G_PRIORITY_DEFAULT, nullptr,
+        [](GObject* source, GAsyncResult* result, gpointer data) {
+          auto* file = G_FILE(source);
+          g_autoptr(GFileInfo) info = g_file_query_info_finish(file, result, nullptr);
+          const char* mime = info ? g_file_info_get_content_type(info) : nullptr;
+          g_autofree char* basename = mime ? nullptr : g_file_get_basename(file);
+          g_autofree char* guessed = basename ? g_content_type_guess(basename, nullptr, 0, nullptr) : nullptr;
+          LaunchRequest::launch(static_cast<LaunchRequest*>(data), file, mime ? mime : (guessed ? guessed : ""));
         },
-        new LaunchRequest{this, m_alive, tabId, std::move(success), std::move(onSuccess)}
+        request
     );
-    g_free(uri);
   }
 
   bool

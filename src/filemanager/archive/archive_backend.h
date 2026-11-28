@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <map>
 #include <span>
+#include <stdexcept>
 #include <string_view>
 #include <sys/stat.h>
 #include <vector>
@@ -76,6 +77,12 @@ namespace filemanager::archive_backend {
   struct Selection {
     std::shared_ptr<const Catalogue> catalogue;
     std::vector<std::string> members;
+  };
+
+  // The native reader lacks a feature required by this archive.
+  // Damaged archives, unsafe entries and cancellation use ordinary errors.
+  struct UnsupportedArchive : std::runtime_error {
+    using std::runtime_error::runtime_error;
   };
 
   std::shared_ptr<const Catalogue>

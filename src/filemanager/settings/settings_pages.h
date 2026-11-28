@@ -47,6 +47,8 @@ namespace filemanager {
     std::optional<std::pair<std::string, FileColumns>> currentFolderWidths;
     std::function<void(std::string_view)> applyFolderWidths;
     std::function<void(FolderViewTarget)> configureFolderView;
+    std::function<void(external_tools::Tool)> editCustomTool;
+    std::function<void()> manageAssociations;
   };
 
   void buildGeneralSettingsPage(Flex& parent, const SettingsPageContext& ctx);

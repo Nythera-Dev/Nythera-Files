@@ -209,7 +209,7 @@ namespace filemanager::archive_backend::detail {
   ArchiveLocale::ArchiveLocale() {
     m_locale = ::newlocale(LC_CTYPE_MASK, "C.UTF-8", nullptr);
     if (!m_locale)
-      throwFileError(FileErrorKind::Unsupported, "A UTF-8 archive locale is unavailable.");
+      throw UnsupportedArchive("A UTF-8 archive locale is unavailable.");
     m_previous = ::uselocale(m_locale);
   }
 

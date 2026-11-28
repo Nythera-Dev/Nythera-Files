@@ -1,38 +1,94 @@
-#include "filemanager/settings/settings_pages.h"
-#include "filemanager/settings/settings_presentation.h"
-#include "ui/builders.h"
-#include "ui/controls/flex.h"
-#include "ui/controls/toggle.h"
+#include "filemanager/external_tools.h"
+#include "filemanager/file_launch_controller.h"
+#include "filemanager/settings/preference_rows.h"
 
 namespace filemanager {
 
   void buildIntegrationsSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
-    auto* archivesCard = addPreferenceCard(parent, "Archive Handling", "archive", ctx.scale, ctx.cards);
-
-    addPreferenceRow(
-        *archivesCard, ctx,
-        {
-            .title = "Avoid redundant extraction folders",
-            .subtitle = "When extracting an archive into a new folder, avoid creating an extra wrapper folder if the "
-                        "archive already has a single top-level directory.",
-            .control = ui::toggle({
-                .checked = ctx.settings.avoidRedundantExtractionFolders(),
-                .scale = ctx.scale,
-                .onChange =
-                    [mutate = ctx.mutate](bool checked) {
-                      mutate([checked](FileManagerSettings& settings) {
-                        return settings.setAvoidRedundantExtractionFolders(checked);
-                      });
-                    },
-            }),
-            .scale = ctx.scale,
-            .showReset = ctx.settings.hasPreferenceKey({"files", "avoid_redundant_extraction_folders"}),
-            .onReset = [mutate = ctx.mutate] {
-              mutate([](FileManagerSettings& settings) {
-                return settings.reset({"files", "avoid_redundant_extraction_folders"});
-              });
-            },
+    namespace tools = external_tools;
+    using Preference = tools::Preference;
+    using Mode = Preference::Mode;
+    auto* toolsCard = addPreferenceCard(parent, "Preferred Applications", "apps", ctx.scale, ctx.cards);
+    const auto available = tools::discover({}, true);
+    constexpr std::array titles{
+        "Terminal emulator", "Disk usage analyser", "File comparison tool", "External archive manager"
+    };
+    for (std::size_t i = 0; i < titles.size(); ++i) {
+      const auto tool = static_cast<tools::Tool>(i);
+      const auto current = ctx.settings.toolPreference(tool);
+      std::vector<std::string> labels{"Automatic"};
+      std::vector<Preference> choices{{}};
+      for (const auto& choice : available[i].choices) {
+        auto* app = G_APP_INFO(choice.app.get());
+        const char* id = g_app_info_get_id(app);
+        if (id) {
+          labels.push_back(FileLaunchController::applicationDisplayName(app));
+          choices.push_back({Mode::Application, id});
         }
+      }
+      const auto found = std::ranges::find(choices, current);
+      const auto selected = static_cast<std::size_t>(found - choices.begin());
+      std::string subtitle;
+      if (current.mode != Mode::Automatic && !tools::explicitChoice(tool, current).app)
+        subtitle = "The saved application is unavailable. Files uses automatic discovery.";
+      if (found == choices.end()) {
+        labels.push_back(current.mode == Mode::Custom ? "Custom command" : current.value);
+        choices.push_back(current);
+      }
+      auto control = ui::row(
+          {.align = FlexAlign::Center, .gap = Style::spaceXs * ctx.scale},
+          ui::select({
+              .options = std::move(labels),
+              .selectedIndex = selected,
+              .fontSize = Style::fontSizeCaption * ctx.scale,
+              .controlHeight = Style::controlHeightSm * ctx.scale,
+              .width = 155.F * ctx.scale,
+              .onSelectionChanged =
+                  [mutate = ctx.mutate, tool, choices = std::move(choices)](std::size_t index, std::string_view) {
+                    mutate([tool, pref = choices.at(index)](FileManagerSettings& settings) {
+                      return settings.setToolPreference(tool, pref);
+                    });
+                  },
+          }),
+          ui::button({
+              .text = current.mode == Mode::Custom ? "Edit Custom…" : "Custom…",
+              .fontSize = Style::fontSizeCaption * ctx.scale,
+              .variant = ButtonVariant::Outline,
+              .minHeight = Style::controlHeightSm * ctx.scale,
+              .onClick = [edit = ctx.editCustomTool, tool] { edit(tool); },
+          })
+      );
+      preferenceRow(
+          *toolsCard, ctx, titles[i], std::move(subtitle), {"files", tools::preferenceKeys[i]}, std::move(control)
+      );
+    }
+
+    auto* archivesCard = addPreferenceCard(parent, "Archive Handling", "archive", ctx.scale, ctx.cards);
+    togglePreference(
+        *archivesCard, ctx, "Prefer external archive manager",
+        "Browse supported archives in Files by default. Explicit browse and extraction actions remain available.",
+        {"files", "prefer_external_archives"}, ctx.settings.preferExternalArchives(),
+        &FileManagerSettings::setPreferExternalArchives
+    );
+    togglePreference(
+        *archivesCard, ctx, "Avoid redundant extraction folders",
+        "When extracting an archive into a new folder, avoid creating an extra wrapper folder if the "
+        "archive already has a single top-level directory.",
+        {"files", "avoid_redundant_extraction_folders"}, ctx.settings.avoidRedundantExtractionFolders(),
+        &FileManagerSettings::setAvoidRedundantExtractionFolders
+    );
+
+    auto* associationsCard = addPreferenceCard(parent, "File Associations", "file-settings", ctx.scale, ctx.cards);
+    preferenceRow(
+        *associationsCard, ctx, "Default applications",
+        "Manage system defaults and Files overrides for individual file types.", {"files", "file_associations"},
+        ui::button({
+            .text = "Manage Associations…",
+            .fontSize = Style::fontSizeCaption * ctx.scale,
+            .variant = ButtonVariant::Outline,
+            .minHeight = Style::controlHeightSm * ctx.scale,
+            .onClick = ctx.manageAssociations,
+        })
     );
   }
 

@@ -8,7 +8,9 @@ namespace {
   [[noreturn]] void decodeError(lzma_ret status) {
     using namespace filemanager::archive_backend::detail;
     if (status == LZMA_OPTIONS_ERROR || status == LZMA_UNSUPPORTED_CHECK) {
-      throwFileError(FileErrorKind::Unsupported, "XZ archive uses unsupported compression or integrity checks.");
+      throw filemanager::archive_backend::UnsupportedArchive(
+          "XZ archive uses unsupported compression or integrity checks."
+      );
     }
     if (status == LZMA_MEM_ERROR) {
       throwFileError(FileErrorKind::Other, "Could not allocate memory for the XZ decoder.");

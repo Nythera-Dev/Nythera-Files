@@ -11,10 +11,12 @@ namespace {
     throwFileError(FileErrorKind::InvalidArgument, "RAR archive has an invalid or truncated header.");
   }
   [[noreturn]] void multipart() {
-    throwFileError(FileErrorKind::Unsupported, "Multipart RAR archives are not supported yet.");
+    throw filemanager::archive_backend::UnsupportedArchive("Multipart RAR archives are not supported yet.");
   }
   [[noreturn]] void encrypted() {
-    throwFileError(FileErrorKind::Unsupported, "Encrypted RAR archives are not supported by the archive provider.");
+    throw filemanager::archive_backend::UnsupportedArchive(
+        "Encrypted RAR archives are not supported by the archive provider."
+    );
   }
   unsigned little16(std::span<const unsigned char> bytes, std::size_t position) {
     return bytes[position] | (static_cast<unsigned>(bytes[position + 1]) << 8);
