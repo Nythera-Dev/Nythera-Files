@@ -20,6 +20,24 @@ public:
     child.m_parentPopup = &root;
     return child.m_wlSurface;
   }
+  static void verifyPersistentColumnToggle(ContextMenuPopup& popup, const ContextMenuControlEntry& entry) {
+    popup.m_surface = std::make_unique<PopupSurface>(popup.m_wayland);
+    ContextMenuControl control;
+    control.setEntries({entry});
+    popup.m_menu = &control;
+    int activations = 0;
+    popup.setOnActivate([&](const auto&) { ++activations; });
+    const bool initiallyChecked = entry.checked();
+    for (bool checked : {!initiallyChecked, initiallyChecked}) {
+      popup.deferActivation(control.entries().front());
+      for (auto& callback : DeferredCall::takePending())
+        callback();
+      TEST_CHECK(popup.isOpen());
+      TEST_CHECK(control.entries().front().checked() == checked);
+    }
+    TEST_CHECK(activations == 2);
+    popup.close();
+  }
   static void bindLeaf(ContextMenuPopup& root, int id) {
     auto& child = *root.m_child;
     child.m_sceneRoot = std::make_unique<InputArea>();
@@ -55,7 +73,15 @@ public:
     for (auto& callback : DeferredCall::takePending())
       callback();
   }
+  static void verifyColumnHeaderMenu(FileManager& manager) {
+    const auto entries = manager.m_menus.columnVisibilityEntries(true);
+    const auto entry = std::ranges::find_if(entries, [](const auto& column) { return column.enabled; });
+    TEST_CHECK(entry != entries.end() && entry->keepsMenuOpen());
+    ContextMenuPopup popup(manager.m_wayland, manager.m_renderContext);
+    ContextMenuPopupTestAccess::verifyPersistentColumnToggle(popup, *entry);
+  }
   static void run(FileManager& m, const std::filesystem::path& root) {
+    TEST_CHECK(m.m_settings.setAutoSaveFolderView(false));
     FileEntry a{.name = "a", .absPath = root / "a", .size = 4};
     a.mtime = std::filesystem::file_time_type{} + std::chrono::seconds(5);
     a.created = 100;
@@ -114,8 +140,10 @@ public:
         && m.m_listHeader.m_sortOrder == FileDialogSortOrder::Ascending
     );
     TEST_CHECK(m.m_grid->selectedIndex() && session.m_entries[*m.m_grid->selectedIndex()].absPath == a.absPath);
-    TEST_CHECK(m.m_settings.loadFileView().sortField == FileDialogSortField::Size);
-    TEST_CHECK(m.m_settings.loadFileView().sortOrder == FileDialogSortOrder::Ascending);
+    TEST_CHECK(m.m_settings.loadDirectoryView().sortField == FileDialogSortField::Name);
+    TEST_CHECK(m.m_settings.folderViewOverrides().empty());
+    clickSort(m, filemanager::menu_id::kSaveFolderView);
+    TEST_CHECK(m.m_settings.folderViewOverrides() == std::vector{root.string()});
   }
   template <class Predicate> static void waitFor(Predicate predicate) {
     bool timeout = false;
@@ -143,6 +171,46 @@ public:
     TEST_CHECK(manager.activeTab().viewState.sortField == static_cast<FileDialogSortField>(2));
     TEST_CHECK(manager.m_alwaysShowTabBar && manager.m_openTabsInBackground);
   }
+  static void verifyAutoSaveAndReset(FileManager& manager, const std::filesystem::path& root) {
+    const auto folder = root / "child";
+    std::filesystem::create_directory(folder);
+    const auto originalTab = manager.activeTab().id;
+    const auto sibling = manager.openFolderInNewTab(root, false);
+    TEST_CHECK(manager.m_settings.reset({"files", "auto_save_folder_view"}));
+    TEST_CHECK(manager.m_settings.autoSaveFolderView());
+    const auto savedGlobalWidths = manager.m_settings.loadDirectoryView().widths.widths;
+    manager.m_listHeader.m_preferredColumns[filemanager::FileColumn::Size] = 217.0F;
+    manager.m_listHeader.saveWidths();
+    TEST_CHECK(manager.m_settings.loadDirectoryView(root.string()).widths[filemanager::FileColumn::Size] == 217.0F);
+    TEST_CHECK(manager.m_tabs.findTab(sibling)->viewState.widths[filemanager::FileColumn::Size] == 217.0F);
+    TEST_CHECK(manager.m_settings.loadDirectoryView().widths.widths == savedGlobalWidths);
+    VirtualGridView scaleGrid;
+    manager.m_listHeader.attachGrid(&scaleGrid);
+    manager.setGridMode(false);
+    manager.adjustViewScale(1.2F);
+    manager.setGridMode(true);
+    TEST_CHECK(manager.m_listHeader.viewScale() == 1.0F);
+    manager.adjustViewScale(1.4F);
+    manager.setGridMode(false);
+    TEST_CHECK(manager.m_listHeader.viewScale() == 1.2F);
+    TEST_CHECK(manager.m_tabs.findTab(sibling)->viewState.viewScale == 1.2F);
+    TEST_CHECK(manager.m_tabs.findTab(sibling)->viewState.gridScale == 1.4F);
+    manager.navigate(folder);
+    waitFor([&] { return !manager.activeSession().m_loading; });
+    TEST_CHECK(manager.m_listHeader.viewScale() == 1.0F);
+    TEST_CHECK(!manager.m_listHeader.gridMode());
+    manager.navigateBack();
+    waitFor([&] { return !manager.activeSession().m_loading; });
+    TEST_CHECK(manager.activeTab().id == originalTab && manager.m_listHeader.viewScale() == 1.2F);
+    manager.setGridMode(true);
+    TEST_CHECK(manager.m_listHeader.viewScale() == 1.4F);
+    clickSort(manager, filemanager::menu_id::kResetFolderView);
+    TEST_CHECK(!manager.m_listHeader.gridMode());
+    TEST_CHECK(manager.m_listHeader.viewScale() == 1.0F);
+    TEST_CHECK(manager.m_settings.folderViewOverrides().empty());
+    TEST_CHECK(manager.m_tabs.findTab(sibling)->viewState == filemanager::TabViewState{});
+    manager.m_listHeader.attachGrid(nullptr);
+  }
   static void verifyRestored(const FileManager& m) {
     TEST_CHECK(
         m.m_listHeader.m_sortField == FileDialogSortField::Size
@@ -162,10 +230,12 @@ int main() {
     {
       FileManager manager(filesDir.string());
       FileManagerTestAccess::run(manager, filesDir);
+      FileManagerTestAccess::verifyColumnHeaderMenu(manager);
     }
     {
       FileManager restored(filesDir.string());
       FileManagerTestAccess::verifyRestored(restored);
+      FileManagerTestAccess::verifyAutoSaveAndReset(restored, filesDir);
       FileManagerTestAccess::verifyManualPreferences(restored, env.config() / "nythera/files/config.toml");
     }
   });

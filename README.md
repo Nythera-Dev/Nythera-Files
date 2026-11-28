@@ -153,19 +153,26 @@ Appearance can import or export a Nythera palette JSON file and apply colour ove
 
 Recent activity is stored separately in `$XDG_STATE_HOME/nythera/files/recent_activity.json`. Files records normal file opens and directory visits, excluding Administrator Mode and refreshes. Disabling recording hides Recent and preserves history. Clearing history removes file and visit records while retaining pins and exclusions.
 
+Files & Folders contains Configure View for global defaults and for individual folders. Standard folder entries follow the configured XDG user directories. When an XDG entry points to Home or is absent, Files recognises a conventional home symlink that resolves to a separate directory. Linked standard folders use the same override through the link and its target. Custom entries match one absolute folder path. Unspecified folder fields inherit the global values, and each view has separate list and grid scales. **Automatically save folder views** is enabled by default and saves in-place changes to the current folder. If you turn it off, use **View → Save Folder View** to keep those changes. Use **Configure** beside a folder to open its Configure View window. The active folder’s editor shows the latest column widths even when they are temporary. **View → Reset Folder View** removes the saved override and restores the inherited view.
+
 In `config.toml`:
 
 ```toml
 [files]
 show_hidden = true
-view_scale = 1.2
+list_view_scale = 1.2
+grid_view_scale = 1.0
+
+[files.folder_views.downloads]
+grid_view = true
+grid_view_scale = 1.3
 
 [files.saved_places."work"]
 path = "/home/me/Work"
 label = "Work"
 ```
 
-Set `files.readline_shortcuts` explicitly to override Shell's keyboard preference. In `theme.toml`, set `theme.transparency_mode` to `solid`, `soft`, or `glass` to override Shell's transparency. With these overrides omitted, Files uses the Shell configuration when available and falls back to built-in settings for standalone use.
+Existing `files.view_scale` values remain the fallback for either scale when its separate key is absent. Set `files.readline_shortcuts` explicitly to override Shell's keyboard preference. In `theme.toml`, set `theme.transparency_mode` to `solid`, `soft`, or `glass` to override Shell's transparency. With these overrides omitted, Files uses the Shell configuration when available and falls back to built-in settings for standalone use.
 
 Files loads TOML files in its config directory in filename order. The `files` array in an `[include]` table names files or directories that load before the including file. Setting `autoload = false` limits discovery to the opting-out roots and their includes. Keep the primary files within that load set if GUI edits should be able to create settings there.
 

@@ -33,6 +33,7 @@ namespace filemanager {
   public:
     struct Callbacks {
       std::function<void()> onViewStateChanged;
+      std::function<void()> onResizePreviewChanged;
       std::function<void()> onSortChanged;
       std::function<void()> onViewModeOrScaleChanged;
       std::function<void()> onRequestLayout;
@@ -76,6 +77,10 @@ namespace filemanager {
     [[nodiscard]] std::optional<FileColumn> columnAt(float x) const;
     [[nodiscard]] float scrollOffset() const { return m_scrollOffset; }
     [[nodiscard]] float contentWidth() const;
+    [[nodiscard]] float sidePadding() const { return m_sidePadding; }
+    [[nodiscard]] const FileColumns& preferredColumns() const { return m_preferredColumns; }
+    [[nodiscard]] FileColumns previewColumnWidths() const;
+    void setDirectoryScales(float list, float grid);
     [[nodiscard]] float columnTextInset(FileColumn column) const;
     bool scrollHorizontally(float delta);
     void revealColumn(FileColumn column);
@@ -154,6 +159,9 @@ namespace filemanager {
     FileDialogSortOrder m_sortOrder = FileDialogSortOrder::Ascending;
     bool m_gridMode = false;
     float m_viewScale = 1.0F;
+    float m_directoryListScale = 1.0F;
+    float m_directoryGridScale = 1.0F;
+    float m_sidePadding = Style::spaceSm;
     bool m_viewScaleLoaded = false;
   };
 

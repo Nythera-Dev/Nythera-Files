@@ -46,11 +46,13 @@ namespace filemanager {
       std::function<bool(const std::filesystem::path&, std::string&)> onExportTheme;
       std::function<void(std::string, Color, std::function<void(Color)>)> onPickColor;
       std::function<bool()> onClearRecentHistory;
+      std::function<std::optional<std::pair<std::string, FileColumns>>()> currentFolderWidths;
+      std::function<void(std::string_view)> applyFolderWidths;
     };
 
     SettingsWindow(
         WaylandConnection& wayland, RenderContext& renderContext, ConfigService& shellConfig,
-        FileManagerSettings& settings, Callbacks callbacks
+        FileManagerSettings& settings, Callbacks callbacks, std::optional<FolderViewTarget> folder = std::nullopt
     );
     ~SettingsWindow();
 
@@ -68,6 +70,7 @@ namespace filemanager {
 
     void updateTheme();
     void onPreferencesReloaded();
+    void onFolderViewChanged();
 
     void selectCategory(SettingsCategory category);
     [[nodiscard]] SettingsCategory selectedCategory() const noexcept { return m_selectedCategory; }
@@ -75,10 +78,13 @@ namespace filemanager {
   private:
     friend class ::FileManagerTestAccess;
 
+    SettingsWindow& folderViewWindow(FolderViewTarget folder);
+    void openFolderView(FolderViewTarget folder);
     void deferClose();
     void requestRebuild();
     void updateScene(Renderer& renderer, std::uint32_t width, std::uint32_t height);
     void layoutScene(Flex& root, Renderer& renderer, float width, float height);
+    void addSidebar(Flex& root, float scale, PanelTransparencyMode mode, float backgroundOpacity);
     void buildScene(Renderer& renderer, std::uint32_t width, std::uint32_t height);
     void buildSceneForTesting(Renderer& renderer, std::uint32_t width, std::uint32_t height);
     [[nodiscard]] bool mutatePreferences(const std::function<bool(FileManagerSettings&)>& fn);
@@ -98,6 +104,8 @@ namespace filemanager {
     ConfigService& m_shellConfig;
     FileManagerSettings& m_settings;
     Callbacks m_callbacks;
+    const std::optional<FolderViewTarget> m_folder;
+    std::unique_ptr<SettingsWindow> m_folderWindow;
 
     AnimationManager m_animations;
     InputDispatcher m_input;

@@ -294,7 +294,7 @@ public:
     ~GridHarness() { detach(); }
   };
 
-  static void testIndependentTabStateAndSharedColumns(const std::filesystem::path& root) {
+  static void testIndependentTabStateAndColumns(const std::filesystem::path& root) {
     const auto dirA = root / "indep_A";
     const auto dirASub = dirA / "sub";
     const auto dirB = root / "indep_B";
@@ -305,6 +305,7 @@ public:
     writeFile(dirB / "beta.txt", "beta");
 
     FileManager manager(dirA.string());
+    TEST_CHECK(manager.m_settings.setAutoSaveFolderView(false));
     GridHarness harness(manager);
     auto& tabManager = manager.m_tabs;
     const filemanager::TabId tabAId = tabManager.activeTabId();
@@ -333,9 +334,9 @@ public:
     TEST_CHECK(manager.activeTab().scrollState.offset > 0.0F);
     const float savedScrollA = manager.activeTab().scrollState.offset;
 
-    // Modify shared column layout and column widths in FileListHeaderController.
+    // An unsaved column change belongs to this tab.
     manager.m_listHeader.columnLayout().visible[filemanager::columnIndex(filemanager::FileColumn::Type)] = true;
-    manager.m_listHeader.m_listColumns[filemanager::FileColumn::Size] = 148.0F;
+    manager.m_listHeader.m_preferredColumns[filemanager::FileColumn::Size] = 148.0F;
     manager.m_listHeader.persistColumnLayout();
 
     // Open Tab B directly via TabManager with default TabViewState so its view settings differ from Tab A.
@@ -358,9 +359,8 @@ public:
     TEST_CHECK(manager.activeSession().hiddenLast());
     TEST_CHECK(!manager.activeSession().showHidden());
     TEST_CHECK(manager.m_listHeader.viewScale() == 1.0F);
-    // Shared column layout and column widths remain visible/sized identically on Tab B.
-    TEST_CHECK(manager.m_listHeader.columnLayout().visible[filemanager::columnIndex(filemanager::FileColumn::Type)]);
-    TEST_CHECK(manager.m_listHeader.listColumns()[filemanager::FileColumn::Size] == 148.0F);
+    TEST_CHECK(!manager.m_listHeader.columnLayout().visible[filemanager::columnIndex(filemanager::FileColumn::Type)]);
+    TEST_CHECK(manager.m_listHeader.preferredColumns()[filemanager::FileColumn::Size] == 96.0F);
 
     // Switch back to Tab A and verify all per-tab state is restored intact.
     TEST_CHECK(manager.activateTab(tabAId));
@@ -375,6 +375,8 @@ public:
     TEST_CHECK(!manager.activeSession().hiddenLast());
     TEST_CHECK(manager.activeSession().showHidden());
     TEST_CHECK(manager.m_listHeader.viewScale() == 1.25F);
+    TEST_CHECK(manager.m_listHeader.columnLayout().visible[filemanager::columnIndex(filemanager::FileColumn::Type)]);
+    TEST_CHECK(manager.m_listHeader.preferredColumns()[filemanager::FileColumn::Size] == 148.0F);
     TEST_CHECK(manager.activeTab().m_selectedPath == chosenA);
     TEST_CHECK(manager.activeTab().scrollState.offset == savedScrollA);
 
@@ -390,9 +392,10 @@ public:
     std::filesystem::create_directories(fwdDir);
 
     FileManager manager(startDir.string());
+    TEST_CHECK(manager.m_settings.setAutoSaveFolderView(false));
     pumpUntil([&] { return !manager.activeSession().m_loading; });
 
-    // Open New Tab: uses defaultTabPath() (home), inherits originating view settings, empty history, foreground.
+    // A new Home tab uses Home preferences, with its own view state and empty history.
     manager.setGridMode(true);
     manager.setSortField(FileDialogSortField::Modified);
     manager.persistFileViewState();
@@ -401,8 +404,8 @@ public:
     TEST_CHECK(newTabId != tab1 && newTabId != filemanager::kInvalidTabId);
     TEST_CHECK(manager.m_tabs.activeTabId() == newTabId);
     TEST_CHECK(manager.activeSession().path() == filemanager::normalizeTabPath(FileManager::defaultTabPath()));
-    TEST_CHECK(manager.activeTab().viewState.gridMode);
-    TEST_CHECK(manager.activeTab().viewState.sortField == FileDialogSortField::Modified);
+    TEST_CHECK(!manager.activeTab().viewState.gridMode);
+    TEST_CHECK(manager.activeTab().viewState.sortField == FileDialogSortField::Name);
     TEST_CHECK(manager.activeSession().backHistory().empty());
     TEST_CHECK(manager.activeSession().forwardHistory().empty());
     pumpUntil([&] { return !manager.activeSession().m_loading; });
@@ -422,6 +425,11 @@ public:
     TEST_CHECK(manager.activeSession().path() == midDir);
     TEST_CHECK(manager.activeSession().backHistory().size() == 1);
     TEST_CHECK(manager.activeSession().forwardHistory().size() == 1);
+
+    TEST_CHECK(!manager.activeTab().viewState.gridMode);
+    TEST_CHECK(manager.activeTab().viewState.sortField == FileDialogSortField::Name);
+    manager.setGridMode(true);
+    manager.setSortField(FileDialogSortField::Modified);
 
     const filemanager::TabId dupId = manager.duplicateTab(tab1);
     TEST_CHECK(dupId != filemanager::kInvalidTabId && dupId != tab1);
@@ -463,6 +471,8 @@ public:
       pumpUntil([&] { return !manager.activeSession().m_loading; });
       manager.navigate(sub, true);
       pumpUntil([&] { return !manager.activeSession().m_loading; });
+      manager.activeTab().viewState = vs;
+      manager.applyActiveView();
       closedDirs.push_back(sub);
     }
     while (manager.m_tabs.count() > 1) {
@@ -1710,7 +1720,7 @@ int main() {
     nythera::test::ScopedTestEnv env({.prefix = "nythera-filemanager-tabs"});
     const auto& work = env.work();
 
-    FileManagerTestAccess::testIndependentTabStateAndSharedColumns(work);
+    FileManagerTestAccess::testIndependentTabStateAndColumns(work);
     FileManagerTestAccess::testLifecycleDuplicateReorderAndBoundedClosedHistory(work);
     FileManagerTestAccess::testWindowTitleAndSanitization(work);
     FileManagerTestAccess::testStaleAsyncCallbackIsolationSameGeneration(work);

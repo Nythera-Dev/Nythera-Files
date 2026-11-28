@@ -153,7 +153,7 @@ namespace filemanager {
     m_trashUris.clear();
     m_trashOriginalPaths.clear();
     if (m_callbacks.onAfterNavigatePathSet)
-      m_callbacks.onAfterNavigatePathSet(m_path, m_browsingTrash);
+      m_callbacks.onAfterNavigatePathSet(m_path, pathChanged);
     enumerate(m_path);
   }
 

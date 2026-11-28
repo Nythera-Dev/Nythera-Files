@@ -1,0 +1,181 @@
+#include "config/config_service.h"
+#include "config/files_config_validator.h"
+#include "filemanager/file_manager_settings.h"
+#include "filemanager/settings/settings_category.h"
+#include "test_isolation.h"
+
+#include <algorithm>
+#include <fstream>
+#include <iterator>
+
+namespace {
+  namespace fs = std::filesystem;
+  using filemanager::FileManagerSettings;
+  using filemanager::SettingsCategory;
+
+  void write(const fs::path& path, std::string_view text) {
+    std::ofstream file(path);
+    TEST_CHECK(file << text);
+  }
+
+  std::string read(const fs::path& path) {
+    std::ifstream file(path);
+    TEST_CHECK(file);
+    return {std::istreambuf_iterator<char>(file), {}};
+  }
+
+  void run() {
+    const nythera::test::ScopedTestEnv env({.prefix = "files-folder-views"});
+    const auto documents = env.home() / "Relocated Docs";
+    const auto custom = env.work() / "a folder.with spaces";
+    TEST_CHECK(fs::create_directory(documents));
+    TEST_CHECK(fs::create_directory(custom));
+    const auto pictures = env.work() / "Picture library";
+    const auto videos = env.work() / "Video library";
+    TEST_CHECK(fs::create_directory(pictures));
+    TEST_CHECK(fs::create_directory(videos));
+    fs::create_directory_symlink(pictures, env.home() / "Pictures");
+    fs::create_directory_symlink(videos, env.home() / "Linked Videos");
+    fs::create_directory_symlink(env.work() / "missing", env.home() / "Music");
+    write(
+        env.config() / "user-dirs.dirs",
+        "XDG_DOCUMENTS_DIR=\"$HOME/Relocated Docs\"\nXDG_PICTURES_DIR=\"$HOME/\"\n"
+        "XDG_VIDEOS_DIR=\"$HOME/Linked Videos\"\nXDG_MUSIC_DIR=\"$HOME/\"\n"
+    );
+
+    const auto dir = env.config() / "nythera/files";
+    const auto primary = dir / "config.toml";
+    const auto shared = env.work() / "shared-view-config";
+    const auto link = dir / "shared-link";
+    const auto state = env.state() / "nythera/files/state.toml";
+    TEST_CHECK(fs::create_directories(dir));
+    fs::create_symlink(shared, link);
+    constexpr auto initialConfig = "[include]\nfiles = ['shared-link']\n[files]\nview_scale = 1.15\n";
+    write(primary, initialConfig);
+    write(shared, "# shared defaults\n[files.folder_views.documents]\nshow_hidden = true\nlist_view_scale = 1.25\n");
+
+    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    FileManagerSettings settings(shell);
+    const auto resolve = [&](const fs::path& path) {
+      return FileManagerSettings::resolveDirectoryView(settings.preferences(), path);
+    };
+
+    TEST_CHECK(settings.autoSaveFolderView());
+    const auto standard = filemanager::standardViewFolders();
+    const auto standardPath = [&](std::string_view id) {
+      const auto folder = std::ranges::find(standard, id, &filemanager::StandardViewFolder::id);
+      TEST_CHECK(folder != standard.end());
+      return folder->path;
+    };
+    TEST_CHECK(standardPath("pictures") == env.home() / "Pictures");
+    TEST_CHECK(standardPath("videos") == env.home() / "Linked Videos");
+    TEST_CHECK(standardPath("music").empty());
+    for (const auto& [id, target] : {std::pair{"pictures", pictures}, std::pair{"videos", videos}}) {
+      TEST_CHECK(settings.folderViewId(settings.preferences(), target) == id);
+      auto view = resolve(target);
+      view.widths[filemanager::FileColumn::Size] = 175.F;
+      TEST_CHECK(settings.saveInPlaceFolderView(target, view, resolve(target)));
+      TEST_CHECK(resolve(standardPath(id)) == view);
+      TEST_CHECK(settings.loadDirectoryView(id) == view);
+      TEST_CHECK(settings.resetFolderView(id));
+      TEST_CHECK(resolve(target) == settings.loadDirectoryView());
+    }
+    TEST_CHECK(settings.loadDirectoryView().viewScale == 1.15F && settings.loadDirectoryView().gridScale == 1.15F);
+    TEST_CHECK(settings.folderViewId(settings.preferences(), documents / ".") == "documents");
+    TEST_CHECK(settings.folderViewId(settings.preferences(), env.home()) == "home");
+    TEST_CHECK(resolve(documents).showHidden && resolve(documents).viewScale == 1.25F);
+    TEST_CHECK(resolve(documents).gridScale == 1.15F && !resolve(documents / "child").showHidden);
+
+    const auto global = settings.loadDirectoryView();
+    auto updated = global;
+    updated.gridScale = 1.0F; // Must override the non-default legacy fallback independently.
+    updated.foldersFirst = false;
+    updated.widths[filemanager::FileColumn::Size] = 190.0F;
+    updated.columns.move(filemanager::FileColumn::Size, 0);
+    updated.sidePadding = 16.0F;
+    TEST_CHECK(settings.saveDirectoryView({}, updated, global));
+    TEST_CHECK(settings.loadDirectoryView() == updated);
+    TEST_CHECK(resolve(documents).gridScale == 1.0F && resolve(documents).viewScale == 1.25F);
+    TEST_CHECK(resolve(documents).widths[filemanager::FileColumn::Size] == 190.0F);
+    TEST_CHECK(resolve(documents).columns.order.front() == filemanager::FileColumn::Size);
+    TEST_CHECK(!resolve(documents).foldersFirst && resolve(documents).sidePadding == 16.0F);
+
+    auto before = resolve(custom);
+    auto inPlace = before;
+    inPlace.gridMode = true;
+    inPlace.gridScale = 1.45F;
+    TEST_CHECK(settings.setAutoSaveFolderView(false));
+    {
+      FileManagerSettings optedOut(shell);
+      TEST_CHECK(!optedOut.autoSaveFolderView());
+      TEST_CHECK(optedOut.hasPreferenceKey({"files", "auto_save_folder_view"}));
+    }
+    const auto beforeAutoSave = read(primary);
+    TEST_CHECK(settings.saveInPlaceFolderView(custom, inPlace, before));
+    TEST_CHECK(read(primary) == beforeAutoSave && resolve(custom) == before);
+    TEST_CHECK(settings.reset({"files", "auto_save_folder_view"}));
+    TEST_CHECK(settings.autoSaveFolderView());
+    TEST_CHECK(!settings.preferences()["files"]["auto_save_folder_view"]);
+    TEST_CHECK(settings.saveInPlaceFolderView(custom / ".", inPlace, before));
+    TEST_CHECK(resolve(custom) == inPlace && resolve(custom.parent_path()) == settings.loadDirectoryView());
+    const auto customRecord = settings.preferences()["files"]["folder_views"][custom.string()].as_table();
+    TEST_CHECK(customRecord && customRecord->size() == 2);
+    TEST_CHECK(std::ranges::contains(settings.folderViewOverrides(), custom.string()));
+    TEST_CHECK(!fs::exists(state));
+
+    before = resolve(documents);
+    auto edited = before;
+    edited.showHidden = false; // Explicit folder override even though the global value is currently false.
+    TEST_CHECK(settings.saveDirectoryView("documents", edited, before));
+    TEST_CHECK(fs::is_symlink(link) && read(shared).contains("show_hidden = false"));
+    TEST_CHECK(!toml::parse_file(primary.string())["files"]["folder_views"]["documents"]);
+
+    FileManagerSettings reopened(shell);
+    TEST_CHECK(reopened.loadDirectoryView("documents") == edited);
+    TEST_CHECK(reopened.loadDirectoryView(custom.string()) == inPlace);
+    TEST_CHECK(reopened.autoSaveFolderView());
+
+    const auto validPrimary = read(primary);
+    const auto validShared = read(shared);
+    auto invalid = edited;
+    invalid.sidePadding = 65.0F;
+    TEST_CHECK(!settings.saveDirectoryView("documents", invalid, edited));
+    TEST_CHECK(resolve(documents) == edited && read(shared) == validShared && read(primary) == validPrimary);
+    write(shared, validShared + "search_grid_view = true\n");
+    TEST_CHECK(!settings.reload() && resolve(documents) == edited);
+    const auto loaded = nythera::config::mergeConfigWithSources(dir.string());
+    const auto problem = nythera::config::validateFilesConfiguration(loaded);
+    TEST_CHECK(problem && fs::equivalent(problem->origin.file, shared));
+    write(shared, validShared);
+    TEST_CHECK(settings.reload());
+
+    // A key-level reset removes lower-precedence definitions as well as the winner.
+    write(primary, validPrimary + "\n[files.folder_views.documents]\nshow_hidden = true\n");
+    TEST_CHECK(settings.reload() && resolve(documents).showHidden);
+    TEST_CHECK(settings.reset(FileManagerSettings::directoryViewKey("documents", "show_hidden")));
+    TEST_CHECK(!resolve(documents).showHidden && !read(shared).contains("show_hidden"));
+    TEST_CHECK(resolve(documents).viewScale == 1.25F);
+    TEST_CHECK(settings.resetFolderView("documents"));
+    TEST_CHECK(resolve(documents) == settings.loadDirectoryView() && resolve(custom) == inPlace);
+
+    TEST_CHECK(settings.setShowApplicationMenuBar(false));
+    TEST_CHECK(settings.setAutoSaveFolderView(false));
+    const auto pageKeys = filemanager::categoryResettableKeys(SettingsCategory::FilesAndFolders);
+    TEST_CHECK(settings.resetKeys(pageKeys));
+    TEST_CHECK(settings.folderViewOverrides().empty() && settings.autoSaveFolderView());
+    TEST_CHECK(settings.loadDirectoryView() == filemanager::TabViewState{});
+    TEST_CHECK(!settings.showApplicationMenuBar() && fs::is_symlink(link));
+    TEST_CHECK(read(shared).contains("# shared defaults"));
+    TEST_CHECK(!fs::exists(state));
+
+    TEST_CHECK(settings.saveDirectoryView(custom.string(), inPlace, filemanager::TabViewState{}));
+    TEST_CHECK(settings.setAutoSaveFolderView(false));
+    const auto globalKeys = filemanager::allResettablePreferenceKeys();
+    TEST_CHECK(settings.resetKeys(globalKeys));
+    TEST_CHECK(settings.folderViewOverrides().empty() && settings.showApplicationMenuBar());
+    TEST_CHECK(settings.autoSaveFolderView());
+    TEST_CHECK(settings.loadDirectoryView() == filemanager::TabViewState{});
+  }
+} // namespace
+
+int main() { return nythera::test::runTest(run); }

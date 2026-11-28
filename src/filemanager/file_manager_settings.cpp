@@ -16,6 +16,7 @@
 #include <cmath>
 #include <format>
 #include <fstream>
+#include <glib.h>
 #include <iterator>
 #include <limits>
 #include <nlohmann/json.hpp>
@@ -113,6 +114,7 @@ namespace filemanager {
           open_tabs_in_background = false
           admin_inactivity_timeout_seconds = 600
           view_scale = 1.0
+          auto_save_folder_view = true
           search_view_scale = 1.0
           preview_mode = "full"
           avoid_redundant_extraction_folders = true
@@ -148,6 +150,8 @@ namespace filemanager {
           theme_file = ""
         )");
         auto& files = *values["files"].as_table();
+        files.insert("list_side_padding", static_cast<double>(Style::spaceSm));
+        files.insert("list_column_widths", serializeFileColumns(FileColumns{}));
         files.insert("list_column_layout", serializeFileColumnLayout(FileColumnLayout{}));
         files.insert("search_column_layout", serializeSearchFileColumnLayout(kDefaultSearchColumnLayout));
         return values;
@@ -239,6 +243,16 @@ namespace filemanager {
 
   bool FileManagerSettings::hasPreferenceKey(const ConfigKeyPath& path) const {
     const auto* value = find(m_preferences, path);
+    if (path.size() >= 2 && path[0] == "files" && path[1] == "folder_views") {
+      const auto* table = value ? value->as_table() : nullptr;
+      if (!table)
+        return value != nullptr;
+      if (path.size() == 2)
+        return std::ranges::any_of(*table, [](const auto& entry) { return !entry.second.as_table()->empty(); });
+      return !table->empty();
+    }
+    if (path.size() == 2 && path[0] == "files" && (path[1] == "list_view_scale" || path[1] == "grid_view_scale"))
+      return value != nullptr;
     const auto* defaultValue = preferenceDefault(path);
     return value && (!defaultValue || !matchesDefault(*value, *defaultValue));
   }
@@ -312,6 +326,21 @@ namespace filemanager {
       else
         found->edits.push_back({change.first, change.second});
     };
+    const auto removeDefinitions = [&](const auto& remove, const ConfigKeyPath& key) -> void {
+      // Remove fields before their table so the TOML editor can retain their comments.
+      if (key.size() >= 2 && key[0] == "files" && key[1] == "folder_views") {
+        const auto* node = find(current.config.merged, key);
+        if (const auto* table = node ? node->as_table() : nullptr) {
+          for (const auto& [name, _] : *table) {
+            auto child = key;
+            child.emplace_back(name.str());
+            remove(remove, child);
+          }
+        }
+      }
+      for (const auto& source : current.sources.definitions(key))
+        append(source.origin.file, {key, std::nullopt});
+    };
     for (auto& change : changes) {
       auto& [key, value] = change;
       if (key.size() < 2 || (key.front() != "files" && key.front() != "theme")) {
@@ -319,15 +348,19 @@ namespace filemanager {
         return false;
       }
       if (value) {
-        if (const auto* defaultValue = preferenceDefault(key)) {
+        if (key.size() == 2 && key[0] == "files" && (key[1] == "list_view_scale" || key[1] == "grid_view_scale")) {
+          const auto proposed = toml::parse("value = " + *value)["value"].value_or(1.0);
+          if (std::abs(proposed - current.config.merged["files"]["view_scale"].value_or(1.0)) < 0.000001)
+            value.reset();
+        }
+        if (const auto* defaultValue = preferenceDefault(key); value && defaultValue) {
           const auto proposed = toml::parse("value = " + *value);
           if (const auto* node = proposed.get("value"); node && matchesDefault(*node, *defaultValue))
             value.reset();
         }
       }
       if (!value) {
-        for (const auto& source : current.sources.definitions(key))
-          append(source.origin.file, change);
+        removeDefinitions(removeDefinitions, key);
         continue;
       }
       if (const auto* definition = current.sources.winner(key)) {
@@ -465,6 +498,164 @@ namespace filemanager {
     add(search ? "search_sort_descending" : "sort_descending", settings.sortOrder == FileDialogSortOrder::Descending,
         previous.sortOrder == FileDialogSortOrder::Descending);
     return save(std::move(changes));
+  }
+
+  namespace {
+    void readViewField(toml::node_view<const toml::node> node, FileDialogSortField& field) {
+      if (const auto value = node.value<std::int64_t>())
+        field = static_cast<FileDialogSortField>(*value);
+    }
+
+    void readViewField(toml::node_view<const toml::node> node, FileDialogSortOrder& order) {
+      if (const auto descending = node.value<bool>())
+        order = *descending ? FileDialogSortOrder::Descending : FileDialogSortOrder::Ascending;
+    }
+
+    void readViewField(toml::node_view<const toml::node> node, FileColumnLayout& layout) {
+      if (const auto value = node.value_exact<std::string_view>())
+        parseFileColumnLayout(*value, layout);
+    }
+
+    void readViewField(toml::node_view<const toml::node> node, FileColumns& widths) {
+      if (const auto value = node.value_exact<std::string_view>())
+        parseFileColumns(*value, widths);
+    }
+
+    void readViewField(toml::node_view<const toml::node> node, auto& field) { field = node.value_or(field); }
+
+    std::string viewLiteral(FileDialogSortField field) { return literal(static_cast<std::int64_t>(field)); }
+    std::string viewLiteral(FileDialogSortOrder order) { return literal(order == FileDialogSortOrder::Descending); }
+    std::string viewLiteral(const FileColumnLayout& columns) { return literal(serializeFileColumnLayout(columns)); }
+    std::string viewLiteral(const FileColumns& widths) { return literal(serializeFileColumns(widths)); }
+    std::string viewLiteral(float value) { return std::format("{:.6f}", value); }
+    std::string viewLiteral(bool value) { return literal(value); }
+
+    TabViewState readDirectoryView(const toml::table& preferences, std::string_view id) {
+      const auto files = preferences["files"];
+      const auto folder = files["folder_views"][id];
+      TabViewState view;
+      view.gridScale = view.viewScale = files["view_scale"].value_or(1.0F);
+      visitDirectoryViewFields([&](auto key, auto member) {
+        readViewField(files[key], view.*member);
+        if (!id.empty())
+          readViewField(folder[key], view.*member);
+      });
+      return view;
+    }
+  } // namespace
+
+  std::vector<StandardViewFolder> standardViewFolders() {
+    const auto home = normalizeTabPath(g_get_home_dir());
+    std::vector<StandardViewFolder> folders{{"home", "Home", home}};
+    const auto add = [&](const char* id, const char* label, GUserDirectory kind) {
+      const char* value = g_get_user_special_dir(kind);
+      auto path = value ? normalizeTabPath(value) : fs::path{};
+      if (path == home || !path.is_absolute()) {
+        // An XDG entry set to Home cannot identify a separate standard folder.
+        // Accept a conventional home link only if it resolves to a distinct directory.
+        const auto link = home / label;
+        std::error_code error;
+        path.clear();
+        if (fs::is_symlink(fs::symlink_status(link, error))
+            && fs::is_directory(link, error)
+            && !fs::equivalent(link, home, error)
+            && !error)
+          path = link;
+      }
+      folders.push_back({id, label, std::move(path)});
+    };
+    add("desktop", "Desktop", G_USER_DIRECTORY_DESKTOP);
+    add("documents", "Documents", G_USER_DIRECTORY_DOCUMENTS);
+    add("downloads", "Downloads", G_USER_DIRECTORY_DOWNLOAD);
+    add("music", "Music", G_USER_DIRECTORY_MUSIC);
+    add("pictures", "Pictures", G_USER_DIRECTORY_PICTURES);
+    add("videos", "Videos", G_USER_DIRECTORY_VIDEOS);
+    return folders;
+  }
+
+  TabViewState FileManagerSettings::loadDirectoryView(std::string_view overrideId) const {
+    return readDirectoryView(m_preferences, overrideId);
+  }
+
+  std::string FileManagerSettings::folderViewId(const toml::table& preferences, const fs::path& directory) {
+    if (!directory.is_absolute())
+      return {};
+    const auto path = normalizeTabPath(directory);
+    const auto overrides = preferences["files"]["folder_views"];
+    const auto customId = path.string();
+    if (const auto* custom = overrides[customId].as_table(); custom && !custom->empty())
+      return customId;
+    const auto folders = standardViewFolders();
+    const auto matchingFolder = [&](const auto& matches) {
+      std::string_view firstMatch;
+      for (const auto& folder : folders) {
+        if (!matches(folder.path))
+          continue;
+        if (const auto* table = overrides[folder.id].as_table(); table && !table->empty())
+          return folder.id;
+        if (firstMatch.empty())
+          firstMatch = folder.id;
+      }
+      return firstMatch;
+    };
+    if (const auto exact = matchingFolder([&](const auto& folder) { return path == folder; }); !exact.empty())
+      return std::string(exact);
+    const auto linked = matchingFolder([&](const auto& folder) {
+      std::error_code error;
+      return !folder.empty()
+          && fs::is_symlink(fs::symlink_status(folder, error))
+          && fs::equivalent(path, folder, error);
+    });
+    return linked.empty() ? customId : std::string(linked);
+  }
+
+  TabViewState FileManagerSettings::resolveDirectoryView(const toml::table& preferences, const fs::path& directory) {
+    return readDirectoryView(preferences, folderViewId(preferences, directory));
+  }
+
+  std::vector<std::string> FileManagerSettings::folderViewOverrides() const {
+    std::vector<std::string> ids;
+    if (const auto* folders = m_preferences["files"]["folder_views"].as_table()) {
+      for (const auto& [id, node] : *folders)
+        if (!node.as_table()->empty())
+          ids.emplace_back(id.str());
+    }
+    return ids;
+  }
+
+  ConfigKeyPath FileManagerSettings::directoryViewKey(std::string_view id, std::string_view key) {
+    if (id.empty())
+      return {"files", std::string(key)};
+    return {"files", "folder_views", std::string(id), std::string(key)};
+  }
+
+  bool
+  FileManagerSettings::saveDirectoryView(std::string_view id, const TabViewState& next, const TabViewState& previous) {
+    std::vector<Change> changes;
+    visitDirectoryViewFields([&](auto key, auto member) {
+      if (!sameViewField(next.*member, previous.*member))
+        changes.emplace_back(directoryViewKey(id, key), viewLiteral(next.*member));
+    });
+    return save(std::move(changes));
+  }
+
+  bool FileManagerSettings::resetFolderView(std::string_view id) {
+    return !id.empty() && reset({"files", "folder_views", std::string(id)});
+  }
+
+  bool FileManagerSettings::autoSaveFolderView() const {
+    return m_preferences["files"]["auto_save_folder_view"].value_or(true);
+  }
+
+  bool FileManagerSettings::setAutoSaveFolderView(bool enabled) {
+    return save({{{"files", "auto_save_folder_view"}, literal(enabled)}});
+  }
+
+  bool FileManagerSettings::saveInPlaceFolderView(
+      const fs::path& directory, const TabViewState& next, const TabViewState& previous
+  ) {
+    const auto id = folderViewId(m_preferences, directory);
+    return id.empty() || !autoSaveFolderView() || saveDirectoryView(id, next, previous);
   }
 
   bool FileManagerSettings::showApplicationMenuBar() const {

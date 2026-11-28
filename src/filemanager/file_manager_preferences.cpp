@@ -65,7 +65,7 @@ void FileManager::restoreWindowTabs() {
         continue;
       const auto id = insertion++ == 0
           ? m_tabs.activeTabId()
-          : m_tabs.openTab(saved.paths[i], activeTab().viewState, false, std::nullopt, false);
+          : m_tabs.openTab(saved.paths[i], directoryViewForPath(saved.paths[i]), false, std::nullopt, false);
       if (insertion > 1)
         m_tabs.findTab(id)->needsRefresh = true;
       if (i == saved.activeIndex)
@@ -122,7 +122,7 @@ void FileManager::openFolderWithMiddleClick(filemanager::BrowserLocation target)
   }
   const bool activate = action == MiddleClickFolderAction::ForegroundTab;
   if (target.archiveDirectory)
-    (void)m_tabs.openTab(std::move(target), activeTab().viewState, activate, newTabInsertIndex());
+    (void)m_tabs.openTab(std::move(target), m_settings.loadDirectoryView(), activate, newTabInsertIndex());
   else
     (void)openFolderInNewTab(target.path, activate);
 }

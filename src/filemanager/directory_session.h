@@ -52,7 +52,7 @@ namespace filemanager {
       std::function<void()> onReorderSearchResults;
       std::function<void(const std::filesystem::path& targetPath, bool pathChanged)> onBeforeNavigate;
       std::function<void(const std::filesystem::path& newPath)> onBeforePathChange;
-      std::function<void(const std::filesystem::path& path, bool trash)> onAfterNavigatePathSet;
+      std::function<void(const std::filesystem::path& path, bool pathChanged)> onAfterNavigatePathSet;
       std::function<void(const std::filesystem::path& path, bool trash)> onEnumerateStarted;
       std::function<void(bool chooseFirst)> onEntriesLoaded;
       std::function<void()> onAfterEntriesLoaded;

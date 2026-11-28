@@ -494,6 +494,30 @@ namespace {
     viewRoundTrip("show_hidden", false, &FileViewSettings::showHidden, true);
     viewRoundTrip("folders_first", false, &FileViewSettings::foldersFirst, false);
     viewRoundTrip("hidden_last", false, &FileViewSettings::hiddenLast, false);
+    boolean(
+        "auto_save_folder_view", &FileManagerSettings::setAutoSaveFolderView, &FileManagerSettings::autoSaveFolderView
+    );
+    const auto directoryViewRoundTrip = [&](std::string key, float TabViewState::* member, float value) {
+      const auto previous = settings.loadDirectoryView();
+      auto next = previous;
+      next.*member = value;
+      TEST_CHECK(settings.saveDirectoryView({}, next, previous));
+      TEST_CHECK(reopened.reload());
+      TEST_CHECK(reopened.loadDirectoryView().*member == value);
+      checkReset({"files", std::move(key)});
+      TEST_CHECK(reopened.loadDirectoryView().*member == previous.*member);
+    };
+    directoryViewRoundTrip("list_view_scale", &TabViewState::viewScale, 1.15F);
+    directoryViewRoundTrip("grid_view_scale", &TabViewState::gridScale, 1.45F);
+    directoryViewRoundTrip("list_side_padding", &TabViewState::sidePadding, 16.0F);
+    const auto inherited = settings.loadDirectoryView();
+    auto homeView = inherited;
+    homeView.gridMode = !inherited.gridMode;
+    TEST_CHECK(settings.saveDirectoryView("home", homeView, inherited));
+    TEST_CHECK(reopened.reload());
+    TEST_CHECK(reopened.loadDirectoryView("home") == homeView);
+    checkReset({"files", "folder_views"});
+    TEST_CHECK(reopened.loadDirectoryView("home") == inherited);
     const auto primary = rgba(0.25F, 0.F, 1.F, 1.F);
     TEST_CHECK(settings.setThemeColorOverride(ColorRole::Primary, primary));
     TEST_CHECK(reopened.reload());

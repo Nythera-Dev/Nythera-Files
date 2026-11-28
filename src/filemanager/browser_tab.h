@@ -115,6 +115,18 @@ namespace filemanager {
     std::shared_ptr<bool> alive = std::make_shared<bool>(true);
     DirectorySession session;
     AdminSessionClient adminSession;
+    void applyBrowsingViewOptions() {
+      session.setShowHidden(viewState.showHidden);
+      session.setFoldersFirst(viewState.foldersFirst);
+      session.setHiddenLast(viewState.hiddenLast);
+    }
+
+    [[nodiscard]] std::filesystem::path viewDirectory() const {
+      if (session.browsingArchive() || session.browsingRecent() || session.browsingTrash())
+        return {};
+      return session.path();
+    }
+
     TabViewState viewState;
     ScrollViewState scrollState;
     TabViewState searchViewState;

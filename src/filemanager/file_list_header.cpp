@@ -66,7 +66,7 @@ namespace filemanager {
     strip->setMirrorInRtl(false);
     strip->setAlign(FlexAlign::Center);
     strip->setGap(Style::spaceSm);
-    strip->setPadding(5.0F, Style::spaceSm);
+    strip->setPadding(5.0F, m_sidePadding);
     m_strip = static_cast<Flex*>(m_viewport->addChild(std::move(strip)));
     const auto styleHeader = [](Button& button) {
       auto headerPalette = Button::defaultPalette(ButtonVariant::Ghost);
@@ -182,16 +182,31 @@ namespace filemanager {
     m_gridMode = state.gridMode;
     m_sortField = state.sortField;
     m_sortOrder = state.sortOrder;
-    m_viewScale = state.viewScale;
+    m_viewScale = search ? state.viewScale : state.scale();
     m_viewScaleLoaded = true;
-    if (m_searchView != search) {
+    const bool switched = m_searchView != search;
+    if (switched) {
       m_savedViewOffsets[static_cast<std::size_t>(m_searchView)] = m_scrollOffset;
       m_searchView = search;
-      reloadColumnPreferences();
-      m_scrollOffset = m_savedViewOffsets[static_cast<std::size_t>(search)];
-    } else {
-      updateColumnHeaders();
     }
+    if (search) {
+      m_sidePadding = Style::spaceSm;
+      if (switched)
+        reloadColumnPreferences();
+    } else {
+      setDirectoryScales(state.viewScale, state.gridScale);
+      if (!sameViewField(m_columnLayout, state.columns) || !sameViewField(m_preferredColumns, state.widths)) {
+        m_columnLayout = state.columns;
+        m_preferredColumns = state.widths;
+        m_scrollOffset = 0.0F;
+      }
+      m_sidePadding = state.sidePadding;
+    }
+    if (switched)
+      m_scrollOffset = m_savedViewOffsets[static_cast<std::size_t>(search)];
+    if (m_strip)
+      m_strip->setPadding(5.0F, m_sidePadding);
+    updateColumnHeaders();
     syncSortControls();
   }
 
@@ -243,11 +258,18 @@ namespace filemanager {
     }
   }
 
+  void FileListHeaderController::setDirectoryScales(float list, float grid) {
+    m_directoryListScale = list;
+    m_directoryGridScale = grid;
+  }
+
   void FileListHeaderController::setGridMode(bool gridMode) {
     if (m_gridMode == gridMode)
       return;
     cancelGesture();
     m_gridMode = gridMode;
+    if (!m_searchView)
+      m_viewScale = gridMode ? m_directoryGridScale : m_directoryListScale;
     m_pendingFit.clear();
     m_dividerClick.reset();
     if (m_callbacks.onViewStateChanged)
@@ -264,10 +286,18 @@ namespace filemanager {
     if (scale == m_viewScale)
       return;
     m_viewScale = scale;
+    if (m_searchView) {
+      if (!m_settings.saveViewScale(m_viewScale, true) && m_callbacks.onStatus)
+        m_callbacks.onStatus("Unable to save file view zoom");
+    } else if (m_gridMode) {
+      m_directoryGridScale = scale;
+    } else {
+      m_directoryListScale = scale;
+    }
+    if (m_callbacks.onViewStateChanged)
+      m_callbacks.onViewStateChanged();
     if (m_callbacks.onViewModeOrScaleChanged)
       m_callbacks.onViewModeOrScaleChanged();
-    if (!m_settings.saveViewScale(m_viewScale, m_searchView) && m_callbacks.onStatus)
-      m_callbacks.onStatus("Unable to save file view zoom");
   }
 
   void FileListHeaderController::updateColumnHeaders() {
@@ -303,8 +333,12 @@ namespace filemanager {
   }
 
   void FileListHeaderController::persistColumnLayout() {
-    if (!m_settings.saveListColumnLayout(m_columnLayout, m_searchView) && m_callbacks.onStatus)
-      m_callbacks.onStatus("Unable to save file column layout");
+    if (m_searchView) {
+      if (!m_settings.saveListColumnLayout(m_columnLayout, true) && m_callbacks.onStatus)
+        m_callbacks.onStatus("Unable to save file column layout");
+    } else if (m_callbacks.onViewStateChanged) {
+      m_callbacks.onViewStateChanged();
+    }
   }
 
   float FileListHeaderController::columnTextInset(FileColumn column) const {
@@ -314,7 +348,7 @@ namespace filemanager {
   }
 
   float FileListHeaderController::contentWidth() const {
-    return listContentWidth(m_listColumns, m_visibleColumns, Style::spaceSm);
+    return listContentWidth(m_listColumns, m_visibleColumns, Style::spaceSm, m_sidePadding);
   }
 
   float FileListHeaderController::stripOrigin() const {
@@ -329,7 +363,8 @@ namespace filemanager {
     if (m_gridMode || local < 0 || local >= availableWidth())
       return std::nullopt;
     for (auto column : m_visibleColumns) {
-      const auto bounds = listColumnBounds(column, m_listColumns, m_visibleColumns, Style::spaceSm, m_scrollOffset);
+      const auto bounds =
+          listColumnBounds(column, m_listColumns, m_visibleColumns, Style::spaceSm, m_scrollOffset, m_sidePadding);
       if (local >= bounds.left && local < bounds.right)
         return column;
     }
@@ -360,9 +395,10 @@ namespace filemanager {
   void FileListHeaderController::revealColumn(FileColumn column) {
     if (m_gridMode || !std::ranges::contains(m_visibleColumns, column))
       return;
-    const auto bounds = listColumnBounds(column, m_listColumns, m_visibleColumns, Style::spaceSm, m_scrollOffset);
+    const auto bounds =
+        listColumnBounds(column, m_listColumns, m_visibleColumns, Style::spaceSm, m_scrollOffset, m_sidePadding);
     if (bounds.left < 0.0F || bounds.right > availableWidth())
-      setScrollOffset(m_scrollOffset + bounds.left - Style::spaceSm);
+      setScrollOffset(m_scrollOffset + bounds.left - m_sidePadding);
   }
 
   bool FileListHeaderController::applyColumnWidths() {
@@ -381,7 +417,8 @@ namespace filemanager {
     m_leftGutter = leftGutter;
     m_viewportWidth = viewportWidth;
     const auto widths = listDisplayWidths(
-        m_resizingColumn ? m_listColumns : m_preferredColumns, viewportWidth, m_visibleColumns, Style::spaceSm
+        m_resizingColumn ? m_listColumns : m_preferredColumns, viewportWidth, m_visibleColumns, Style::spaceSm,
+        m_sidePadding
     );
     const bool changed = widths.widths != m_listColumns.widths;
     m_listColumns = widths;
@@ -432,15 +469,30 @@ namespace filemanager {
     if (!m_header || m_gridMode)
       return;
     for (const auto column : m_visibleColumns) {
-      const auto bounds = listColumnBounds(column, m_listColumns, m_visibleColumns, Style::spaceSm);
+      const auto bounds =
+          listColumnBounds(column, m_listColumns, m_visibleColumns, Style::spaceSm, 0.0F, m_sidePadding);
       const auto edge = bounds.right + (column == m_visibleColumns.back() ? 0.0F : Style::spaceSm * 0.5F);
       m_markers[columnIndex(column)]->setPosition(edge - 1.0F, (m_header->height() - 20.0F) * 0.5F);
     }
   }
 
+  FileColumns FileListHeaderController::previewColumnWidths() const {
+    auto widths = m_preferredColumns;
+    if (m_resizingColumn && !m_dividerPress && m_listColumns[*m_resizingColumn] != m_columnStart[*m_resizingColumn]) {
+      if (widths[FileColumn::Name] == 0.0F)
+        widths[FileColumn::Name] = m_columnStart[FileColumn::Name];
+      widths[*m_resizingColumn] = m_listColumns[*m_resizingColumn];
+    }
+    return widths;
+  }
+
   void FileListHeaderController::saveWidths() {
-    if (!m_settings.saveListColumnWidths(m_preferredColumns, m_searchView) && m_callbacks.onStatus)
-      m_callbacks.onStatus("Unable to save file column widths");
+    if (m_searchView) {
+      if (!m_settings.saveListColumnWidths(m_preferredColumns, true) && m_callbacks.onStatus)
+        m_callbacks.onStatus("Unable to save file column widths");
+    } else if (m_callbacks.onViewStateChanged) {
+      m_callbacks.onViewStateChanged();
+    }
   }
 
   void FileListHeaderController::requestFit(std::optional<FileColumn> column) {
@@ -499,8 +551,11 @@ namespace filemanager {
         m_dropMarker->setVisible(false);
       m_columnDrag.reset();
     }
-    if (resize)
+    if (resize) {
       applyColumnWidths();
+      if (m_callbacks.onResizePreviewChanged)
+        m_callbacks.onResizePreviewChanged();
+    }
     if (m_callbacks.onRequestLayout)
       m_callbacks.onRequestLayout();
   }
@@ -533,10 +588,13 @@ namespace filemanager {
       if (pointerSerial)
         m_wayland.setCursorShape(pointerSerial, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE);
       if (motion) {
+        const auto before = previewColumnWidths();
         if (std::abs(x - m_dragX) > 2.0F)
           m_dividerPress.reset();
         m_listColumns[column] = listColumnWidth(column, m_columnStart[column] + x - m_dragX);
         applyColumnWidths();
+        if (m_callbacks.onResizePreviewChanged && !sameViewField(before, previewColumnWidths()))
+          m_callbacks.onResizePreviewChanged();
         if (m_grid)
           m_grid->notifyDataChanged();
         if (m_callbacks.onRequestLayout)
@@ -544,17 +602,15 @@ namespace filemanager {
         return true;
       }
       if (leftButton && !event.pressed) {
-        if (m_dividerPress) {
+        if (m_dividerPress)
           m_dividerClick = *m_dividerPress;
-        } else if (m_listColumns[column] != m_columnStart[column]) {
-          if (m_preferredColumns[FileColumn::Name] == 0.0F)
-            m_preferredColumns[FileColumn::Name] = m_columnStart[FileColumn::Name];
-          m_preferredColumns[column] = m_listColumns[column];
-          saveWidths();
-        }
-        m_dividerPress.reset();
+        const auto widths = previewColumnWidths();
+        const bool changed = !sameViewField(widths, m_preferredColumns);
+        m_preferredColumns = widths;
         cancelGesture();
         m_dispatcher.cancelPointerCapture();
+        if (changed)
+          saveWidths();
         return true;
       }
       return true;
@@ -593,7 +649,8 @@ namespace filemanager {
         for (const auto column : m_visibleColumns) {
           if (column == drag.column)
             continue;
-          const auto bounds = listColumnBounds(column, m_listColumns, m_visibleColumns, Style::spaceSm);
+          const auto bounds =
+              listColumnBounds(column, m_listColumns, m_visibleColumns, Style::spaceSm, 0.0F, m_sidePadding);
           if (columnX < (bounds.left + bounds.right) * 0.5F) {
             edge = bounds.left - Style::spaceSm * 0.5F;
             break;
@@ -616,7 +673,8 @@ namespace filemanager {
     std::optional<FileColumn> boundary;
     if (inHeader) {
       for (const auto column : m_visibleColumns) {
-        const auto bounds = listColumnBounds(column, m_listColumns, m_visibleColumns, Style::spaceSm);
+        const auto bounds =
+            listColumnBounds(column, m_listColumns, m_visibleColumns, Style::spaceSm, 0.0F, m_sidePadding);
         const auto edge = bounds.right + (column == m_visibleColumns.back() ? 0.0F : Style::spaceSm * 0.5F);
         if (std::abs(columnX - edge) <= 6.0F) {
           boundary = column;

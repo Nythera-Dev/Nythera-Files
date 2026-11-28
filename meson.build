@@ -157,6 +157,7 @@ _nythera_files_sources = files(
   'src/filemanager/settings/settings_page_advanced.cpp',
   'src/filemanager/settings/settings_page_appearance.cpp',
   'src/filemanager/settings/settings_page_files_folders.cpp',
+  'src/filemanager/settings/configure_view.cpp',
   'src/filemanager/settings/settings_page_general.cpp',
   'src/filemanager/settings/settings_page_integrations.cpp',
   'src/filemanager/settings/settings_page_navigation.cpp',
@@ -494,6 +495,12 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   test('file_manager_settings', file_manager_settings_test_exe, timeout: 10)
+
+  folder_view_preferences_test_exe = executable('folder_view_preferences_test',
+    sources: files('tests/folder_view_preferences_test.cpp'), dependencies: nythera_files_test_dep,
+    override_options: ['b_ndebug=false'],
+  )
+  test('folder_view_preferences', folder_view_preferences_test_exe, timeout: 10)
 
   file_manager_settings_window_test_exe = executable('file_manager_settings_window_test',
     sources: files('tests/file_manager_settings_window_test.cpp'), dependencies: nythera_files_test_dep,

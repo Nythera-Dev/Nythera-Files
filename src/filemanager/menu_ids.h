@@ -120,6 +120,8 @@ namespace filemanager::menu_id {
   inline constexpr int kFitAllColumns = 30056;
   inline constexpr int kSearchShowHidden = 30057;
   inline constexpr int kSearchFollowLinks = 30058;
+  inline constexpr int kSaveFolderView = 30059;
+  inline constexpr int kResetFolderView = 30060;
 
   inline constexpr int kCompactToolsMenu = 30100;
   inline constexpr int kFirstToolMenuRow = 30101;

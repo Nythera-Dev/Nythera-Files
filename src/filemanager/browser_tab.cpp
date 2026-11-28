@@ -13,9 +13,7 @@ namespace filemanager {
   )
       : id(tabId), session(std::move(initialPath), std::move(sessionCallbacks)), adminSession(tabId, alive),
         viewState(initialViewState), m_onStatusInfoChanged(std::move(onStatusInfoChanged)) {
-    session.setShowHidden(viewState.showHidden);
-    session.setFoldersFirst(viewState.foldersFirst);
-    session.setHiddenLast(viewState.hiddenLast);
+    applyBrowsingViewOptions();
     session.setPrivilegedBackend(
         DirectorySession::PrivilegedBackend{
             .isActive = [this] { return adminSession.isActive(); },

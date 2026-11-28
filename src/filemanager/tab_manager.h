@@ -55,6 +55,7 @@ namespace filemanager {
       std::function<void(BrowserTab& active)> onActiveStatusInfoChanged;
       std::function<void(BrowserTab& tab)> onApplyPendingPasteSelection;
 
+      std::function<void(BrowserTab& tab)> onAnyViewLocationChanged;
       std::function<void(BrowserTab& tab, const std::filesystem::path& newPath)> onAnyBeforePathChange;
       std::function<void(BrowserTab& tab, const std::filesystem::path& path, bool trash)> onAnyEnumerateStarted;
       std::function<void(BrowserTab& tab, const AdminSessionStatus& status)> onTabAdminSessionChanged;

@@ -232,6 +232,7 @@ public:
       row.setAllowThumbnailsAndMetadata(allowThumbnails);
       row.setManageThumbnail(manageThumbnail);
       row.setColumns(m_owner.m_listHeader.visibleColumns(), m_owner.m_listHeader.listColumns());
+      row.setColumnSidePadding(m_owner.m_listHeader.sidePadding());
       row.bind(
           *m_renderer, entry, index, tile.width(), selected, hovered || m_owner.m_transfers.dropIndex() == index, false,
           session.folderItemCount(entry), cut, protectedThumbnail, itemFocused
@@ -365,8 +366,8 @@ namespace {
     return button;
   }
 
-  filemanager::TabViewState loadInitialTabViewState(filemanager::FileManagerSettings& settings, bool search = false) {
-    const auto view = settings.loadFileView(search);
+  filemanager::TabViewState loadSearchViewState(const filemanager::FileManagerSettings& settings) {
+    const auto view = settings.loadFileView(true);
     return filemanager::TabViewState{
         .gridMode = view.gridMode,
         .showHidden = view.showHidden,
@@ -374,7 +375,7 @@ namespace {
         .hiddenLast = view.hiddenLast,
         .sortField = view.sortField,
         .sortOrder = view.sortOrder,
-        .viewScale = settings.loadViewScale(filemanager::kFileViewDefaultScale, search),
+        .viewScale = settings.loadViewScale(filemanager::kFileViewDefaultScale, true),
     };
   }
 
@@ -509,6 +510,7 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
           [this](filemanager::BrowserTab& active, const std::filesystem::path& path, bool) {
             if (m_locationInput != nullptr)
               m_locationInput->setValue(path.string());
+            applyActiveView();
             rebuildBreadcrumbs();
             updateNavigationControls();
             updateWindowTitle();
@@ -591,6 +593,11 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
           },
       .onApplyPendingPasteSelection =
           [this](filemanager::BrowserTab& tab) { m_clipboard.applyPendingPasteSelection(tab); },
+      .onAnyViewLocationChanged =
+          [this](filemanager::BrowserTab& tab) {
+            tab.viewState = directoryViewForPath(tab.viewDirectory());
+            tab.applyBrowsingViewOptions();
+          },
       .onAnyBeforePathChange =
           [this](filemanager::BrowserTab& tab, const std::filesystem::path&) {
             (void)tab.adminSession.cancelAuthentication();
@@ -830,7 +837,7 @@ FileManager::FileManager(StartupOptions options)
         syncProgressWindow();
       }),
       m_adapter(std::make_unique<Adapter>(*this)),
-      m_tabs(initialWindowLocation(), loadInitialTabViewState(m_settings), makeTabManagerCallbacks()),
+      m_tabs(initialWindowLocation(), directoryViewForPath(initialWindowLocation()), makeTabManagerCallbacks()),
       m_menus(
           m_wayland, m_renderContext, m_menuAnimations, m_dispatcher, m_settings, m_operations, m_tabs, m_listHeader,
           m_places, m_checksumDialog, m_helpDialog, m_protectedFiles, m_launcher, m_clipboard, m_transfer,
@@ -929,6 +936,7 @@ FileManager::FileManager(StartupOptions options)
               .toggleSortOrder = [this] { toggleSortOrder(); },
               .toggleSearchHidden = [this] { toggleSearchOption(&filemanager::SearchOptions::showHidden); },
               .persistFileViewState = [this] { persistFileViewState(); },
+              .saveFolderView = [this](bool reset) { saveCurrentFolderView(reset); },
               .syncSortOrHiddenEntries =
                   [this] {
                     if (m_grid) {
@@ -2025,7 +2033,7 @@ void FileManager::createNewItem(int id) {
     m_createRequests[opId] = CreateRequest{tab.id, session.navigationGeneration(), *destination};
 }
 
-void FileManager::openPreferences() {
+filemanager::SettingsWindow& FileManager::settingsWindow() {
   if (!m_settingsWindow) {
     m_settingsWindow = std::make_unique<filemanager::SettingsWindow>(
         m_wayland, m_renderContext, m_configService, m_settings,
@@ -2055,10 +2063,36 @@ void FileManager::openPreferences() {
                     enumerate(activeSession().path());
                   return true;
                 },
+            .currentFolderWidths = [this]() -> std::optional<std::pair<std::string, filemanager::FileColumns>> {
+              const auto& tab = activeTab();
+              if (tab.session.search().active())
+                return std::nullopt;
+              auto id = filemanager::FileManagerSettings::folderViewId(m_settings.preferences(), tab.viewDirectory());
+              if (id.empty())
+                return std::nullopt;
+              return std::pair{std::move(id), m_listHeader.previewColumnWidths()};
+            },
+            .applyFolderWidths =
+                [this](std::string_view id) {
+                  auto& tab = activeTab();
+                  if (tab.session.search().active()
+                      || filemanager::FileManagerSettings::folderViewId(m_settings.preferences(), tab.viewDirectory())
+                          != id)
+                    return;
+                  const auto widths = m_settings.loadDirectoryView(id).widths;
+                  if (!filemanager::sameViewField(tab.viewState.widths, widths)) {
+                    tab.viewState.widths = widths;
+                    applyActiveView();
+                  }
+                },
         }
     );
   }
-  if (!m_settingsWindow->open(m_surface.get()))
+  return *m_settingsWindow;
+}
+
+void FileManager::openPreferences() {
+  if (!settingsWindow().open(m_surface.get()))
     setStatus("Could not open Preferences window");
 }
 
@@ -2179,38 +2213,46 @@ void FileManager::applyFilesPreferences(const toml::table& previous) {
   }
   if (changed("saved_places") || changed("place_order") || changed("hidden_mounts"))
     m_places.reloadPreferences();
-  const bool searchView = activeSession().search().active();
-  if (searchView ? changed("search_column_widths") || changed("search_column_layout")
-                 : changed("list_column_widths") || changed("list_column_layout"))
-    m_listHeader.reloadColumnPreferences();
+  applyFileViewPreferences(previous);
+}
 
-  const bool grid = changed("grid_view");
-  const bool scale = changed("view_scale");
-  const bool hidden = changed("show_hidden");
-  const bool foldersFirst = changed("folders_first");
-  const bool hiddenLast = changed("hidden_last");
-  const bool sortField = changed("sort_field");
-  const bool sortOrder = changed("sort_descending");
+filemanager::TabViewState FileManager::directoryViewForPath(const std::filesystem::path& path) const {
+  if (path.empty() || filemanager::isTrashTabPath(path) || filemanager::isRecentTabPath(path))
+    return m_settings.loadDirectoryView();
+  std::error_code error;
+  const auto absolute = std::filesystem::absolute(path, error);
+  return filemanager::FileManagerSettings::resolveDirectoryView(m_settings.preferences(), error ? path : absolute);
+}
+
+void FileManager::applyFileViewPreferences(const toml::table& previous, bool resetActiveFolder) {
+  using filemanager::FileManagerSettings;
+  const auto& current = m_settings.preferences();
+  const auto changed = [&](std::string_view key) { return previous["files"][key] != current["files"][key]; };
+
+  bool directoryChanged = changed("view_scale") || changed("folder_views");
+  filemanager::visitDirectoryViewFields([&](auto key, auto) { directoryChanged |= changed(key); });
+  const bool searchColumns = changed("search_column_widths") || changed("search_column_layout");
   const bool searchGrid = changed("search_grid_view");
   const bool searchScale = changed("search_view_scale");
   const bool searchSortField = changed("search_sort_field");
   const bool searchSortOrder = changed("search_sort_descending");
-  if (!(grid
-        || scale
-        || hidden
-        || foldersFirst
-        || hiddenLast
-        || sortField
-        || sortOrder
+  if (!(resetActiveFolder
+        || directoryChanged
+        || searchColumns
         || searchGrid
         || searchScale
         || searchSortField
         || searchSortOrder))
     return;
-  const auto view = loadInitialTabViewState(m_settings);
-  const auto search = loadInitialTabViewState(m_settings, true);
+
+  const auto search = loadSearchViewState(m_settings);
+  bool updateActiveView = false;
+  bool activeVisibilityChanged = false;
+  bool activeSortingChanged = false;
   for (const auto& tab : m_tabs.tabs()) {
     auto& searchState = tab->searchViewState;
+    const bool searching = tab->session.search().active();
+    const bool active = tab.get() == &activeTab();
     if (searchGrid)
       searchState.gridMode = search.gridMode;
     if (searchScale)
@@ -2219,72 +2261,129 @@ void FileManager::applyFilesPreferences(const toml::table& previous) {
       searchState.sortField = search.sortField;
     if (searchSortOrder)
       searchState.sortOrder = search.sortOrder;
-    if ((searchSortField || searchSortOrder) && tab.get() != &activeTab() && tab->session.search().active())
-      tab->session.sortEntries();
+    const auto before = tab->viewState;
     auto& state = tab->viewState;
-    if (grid) {
-      state.gridMode = view.gridMode;
-      if (view.gridMode && !tab->session.search().active())
-        tab->session.clearFolderCounts();
+    if (active && resetActiveFolder) {
+      state = directoryViewForPath(tab->viewDirectory());
+    } else if (directoryChanged) {
+      const auto path = tab->viewDirectory();
+      const auto oldDefaults = FileManagerSettings::resolveDirectoryView(previous, path);
+      const auto newDefaults = FileManagerSettings::resolveDirectoryView(current, path);
+      filemanager::visitDirectoryViewFields([&](auto, auto member) {
+        // Update per-field defaults, even when other fields have temporary edits.
+        if (!filemanager::sameViewField(oldDefaults.*member, newDefaults.*member))
+          state.*member = newDefaults.*member;
+      });
     }
-    if (scale)
-      state.viewScale = view.viewScale;
-    if (hidden) {
-      searchState.showHidden = state.showHidden = view.showHidden;
-      tab->session.setShowHidden(view.showHidden);
+
+    const bool visibilityChanged = before.showHidden != state.showHidden;
+    const bool sortingChanged = before.sortField != state.sortField
+        || before.sortOrder != state.sortOrder
+        || before.foldersFirst != state.foldersFirst
+        || before.hiddenLast != state.hiddenLast;
+    if (!searching && state.gridMode && before.gridMode != state.gridMode)
+      tab->session.clearFolderCounts();
+    if (visibilityChanged)
+      tab->session.setShowHidden(state.showHidden);
+    if (before.foldersFirst != state.foldersFirst) {
+      tab->session.setFoldersFirst(state.foldersFirst);
+      searchState.foldersFirst = state.foldersFirst;
     }
-    if (foldersFirst) {
-      searchState.foldersFirst = state.foldersFirst = view.foldersFirst;
-      tab->session.setFoldersFirst(view.foldersFirst);
+    if (before.hiddenLast != state.hiddenLast) {
+      tab->session.setHiddenLast(state.hiddenLast);
+      searchState.hiddenLast = state.hiddenLast;
     }
-    if (hiddenLast) {
-      searchState.hiddenLast = state.hiddenLast = view.hiddenLast;
-      tab->session.setHiddenLast(view.hiddenLast);
-    }
-    if (sortField)
-      state.sortField = view.sortField;
-    if (sortOrder)
-      state.sortOrder = view.sortOrder;
-    if (tab.get() != &activeTab() && (hidden || foldersFirst || hiddenLast || sortField || sortOrder))
+    if (!active && (visibilityChanged || sortingChanged))
       tab->needsRefresh = true;
+
+    if (active) {
+      updateActiveView = searching ? searchColumns || searchGrid || searchScale || searchSortField || searchSortOrder
+                                   : before != state;
+      activeVisibilityChanged = visibilityChanged;
+      activeSortingChanged = sortingChanged || (searching && (searchSortField || searchSortOrder));
+    } else if (searching && (searchSortField || searchSortOrder)) {
+      tab->session.sortEntries();
+    }
   }
-  applyActiveView();
-  if (hidden) {
+  if (searchColumns && activeSession().search().active())
+    m_listHeader.reloadColumnPreferences();
+  if (updateActiveView)
+    applyActiveView();
+  if (activeVisibilityChanged) {
     activeSession().refreshPreservingSelection();
-  } else if (
-      foldersFirst || hiddenLast || sortField || sortOrder || (searchView && (searchSortField || searchSortOrder))
-  ) {
-    activeSession().sortEntries(foldersFirst || hiddenLast || sortField || sortOrder);
+  } else if (activeSortingChanged) {
+    activeSession().sortEntries(true);
     if (m_grid) {
       m_grid->notifyDataChanged();
       restoreSelection(false);
     }
   }
-  updateNavigationControls();
+  if (updateActiveView || activeVisibilityChanged || activeSortingChanged)
+    updateNavigationControls();
 }
 
 void FileManager::persistFileViewState() {
   auto& tab = activeTab();
   auto& state = tab.displayedViewState();
-  const filemanager::FileViewSettings previous{
-      state.gridMode, state.showHidden, state.foldersFirst, state.hiddenLast, state.sortField, state.sortOrder,
-  };
-  const filemanager::FileViewSettings next{
-      m_listHeader.gridMode(),  tab.session.showHidden(), tab.session.foldersFirst(),
-      tab.session.hiddenLast(), m_listHeader.sortField(), m_listHeader.sortOrder(),
-  };
-  state.gridMode = next.gridMode;
-  state.showHidden = next.showHidden;
-  state.foldersFirst = next.foldersFirst;
-  state.hiddenLast = next.hiddenLast;
-  state.sortField = next.sortField;
-  state.sortOrder = next.sortOrder;
-  state.viewScale = m_listHeader.viewScale();
-  tab.viewState.showHidden = next.showHidden;
-  tab.viewState.foldersFirst = next.foldersFirst;
-  tab.viewState.hiddenLast = next.hiddenLast;
-  if (!m_settings.saveFileView(next, previous, tab.session.search().active()))
-    setStatus("Unable to save file view preferences");
+  const auto previous = state;
+  state.gridMode = m_listHeader.gridMode();
+  state.showHidden = tab.session.showHidden();
+  state.foldersFirst = tab.session.foldersFirst();
+  state.hiddenLast = tab.session.hiddenLast();
+  state.sortField = m_listHeader.sortField();
+  state.sortOrder = m_listHeader.sortOrder();
+  if (tab.session.search().active()) {
+    state.viewScale = m_listHeader.viewScale();
+    if (state.foldersFirst != previous.foldersFirst)
+      tab.viewState.foldersFirst = state.foldersFirst;
+    if (state.hiddenLast != previous.hiddenLast)
+      tab.viewState.hiddenLast = state.hiddenLast;
+    const auto presentation = [](const filemanager::TabViewState& view) {
+      return filemanager::FileViewSettings{view.gridMode,   view.showHidden, view.foldersFirst,
+                                           view.hiddenLast, view.sortField,  view.sortOrder};
+    };
+    if (!m_settings.saveFileView(presentation(state), presentation(previous), true))
+      setStatus("Unable to save search view preferences");
+    return;
+  }
+
+  (state.gridMode ? state.gridScale : state.viewScale) = m_listHeader.viewScale();
+  state.columns = m_listHeader.columnLayout();
+  state.widths = m_listHeader.preferredColumns();
+  if (m_settingsWindow && !filemanager::sameViewField(previous.widths, state.widths))
+    m_settingsWindow->onFolderViewChanged();
+  if (previous == state || !m_settings.autoSaveFolderView() || tab.viewDirectory().empty())
+    return;
+  const auto preferences = m_settings.preferences();
+  if (!m_settings.saveInPlaceFolderView(tab.viewDirectory(), state, previous)) {
+    setStatus("Unable to save folder view preferences");
+    return;
+  }
+  applyFileViewPreferences(preferences);
+  if (m_settingsWindow)
+    m_settingsWindow->onPreferencesReloaded();
+}
+
+void FileManager::saveCurrentFolderView(bool reset) {
+  using filemanager::FileManagerSettings;
+  auto& tab = activeTab();
+  const auto path = tab.viewDirectory();
+  if (path.empty() || tab.session.search().active())
+    return;
+  const auto preferences = m_settings.preferences();
+  const auto id = FileManagerSettings::folderViewId(preferences, path);
+  if (id.empty())
+    return;
+  const auto defaults = m_settings.loadDirectoryView(id);
+  const bool ok = reset ? m_settings.resetFolderView(id) : m_settings.saveDirectoryView(id, tab.viewState, defaults);
+  if (!ok) {
+    setStatus(m_settings.lastSaveError());
+    return;
+  }
+  applyFileViewPreferences(preferences, reset);
+  if (m_settingsWindow)
+    m_settingsWindow->onPreferencesReloaded();
+  setStatus(reset ? "Folder view reset" : "Folder view saved");
 }
 
 void FileManager::launchNewWindow(const std::filesystem::path& path) {
@@ -2992,7 +3091,7 @@ void FileManager::adjustViewScale(float value) { m_listHeader.adjustViewScale(va
 
 void FileManager::loadSearchView() {
   auto& tab = activeTab();
-  tab.searchViewState = loadInitialTabViewState(m_settings, true);
+  tab.searchViewState = loadSearchViewState(m_settings);
   tab.searchViewState.showHidden = tab.session.showHidden();
   tab.searchViewState.foldersFirst = tab.session.foldersFirst();
   tab.searchViewState.hiddenLast = tab.session.hiddenLast();
@@ -3004,9 +3103,13 @@ void FileManager::applyActiveView() {
   const auto& state = tab.displayedViewState();
   const bool search = tab.session.search().active();
   const bool geometryChanged = m_listHeader.gridMode() != state.gridMode
-      || m_listHeader.viewScale() != state.viewScale
+      || m_listHeader.viewScale() != (search ? state.viewScale : state.scale())
       || m_listHeader.searchView() != search;
+  if (!search)
+    tab.applyBrowsingViewOptions();
   m_listHeader.applyTabViewState(state, search);
+  if (m_settingsWindow)
+    m_settingsWindow->onFolderViewChanged();
   if (m_grid) {
     m_grid->bindScrollState(&tab.displayedScrollState());
     if (geometryChanged)
@@ -4529,7 +4632,7 @@ filemanager::TabId FileManager::openNewTab() {
 filemanager::TabId FileManager::openFolderInNewTab(const std::filesystem::path& path, bool activate) {
   if (path.empty())
     return filemanager::kInvalidTabId;
-  return m_tabs.openTab(path, activeTab().viewState, activate, newTabInsertIndex());
+  return m_tabs.openTab(path, directoryViewForPath(path), activate, newTabInsertIndex());
 }
 
 filemanager::TabId FileManager::duplicateTab(filemanager::TabId tabId) { return m_tabs.duplicateTab(tabId); }

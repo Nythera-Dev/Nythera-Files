@@ -166,6 +166,9 @@ private:
   void pinPlace(const std::filesystem::path& path);
   void sortEntries() { activeSession().sortEntries(); }
   void persistFileViewState();
+  void saveCurrentFolderView(bool reset);
+  void applyFileViewPreferences(const toml::table& previous, bool resetActiveFolder = false);
+  [[nodiscard]] filemanager::TabViewState directoryViewForPath(const std::filesystem::path& path) const;
   void updateWindowTitle();
   [[nodiscard]] std::unique_ptr<Flex> buildHeaderAppBar();
   void addWindowResizeAreas(Flex& root);
@@ -205,6 +208,7 @@ private:
   void changeSelection(SelectionChange change) { m_selection.changeSelection(change); }
   void activateSelected();
   void openProperties(const std::filesystem::path& path);
+  filemanager::SettingsWindow& settingsWindow();
   void openPreferences();
   void showPreferenceColorPicker(std::string title, Color initial, std::function<void(Color)> apply);
   void goToLinkTarget(const std::filesystem::path& link);
@@ -479,6 +483,11 @@ private:
       m_dispatcher,
       {
           .onViewStateChanged = [this] { persistFileViewState(); },
+          .onResizePreviewChanged =
+              [this] {
+                if (m_settingsWindow)
+                  m_settingsWindow->onFolderViewChanged();
+              },
           .onSortChanged =
               [this] {
                 sortEntries();
@@ -496,8 +505,6 @@ private:
                   else
                     activeSession().clearFolderCounts();
                 }
-                activeTab().displayedViewState().gridMode = m_listHeader.gridMode();
-                activeTab().displayedViewState().viewScale = m_listHeader.viewScale();
                 applyViewScale();
               },
           .onRequestLayout =
@@ -520,8 +527,10 @@ private:
           .openHeaderMenu =
               [this](std::optional<filemanager::FileColumn> column, float x, float y) {
                 using namespace filemanager::menu_id;
-                auto entries = m_menus.columnVisibilityEntries();
+                auto entries = m_menus.columnVisibilityEntries(true);
+                entries.insert(entries.begin(), {.label = "Visible Columns", .header = true});
                 entries.push_back({.separator = true});
+                entries.push_back({.label = "Column Widths", .header = true});
                 if (column) {
                   entries.push_back({
                       .id = kFirstFitColumn + static_cast<int>(*column),

@@ -450,16 +450,18 @@ namespace filemanager {
                 m_callbacks.onActiveBeforePathChange(*tab, newPath);
             },
         .onAfterNavigatePathSet =
-            [this, tabId](const std::filesystem::path& path, bool trash) {
+            [this, tabId](const std::filesystem::path& path, bool pathChanged) {
               auto* tab = findTab(tabId);
               if (tab == nullptr)
                 return;
+              if (pathChanged && m_callbacks.onAnyViewLocationChanged)
+                m_callbacks.onAnyViewLocationChanged(*tab);
               if (m_callbacks.onInvalidateMountCapacities)
                 m_callbacks.onInvalidateMountCapacities(path);
               if (m_callbacks.onTabMetadataChanged)
                 m_callbacks.onTabMetadataChanged(tabId);
               if (tabId == m_activeTabId && m_callbacks.onActiveAfterNavigatePathSet)
-                m_callbacks.onActiveAfterNavigatePathSet(*tab, path, trash);
+                m_callbacks.onActiveAfterNavigatePathSet(*tab, path, tab->session.browsingTrash());
             },
         .onEnumerateStarted =
             [this, tabId](const std::filesystem::path& path, bool trash) {

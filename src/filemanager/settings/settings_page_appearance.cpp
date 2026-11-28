@@ -199,8 +199,6 @@ namespace filemanager {
         &FileManagerSettings::setShowApplicationMenuBar
     );
 
-    addViewScalePreference(interface, ctx);
-
     auto& effects = *addPreferenceCard(parent, "Effects", "sparkles", ctx.scale);
     using Override = std::optional<bool>;
     choicePreference(

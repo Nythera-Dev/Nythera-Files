@@ -10,6 +10,7 @@
 #include "filemanager/fzf_search.h"
 #include "filemanager/preview/preview_options.h"
 #include "filemanager/search_scope.h"
+#include "filemanager/tab_presentation.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -28,6 +29,14 @@ enum class PanelTransparencyMode : std::uint8_t;
 struct Color;
 
 namespace filemanager {
+
+  struct StandardViewFolder {
+    std::string_view id;
+    std::string_view label;
+    std::filesystem::path path;
+  };
+
+  [[nodiscard]] std::vector<StandardViewFolder> standardViewFolders();
 
   struct SavedPlace {
     std::string id;
@@ -115,6 +124,21 @@ namespace filemanager {
     [[nodiscard]] FileViewSettings loadFileView(bool search = false) const;
     [[nodiscard]] bool
     saveFileView(const FileViewSettings& settings, const FileViewSettings& previous, bool search = false);
+
+    [[nodiscard]] TabViewState loadDirectoryView(std::string_view overrideId = {}) const;
+    [[nodiscard]] static TabViewState
+    resolveDirectoryView(const toml::table& preferences, const std::filesystem::path& directory);
+    [[nodiscard]] static std::string
+    folderViewId(const toml::table& preferences, const std::filesystem::path& directory);
+    [[nodiscard]] std::vector<std::string> folderViewOverrides() const;
+    [[nodiscard]] static nythera::config::ConfigKeyPath directoryViewKey(std::string_view id, std::string_view key);
+    [[nodiscard]] bool saveDirectoryView(std::string_view id, const TabViewState& next, const TabViewState& previous);
+    [[nodiscard]] bool resetFolderView(std::string_view id);
+    [[nodiscard]] bool autoSaveFolderView() const;
+    [[nodiscard]] bool setAutoSaveFolderView(bool enabled);
+    [[nodiscard]] bool saveInPlaceFolderView(
+        const std::filesystem::path& directory, const TabViewState& next, const TabViewState& previous
+    );
 
     [[nodiscard]] bool showApplicationMenuBar() const;
     [[nodiscard]] bool setShowApplicationMenuBar(bool show);

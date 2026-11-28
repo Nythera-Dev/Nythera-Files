@@ -32,18 +32,24 @@ namespace filemanager {
     return std::clamp(width, minimum, 10000.0F);
   }
 
-  inline float listContentWidth(const FileColumns& widths, std::span<const FileColumn> visible, float gap) {
-    return fileColumnTotal(widths, visible) + static_cast<float>(visible.size() + 1) * gap;
+  inline float listContentWidth(
+      const FileColumns& widths, std::span<const FileColumn> visible, float gap, float sidePadding = Style::spaceSm
+  ) {
+    const auto gaps = visible.empty() ? 0 : visible.size() - 1;
+    return fileColumnTotal(widths, visible) + static_cast<float>(gaps) * gap + 2.0F * sidePadding;
   }
 
-  inline FileColumns
-  listDisplayWidths(FileColumns widths, float viewport, std::span<const FileColumn> visible, float gap) {
+  inline FileColumns listDisplayWidths(
+      FileColumns widths, float viewport, std::span<const FileColumn> visible, float gap,
+      float sidePadding = Style::spaceSm
+  ) {
     const bool automaticName = widths[FileColumn::Name] == 0.0F;
     for (const auto column : visible)
       widths[column] = listColumnWidth(column, widths[column]);
     if (automaticName)
       widths[FileColumn::Name] = listColumnWidth(
-          FileColumn::Name, widths[FileColumn::Name] + std::max(0.0F, viewport - listContentWidth(widths, visible, gap))
+          FileColumn::Name,
+          widths[FileColumn::Name] + std::max(0.0F, viewport - listContentWidth(widths, visible, gap, sidePadding))
       );
     return widths;
   }
@@ -54,9 +60,10 @@ namespace filemanager {
   };
 
   inline FileColumnBounds listColumnBounds(
-      FileColumn target, const FileColumns& widths, std::span<const FileColumn> visible, float gap, float offset = 0.0F
+      FileColumn target, const FileColumns& widths, std::span<const FileColumn> visible, float gap, float offset = 0.0F,
+      float sidePadding = Style::spaceSm
   ) {
-    float left = gap - offset;
+    float left = sidePadding - offset;
     for (const auto column : visible) {
       const float right = left + widths[column];
       if (target == column)

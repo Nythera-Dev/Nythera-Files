@@ -50,10 +50,15 @@ namespace filemanager {
 
   SettingsWindow::SettingsWindow(
       WaylandConnection& wayland, RenderContext& renderContext, ConfigService& shellConfig,
-      FileManagerSettings& settings, Callbacks callbacks
+      FileManagerSettings& settings, Callbacks callbacks, std::optional<FolderViewTarget> folder
   )
       : m_wayland(wayland), m_renderContext(renderContext), m_shellConfig(shellConfig), m_settings(settings),
-        m_callbacks(std::move(callbacks)) {}
+        m_callbacks(std::move(callbacks)), m_folder(std::move(folder)) {
+    if (m_folder) {
+      m_selectedCategory = SettingsCategory::FilesAndFolders;
+      m_preferredWidth = 660;
+    }
+  }
 
   SettingsWindow::~SettingsWindow() {
     *m_alive = false;
@@ -65,7 +70,7 @@ namespace filemanager {
   bool SettingsWindow::ownsSurface(wl_surface* surface) const noexcept {
     if (surface == nullptr)
       return false;
-    if (surface == wlSurface())
+    if (surface == wlSurface() || (m_folderWindow && m_folderWindow->ownsSurface(surface)))
       return true;
     return m_dropdown && m_dropdown->isSelectDropdownOpen() && m_dropdown->wlSurface() == surface;
   }
@@ -75,11 +80,13 @@ namespace filemanager {
       m_wayland.activateSurface(m_surface->wlSurface());
       return true;
     }
-    if (const auto saved = m_settings.loadSettingsWindowSize()) {
-      m_preferredWidth = saved->first;
-      m_preferredHeight = saved->second;
+    if (!m_folder) {
+      if (const auto saved = m_settings.loadSettingsWindowSize()) {
+        m_preferredWidth = saved->first;
+        m_preferredHeight = saved->second;
+      }
+      m_modifiedOnly = false;
     }
-    m_modifiedOnly = false;
     m_confirmingPageReset = false;
     m_confirmingGlobalReset = false;
     m_contentDirty = true;
@@ -111,7 +118,7 @@ namespace filemanager {
         .minWidth = minWidth,
         .minHeight = minHeight,
         .parent = parent ? parent->xdgToplevel() : nullptr,
-        .title = "Preferences — Nythera Files",
+        .title = m_folder ? "Configure View — " + m_folder->name : "Preferences — Nythera Files",
         .appId = "dev.nythera.FileManager",
     };
     if (!m_surface->initialize(output, config)) {
@@ -143,6 +150,22 @@ namespace filemanager {
     return true;
   }
 
+  SettingsWindow& SettingsWindow::folderViewWindow(FolderViewTarget folder) {
+    if (!m_folderWindow || m_folderWindow->m_folder != folder) {
+      m_folderWindow = std::make_unique<SettingsWindow>(
+          m_wayland, m_renderContext, m_shellConfig, m_settings, m_callbacks, std::move(folder)
+      );
+    }
+    if (!m_folderWindow->isOpen())
+      m_folderWindow->m_modifiedOnly = m_modifiedOnly;
+    return *m_folderWindow;
+  }
+
+  void SettingsWindow::openFolderView(FolderViewTarget folder) {
+    if (m_surface && !folderViewWindow(std::move(folder)).open(m_surface.get()))
+      showStatus("Could not open Configure View", true);
+  }
+
   void SettingsWindow::deferClose() {
     struct CloseRequest {
       SettingsWindow* self;
@@ -162,8 +185,9 @@ namespace filemanager {
 
   void SettingsWindow::close() {
     ++m_openGeneration;
+    m_folderWindow.reset();
     m_thumbnailCacheUsage.clear();
-    if (m_surface && m_surface->width() >= 640 && m_surface->height() >= 420)
+    if (!m_folder && m_surface && m_surface->width() >= 640 && m_surface->height() >= 420)
       (void)m_settings.saveSettingsWindowSize(m_surface->width(), m_surface->height());
     if (m_dropdown)
       m_dropdown->closeSelectDropdown();
@@ -203,6 +227,8 @@ namespace filemanager {
   }
 
   void SettingsWindow::updateTheme() {
+    if (m_folderWindow)
+      m_folderWindow->updateTheme();
     if (!m_surface)
       return;
     if (m_dropdown)
@@ -211,11 +237,23 @@ namespace filemanager {
   }
 
   void SettingsWindow::onPreferencesReloaded() {
+    if (m_folderWindow)
+      m_folderWindow->onPreferencesReloaded();
     if (m_suppressExternalReload)
       return;
     m_confirmingPageReset = false;
     m_confirmingGlobalReset = false;
     requestRebuild();
+  }
+
+  void SettingsWindow::onFolderViewChanged() {
+    if (m_folderWindow)
+      m_folderWindow->onFolderViewChanged();
+    if (m_selectedCategory != SettingsCategory::FilesAndFolders)
+      return;
+    requestRebuild();
+    if (m_surface)
+      m_surface->requestRedraw();
   }
 
   bool SettingsWindow::mutatePreferences(const std::function<bool(FileManagerSettings&)>& fn) {
@@ -259,6 +297,8 @@ namespace filemanager {
   }
 
   bool SettingsWindow::currentPageHasOverrides() const {
+    if (m_folder)
+      return m_settings.hasPreferenceKey({"files", "folder_views", m_folder->id});
     const auto keys = categoryResettableKeys(m_selectedCategory);
     return std::ranges::any_of(keys, [this](const auto& path) { return m_settings.hasPreferenceKey(path); });
   }
@@ -275,6 +315,11 @@ namespace filemanager {
       return;
     }
     m_confirmingPageReset = false;
+    if (m_folder) {
+      if (mutatePreferences([this](FileManagerSettings& settings) { return settings.resetFolderView(m_folder->id); }))
+        showStatus("Reset folder view to global defaults", false);
+      return;
+    }
     const auto keys = categoryResettableKeys(m_selectedCategory);
     if (mutatePreferences([&keys](FileManagerSettings& settings) { return settings.resetKeys(keys); })) {
       showStatus(
@@ -363,6 +408,12 @@ namespace filemanager {
             },
         .clearRecentHistory = m_callbacks.onClearRecentHistory,
         .showStatus = [this](std::string msg, bool err) { showStatus(std::move(msg), err); },
+        .currentFolderWidths =
+            m_selectedCategory == SettingsCategory::FilesAndFolders && m_callbacks.currentFolderWidths
+            ? m_callbacks.currentFolderWidths()
+            : std::nullopt,
+        .applyFolderWidths = m_callbacks.applyFolderWidths,
+        .configureFolderView = [this](FolderViewTarget folder) { openFolderView(std::move(folder)); },
     };
   }
 
@@ -411,41 +462,7 @@ namespace filemanager {
     buildScene(renderer, width, height);
   }
 
-  void SettingsWindow::buildScene(Renderer& renderer, std::uint32_t width, std::uint32_t height) {
-    const float w = static_cast<float>(width);
-    const float h = static_cast<float>(height);
-    constexpr float scale = 1.0F;
-
-    if (m_dropdown)
-      m_dropdown->closeSelectDropdown();
-    auto focus = m_input.captureTabFocus();
-    m_input.setSceneRoot(nullptr);
-    m_background = nullptr;
-    m_sidebar = nullptr;
-    m_sidebarNav = nullptr;
-    m_contentScroll = nullptr;
-    m_moveHandle = nullptr;
-    m_headerRow = nullptr;
-    m_modifiedFilter = nullptr;
-    m_statusBanner = nullptr;
-    m_statusMessageLabel = nullptr;
-    m_resizeEdges.fill(nullptr);
-
-    auto root = std::make_unique<Flex>();
-    root->setDirection(FlexDirection::Horizontal);
-    root->setAlign(FlexAlign::Stretch);
-    root->setSize(w, h);
-    root->setAnimationManager(&m_animations);
-    if (m_dropdown)
-      root->setPopupContext(m_dropdown.get());
-
-    const auto mode = m_settings.transparencyMode();
-    const float bgOpacity = detachedPanelBackgroundOpacityForTransparencyMode(mode);
-    root->setFill(colorSpecFromRole(ColorRole::Surface, bgOpacity));
-    root->setSurfaceBackground(mode != PanelTransparencyMode::Solid);
-    root->setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
-    root->setRadius(Style::scaledRadiusMd(scale));
-
+  void SettingsWindow::addSidebar(Flex& root, float scale, PanelTransparencyMode mode, float bgOpacity) {
     // Full-height left sidebar
     auto sidebar = ui::column({
         .out = &m_sidebar,
@@ -519,11 +536,50 @@ namespace filemanager {
             .onClick = [this] { resetAllPreferences(); },
         })
     );
-    root->addChild(std::move(sidebar));
+    root.addChild(std::move(sidebar));
 
     auto sidebarSeparator = std::make_unique<Separator>();
     sidebarSeparator->setOrientation(SeparatorOrientation::VerticalRule);
-    root->addChild(std::move(sidebarSeparator));
+    root.addChild(std::move(sidebarSeparator));
+  }
+
+  void SettingsWindow::buildScene(Renderer& renderer, std::uint32_t width, std::uint32_t height) {
+    const float w = static_cast<float>(width);
+    const float h = static_cast<float>(height);
+    constexpr float scale = 1.0F;
+
+    if (m_dropdown)
+      m_dropdown->closeSelectDropdown();
+    auto focus = m_input.captureTabFocus();
+    m_input.setSceneRoot(nullptr);
+    m_background = nullptr;
+    m_sidebar = nullptr;
+    m_sidebarNav = nullptr;
+    m_contentScroll = nullptr;
+    m_moveHandle = nullptr;
+    m_headerRow = nullptr;
+    m_modifiedFilter = nullptr;
+    m_statusBanner = nullptr;
+    m_statusMessageLabel = nullptr;
+    m_resizeEdges.fill(nullptr);
+
+    auto root = std::make_unique<Flex>();
+    root->setDirection(FlexDirection::Horizontal);
+    root->setAlign(FlexAlign::Stretch);
+    root->setSize(w, h);
+    root->setAnimationManager(&m_animations);
+    if (m_dropdown)
+      root->setPopupContext(m_dropdown.get());
+
+    const auto mode = m_settings.transparencyMode();
+    const float bgOpacity = detachedPanelBackgroundOpacityForTransparencyMode(mode);
+    root->setFill(colorSpecFromRole(ColorRole::Surface, bgOpacity));
+    root->setSurfaceBackground(mode != PanelTransparencyMode::Solid);
+    root->setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
+    root->setRadius(Style::scaledRadiusMd(scale));
+
+    if (!m_folder)
+      addSidebar(*root, scale, mode, bgOpacity);
 
     // Right content column: header stops at the sidebar boundary
     auto contentCol = ui::column({
@@ -542,12 +598,12 @@ namespace filemanager {
             .gap = Style::spaceSm * scale,
         },
         ui::glyph({
-            .glyph = std::string(currentDesc.glyph),
+            .glyph = m_folder ? "folder" : std::string(currentDesc.glyph),
             .glyphSize = Style::fontSizeHeader * scale,
             .color = colorSpecFromRole(ColorRole::Primary),
         }),
         ui::label({
-            .text = std::string(currentDesc.label),
+            .text = m_folder ? "Configure View" : std::string(currentDesc.label),
             .fontSize = Style::fontSizeHeader * scale,
             .fontWeight = FontWeight::Bold,
             .color = colorSpecFromRole(ColorRole::Primary),
@@ -580,7 +636,8 @@ namespace filemanager {
     if (currentPageHasOverrides()) {
       headerRow->addChild(
           ui::button({
-              .text = m_confirmingPageReset ? "Confirm Reset Page" : "Reset Page",
+              .text = m_folder ? (m_confirmingPageReset ? "Confirm Reset Folder" : "Reset Folder View")
+                               : (m_confirmingPageReset ? "Confirm Reset Page" : "Reset Page"),
               .fontSize = Style::fontSizeCaption * scale,
               .variant = m_confirmingPageReset ? ButtonVariant::Destructive : ButtonVariant::Ghost,
               .minHeight = Style::controlHeightSm * scale,
@@ -596,7 +653,7 @@ namespace filemanager {
             .glyph = "close",
             .glyphSize = Style::fontSizeBody * scale,
             .variant = ButtonVariant::Ghost,
-            .tooltip = "Close Preferences",
+            .tooltip = m_folder ? "Close Configure View" : "Close Preferences",
             .minWidth = Style::controlHeightSm * scale,
             .minHeight = Style::controlHeightSm * scale,
             .padding = Style::spaceXs * scale,
@@ -614,6 +671,24 @@ namespace filemanager {
     });
     m_moveHandle = static_cast<InputArea*>(headerRow->addChild(std::move(moveHandle)));
     contentCol->addChild(std::move(headerRow));
+
+    if (m_folder) {
+      contentCol->addChild(
+          ui::column(
+              {.align = FlexAlign::Stretch, .gap = Style::spaceXs * scale},
+              ui::label(
+                  {.text = m_folder->name, .fontSize = Style::fontSizeTitle * scale, .fontWeight = FontWeight::Bold}
+              ),
+              ui::label({
+                  .text = m_folder->path.empty() ? "No XDG folder configured."
+                                                 : sanitizeFilenameForDisplay(m_folder->path.native()),
+                  .fontSize = Style::fontSizeCaption * scale,
+                  .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                  .maxLines = 0,
+              })
+          )
+      );
+    }
 
     contentCol->addChild(
         ui::makeSettingsStatusBanner({
@@ -645,31 +720,35 @@ namespace filemanager {
     pageBody->setGap(Style::spaceMd * scale);
 
     const auto ctx = makePageContext();
-    switch (m_selectedCategory) {
-    case SettingsCategory::General:
-      buildGeneralSettingsPage(*pageBody, ctx);
-      break;
-    case SettingsCategory::Appearance:
-      buildAppearanceSettingsPage(*pageBody, ctx);
-      break;
-    case SettingsCategory::Navigation:
-      buildNavigationSettingsPage(*pageBody, ctx);
-      break;
-    case SettingsCategory::FilesAndFolders:
-      buildFilesFoldersSettingsPage(*pageBody, ctx);
-      break;
-    case SettingsCategory::Search:
-      buildSearchSettingsPage(*pageBody, ctx);
-      break;
-    case SettingsCategory::Integrations:
-      buildIntegrationsSettingsPage(*pageBody, ctx);
-      break;
-    case SettingsCategory::Shortcuts:
-      buildShortcutsSettingsPage(*pageBody, ctx);
-      break;
-    case SettingsCategory::Advanced:
-      buildAdvancedSettingsPage(*pageBody, ctx);
-      break;
+    if (m_folder) {
+      buildFolderViewEditor(*pageBody, ctx, *m_folder);
+    } else {
+      switch (m_selectedCategory) {
+      case SettingsCategory::General:
+        buildGeneralSettingsPage(*pageBody, ctx);
+        break;
+      case SettingsCategory::Appearance:
+        buildAppearanceSettingsPage(*pageBody, ctx);
+        break;
+      case SettingsCategory::Navigation:
+        buildNavigationSettingsPage(*pageBody, ctx);
+        break;
+      case SettingsCategory::FilesAndFolders:
+        buildFilesFoldersSettingsPage(*pageBody, ctx);
+        break;
+      case SettingsCategory::Search:
+        buildSearchSettingsPage(*pageBody, ctx);
+        break;
+      case SettingsCategory::Integrations:
+        buildIntegrationsSettingsPage(*pageBody, ctx);
+        break;
+      case SettingsCategory::Shortcuts:
+        buildShortcutsSettingsPage(*pageBody, ctx);
+        break;
+      case SettingsCategory::Advanced:
+        buildAdvancedSettingsPage(*pageBody, ctx);
+        break;
+      }
     }
 
     if (m_modifiedOnly) {
@@ -731,6 +810,8 @@ namespace filemanager {
   }
 
   bool SettingsWindow::handlePointer(const PointerEvent& event) {
+    if (m_folderWindow && m_folderWindow->ownsSurface(event.surface))
+      return m_folderWindow->handlePointer(event);
     if (m_dropdown && m_dropdown->onPointerEvent(event))
       return true;
     if (!m_surface || event.surface != m_surface->wlSurface())
@@ -762,6 +843,10 @@ namespace filemanager {
   }
 
   void SettingsWindow::handleKeyboard(const KeyboardEvent& event) {
+    if (m_folderWindow && m_folderWindow->ownsSurface(m_wayland.lastKeyboardSurface())) {
+      m_folderWindow->handleKeyboard(event);
+      return;
+    }
     if (m_dropdown && m_dropdown->isSelectDropdownOpen()) {
       m_dropdown->onKeyboardEvent(event);
       return;

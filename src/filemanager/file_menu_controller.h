@@ -113,6 +113,7 @@ namespace filemanager {
       std::function<void()> toggleSortOrder;
       std::function<void()> toggleSearchHidden;
       std::function<void()> persistFileViewState;
+      std::function<void(bool reset)> saveFolderView;
       std::function<void()> syncSortOrHiddenEntries;
     };
 
@@ -152,7 +153,7 @@ namespace filemanager {
         std::vector<ContextMenuControlEntry> entries, float x, float y, bool highlightOnOpen = false,
         std::function<void(int)> activate = {}
     );
-    [[nodiscard]] std::vector<ContextMenuControlEntry> columnVisibilityEntries() const;
+    [[nodiscard]] std::vector<ContextMenuControlEntry> columnVisibilityEntries(bool keepOpen = false) const;
     void
     openColumnHeaderMenu(std::vector<ContextMenuControlEntry> entries, float x, float y, bool highlightOnOpen = false);
     void

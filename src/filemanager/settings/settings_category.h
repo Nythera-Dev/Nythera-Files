@@ -61,7 +61,7 @@ namespace filemanager {
       return keys;
     }
     case SettingsCategory::Appearance: {
-      static const std::array<ConfigKeyPath, 12> keys{{
+      static const std::array<ConfigKeyPath, 11> keys{{
           {"theme", "inherit_shell"},
           {"theme", "transparency_mode"},
           {"theme", "theme_file"},
@@ -73,7 +73,6 @@ namespace filemanager {
           {"files", "haze_enabled"},
           {"files", "branding_mode"},
           {"files", "show_menu_bar"},
-          {"files", "view_scale"},
       }};
       return keys;
     }
@@ -100,7 +99,7 @@ namespace filemanager {
       return keys;
     }
     case SettingsCategory::FilesAndFolders: {
-      static const std::array<ConfigKeyPath, 11> keys{{
+      static const std::array<ConfigKeyPath, 17> keys{{
           {"files", "grid_view"},
           {"files", "sort_field"},
           {"files", "sort_descending"},
@@ -110,6 +109,12 @@ namespace filemanager {
           {"files", "view_scale"},
           {"files", "list_column_layout"},
           {"files", "list_column_widths"},
+          {"files", "list_view_scale"},
+          {"files", "grid_view_scale"},
+          {"files", "list_side_padding"},
+          {"files", "auto_save_folder_view"},
+          {"files", "folder_views"},
+          {"files", "thumbnail_max_file_mib"},
           {"files", "preview_mode"},
           {"files", "thumbnail_policy"},
       }};
@@ -153,16 +158,10 @@ namespace filemanager {
 
   // Returns the preference keys managed by the Settings interface (explicitly
   // excluding saved_places, place_order, hidden_mounts, and runtime state).
-  // Note: thumbnail_max_file_mib is also included in Files & Folders reset.
   [[nodiscard]] inline std::vector<nythera::config::ConfigKeyPath> categoryResettableKeys(SettingsCategory category) {
     std::vector<nythera::config::ConfigKeyPath> keys;
     const auto base = categoryPreferenceKeys(category);
     keys.assign(base.begin(), base.end());
-    if (category == SettingsCategory::FilesAndFolders) {
-      keys.push_back({"files", "thumbnail_max_file_mib"});
-    } else if (category == SettingsCategory::Appearance) {
-      keys.push_back({"files", "view_scale"});
-    }
     return keys;
   }
 

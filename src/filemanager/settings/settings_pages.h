@@ -12,6 +12,14 @@ class Flex;
 
 namespace filemanager {
 
+  struct FolderViewTarget {
+    std::string id;
+    std::string name;
+    std::filesystem::path path;
+
+    bool operator==(const FolderViewTarget&) const = default;
+  };
+
   struct SettingsPageContext {
     FileManagerSettings& settings;
     float scale = 1.0F;
@@ -32,13 +40,16 @@ namespace filemanager {
     std::function<void(std::string, Color, std::function<void(Color)>)> pickColor;
     std::function<bool()> clearRecentHistory;
     std::function<void(std::string, bool)> showStatus;
+    std::optional<std::pair<std::string, FileColumns>> currentFolderWidths;
+    std::function<void(std::string_view)> applyFolderWidths;
+    std::function<void(FolderViewTarget)> configureFolderView;
   };
 
   void buildGeneralSettingsPage(Flex& parent, const SettingsPageContext& ctx);
   void buildAppearanceSettingsPage(Flex& parent, const SettingsPageContext& ctx);
   void buildNavigationSettingsPage(Flex& parent, const SettingsPageContext& ctx);
-  void addViewScalePreference(Flex& card, const SettingsPageContext& ctx);
   void buildFilesFoldersSettingsPage(Flex& parent, const SettingsPageContext& ctx);
+  void buildFolderViewEditor(Flex& parent, const SettingsPageContext& ctx, const FolderViewTarget& folder);
   void buildSearchSettingsPage(Flex& parent, const SettingsPageContext& ctx);
   void buildIntegrationsSettingsPage(Flex& parent, const SettingsPageContext& ctx);
   void buildShortcutsSettingsPage(Flex& parent, const SettingsPageContext& ctx);

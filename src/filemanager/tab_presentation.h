@@ -3,7 +3,9 @@
 #include "core/files/directory_scanner.h"
 #include "core/files/display_text.h"
 #include "filemanager/file_breadcrumbs.h"
+#include "filemanager/file_columns.h"
 #include "ui/palette.h"
+#include "ui/style.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -24,9 +26,42 @@ namespace filemanager {
     FileDialogSortField sortField = FileDialogSortField::Name;
     FileDialogSortOrder sortOrder = FileDialogSortOrder::Ascending;
     float viewScale = 1.0F;
+    float gridScale = 1.0F;
+    FileColumnLayout columns;
+    FileColumns widths;
+    float sidePadding = Style::spaceSm;
 
-    [[nodiscard]] bool operator==(const TabViewState&) const = default;
+    [[nodiscard]] float scale() const { return gridMode ? gridScale : viewScale; }
   };
+
+  // Shared by configuration, live updates and Configure View.
+  inline void visitDirectoryViewFields(auto&& visit) {
+    visit("grid_view", &TabViewState::gridMode);
+    visit("show_hidden", &TabViewState::showHidden);
+    visit("folders_first", &TabViewState::foldersFirst);
+    visit("hidden_last", &TabViewState::hiddenLast);
+    visit("sort_field", &TabViewState::sortField);
+    visit("sort_descending", &TabViewState::sortOrder);
+    visit("list_view_scale", &TabViewState::viewScale);
+    visit("grid_view_scale", &TabViewState::gridScale);
+    visit("list_column_layout", &TabViewState::columns);
+    visit("list_column_widths", &TabViewState::widths);
+    visit("list_side_padding", &TabViewState::sidePadding);
+  }
+
+  inline bool sameViewField(const FileColumnLayout& a, const FileColumnLayout& b) {
+    return a.order == b.order && a.visible == b.visible;
+  }
+
+  inline bool sameViewField(const FileColumns& a, const FileColumns& b) { return a.widths == b.widths; }
+
+  inline bool sameViewField(const auto& a, const auto& b) { return a == b; }
+
+  inline bool operator==(const TabViewState& a, const TabViewState& b) {
+    bool same = true;
+    visitDirectoryViewFields([&](auto, auto member) { same = same && sameViewField(a.*member, b.*member); });
+    return same;
+  }
 
   struct TabCapabilities {
     bool canCreate = true;

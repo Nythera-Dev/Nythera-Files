@@ -643,6 +643,11 @@ namespace filemanager {
            .actionGlyph = "columns-3"}
       );
     }
+    if (!session.search().active() && !m_tabs.activeTab().viewDirectory().empty()) {
+      entries.push_back({.separator = true});
+      entries.push_back({.id = menu_id::kSaveFolderView, .label = "Save Folder View", .actionGlyph = "device-floppy"});
+      entries.push_back({.id = menu_id::kResetFolderView, .label = "Reset Folder View", .actionGlyph = "restore"});
+    }
     entries.insert(
         entries.end(),
         {
@@ -1265,7 +1270,7 @@ namespace filemanager {
       m_contextMenuPopup->setOnActivate([activate = std::move(activate)](const auto& entry) { activate(entry.id); });
   }
 
-  std::vector<ContextMenuControlEntry> FileMenuController::columnVisibilityEntries() const {
+  std::vector<ContextMenuControlEntry> FileMenuController::columnVisibilityEntries(bool keepOpen) const {
     std::vector<ContextMenuControlEntry> columns;
     for (auto column : m_listHeader.columnLayout().order) {
       if (m_listHeader.searchView() && column == FileColumn::Accessed)
@@ -1276,7 +1281,10 @@ namespace filemanager {
            .label = std::string(m_listHeader.columnLabel(column)),
            .enabled = column != FileColumn::Name,
            .checkmark = true,
-           .toggleState = m_listHeader.columnLayout().visible[index] ? 1 : 0}
+           .toggleState = keepOpen
+               ? (m_listHeader.columnLayout().visible[index] ? ContextMenuControlEntry::PersistentChecked
+                                                             : ContextMenuControlEntry::PersistentUnchecked)
+               : (m_listHeader.columnLayout().visible[index] ? 1 : 0)}
       );
     }
     return columns;
@@ -1583,7 +1591,9 @@ namespace filemanager {
         const auto found = std::ranges::find(session.entries(), *selectedPath, &FileEntry::absPath);
         if (found != session.entries().end() && found->isDir) {
           if (session.browsingArchive())
-            m_tabs.openTab({session.path(), found->absPath.native()}, tab.viewState, !openInBackground);
+            m_tabs.openTab(
+                {session.path(), found->absPath.native()}, m_settings.loadDirectoryView(), !openInBackground
+            );
           else if (m_callbacks.openFolderInNewTab)
             m_callbacks.openFolderInNewTab(*selectedPath, !openInBackground);
         }
@@ -1916,6 +1926,11 @@ namespace filemanager {
                 ? kFileViewDefaultScale
                 : m_listHeader.viewScale() + (entry.id == menu_id::kZoomIn ? kFileViewZoomStep : -kFileViewZoomStep)
         );
+      return true;
+    }
+    if (entry.id == menu_id::kSaveFolderView || entry.id == menu_id::kResetFolderView) {
+      if (m_callbacks.saveFolderView)
+        m_callbacks.saveFolderView(entry.id == menu_id::kResetFolderView);
       return true;
     }
     if (entry.id == menu_id::kFitAllColumns) {
