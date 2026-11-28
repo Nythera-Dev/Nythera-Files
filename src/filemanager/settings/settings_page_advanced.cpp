@@ -11,7 +11,7 @@
 namespace filemanager {
 
   void buildAdvancedSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
-    auto* adminCard = addPreferenceCard(parent, "Administrator Mode", "shield", ctx.scale);
+    auto* adminCard = addPreferenceCard(parent, "Administrator Mode", "shield", ctx.scale, ctx.cards);
 
     const int timeoutMinutes = std::clamp(ctx.settings.adminInactivityTimeoutSeconds() / 60, 1, 60);
     auto timeoutStepper = std::make_unique<Stepper>();
@@ -42,7 +42,7 @@ namespace filemanager {
         }
     );
 
-    auto* cacheCard = addPreferenceCard(parent, "Shared Thumbnail Cache", "photo", ctx.scale);
+    auto* cacheCard = addPreferenceCard(parent, "Shared Thumbnail Cache", "photo", ctx.scale, ctx.cards);
 
     auto budgetStepper = std::make_unique<Stepper>();
     budgetStepper->setScale(ctx.scale);

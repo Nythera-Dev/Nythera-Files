@@ -105,6 +105,7 @@ namespace filemanager {
       std::function<void()> confirmEmptyWastebin;
       std::function<void(bool cut)> copyToDesktopClipboard;
       std::function<void()> beginRename;
+      std::function<void()> trashSelection;
       std::function<void()> confirmPermanentDelete;
       std::function<void(int id)> createNewItem;
       std::function<void(bool grid)> setGridMode;

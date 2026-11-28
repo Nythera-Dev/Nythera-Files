@@ -16,6 +16,7 @@ namespace filemanager {
     Delete,
     Restore,
     EmptyWastebin,
+    WastebinAutoCleanup,
     Properties,
     Undo,
     Redo,
@@ -47,6 +48,8 @@ namespace filemanager {
       return "Restore";
     case FileOperationKind::EmptyWastebin:
       return "Empty Wastebin";
+    case FileOperationKind::WastebinAutoCleanup:
+      return "Wastebin cleanup";
     case FileOperationKind::Properties:
       return "Properties";
     case FileOperationKind::Undo:

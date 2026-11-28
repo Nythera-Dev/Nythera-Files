@@ -1875,11 +1875,8 @@ namespace filemanager {
             m_callbacks.onStatus("This action is unavailable in Administrator Mode");
           return true;
         }
-        if (m_callbacks.selectedPathsOrdered) {
-          auto targets = m_callbacks.selectedPathsOrdered();
-          if (!targets.empty())
-            m_operations.trash(std::move(targets));
-        }
+        if (m_callbacks.trashSelection)
+          m_callbacks.trashSelection();
       }
       return true;
     case menu_id::kDeletePermanently:

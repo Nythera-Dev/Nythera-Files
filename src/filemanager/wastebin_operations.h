@@ -3,6 +3,12 @@
 #include "filemanager/file_operation_engine.h"
 #include "filemanager/file_operation_kind.h"
 
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
 namespace filemanager::wastebin_operations {
   struct FallbackOffer {
     std::vector<std::string> sources;
@@ -29,5 +35,31 @@ namespace filemanager::wastebin_operations {
       const Backend& backend, const file_operation_engine::ConflictResolver& conflictResolver,
       const file_operation_engine::TransferCallbacks& transferCallbacks, GCancellable* cancellable,
       file_operation_engine::FileTransferPauseState* pause
+  );
+
+  struct ExpiredItem {
+    std::string uri;
+    std::optional<std::int64_t> deletedAtUnixSec;
+  };
+
+  struct AutoCleanupBackend {
+    std::function<bool(GCancellable*, std::vector<ExpiredItem>&, std::string&)> listTopLevel;
+    std::function<bool(const std::string& uri, GCancellable*, std::string&)> deleteItem;
+  };
+
+  struct AutoCleanupResult {
+    bool ok = false;
+    std::size_t inspected = 0;
+    std::size_t removed = 0;
+    std::size_t skippedMissingDate = 0;
+    std::size_t failed = 0;
+    std::string error;
+  };
+
+  [[nodiscard]] std::optional<std::int64_t> parseTrashDeletionDate(std::string_view text);
+
+  AutoCleanupResult runAutoCleanup(
+      int maxAgeDays, std::int64_t nowUnixSec, const AutoCleanupBackend& backend = {},
+      GCancellable* cancellable = nullptr
   );
 } // namespace filemanager::wastebin_operations

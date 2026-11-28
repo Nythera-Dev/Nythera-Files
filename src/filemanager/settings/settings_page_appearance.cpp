@@ -78,7 +78,7 @@ namespace filemanager {
   } // namespace
 
   void buildAppearanceSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
-    auto& theme = *addPreferenceCard(parent, "Theme", "palette", ctx.scale);
+    auto& theme = *addPreferenceCard(parent, "Theme", "palette", ctx.scale, ctx.cards);
     togglePreference(
         theme, ctx, "Inherit Nythera Shell appearance", "Files overrides apply on top.", {"theme", "inherit_shell"},
         ctx.settings.inheritShellTheme(), &FileManagerSettings::setInheritShellTheme
@@ -131,7 +131,7 @@ namespace filemanager {
         ctx.settings.transparencyModeOverride(), &FileManagerSettings::setTransparencyMode
     );
 
-    auto& colors = *addPreferenceCard(parent, "Colour overrides", "color-swatch", ctx.scale);
+    auto& colors = *addPreferenceCard(parent, "Colour overrides", "color-swatch", ctx.scale, ctx.cards);
     const bool hasColourOverrides = !ctx.settings.themeColorOverrides().empty();
     if (!ctx.modifiedOnly || hasColourOverrides)
       colors.addChild(
@@ -180,7 +180,7 @@ namespace filemanager {
       }
     }
 
-    auto& interface = *addPreferenceCard(parent, "Interface", "layout", ctx.scale);
+    auto& interface = *addPreferenceCard(parent, "Interface", "layout", ctx.scale, ctx.cards);
     catalogPreference(
         interface, ctx, "Font family", {"files", "font_family"}, nythera::text::discoverFontFamilies(),
         ctx.settings.fontFamilyOverride(), &FileManagerSettings::setFontFamilyOverride
@@ -199,7 +199,7 @@ namespace filemanager {
         &FileManagerSettings::setShowApplicationMenuBar
     );
 
-    auto& effects = *addPreferenceCard(parent, "Effects", "sparkles", ctx.scale);
+    auto& effects = *addPreferenceCard(parent, "Effects", "sparkles", ctx.scale, ctx.cards);
     using Override = std::optional<bool>;
     choicePreference(
         effects, ctx, "Animations", {}, {"files", "animations_enabled"}, {"Inherit / default", "On", "Off"},

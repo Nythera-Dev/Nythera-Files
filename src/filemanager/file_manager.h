@@ -24,6 +24,8 @@
 #include "filemanager/file_operation_manager.h"
 #include "filemanager/file_selection_controller.h"
 #include "filemanager/file_transfer_controller.h"
+#include "filemanager/files_appearance_controller.h"
+#include "filemanager/files_runtime_state.h"
 #include "filemanager/gio_poll_source.h"
 #include "filemanager/instance_coordinator.h"
 #include "filemanager/path_resolution_cache.h"
@@ -39,6 +41,7 @@
 #include "filemanager/settings/settings_window.h"
 #include "filemanager/tab_bar_controller.h"
 #include "filemanager/tab_manager.h"
+#include "filemanager/wastebin_maintenance_controller.h"
 #include "net/http_client.h"
 #include "render/animation/animation_manager.h"
 #include "render/core/thumbnail_service.h"
@@ -136,9 +139,6 @@ private:
   void startInstanceCoordinator();
   void recordLocationVisit(filemanager::BrowserTab& tab);
   void recordFileOpen(const std::filesystem::path& path);
-  void applyThemeAndAppearance();
-  void watchThemeFile();
-  void applyFilesPalette(const nythera::theme::GeneratedPalette& inherited);
   void closeLocationAutocomplete();
   bool acceptLocationAutocompleteTab();
   void openArchiveMember(const std::filesystem::path& member, bool withApplication);
@@ -161,6 +161,7 @@ private:
     activeSession().navigateTrash();
   }
   void restoreWastebinSelection(bool chooseDestination);
+  void confirmTrashSelection();
   void confirmEmptyWastebin();
   void emptyWastebinAfterConfirmation(filemanager::TabId originatingTab, int response);
   void pinPlace(const std::filesystem::path& path);
@@ -294,6 +295,7 @@ private:
   void setPreviewMode(filemanager::PreviewMode mode);
   void togglePreviewPane();
   void applyThumbnailLimits();
+  void syncRelativeTimeRefreshTimer();
   void inspectThumbnailCache(bool clear, std::function<void(std::string)> onResult = {});
   void setThumbnailPolicy(filemanager::ThumbnailPolicy policy);
   [[nodiscard]] bool openQuickLook();
@@ -364,6 +366,7 @@ private:
 
   ConfigService m_configService{ConfigService::SettingsAccess::InheritanceOnly};
   filemanager::FileManagerSettings m_settings{m_configService};
+  filemanager::FilesRuntimeState m_runtimeState;
   filemanager::RecentActivityStore m_recentActivity;
   filemanager::InstanceCoordinator m_instanceCoordinator;
   Timer m_instanceRetryTimer;
@@ -374,10 +377,19 @@ private:
   nythera::theme::ThemeService m_themeService{m_configService, m_httpClient};
   FileWatcher m_settingsFileWatcher;
   FileWatchPollSource m_settingsFileWatchSource{m_settingsFileWatcher};
-  std::filesystem::path m_watchedThemeFile;
-  FileWatcher::WatchId m_themeFileWatch = 0;
-  Palette m_filesDarkPalette{};
-  Palette m_filesLightPalette{};
+  filemanager::FilesAppearanceController m_appearance{
+      m_configService,
+      m_settings,
+      m_themeService,
+      m_renderContext,
+      m_settingsFileWatcher,
+      [this] {
+        if (m_settingsWindow)
+          m_settingsWindow->updateTheme();
+        if (m_surface)
+          m_surface->requestLayout();
+      },
+  };
   ConfigPollSource m_configPollSource{m_configService};
   NativeDataTransfer m_transfer;
   std::unique_ptr<NativeTextClipboard> m_textClipboard;
@@ -413,6 +425,7 @@ private:
       m_wayland,
       m_renderContext,
       m_settings,
+      m_runtimeState,
       {
           .defaultParent = [this] { return m_surface ? m_surface.get() : m_progressWindow.surface(); },
           .isMainWindowOpen = [this] { return m_windowOpen; },
@@ -427,6 +440,7 @@ private:
       m_renderContext,
       m_configService,
       m_settings,
+      m_runtimeState,
       m_modalDialog,
       {
           .activeTabId = [this] { return activeTab().id; },
@@ -521,9 +535,12 @@ private:
           .canHandlePointer = [this] { return !hasActiveGesture(true, false, true); },
           .canAdjustScale = [this] { return !m_renamePath; },
           .pointerSerial = [this] { return m_pointerSerial; },
-          .measureColumn = [this](
-                               Renderer& renderer, filemanager::FileColumn column
-                           ) { return filemanager::measureFileColumn(renderer, activeSession(), column); },
+          .measureColumn =
+              [this](Renderer& renderer, filemanager::FileColumn column) {
+                return filemanager::measureFileColumn(
+                    renderer, activeSession(), column, m_settings.displayFormat(), m_settings.showFolderItemCount()
+                );
+              },
           .openHeaderMenu =
               [this](std::optional<filemanager::FileColumn> column, float x, float y) {
                 using namespace filemanager::menu_id;
@@ -545,6 +562,7 @@ private:
   filemanager::PathResolutionCache m_pathCache;
   filemanager::PlacesSidebarController m_places{
       m_settings,
+      m_runtimeState,
       m_operations,
       m_pathCache,
       {
@@ -651,6 +669,24 @@ private:
       },
   };
   Timer m_statusMessageTimer;
+  Timer m_relativeTimeRefreshTimer;
+  filemanager::WastebinMaintenanceController m_wastebinMaintenance{
+      m_settings,
+      m_runtimeState,
+      m_operations,
+      {
+          .isWindowOpen = [this] { return m_windowOpen; },
+          .isQuitting = [this] { return m_quitting; },
+          .hasActiveDeviceOperations = [this] { return m_places.hasActiveDeviceOperations(); },
+          .onItemsRemoved =
+              [this] {
+                for (const auto& tab : m_tabs.tabs()) {
+                  if (tab->session.browsingTrash())
+                    tab->session.refreshPreservingSelection(false);
+                }
+              },
+      },
+  };
   std::unique_ptr<Flex> m_root;
   Flex* m_appBar = nullptr;
   InputArea* m_windowMoveArea = nullptr;

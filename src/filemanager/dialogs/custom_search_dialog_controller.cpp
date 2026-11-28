@@ -272,10 +272,10 @@ namespace filemanager {
 
   CustomSearchDialogController::CustomSearchDialogController(
       WaylandConnection& wayland, RenderContext& renderContext, ConfigService& configService,
-      FileManagerSettings& settings, ModalDialogHost& modalDialog, Callbacks callbacks
+      FileManagerSettings& settings, FilesRuntimeState& runtimeState, ModalDialogHost& modalDialog, Callbacks callbacks
   )
       : m_configService(configService), m_settings(settings), m_modalDialog(modalDialog),
-        m_customSearchChild(wayland, renderContext, settings, {}), m_callbacks(std::move(callbacks)) {}
+        m_customSearchChild(wayland, renderContext, settings, runtimeState, {}), m_callbacks(std::move(callbacks)) {}
 
   void CustomSearchDialogController::forceCloseImmediate() { m_customSearchChild.forceCloseImmediate(); }
 

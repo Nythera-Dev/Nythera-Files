@@ -80,6 +80,16 @@ public:
     bool progressRevealed = false;
     bool undoUnavailable = false;
   };
+  struct AutoCleanupOptions {
+    int maxAgeDays = 30;
+    std::int64_t nowUnixSec = 0;
+    std::int64_t minIntervalSec = 3600;
+    bool ignoreCooldown = false;
+    std::string policyToken;
+    std::filesystem::path statePath;
+    filemanager::wastebin_operations::AutoCleanupBackend backend;
+    std::function<void(const filemanager::wastebin_operations::AutoCleanupResult&, bool deferred)> completed;
+  };
   using Changed = std::function<void(const Operation&)>;
   using ConflictResolver = filemanager::file_operation_engine::ConflictResolver;
   explicit FileOperationManager(Changed changed = {}, WastebinBackend wastebinBackend = {});
@@ -136,6 +146,10 @@ public:
   std::uint64_t trashToHomeWastebin(std::vector<std::string> sources);
   std::uint64_t restore(std::vector<std::string> trashUris, std::string destinationDirectory = {});
   std::uint64_t emptyWastebin(bool confirmed);
+  std::uint64_t autoCleanupWastebin(AutoCleanupOptions options);
+  [[nodiscard]] bool hasActiveWastebinAutoCleanup() const noexcept;
+  void setWastebinLockPath(std::filesystem::path path) { m_wastebinLockPath = std::move(path); }
+  [[nodiscard]] const std::filesystem::path& wastebinLockPath() const noexcept { return m_wastebinLockPath; }
   std::uint64_t
   removePermanently(std::vector<std::string> sources, std::optional<AdminOperationContext> admin = std::nullopt);
   std::uint64_t modifyProperties(
@@ -148,6 +162,10 @@ public:
   void pause(std::uint64_t id);
   void resume(std::uint64_t id);
   void updatePaused(std::uint64_t id, bool paused);
+  void setUndoRedoEnabled(bool enabled) { m_history.setEnabled(enabled); }
+  [[nodiscard]] bool undoRedoEnabled() const noexcept { return m_history.enabled(); }
+  void setUndoHistoryLimit(std::size_t limit) { m_history.setHistoryLimit(limit); }
+  [[nodiscard]] std::size_t undoHistoryLimit() const noexcept { return m_history.historyLimit(); }
   [[nodiscard]] bool canUndo() const noexcept;
   [[nodiscard]] bool canRedo() const noexcept;
   [[nodiscard]] bool replaying() const noexcept { return m_history.replaying(); }
@@ -189,7 +207,8 @@ private:
       std::function<void(const filemanager::PropertyResult&)> completed = {},
       std::optional<std::pair<std::uint64_t, std::uint64_t>> renameIdentity = {},
       std::function<void(bool, const std::string&)> renameCompleted = {}, bool keepBoth = false,
-      std::optional<AdminOperationContext> admin = std::nullopt, std::optional<ArchiveOptions> archiveOptions = {}
+      std::optional<AdminOperationContext> admin = std::nullopt, std::optional<ArchiveOptions> archiveOptions = {},
+      std::optional<AutoCleanupOptions> autoCleanupOptions = {}
   );
   static void worker(GTask* task, gpointer source, gpointer taskData, GCancellable* cancellable);
   static void completed(GObject* source, GAsyncResult* result, gpointer userData);
@@ -207,12 +226,14 @@ private:
   ConflictResolver m_adminConflictResolver;
   std::function<std::optional<std::string>(const std::string&, bool, GCancellable*)> m_archivePasswordResolver;
   WastebinBackend m_wastebinBackend;
+  std::filesystem::path m_wastebinLockPath;
   std::vector<Operation> m_operations;
   filemanager::OperationHistory m_history;
   std::unordered_map<std::uint64_t, std::vector<std::filesystem::path>> m_activePaths;
   std::vector<std::pair<std::uint64_t, GCancellable*>> m_cancellables;
   std::uint64_t m_nextId = 1;
-  std::unordered_map<std::uint64_t, std::shared_ptr<filemanager::file_operation_engine::FileTransferPauseState>> m_pauseStates;
+  std::unordered_map<std::uint64_t, std::shared_ptr<filemanager::file_operation_engine::FileTransferPauseState>>
+      m_pauseStates;
   std::unordered_map<std::uint64_t, filemanager::TransferRates> m_transferRates;
   std::unordered_map<std::uint64_t, filemanager::AdminSessionClient::OperationTransport> m_adminControls;
   guint m_rateTimer = 0;

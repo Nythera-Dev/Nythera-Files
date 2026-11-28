@@ -5,6 +5,7 @@
 #include "filemanager/file_list_columns.h"
 #include "filemanager/file_manager.h"
 #include "filemanager/file_manager_settings.h"
+#include "filemanager/files_runtime_state.h"
 #include "filemanager/menu_ids.h"
 #include "filemanager/settings/palette_colour_preference.h"
 #include "filemanager/settings/settings_category.h"
@@ -134,6 +135,7 @@ public:
     ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
     FileManagerSettings windowA(shellConfig);
     FileManagerSettings windowB(shellConfig);
+    FilesRuntimeState runtimeState;
 
     WaylandConnection wayland;
     RenderContext renderContext;
@@ -142,7 +144,7 @@ public:
     int prefCallbacks = 0;
     int searchCallbacks = 0;
     SettingsWindow win(
-        wayland, renderContext, shellConfig, windowA,
+        wayland, renderContext, shellConfig, windowA, runtimeState,
         {
             .onPreferencesChanged = [&](const toml::table&) { ++prefCallbacks; },
             .onSearchSettingsChanged = [&](const SearchSettings&) { ++searchCallbacks; },
@@ -318,13 +320,14 @@ public:
 
     ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
     FileManagerSettings settings(shellConfig);
-    TEST_CHECK(settings.saveSidebarWidth(240.0F));
-    TEST_CHECK(settings.saveSettingsWindowSize(900, 680));
+    FilesRuntimeState runtimeState;
+    TEST_CHECK(runtimeState.saveSidebarWidth(240.0F));
+    TEST_CHECK(runtimeState.saveSettingsWindowSize(900, 680));
 
     WaylandConnection wayland;
     RenderContext renderContext;
     StubRenderer renderer;
-    SettingsWindow win(wayland, renderContext, shellConfig, settings, {});
+    SettingsWindow win(wayland, renderContext, shellConfig, settings, runtimeState, {});
 
     TEST_CHECK(settings.setAddressBarMode(AddressBarMode::FullPath));
     TEST_CHECK(settings.setStartupLocation(StartupLocation::Last));
@@ -348,8 +351,8 @@ public:
     TEST_CHECK(fs::is_symlink(linkPath));
     TEST_CHECK(readText(external).contains("# keep this comment"));
     TEST_CHECK(settings.loadSavedPlaces().size() == 1);
-    TEST_CHECK(settings.loadSidebarWidth(0.0F, 100.0F, 500.0F) == 240.0F);
-    TEST_CHECK(settings.loadSettingsWindowSize() == std::pair{900U, 680U});
+    TEST_CHECK(runtimeState.loadSidebarWidth(0.0F, 100.0F, 500.0F) == 240.0F);
+    TEST_CHECK(runtimeState.loadSettingsWindowSize() == std::pair{900U, 680U});
 
     // Global reset (2-step confirm)
     win.resetAllPreferences();
@@ -364,14 +367,15 @@ public:
     TEST_CHECK(fs::is_symlink(linkPath));
     TEST_CHECK(readText(external).contains("# keep this comment"));
     TEST_CHECK(settings.loadSavedPlaces().size() == 1);
-    TEST_CHECK(settings.loadSidebarWidth(0.0F, 100.0F, 500.0F) == 240.0F);
-    TEST_CHECK(settings.loadSettingsWindowSize() == std::pair{900U, 680U});
+    TEST_CHECK(runtimeState.loadSidebarWidth(0.0F, 100.0F, 500.0F) == 240.0F);
+    TEST_CHECK(runtimeState.loadSettingsWindowSize() == std::pair{900U, 680U});
   }
 
   static void runColourEditorTests() {
     const nythera::test::ScopedTestEnv env({.prefix = "files-colour-editor"});
     ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
     FileManagerSettings settings(shellConfig);
+    FilesRuntimeState runtimeState;
     const auto themeFile = env.work() / "custom-palette.json";
     TEST_CHECK(settings.setThemeFile(themeFile));
     TEST_CHECK(settings.setInheritShellTheme(false));
@@ -383,7 +387,8 @@ public:
     StubRenderer renderer;
     std::optional<Color> pickerInitial;
     SettingsWindow window(
-        wayland, renderContext, shellConfig, settings, {.onPickColor = [&](std::string title, Color initial, auto) {
+        wayland, renderContext, shellConfig, settings, runtimeState,
+        {.onPickColor = [&](std::string title, Color initial, auto) {
           TEST_CHECK(title == "Edit Primary");
           pickerInitial = initial;
         }}
@@ -469,10 +474,11 @@ public:
     const nythera::test::ScopedTestEnv env({.prefix = "files-settings-filter"});
     ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
     FileManagerSettings settings(shellConfig);
+    FilesRuntimeState runtimeState;
     WaylandConnection wayland;
     RenderContext renderContext;
     StubRenderer renderer;
-    SettingsWindow window(wayland, renderContext, shellConfig, settings, {});
+    SettingsWindow window(wayland, renderContext, shellConfig, settings, runtimeState, {});
     KeybindMatcher::setMatcher(KeybindAction::Validate, [&](std::uint32_t sym, std::uint32_t mods) {
       return shellConfig.matchesKeybind(KeybindAction::Validate, sym, mods);
     });
@@ -751,6 +757,58 @@ public:
     TEST_CHECK(!settings.hasPreferenceKey(key));
   }
 
+  static void runStage3BFilesAndFoldersPageTest() {
+    const nythera::test::ScopedTestEnv env({.prefix = "files-settings-stage3b-page"});
+    ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
+    FileManagerSettings settings(shellConfig);
+    FilesRuntimeState runtimeState;
+
+    WaylandConnection wayland;
+    RenderContext renderContext;
+    StubRenderer renderer;
+    SettingsWindow win(wayland, renderContext, shellConfig, settings, runtimeState, {});
+    win.selectCategory(SettingsCategory::FilesAndFolders);
+    win.m_modifiedOnly = false;
+    win.m_contentDirty = true;
+    win.buildSceneForTesting(renderer, 860, 620);
+
+    auto collectLabels = [&](const Node* root) {
+      std::vector<const Label*> labels;
+      collectNodes(root, labels);
+      return labels;
+    };
+    const auto hasLabel = [](const std::vector<const Label*>& labels, std::string_view text) {
+      return std::ranges::any_of(labels, [text](const Label* label) { return label->text() == text; });
+    };
+
+    const auto allLabels = collectLabels(win.m_contentScroll);
+    TEST_CHECK(hasLabel(allLabels, "Size & Date Display"));
+    TEST_CHECK(hasLabel(allLabels, "Wastebin"));
+    TEST_CHECK(hasLabel(allLabels, "Undo & Redo"));
+
+    // Modified-only filtering must still show modified Stage 3B cards even when
+    // Preview & Thumbnails is unmodified.
+    TEST_CHECK(settings.setSizeFormat(SizeFormat::Decimal));
+    TEST_CHECK(settings.setWastebinAutoCleanupEnabled(true));
+    TEST_CHECK(settings.setUndoHistoryLimit(64));
+    win.onPreferencesReloaded();
+    win.m_modifiedOnly = true;
+    win.m_contentDirty = true;
+    win.buildSceneForTesting(renderer, 860, 620);
+
+    const auto modifiedLabels = collectLabels(win.m_contentScroll);
+    TEST_CHECK(!hasLabel(modifiedLabels, "Preview & Thumbnails"));
+    TEST_CHECK(hasLabel(modifiedLabels, "Size & Date Display"));
+    TEST_CHECK(hasLabel(modifiedLabels, "Wastebin"));
+    TEST_CHECK(hasLabel(modifiedLabels, "Undo & Redo"));
+
+    // Page reset clears all Stage 3B keys back to defaults.
+    TEST_CHECK(settings.resetKeys(categoryResettableKeys(SettingsCategory::FilesAndFolders)));
+    TEST_CHECK(settings.sizeFormat() == SizeFormat::Binary);
+    TEST_CHECK(!settings.wastebinAutoCleanupEnabled());
+    TEST_CHECK(settings.undoHistoryLimit() == kDefaultUndoHistoryLimit);
+  }
+
   static void runHelpMenuRetentionTest() {
     const auto helpEntries = HelpDialogController::menuEntries();
     TEST_CHECK(helpEntries.size() == 6);
@@ -768,6 +826,7 @@ int main() {
   FileManagerTestAccess::runModifiedFilterTests();
   FileManagerTestAccess::runPaletteColourPreferenceTest();
   FileManagerTestAccess::runLiveFolderWidthTest();
+  FileManagerTestAccess::runStage3BFilesAndFoldersPageTest();
   FileManagerTestAccess::runHelpMenuRetentionTest();
   return 0;
 }

@@ -23,7 +23,7 @@ void FileManager::attachPreviewPane(Flex& host, float dividerWidth, const ColorS
   previewPane->setFill(fill);
   previewPane->setRadius(Style::scaledRadiusMd(1.0F));
   m_previewPane = static_cast<Flex*>(host.addChild(std::move(previewPane)));
-  m_previewWidth = m_settings.loadPreviewWidth();
+  m_previewWidth = m_runtimeState.loadPreviewWidth();
 }
 
 void FileManager::layoutPreviewPane(float available, float dividerSpace) {
@@ -81,7 +81,7 @@ bool FileManager::handlePreviewDivider(const PointerEvent& event, float x, float
     }
     if (!event.pressed && m_previewResize) {
       m_previewResize.reset();
-      (void)m_settings.savePreviewWidth(m_previewWidth);
+      (void)m_runtimeState.savePreviewWidth(m_previewWidth);
       return true;
     }
   }

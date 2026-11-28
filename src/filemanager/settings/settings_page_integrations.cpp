@@ -7,7 +7,7 @@
 namespace filemanager {
 
   void buildIntegrationsSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
-    auto* archivesCard = addPreferenceCard(parent, "Archive Handling", "archive", ctx.scale);
+    auto* archivesCard = addPreferenceCard(parent, "Archive Handling", "archive", ctx.scale, ctx.cards);
 
     addPreferenceRow(
         *archivesCard, ctx,

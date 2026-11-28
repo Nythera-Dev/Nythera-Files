@@ -2,7 +2,9 @@
 
 #include "core/files/display_text.h"
 #include "filemanager/archive/archive_backend.h"
+#include "filemanager/files_runtime_state.h"
 #include "filemanager/job_view_reporter.h"
+#include "filemanager/runtime_file_lock.h"
 
 #include <algorithm>
 #include <array>
@@ -16,6 +18,7 @@
 #include <mutex>
 #include <ranges>
 #include <sys/stat.h>
+#include <thread>
 #include <tuple>
 #include <unistd.h>
 #include <utility>
@@ -127,6 +130,8 @@ namespace {
       return count == 1 ? "Restored " + quotedBasename(operation.source) : "Restored " + quantity;
     case FileOperationManager::Kind::EmptyWastebin:
       return "Wastebin emptied";
+    case FileOperationManager::Kind::WastebinAutoCleanup:
+      return "Wastebin cleanup completed";
     case FileOperationManager::Kind::Properties:
       return operation.status;
     case FileOperationManager::Kind::Delete:
@@ -177,6 +182,8 @@ struct FileOperationManager::Result : engine::Result {
   filemanager::PropertyResult metadata;
   std::optional<TrashFallbackOffer> trashFallback;
   std::vector<HistoryEntry> history;
+  filemanager::wastebin_operations::AutoCleanupResult autoCleanupResult;
+  bool autoCleanupDeferred = false;
 };
 
 struct FileOperationManager::Task {
@@ -203,6 +210,8 @@ struct FileOperationManager::Task {
   std::function<bool(std::uint64_t, const ConflictDecision&)> replyToAdminConflict;
   std::optional<HistoryEntry> replayEntry;
   std::optional<ArchiveOptions> archiveOptions;
+  std::optional<AutoCleanupOptions> autoCleanupOptions;
+  std::filesystem::path wastebinLockPath;
   std::function<std::optional<std::string>(const std::string&, bool, GCancellable*)> archivePassword;
   TransferMeasure archiveProgress;
 };
@@ -535,6 +544,16 @@ std::uint64_t FileOperationManager::emptyWastebin(bool confirmed) {
     return 0;
   return start(Kind::EmptyWastebin, {}, {});
 }
+std::uint64_t FileOperationManager::autoCleanupWastebin(AutoCleanupOptions options) {
+  if (hasActiveWastebinAutoCleanup())
+    return 0;
+  return start(Kind::WastebinAutoCleanup, {}, {}, {}, 0, {}, {}, {}, false, std::nullopt, {}, std::move(options));
+}
+bool FileOperationManager::hasActiveWastebinAutoCleanup() const noexcept {
+  return std::ranges::any_of(m_operations, [](const Operation& op) {
+    return !op.finished && op.kind == Kind::WastebinAutoCleanup;
+  });
+}
 std::uint64_t
 FileOperationManager::removePermanently(std::vector<std::string> sources, std::optional<AdminOperationContext> admin) {
   return start(Kind::Delete, std::move(sources), {}, {}, 0, {}, {}, {}, false, admin);
@@ -563,7 +582,8 @@ std::uint64_t FileOperationManager::start(
     std::function<void(const filemanager::PropertyResult&)> completedCallback,
     std::optional<std::pair<std::uint64_t, std::uint64_t>> renameIdentity,
     std::function<void(bool, const std::string&)> renameCompleted, bool keepBoth,
-    std::optional<AdminOperationContext> admin, std::optional<ArchiveOptions> archiveOptions
+    std::optional<AdminOperationContext> admin, std::optional<ArchiveOptions> archiveOptions,
+    std::optional<AutoCleanupOptions> autoCleanupOptions
 ) {
 #ifndef NYTHERA_FILES_ARCHIVES
   if (isArchive(kind))
@@ -617,7 +637,11 @@ std::uint64_t FileOperationManager::start(
     for (const auto& source : sources)
       trackPath(source);
   trackPath(destination);
-  if (admin || kind == Kind::Restore || kind == Kind::EmptyWastebin || kind == Kind::TrashToHome)
+  if (admin
+      || kind == Kind::Restore
+      || kind == Kind::EmptyWastebin
+      || kind == Kind::TrashToHome
+      || kind == Kind::WastebinAutoCleanup)
     activePaths.emplace_back(); // Paths that the GUI cannot resolve require conservative mount protection.
   if (reportsProgress(kind)) {
     struct RevealRequest {
@@ -650,12 +674,14 @@ std::uint64_t FileOperationManager::start(
     m_jobRevealTimers.emplace(id, timer);
   }
   const auto alive = m_alive;
-  if (m_changed && !admin)
+  if (m_changed && !admin && kind != Kind::WastebinAutoCleanup)
     m_changed(m_operations.back());
   if (!alive || !*alive)
     return 0;
   auto* taskData = new Task{this, id, kind, std::move(sources), std::move(destination)};
   taskData->archiveOptions = std::move(archiveOptions);
+  taskData->autoCleanupOptions = std::move(autoCleanupOptions);
+  taskData->wastebinLockPath = m_wastebinLockPath;
   if (isArchive(kind))
     taskData->archivePassword = m_archivePasswordResolver;
   taskData->keepBoth = keepBoth;
@@ -1021,6 +1047,82 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
     return;
   }
 
+  if (data->kind == Kind::WastebinAutoCleanup) {
+    const auto& options = data->autoCleanupOptions.value();
+    filemanager::RuntimeFileLock wastebinLock;
+    if (!data->wastebinLockPath.empty()) {
+      wastebinLock = filemanager::RuntimeFileLock::tryAcquire(data->wastebinLockPath);
+      if (!wastebinLock) {
+        result->ok = true;
+        result->autoCleanupResult.ok = true;
+        result->autoCleanupDeferred = true;
+        g_task_return_pointer(task, result, [](gpointer value) { delete static_cast<Result*>(value); });
+        return;
+      }
+    }
+    std::optional<filemanager::WastebinAutoCleanupRecord> lastRecord;
+    if (!options.statePath.empty()) {
+      filemanager::FilesRuntimeState state(options.statePath);
+      lastRecord = state.loadWastebinAutoCleanupRecord(true);
+      if (!options.policyToken.empty()) {
+        if (lastRecord
+            && lastRecord->policyToken == options.policyToken
+            && options.nowUnixSec >= lastRecord->timestampSec
+            && options.nowUnixSec - lastRecord->timestampSec < options.minIntervalSec) {
+          result->ok = true;
+          result->autoCleanupResult.ok = true;
+          result->autoCleanupDeferred = true;
+          g_task_return_pointer(task, result, [](gpointer value) { delete static_cast<Result*>(value); });
+          return;
+        }
+      } else if (
+          !options.ignoreCooldown
+          && lastRecord
+          && options.nowUnixSec >= lastRecord->timestampSec
+          && options.nowUnixSec - lastRecord->timestampSec < options.minIntervalSec
+      ) {
+        result->ok = true;
+        result->autoCleanupResult.ok = true;
+        result->autoCleanupDeferred = true;
+        g_task_return_pointer(task, result, [](gpointer value) { delete static_cast<Result*>(value); });
+        return;
+      }
+    }
+    result->autoCleanupResult = filemanager::wastebin_operations::runAutoCleanup(
+        options.maxAgeDays, options.nowUnixSec, options.backend, cancellable
+    );
+    result->ok = result->autoCleanupResult.ok;
+    result->cancelled = g_cancellable_is_cancelled(cancellable) != FALSE;
+    result->message = result->autoCleanupResult.error;
+    if (!result->cancelled && result->ok && !options.statePath.empty()) {
+      const filemanager::WastebinAutoCleanupRecord nextRecord{
+          .timestampSec = options.nowUnixSec,
+          .policyToken = !options.policyToken.empty() ? options.policyToken
+                                                      : (lastRecord ? lastRecord->policyToken : std::string{}),
+      };
+      (void)filemanager::FilesRuntimeState(options.statePath).saveWastebinAutoCleanupRecord(nextRecord);
+    }
+    g_task_return_pointer(task, result, [](gpointer value) { delete static_cast<Result*>(value); });
+    return;
+  }
+
+  filemanager::RuntimeFileLock wastebinLock;
+  if (!data->wastebinLockPath.empty()) {
+    for (;;) {
+      if (g_cancellable_is_cancelled(cancellable)) {
+        result->ok = false;
+        result->cancelled = true;
+        result->message = "Operation cancelled";
+        g_task_return_pointer(task, result, [](gpointer value) { delete static_cast<Result*>(value); });
+        return;
+      }
+      wastebinLock = filemanager::RuntimeFileLock::tryAcquire(data->wastebinLockPath);
+      if (wastebinLock)
+        break;
+      std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+  }
+
   auto wastebin = filemanager::wastebin_operations::execute(
       data->kind, data->sources, data->destination, data->wastebinBackend, data->conflictResolver, transferCallbacks,
       cancellable, data->pause.get()
@@ -1060,13 +1162,16 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
         self->m_history.finishReplay(
             data->kind == Kind::Undo, operation->succeeded, result && result->historyBlocked, *data->replayEntry
         );
-      } else if (result && result->mutated) {
+      } else if (data->kind != Kind::WastebinAutoCleanup && result && result->mutated) {
         self->noteExternalMutation();
-        operation->undoUnavailable = result->history.empty()
+        operation->undoUnavailable = self->m_history.enabled()
+            && !operation->adminOrigin
+            && result->history.empty()
             && data->kind != Kind::Delete
             && data->kind != Kind::EmptyWastebin
             && data->kind != Kind::Properties;
-        self->m_history.append(std::move(result->history));
+        if (self->m_history.enabled() && !operation->adminOrigin)
+          self->m_history.append(std::move(result->history));
       }
       if (data->kind == Kind::CreateSymlink || data->kind == Kind::Compress || operation->adminOrigin)
         operation->destination = data->destination;
@@ -1173,10 +1278,12 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
       operation->status = operation->resultDescription;
       if (operation->undoUnavailable)
         operation->status += " · Undo unavailable for this operation";
-      if (!operation->succeeded && !operation->cancelled && !self->m_jobReporter->hasJob(operation->id))
-        self->registerJob(*operation);
-      self->publishJob(*operation, false, clearArchiveSuspension);
-      self->finishJob(*operation);
+      if (data->kind != Kind::WastebinAutoCleanup) {
+        if (!operation->succeeded && !operation->cancelled && !self->m_jobReporter->hasJob(operation->id))
+          self->registerJob(*operation);
+        self->publishJob(*operation, false, clearArchiveSuspension);
+        self->finishJob(*operation);
+      }
       auto it = std::ranges::find(self->m_cancellables, data->id, &std::pair<std::uint64_t, GCancellable*>::first);
       if (it != self->m_cancellables.end()) {
         g_object_unref(it->second);
@@ -1207,8 +1314,19 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
           return;
         }
       }
-      if (auto* currentOperation = self->find(operationId); currentOperation != nullptr && self->m_changed)
-        self->m_changed(*currentOperation);
+      if (data->kind == Kind::WastebinAutoCleanup && data->autoCleanupOptions && data->autoCleanupOptions->completed) {
+        const filemanager::wastebin_operations::AutoCleanupResult cleanupResult =
+            result ? result->autoCleanupResult : filemanager::wastebin_operations::AutoCleanupResult{};
+        data->autoCleanupOptions->completed(cleanupResult, result && result->autoCleanupDeferred);
+        if (!*alive) {
+          g_clear_error(&error);
+          return;
+        }
+      }
+      if (data->kind != Kind::WastebinAutoCleanup) {
+        if (auto* currentOperation = self->find(operationId); currentOperation != nullptr && self->m_changed)
+          self->m_changed(*currentOperation);
+      }
     } else {
       auto it = std::ranges::find(self->m_cancellables, data->id, &std::pair<std::uint64_t, GCancellable*>::first);
       if (it != self->m_cancellables.end()) {

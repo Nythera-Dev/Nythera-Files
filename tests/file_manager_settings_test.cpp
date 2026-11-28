@@ -1,8 +1,9 @@
 #include "config/config_service.h"
-#include "config/files_config_validator.h"
 #include "core/deferred_call.h"
 #include "core/timer_manager.h"
+#include "filemanager/file_column_serialization.h"
 #include "filemanager/file_manager_settings.h"
+#include "filemanager/files_runtime_state.h"
 #include "filemanager/settings/settings_category.h"
 #include "net/http_client.h"
 #include "render/core/color.h"
@@ -21,6 +22,7 @@
 namespace {
   namespace fs = std::filesystem;
   using filemanager::FileManagerSettings;
+  using filemanager::FilesRuntimeState;
 
   void write(const fs::path& path, std::string_view content) {
     std::ofstream stream(path);
@@ -63,11 +65,12 @@ namespace {
     fs::permissions(legacyState, legacyMode);
     ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
     FileManagerSettings settings(shell);
+    FilesRuntimeState runtimeState;
     TEST_CHECK(!settings.readlineShortcuts());
     TEST_CHECK(settings.transparencyMode() == PanelTransparencyMode::Solid);
     TEST_CHECK(!fs::exists(filesDir));
-    TEST_CHECK(settings.saveSidebarWidth(215));
-    TEST_CHECK(settings.savePropertiesSize(500, 450));
+    TEST_CHECK(runtimeState.saveSidebarWidth(215));
+    TEST_CHECK(runtimeState.savePropertiesSize(500, 450));
     TEST_CHECK(!fs::exists(filesDir));
     const auto state = toml::parse_file((stateDir / "files/state.toml").string());
     TEST_CHECK(state["files"]["sidebar_width"].value<std::string>() == "215.000000");
@@ -96,10 +99,10 @@ namespace {
     TEST_CHECK(settings.thumbnailMaxFileMiB() == 64 && settings.thumbnailCacheMiB() == 1024);
     TEST_CHECK(settings.setPreviewMode(filemanager::PreviewMode::Information));
     TEST_CHECK(settings.setThumbnailPolicy(filemanager::ThumbnailPolicy::Never));
-    TEST_CHECK(settings.savePreviewWidth(355));
+    TEST_CHECK(runtimeState.savePreviewWidth(355));
     TEST_CHECK(settings.previewMode() == filemanager::PreviewMode::Information);
     TEST_CHECK(settings.thumbnailPolicy() == filemanager::ThumbnailPolicy::Never);
-    TEST_CHECK(settings.loadPreviewWidth() == 355);
+    TEST_CHECK(runtimeState.loadPreviewWidth() == 355);
     const auto previewState = toml::parse_file((stateDir / "files/state.toml").string());
     TEST_CHECK(previewState["files"]["preview_width"].value<std::string>() == "355.000000");
     TEST_CHECK(!previewState["files"]["preview_mode"]);
@@ -135,9 +138,10 @@ namespace {
     TEST_CHECK(settings.readlineShortcuts());
     TEST_CHECK(settings.transparencyMode() == PanelTransparencyMode::Glass);
     FileManagerSettings reopened(shell);
+    FilesRuntimeState reopenedState;
     TEST_CHECK(reopened.loadFileView().showHidden);
-    TEST_CHECK(reopened.loadSidebarWidth(0, 100, 500) == 215);
-    TEST_CHECK(reopened.loadPropertiesSize() == std::pair{500U, 450U});
+    TEST_CHECK(reopenedState.loadSidebarWidth(0, 100, 500) == 215);
+    TEST_CHECK(reopenedState.loadPropertiesSize() == std::pair{500U, 450U});
     TEST_CHECK(settings.saveSavedPlaces({{"z", env.home(), "First"}, {"a", env.work(), "Second"}}));
     TEST_CHECK(reopened.reload());
     const auto places = reopened.loadSavedPlaces();
@@ -497,6 +501,43 @@ namespace {
     boolean(
         "auto_save_folder_view", &FileManagerSettings::setAutoSaveFolderView, &FileManagerSettings::autoSaveFolderView
     );
+    roundTrip(
+        {"files", "size_format"}, &FileManagerSettings::setSizeFormat, &FileManagerSettings::sizeFormat,
+        SizeFormat::Decimal
+    );
+    boolean(
+        "show_folder_item_count", &FileManagerSettings::setShowFolderItemCount,
+        &FileManagerSettings::showFolderItemCount
+    );
+    roundTrip(
+        {"files", "date_format"}, &FileManagerSettings::setDateFormat, &FileManagerSettings::dateFormat,
+        DateTimeFormat::Adaptive
+    );
+    TEST_CHECK(settings.setDateCustomFormat("%Y/%m/%d"));
+    TEST_CHECK(reopened.reload() && reopened.dateCustomFormat() == "%Y/%m/%d");
+    checkReset({"files", "date_custom_format"});
+    TEST_CHECK(reopened.dateCustomFormat() == nythera::files::kDefaultCustomDateFormat);
+    boolean(
+        "confirm_move_to_wastebin", &FileManagerSettings::setConfirmMoveToWastebin,
+        &FileManagerSettings::confirmMoveToWastebin
+    );
+    boolean(
+        "confirm_empty_wastebin", &FileManagerSettings::setConfirmEmptyWastebin,
+        &FileManagerSettings::confirmEmptyWastebin
+    );
+    boolean(
+        "wastebin_auto_cleanup_enabled", &FileManagerSettings::setWastebinAutoCleanupEnabled,
+        &FileManagerSettings::wastebinAutoCleanupEnabled
+    );
+    roundTrip(
+        {"files", "wastebin_auto_cleanup_days"}, &FileManagerSettings::setWastebinAutoCleanupDays,
+        &FileManagerSettings::wastebinAutoCleanupDays, 14
+    );
+    boolean("undo_redo_enabled", &FileManagerSettings::setUndoRedoEnabled, &FileManagerSettings::undoRedoEnabled);
+    roundTrip(
+        {"files", "undo_history_limit"}, &FileManagerSettings::setUndoHistoryLimit,
+        &FileManagerSettings::undoHistoryLimit, 64
+    );
     const auto directoryViewRoundTrip = [&](std::string key, float TabViewState::* member, float value) {
       const auto previous = settings.loadDirectoryView();
       auto next = previous;
@@ -533,6 +574,12 @@ namespace {
     TEST_CHECK(valid.contains("# Files preferences"));
     TEST_CHECK(!settings.setStartupCustomPath("relative/path"));
     TEST_CHECK(!settings.setFrequentLocationsCount(21));
+    TEST_CHECK(!settings.setDateCustomFormat("   "));
+    TEST_CHECK(!settings.setDateCustomFormat("bad\nformat"));
+    TEST_CHECK(!settings.setWastebinAutoCleanupDays(0));
+    TEST_CHECK(!settings.setWastebinAutoCleanupDays(366));
+    TEST_CHECK(!settings.setUndoHistoryLimit(0));
+    TEST_CHECK(!settings.setUndoHistoryLimit(257));
     TEST_CHECK(read(config) == valid);
     write(config, "[files]\nconfirm_close_multiple_tabs = 'false'\n");
     TEST_CHECK(!settings.reload());
@@ -562,7 +609,7 @@ namespace {
         if (loaded.config.merged["files"][key])
           return ConfigurationProblem{{}, std::format("Invalid Files setting 'files.{}'", key)};
       }
-      return validateFilesConfiguration(loaded);
+      return filemanager::validateFilesConfig(loaded);
     };
     ApplicationConfigMonitor stale({.appId = "files", .configDir = dir, .validator = legacyValidator});
     int staleProblems = 0;
@@ -623,10 +670,9 @@ namespace {
     const nythera::test::ScopedTestEnv env({.prefix = "files-search-settings", .setXdgDirs = true});
     ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
     const auto dir = env.config() / "test-files";
-    const auto state = env.state() / "test-files" / "state.toml";
     const auto location = dir / "search/config.toml";
     const CustomSearch original{"Projects", {"/", "/home/me/projects"}, {"/var/cache"}, true};
-    FileManagerSettings settings(shell, dir, state);
+    FileManagerSettings settings(shell, dir);
     TEST_CHECK(settings.searchSettings() == SearchSettings{});
     TEST_CHECK(settings.saveSearchExclusions({"/home/me/private"}));
     TEST_CHECK(settings.editCustomSearch(std::nullopt, original));
@@ -642,7 +688,7 @@ namespace {
     TEST_CHECK(settings.editCustomSearch(original, renamed));
     renamed.includeMounts = false;
     TEST_CHECK(updates == 1);
-    FileManagerSettings reopened(shell, dir, state);
+    FileManagerSettings reopened(shell, dir);
     TEST_CHECK(reopened.searchSettings().profiles.size() == 1);
     TEST_CHECK(reopened.searchSettings().profiles.front() == renamed);
     TEST_CHECK(reopened.searchSettings().exclusions == SearchLocations{"/home/me/private"});
@@ -741,7 +787,8 @@ namespace {
     // Independent Files state vs read-only Shell state inheritance:
     // Writing Files' state preserves Shell's state.toml, and InheritanceOnly reads Shell's
     // wallpaper state read-only without creating state dirs or tightening loose file modes.
-    TEST_CHECK(settings.saveSidebarWidth(240));
+    FilesRuntimeState runtimeState;
+    TEST_CHECK(runtimeState.saveSidebarWidth(240));
     const auto filesState = env.state() / "nythera" / "files" / "state.toml";
     const auto shellStateDir = env.state() / "nythera" / "shell";
     const auto shellStateFile = shellStateDir / "state.toml";
@@ -766,6 +813,40 @@ namespace {
     TimerManager::instance().tick();
     TEST_CHECK(shell.getPaletteWallpaperPath() == "/tmp/state-last-2.png");
   }
+
+  void testSchemaParityAndStandaloneValidation() {
+    const auto& schema = filemanager::filesConfigSchema();
+    TEST_CHECK(schema.schemaVersion() == nythera::config::kDeclarativeSchemaVersion);
+    TEST_CHECK(schema.appId() == "files");
+
+    // Verify JSON schema defaults match C++ view/column constants.
+    TEST_CHECK(
+        schema.defaultValue({"files", "list_side_padding"})->value<double>() == static_cast<double>(Style::spaceSm)
+    );
+    TEST_CHECK(
+        schema.defaultValue({"files", "list_column_widths"})->value_exact<std::string>()
+        == filemanager::serializeFileColumns(filemanager::FileColumns{})
+    );
+    TEST_CHECK(
+        schema.defaultValue({"files", "list_column_layout"})->value_exact<std::string>()
+        == filemanager::serializeFileColumnLayout(filemanager::FileColumnLayout{})
+    );
+    TEST_CHECK(
+        schema.defaultValue({"files", "search_column_layout"})->value_exact<std::string>()
+        == filemanager::serializeSearchFileColumnLayout(filemanager::kDefaultSearchColumnLayout)
+    );
+
+    // Verify resettable keys exclude saved_places, place_order, and hidden_mounts.
+    const auto resettable = filemanager::allResettablePreferenceKeys();
+    const auto containsKey = [&](const nythera::config::ConfigKeyPath& path) {
+      return std::ranges::find(resettable, path) != resettable.end();
+    };
+    TEST_CHECK(containsKey({"files", "startup_location"}));
+    TEST_CHECK(containsKey({"theme", "colors"}));
+    TEST_CHECK(!containsKey({"files", "saved_places"}));
+    TEST_CHECK(!containsKey({"files", "place_order"}));
+    TEST_CHECK(!containsKey({"files", "hidden_mounts"}));
+  }
 } // namespace
 
 int main() {
@@ -777,5 +858,6 @@ int main() {
     shellObservesValidatedPreferenceWrites();
     searchSettingsPersistence();
     sharedThemeInheritanceAndStandaloneFallback();
+    testSchemaParityAndStandaloneValidation();
   });
 }

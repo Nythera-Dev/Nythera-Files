@@ -40,6 +40,7 @@ class PropertiesSurface;
 class FileManagerTestAccess;
 namespace filemanager {
   class FileManagerSettings;
+  class FilesRuntimeState;
   struct BrowserTab;
   struct Place;
 } // namespace filemanager
@@ -49,7 +50,8 @@ class PropertiesWindow {
 public:
   PropertiesWindow(
       WaylandConnection& wayland, RenderContext& renderer, filemanager::FileManagerSettings& settings,
-      FileOperationManager& operations, std::function<void(std::string)> copyText
+      filemanager::FilesRuntimeState& runtimeState, FileOperationManager& operations,
+      std::function<void(std::string)> copyText
   );
   ~PropertiesWindow();
   using AdministratorTab = std::function<filemanager::BrowserTab*()>;
@@ -64,6 +66,7 @@ public:
   void handleKeyboard(const KeyboardEvent& event);
   void handlePointer(const PointerEvent& event);
   [[nodiscard]] bool isOpen() const noexcept { return m_surface != nullptr; }
+  void refreshDisplayFormatting();
   [[nodiscard]] wl_surface* wlSurface() const noexcept;
   [[nodiscard]] bool ownsSurface(wl_surface* surface) const noexcept;
 
@@ -171,6 +174,7 @@ private:
   WaylandConnection& m_wayland;
   RenderContext& m_renderer;
   filemanager::FileManagerSettings& m_settings;
+  filemanager::FilesRuntimeState& m_runtimeState;
   FileOperationManager& m_operations;
   std::function<void(std::string)> m_copyText;
   Input* m_nameInput = nullptr;
@@ -285,5 +289,17 @@ private:
   std::uint32_t m_preferredWidth = 500;
   std::uint32_t m_preferredHeight = 620;
   std::uint64_t m_generation = 0;
+  std::optional<std::uint64_t> m_createdTimeSec;
+  std::optional<std::uint64_t> m_modifiedTimeSec;
+  std::optional<std::uint64_t> m_accessedTimeSec;
+  std::optional<std::uint64_t> m_rawLinkSize;
+  std::optional<std::uint64_t> m_rawFileSize;
+  std::optional<std::uint64_t> m_rawSizeOnDisk;
+  std::optional<std::uint64_t> m_rawBlockSize;
+  std::optional<std::uint64_t> m_rawFsFree;
+  std::optional<std::uint64_t> m_rawFsTotal;
+  std::string formatSizeText(std::uint64_t bytes) const;
+  std::string formatTimeText(std::uint64_t seconds) const;
+  void clearCachedDisplayValues();
   std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
 };

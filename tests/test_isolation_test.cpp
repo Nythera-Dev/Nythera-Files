@@ -74,7 +74,7 @@ public:
       TEST_CHECK(content.find(pinnedDir.string()) != std::string::npos);
     }
 
-    TEST_CHECK(manager.m_settings.saveSidebarWidth(240));
+    TEST_CHECK(manager.m_runtimeState.saveSidebarWidth(240));
     const auto isolatedStateFile =
         std::filesystem::path(FileUtils::applicationStateDir(FileUtils::Application::Files)) / "state.toml";
     TEST_CHECK(nythera::test::isPathWithinRoot(isolatedStateFile, env.state()));

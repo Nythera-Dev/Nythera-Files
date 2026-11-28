@@ -82,7 +82,7 @@ void FileManager::syncFilePreview(filemanager::FilePreview& preview, filemanager
       }
     }
   }
-  preview.select(entry, std::move(source), protectedCopy, mode, policy, side);
+  preview.select(entry, std::move(source), protectedCopy, mode, policy, side, m_settings.displayFormat());
 }
 
 void FileManager::applyThumbnailLimits() {

@@ -14,7 +14,7 @@
 namespace filemanager {
 
   void buildShortcutsSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
-    auto* editingCard = addPreferenceCard(parent, "Text Editing Shortcuts", "keyboard", ctx.scale);
+    auto* editingCard = addPreferenceCard(parent, "Text Editing Shortcuts", "keyboard", ctx.scale, ctx.cards);
 
     const auto override = ctx.settings.readlineShortcutsOverride();
     const bool shellDefault = ctx.settings.shellConfig().config().shell.readlineShortcuts;
@@ -58,7 +58,7 @@ namespace filemanager {
     if (ctx.modifiedOnly)
       return;
 
-    auto* infoCard = addPreferenceCard(parent, "Application Shortcuts", "keyboard", ctx.scale);
+    auto* infoCard = addPreferenceCard(parent, "Application Shortcuts", "keyboard", ctx.scale, ctx.cards);
     infoCard->addChild(
         ui::label({
             .text = "Interactive keyboard shortcut customization is planned for a later stage. Use Help → Keyboard "

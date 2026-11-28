@@ -10,12 +10,16 @@ namespace filemanager {
 
   inline constexpr float kPreferenceCardTitleSize = Style::fontSizeTitle;
 
-  [[nodiscard]] inline Flex*
-  addPreferenceCard(Flex& parent, std::string_view title, std::string_view glyph, float scale) {
+  [[nodiscard]] inline Flex* addPreferenceCard(
+      Flex& parent, std::string_view title, std::string_view glyph, float scale,
+      std::vector<std::pair<Flex*, Flex*>>* cards = nullptr
+  ) {
+    Flex* cardPtr = nullptr;
     Flex* body = nullptr;
     parent.addChild(
         ui::column(
-            {.align = FlexAlign::Stretch,
+            {.out = &cardPtr,
+             .align = FlexAlign::Stretch,
              .gap = Style::spaceSm * scale,
              .configure = [scale](Flex& card) { card.setCardStyle(scale, 0.4F); }},
             ui::row(
@@ -35,6 +39,8 @@ namespace filemanager {
             ui::column({.out = &body, .align = FlexAlign::Stretch, .gap = Style::spaceSm * scale})
         )
     );
+    if (cards != nullptr)
+      cards->emplace_back(cardPtr, body);
     return body;
   }
 
@@ -44,19 +50,15 @@ namespace filemanager {
   ) {
     if (ctx.modifiedOnly && !props.showReset && !modifiedWithoutReset)
       return;
-    const float scale = props.scale;
-    auto& row = *ui::makeSettingsRow(parent, std::move(props));
-    row.setJustify(FlexJustify::SpaceBetween);
-    row.setGap(Style::spaceXs * scale);
-    row.setPadding(2.F * scale, 0.F);
-    row.setMinHeight(Style::controlHeight * scale);
-
-    // Keep the library row's reset controls and their reserved layout space.
-    auto& copy = static_cast<Flex&>(*row.children().front());
-    copy.setGap(Style::spaceXs * scale);
-    copy.setPadding(0.F, 0.F, 0.F, labelIndent * scale);
-    static_cast<Label&>(*copy.children().front()).setFontWeight(FontWeight::Bold);
-    static_cast<Flex&>(*row.children().back()).setGap(Style::spaceSm * scale);
+    props.titleWeight = FontWeight::Bold;
+    props.justify = FlexJustify::SpaceBetween;
+    props.labelIndent = labelIndent;
+    props.textGap = Style::spaceXs;
+    props.controlsGap = Style::spaceSm;
+    props.rowGap = Style::spaceXs;
+    props.paddingV = 2.0F;
+    props.minHeight = Style::controlHeight;
+    (void)ui::makeSettingsRow(parent, std::move(props));
   }
 
 } // namespace filemanager

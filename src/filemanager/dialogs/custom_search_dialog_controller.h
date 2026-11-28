@@ -19,6 +19,8 @@ struct wl_surface;
 
 namespace filemanager {
 
+  class FilesRuntimeState;
+
   /// Owns the custom search profile manager and profile editor dialogs.
   class CustomSearchDialogController {
   public:
@@ -34,7 +36,8 @@ namespace filemanager {
 
     CustomSearchDialogController(
         WaylandConnection& wayland, RenderContext& renderContext, ConfigService& configService,
-        FileManagerSettings& settings, ModalDialogHost& modalDialog, Callbacks callbacks
+        FileManagerSettings& settings, FilesRuntimeState& runtimeState, ModalDialogHost& modalDialog,
+        Callbacks callbacks
     );
 
     void editCustomSearch(std::optional<CustomSearch> profile, std::function<void()> refreshParent = {});

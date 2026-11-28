@@ -7,6 +7,7 @@
 #include "filemanager/dialogs/conflict_dialog_controller.h"
 #include "filemanager/dialogs/symlink_dialog_controller.h"
 #include "filemanager/file_manager_settings.h"
+#include "filemanager/files_runtime_state.h"
 #include "render/core/render_styles.h"
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
@@ -52,9 +53,11 @@ namespace filemanager {
   } // namespace
 
   ModalDialogHost::ModalDialogHost(
-      WaylandConnection& wayland, RenderContext& renderContext, FileManagerSettings& settings, Callbacks callbacks
+      WaylandConnection& wayland, RenderContext& renderContext, FileManagerSettings& settings,
+      FilesRuntimeState& runtimeState, Callbacks callbacks
   )
-      : m_wayland(wayland), m_renderContext(renderContext), m_settings(settings), m_callbacks(std::move(callbacks)) {
+      : m_wayland(wayland), m_renderContext(renderContext), m_settings(settings), m_runtimeState(runtimeState),
+        m_callbacks(std::move(callbacks)) {
     m_conflictController = std::make_unique<ConflictDialogController>(*this, m_callbacks, m_alive);
     m_symlinkController = std::make_unique<SymlinkDialogController>(*this);
     m_dispatcher.setFocusChangeCallback([](InputArea*, InputArea* next) {
@@ -337,7 +340,7 @@ namespace filemanager {
   void ModalDialogHost::savePendingDialogSize() {
     m_dialogSizeSave.stop();
     if (const auto size = std::exchange(m_pendingDialogSize, std::nullopt)) {
-      if (!m_settings.saveDialogSize(m_sizeStateKey, size->first, size->second) && m_callbacks.setStatus)
+      if (!m_runtimeState.saveDialogSize(m_sizeStateKey, size->first, size->second) && m_callbacks.setStatus)
         m_callbacks.setStatus("Unable to save dialog size");
     }
   }
@@ -371,9 +374,9 @@ namespace filemanager {
     m_compactDialogHeight.reset();
     m_sizeStateKey = m_customContent && !m_customContent->sizeStateKey.empty()
         ? m_customContent->sizeStateKey
-        : FileManagerSettings::dialogSizeStateKey(m_title, style == DialogStyle::Conflict);
+        : FilesRuntimeState::dialogSizeStateKey(m_title, style == DialogStyle::Conflict);
     if (m_resizable && (!m_customContent || m_customContent->rememberSize)) {
-      if (const auto saved = m_settings.loadDialogSize(m_sizeStateKey)) {
+      if (const auto saved = m_runtimeState.loadDialogSize(m_sizeStateKey)) {
         m_preferredWidth = saved->first;
         m_preferredHeight = saved->second;
       }
@@ -644,7 +647,9 @@ namespace filemanager {
               && self->m_surface->height() >= 180) {
             self->m_preferredWidth = self->m_surface->width();
             self->m_preferredHeight = self->m_surface->height();
-            if (!self->m_settings.saveDialogSize(self->m_sizeStateKey, self->m_preferredWidth, self->m_preferredHeight)
+            if (!self->m_runtimeState.saveDialogSize(
+                    self->m_sizeStateKey, self->m_preferredWidth, self->m_preferredHeight
+                )
                 && self->m_callbacks.setStatus)
               self->m_callbacks.setStatus("Unable to save conflict dialog size");
           }

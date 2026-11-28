@@ -214,7 +214,8 @@ namespace filemanager {
   }
 
   void FilePreview::select(
-      const FileEntry* entry, std::string source, bool protectedCopy, PreviewMode mode, ThumbnailPolicy policy, int side
+      const FileEntry* entry, std::string source, bool protectedCopy, PreviewMode mode, ThumbnailPolicy policy,
+      int side, const nythera::files::FileDisplayFormat& displayFormat
   ) {
     if (!entry || mode == PreviewMode::Hidden) {
       if (m_request)
@@ -226,13 +227,14 @@ namespace filemanager {
         && m_request->source == source
         && m_request->protectedCopy == protectedCopy
         && m_request->mode == mode
-        && m_request->policy == policy) {
+        && m_request->policy == policy
+        && m_request->displayFormat == displayFormat) {
       m_request->side = side;
       return;
     }
     clear();
     m_request = std::make_unique<preview::Request>(
-        preview::Request{*entry, std::move(source), protectedCopy, mode, policy, side}
+        preview::Request{*entry, std::move(source), protectedCopy, mode, policy, side, displayFormat}
     );
     if (m_scroll)
       m_scroll->requestScrollToOffset(0.0F);
@@ -336,12 +338,15 @@ namespace filemanager {
 
     std::vector<preview::Detail> fields;
     if (entry) {
-      fields.push_back({"Type", FileEntryRow::columnText(*entry, FileColumn::Type, std::nullopt)});
+      const auto format = m_request ? m_request->displayFormat : nythera::files::FileDisplayFormat{};
+      fields.push_back({"Type", FileEntryRow::columnText(*entry, FileColumn::Type, std::nullopt, {}, true, format)});
       if (!entry->isDir)
-        fields.push_back({"File Size", FileEntryRow::columnText(*entry, FileColumn::Size, std::nullopt)});
+        fields.push_back(
+            {"File Size", FileEntryRow::columnText(*entry, FileColumn::Size, std::nullopt, {}, true, format)}
+        );
       if (m_content)
         fields.insert(fields.end(), m_content->details.begin(), m_content->details.end());
-      auto modified = FileEntryRow::columnText(*entry, FileColumn::Modified, std::nullopt);
+      auto modified = FileEntryRow::columnText(*entry, FileColumn::Modified, std::nullopt, {}, true, format);
       if (!modified.empty())
         fields.push_back({"Modified", std::move(modified)});
       fields.push_back({"Location", sanitizeFilenameForDisplay(entry->absPath.parent_path().string())});

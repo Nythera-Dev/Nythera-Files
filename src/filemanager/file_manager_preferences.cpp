@@ -2,15 +2,9 @@
 #include "filemanager/file_manager.h"
 #include "filemanager/path_autocomplete.h"
 #include "filemanager/startup_path.h"
-#include "render/animation/motion_service.h"
-#include "render/animation/surface_haze.h"
-#include "system/icon_resolver.h"
-#include "theme/fixed_palette.h"
-#include "theme/fixed_palette_json.h"
 #include "ui/controls/color_picker.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/input.h"
-#include "ui/palette.h"
 
 #include <algorithm>
 
@@ -37,7 +31,7 @@ std::filesystem::path FileManager::resolveStartupLocationPath() const {
   using filemanager::StartupLocation;
   const auto mode = m_settings.startupLocation();
   const auto path = mode == StartupLocation::Last
-      ? m_settings.loadLastVisitedLocation().value_or(std::filesystem::path{})
+      ? m_runtimeState.loadLastVisitedLocation().value_or(std::filesystem::path{})
       : mode == StartupLocation::Custom ? m_settings.startupCustomPath()
                                         : std::filesystem::path{};
   return isExistingDirectory(path) ? path : defaultTabPath();
@@ -47,7 +41,7 @@ std::filesystem::path FileManager::initialWindowLocation() const {
   if (m_startupOptions.explicitPath)
     return *m_startupOptions.explicitPath;
   if (m_settings.restoreTabs()) {
-    const auto saved = m_settings.loadLastWindowTabs();
+    const auto saved = m_runtimeState.loadLastWindowTabs();
     const auto first = std::ranges::find_if(saved.paths, isExistingDirectory);
     if (first != saved.paths.end())
       return *first;
@@ -57,7 +51,7 @@ std::filesystem::path FileManager::initialWindowLocation() const {
 
 void FileManager::restoreWindowTabs() {
   if (!m_startupOptions.explicitPath && m_settings.restoreTabs()) {
-    const auto saved = m_settings.loadLastWindowTabs();
+    const auto saved = m_runtimeState.loadLastWindowTabs();
     std::size_t insertion = 0;
     auto selected = m_tabs.activeTabId();
     for (std::size_t i = 0; i < saved.paths.size(); ++i) {
@@ -160,7 +154,7 @@ void FileManager::recordLocationVisit(filemanager::BrowserTab& tab) {
   if (m_lastRecordedLocation == location)
     return;
   m_lastRecordedLocation = location;
-  (void)m_settings.saveLastVisitedLocation(path);
+  (void)m_runtimeState.saveLastVisitedLocation(path);
   if (m_settings.recentActivityEnabled()) {
     (void)m_recentActivity.update([&](auto& store) {
       store.recordDirectoryVisit(path);
@@ -183,7 +177,7 @@ void FileManager::saveWindowSessionState() {
     const auto width = m_surface->floatingWidth();
     const auto height = m_surface->floatingHeight();
     if (width != 0 && height != 0)
-      (void)m_settings.saveMainWindowGeometry({width, height, m_surface->isMaximized()});
+      (void)m_runtimeState.saveMainWindowGeometry({width, height, m_surface->isMaximized()});
   }
   filemanager::SavedTabsState saved;
   for (const auto& tab : m_tabs.tabs()) {
@@ -196,7 +190,7 @@ void FileManager::saveWindowSessionState() {
       saved.activeIndex = saved.paths.size();
     saved.paths.push_back(tab->session.path());
   }
-  (void)m_settings.saveLastWindowTabs(saved);
+  (void)m_runtimeState.saveLastWindowTabs(saved);
 }
 
 bool FileManager::handleWindowCloseRequest() {
@@ -257,32 +251,6 @@ void FileManager::performWindowClose() {
   syncProgressWindow();
 }
 
-void FileManager::applyFilesPalette(const nythera::theme::GeneratedPalette& inherited) {
-  const bool inherit = m_settings.inheritShellTheme();
-  const bool light = inherit && m_themeService.resolvedShellMode() == "light";
-  auto dark = nythera::theme::mapGeneratedPaletteMode(inherited.dark);
-  auto lightPalette = nythera::theme::mapGeneratedPaletteMode(inherited.light);
-  if (!inherit) {
-    const auto* builtin = nythera::theme::findBuiltinPalette("Nythera");
-    if (builtin) {
-      const auto defaults = nythera::theme::expandBuiltinPalette(*builtin);
-      dark = nythera::theme::mapGeneratedPaletteMode(defaults.dark);
-      lightPalette = nythera::theme::mapGeneratedPaletteMode(defaults.light);
-    }
-  }
-  if (const auto path = m_settings.themeFile(); !path.empty()) {
-    if (const auto file = nythera::theme::parseUiPaletteFile(path)) {
-      dark = file->dark;
-      lightPalette = file->light;
-    }
-  }
-  const auto overrides = m_settings.themeColorOverrides();
-  m_filesDarkPalette = applyColorRoleOverrides(dark, overrides);
-  m_filesLightPalette = applyColorRoleOverrides(lightPalette, overrides);
-  setResolvedThemeLight(light);
-  setPalette(light ? m_filesLightPalette : m_filesDarkPalette);
-}
-
 void FileManager::showPreferenceColorPicker(std::string title, Color initial, std::function<void(Color)> apply) {
   if (!m_settingsWindow || !m_settingsWindow->isOpen())
     return;
@@ -312,48 +280,6 @@ void FileManager::showPreferenceColorPicker(std::string title, Color initial, st
           .preferredWidth = 440,
       }
   );
-}
-
-void FileManager::watchThemeFile() {
-  const auto path = m_settings.themeFile();
-  if (path == m_watchedThemeFile)
-    return;
-  m_watchedThemeFile = path;
-  if (m_themeFileWatch)
-    m_settingsFileWatcher.unwatch(std::exchange(m_themeFileWatch, 0));
-  if (!path.empty()) {
-    m_themeFileWatch = m_settingsFileWatcher.watch(
-        path,
-        [this] {
-          m_themeService.apply();
-          if (m_settingsWindow)
-            m_settingsWindow->updateTheme();
-          if (m_surface)
-            m_surface->requestLayout();
-        },
-        FileWatcher::WatchTrigger::WriteCompleted
-    );
-  }
-}
-
-void FileManager::applyThemeAndAppearance() {
-  watchThemeFile();
-  MotionService::instance().setEnabled(m_settings.effectiveAnimationsEnabled());
-  MotionService::instance().setSpeed(m_settings.effectiveAnimationSpeed());
-  const bool inherit = m_settings.inheritShellTheme();
-  const auto& panel = m_configService.config().shell.panel;
-  const bool translucent = m_settings.transparencyMode() != PanelTransparencyMode::Solid;
-  const bool animated = !inherit || panel.hazeMode == PanelHazeMode::Animated;
-  const bool transparent = !inherit || panel.hazeBackground == PanelHazeBackground::Transparent;
-  // Explicit Files On takes precedence over Shell's per-surface exclusions.
-  const bool inheritProfiles = inherit && !m_settings.hazeEnabledOverride().has_value();
-  SurfaceHaze::instance().configure(
-      translucent && m_settings.effectiveHazeEnabled(), animated && m_settings.effectiveAnimationsEnabled(),
-      transparent, inheritProfiles ? panel.hazeSurfaces : decltype(panel.hazeSurfaces){}
-  );
-  IconResolver::setOverrideTheme(m_settings.iconThemeOverride());
-  m_renderContext.setTextFontFamily(m_settings.effectiveFontFamily());
-  m_themeService.apply();
 }
 
 void FileManager::jumpBackHistory(std::size_t steps) {

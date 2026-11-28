@@ -3,8 +3,9 @@
 #include "app/poll_source.h"
 #include "config/config_merge.h"
 #include "config/config_monitor.h"
-#include "config/state_store.h"
+#include "config/schema/declarative_schema.h"
 #include "core/files/directory_scanner.h"
+#include "core/files/file_display_format.h"
 #include "filemanager/configuration_notice.h"
 #include "filemanager/file_columns.h"
 #include "filemanager/fzf_search.h"
@@ -70,16 +71,19 @@ namespace filemanager {
   enum class AddressBarMode : std::uint8_t { Breadcrumbs, FullPath };
   enum class RecentRetention : std::uint8_t { Days7, Days30, Days90, Indefinite };
 
-  struct WindowGeometryState {
-    std::uint32_t width = 1120;
-    std::uint32_t height = 760;
-    bool maximized = false;
-  };
+  using SizeFormat = nythera::files::SizeUnitFormat;
+  using DateTimeFormat = nythera::files::DateTimeFormat;
 
-  struct SavedTabsState {
-    std::vector<std::filesystem::path> paths;
-    std::size_t activeIndex = 0;
-  };
+  inline constexpr int kDefaultWastebinAutoCleanupDays = 30;
+  inline constexpr int kMinWastebinAutoCleanupDays = 1;
+  inline constexpr int kMaxWastebinAutoCleanupDays = 365;
+  inline constexpr int kDefaultUndoHistoryLimit = 32;
+  inline constexpr int kMinUndoHistoryLimit = 1;
+  inline constexpr int kMaxUndoHistoryLimit = 256;
+
+  [[nodiscard]] const nythera::config::DeclarativeConfigSchema& filesConfigSchema();
+  [[nodiscard]] std::optional<ConfigurationProblem>
+  validateFilesConfig(const nythera::config::SourcedMergeResult& loaded);
 
   class FileManagerSettings final : public PollSource {
   public:
@@ -87,15 +91,15 @@ namespace filemanager {
     using ReloadCallback = std::function<void(const toml::table& previous)>;
 
     explicit FileManagerSettings(const ConfigService& shellConfig);
-    explicit FileManagerSettings(
-        const ConfigService& shellConfig, std::filesystem::path configDir, std::filesystem::path statePath
-    );
+    explicit FileManagerSettings(const ConfigService& shellConfig, std::filesystem::path configDir);
     void setReloadCallback(ReloadCallback callback) { m_onReload = std::move(callback); }
     void setManualReloadCallback(std::function<void()> callback) { m_onManualReload = std::move(callback); }
     void setProblemCallback(ProblemCallback callback);
     void dispatch(const std::vector<pollfd>& fds, std::size_t startIdx) override;
     bool reload();
     [[nodiscard]] const toml::table& preferences() const { return m_preferences; }
+    [[nodiscard]] const nythera::config::ConfigSourceMap& sourceMap() const noexcept { return m_sources; }
+    [[nodiscard]] const std::filesystem::path& configDir() const noexcept { return m_configDir; }
     [[nodiscard]] const SearchSettings& searchSettings() const { return m_searchSettings; }
     [[nodiscard]] bool saveStandardSearchOptions(SearchOptions options);
     [[nodiscard]] bool saveSearchExclusions(const SearchLocations& exclusions);
@@ -171,14 +175,6 @@ namespace filemanager {
     [[nodiscard]] bool setThumbnailMaxFileMiB(int mib);
     [[nodiscard]] int thumbnailCacheMiB() const;
     [[nodiscard]] bool setThumbnailCacheMiB(int mib);
-    [[nodiscard]] float loadPreviewWidth() const;
-    [[nodiscard]] bool savePreviewWidth(float width);
-
-    [[nodiscard]] float loadSidebarWidth(float defaultWidth, float minWidth, float maxWidth) const;
-    [[nodiscard]] bool saveSidebarWidth(float width);
-
-    [[nodiscard]] float loadStatusHeight(float defaultHeight, float minHeight, float maxHeight) const;
-    [[nodiscard]] bool saveStatusHeight(float height);
 
     [[nodiscard]] std::vector<SavedPlace> loadSavedPlaces() const;
     [[nodiscard]] bool
@@ -189,19 +185,6 @@ namespace filemanager {
 
     [[nodiscard]] std::vector<std::string> loadHiddenMounts() const;
     [[nodiscard]] bool saveHiddenMounts(const std::vector<std::string>& identities);
-
-    [[nodiscard]] bool placesSectionExpanded(std::string_view key) const;
-    [[nodiscard]] bool setPlacesSectionExpanded(std::string_view key, bool expanded);
-
-    [[nodiscard]] static std::string dialogSizeStateKey(std::string_view title, bool conflictDialog);
-    [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> loadDialogSize(std::string_view key) const;
-    [[nodiscard]] bool saveDialogSize(std::string_view key, std::uint32_t width, std::uint32_t height);
-
-    [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> loadPropertiesSize() const;
-    [[nodiscard]] bool savePropertiesSize(std::uint32_t width, std::uint32_t height);
-
-    [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> loadSettingsWindowSize() const;
-    [[nodiscard]] bool saveSettingsWindowSize(std::uint32_t width, std::uint32_t height);
 
     // Stage 2: General preferences
     [[nodiscard]] StartupLocation startupLocation() const;
@@ -277,14 +260,28 @@ namespace filemanager {
     [[nodiscard]] RecentRetention recentRetention() const;
     [[nodiscard]] bool setRecentRetention(RecentRetention retention);
 
-    // Stage 2: Runtime state persistence (state.toml)
-    [[nodiscard]] std::filesystem::path stateDir() const;
-    [[nodiscard]] std::optional<WindowGeometryState> loadMainWindowGeometry() const;
-    [[nodiscard]] bool saveMainWindowGeometry(const WindowGeometryState& geometry);
-    [[nodiscard]] std::optional<std::filesystem::path> loadLastVisitedLocation() const;
-    [[nodiscard]] bool saveLastVisitedLocation(const std::filesystem::path& path);
-    [[nodiscard]] SavedTabsState loadLastWindowTabs() const;
-    [[nodiscard]] bool saveLastWindowTabs(const SavedTabsState& tabs);
+    // Stage 3B: Size display, date/time formatting, Wastebin, and Undo/Redo preferences
+    [[nodiscard]] SizeFormat sizeFormat() const;
+    [[nodiscard]] bool setSizeFormat(SizeFormat format);
+    [[nodiscard]] bool showFolderItemCount() const;
+    [[nodiscard]] bool setShowFolderItemCount(bool show);
+    [[nodiscard]] DateTimeFormat dateFormat() const;
+    [[nodiscard]] bool setDateFormat(DateTimeFormat format);
+    [[nodiscard]] std::string dateCustomFormat() const;
+    [[nodiscard]] bool setDateCustomFormat(std::string_view format);
+    [[nodiscard]] nythera::files::FileDisplayFormat displayFormat() const;
+    [[nodiscard]] bool confirmMoveToWastebin() const;
+    [[nodiscard]] bool setConfirmMoveToWastebin(bool confirm);
+    [[nodiscard]] bool confirmEmptyWastebin() const;
+    [[nodiscard]] bool setConfirmEmptyWastebin(bool confirm);
+    [[nodiscard]] bool wastebinAutoCleanupEnabled() const;
+    [[nodiscard]] bool setWastebinAutoCleanupEnabled(bool enabled);
+    [[nodiscard]] int wastebinAutoCleanupDays() const;
+    [[nodiscard]] bool setWastebinAutoCleanupDays(int days);
+    [[nodiscard]] bool undoRedoEnabled() const;
+    [[nodiscard]] bool setUndoRedoEnabled(bool enabled);
+    [[nodiscard]] int undoHistoryLimit() const;
+    [[nodiscard]] bool setUndoHistoryLimit(int limit);
 
   protected:
     void doAddPollFds(std::vector<pollfd>& fds) override;
@@ -294,17 +291,14 @@ namespace filemanager {
     bool save(std::vector<Change> changes);
     void recordSelfWrite(const std::filesystem::path& path, std::string content);
     bool reloadSearchSettings();
-    bool updateRuntimeState(const std::function<bool()>& update);
     [[nodiscard]] std::filesystem::path searchSettingsPath() const;
     void reportProblem(ConfigurationProblem problem);
     void accept(nythera::config::SourcedMergeResult loaded, bool notify);
-    [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>>
-    loadWindowSize(std::string_view key, std::uint32_t minWidth, std::uint32_t minHeight) const;
 
     const ConfigService& m_shellConfig;
     const std::filesystem::path m_configDir;
-    StateStore m_state;
     toml::table m_preferences;
+    nythera::config::ConfigSourceMap m_sources;
     SearchSettings m_searchSettings;
     std::function<void(const SearchSettings&)> m_onSearchReload;
     ReloadCallback m_onReload;

@@ -238,7 +238,7 @@ public:
     auto& ops = manager.m_operations;
 
     {
-      TEST_CHECK(dialog.m_settings.saveDialogSize("conflict_dialog_size", 640, 620));
+      TEST_CHECK(dialog.m_runtimeState.saveDialogSize("conflict_dialog_size", 640, 620));
       dialog.m_initialLayoutRendererForTest = &renderer;
       std::pair<std::uint32_t, std::uint32_t> configured;
       dialog.m_presentToplevelForTest = [&](auto&, auto*, auto size) { configured = size; };

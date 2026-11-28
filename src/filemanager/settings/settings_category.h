@@ -1,10 +1,10 @@
 #pragma once
 
 #include "config/config_sources.h"
+#include "filemanager/file_manager_settings.h"
 
 #include <array>
 #include <cstdint>
-#include <span>
 #include <string_view>
 #include <vector>
 
@@ -44,134 +44,18 @@ namespace filemanager {
     return index < kSettingsCategories.size() ? kSettingsCategories[index] : kSettingsCategories.front();
   }
 
-  [[nodiscard]] inline std::span<const nythera::config::ConfigKeyPath>
-  categoryPreferenceKeys(SettingsCategory category) noexcept {
-    using nythera::config::ConfigKeyPath;
-    switch (category) {
-    case SettingsCategory::General: {
-      static const std::array<ConfigKeyPath, 7> keys{{
-          {"files", "startup_location"},
-          {"files", "startup_custom_path"},
-          {"files", "restore_tabs"},
-          {"files", "remember_window_geometry"},
-          {"files", "external_open_mode"},
-          {"files", "confirm_close_multiple_tabs"},
-          {"files", "confirm_close_active_operations"},
-      }};
-      return keys;
-    }
-    case SettingsCategory::Appearance: {
-      static const std::array<ConfigKeyPath, 11> keys{{
-          {"theme", "inherit_shell"},
-          {"theme", "transparency_mode"},
-          {"theme", "theme_file"},
-          {"theme", "colors"},
-          {"files", "font_family"},
-          {"files", "icon_theme"},
-          {"files", "animations_enabled"},
-          {"files", "animation_speed"},
-          {"files", "haze_enabled"},
-          {"files", "branding_mode"},
-          {"files", "show_menu_bar"},
-      }};
-      return keys;
-    }
-    case SettingsCategory::Navigation: {
-      static const std::array<ConfigKeyPath, 17> keys{{
-          {"files", "always_show_tab_bar"},
-          {"files", "open_tabs_in_background"},
-          {"files", "new_tab_location"},
-          {"files", "new_tab_custom_path"},
-          {"files", "new_tab_position"},
-          {"files", "middle_click_folder"},
-          {"files", "click_activation"},
-          {"files", "address_bar_mode"},
-          {"files", "show_places_personal"},
-          {"files", "show_places_devices"},
-          {"files", "show_places_network"},
-          {"files", "show_places_capacity"},
-          {"files", "recent_activity_enabled"},
-          {"files", "show_recent_sidebar"},
-          {"files", "show_frequent_locations"},
-          {"files", "frequent_locations_count"},
-          {"files", "recent_retention"},
-      }};
-      return keys;
-    }
-    case SettingsCategory::FilesAndFolders: {
-      static const std::array<ConfigKeyPath, 17> keys{{
-          {"files", "grid_view"},
-          {"files", "sort_field"},
-          {"files", "sort_descending"},
-          {"files", "folders_first"},
-          {"files", "hidden_last"},
-          {"files", "show_hidden"},
-          {"files", "view_scale"},
-          {"files", "list_column_layout"},
-          {"files", "list_column_widths"},
-          {"files", "list_view_scale"},
-          {"files", "grid_view_scale"},
-          {"files", "list_side_padding"},
-          {"files", "auto_save_folder_view"},
-          {"files", "folder_views"},
-          {"files", "thumbnail_max_file_mib"},
-          {"files", "preview_mode"},
-          {"files", "thumbnail_policy"},
-      }};
-      return keys;
-    }
-    case SettingsCategory::Search: {
-      static const std::array<ConfigKeyPath, 8> keys{{
-          {"files", "fzf_search"},
-          {"files", "search_default_mode"},
-          {"files", "search_grid_view"},
-          {"files", "search_sort_field"},
-          {"files", "search_sort_descending"},
-          {"files", "search_view_scale"},
-          {"files", "search_column_layout"},
-          {"files", "search_column_widths"},
-      }};
-      return keys;
-    }
-    case SettingsCategory::Integrations: {
-      static const std::array<ConfigKeyPath, 1> keys{{
-          {"files", "avoid_redundant_extraction_folders"},
-      }};
-      return keys;
-    }
-    case SettingsCategory::Shortcuts: {
-      static const std::array<ConfigKeyPath, 1> keys{{
-          {"files", "readline_shortcuts"},
-      }};
-      return keys;
-    }
-    case SettingsCategory::Advanced: {
-      static const std::array<ConfigKeyPath, 2> keys{{
-          {"files", "admin_inactivity_timeout_seconds"},
-          {"files", "thumbnail_cache_mib"},
-      }};
-      return keys;
-    }
-    }
-    return {};
+  [[nodiscard]] inline std::vector<nythera::config::ConfigKeyPath> categoryPreferenceKeys(SettingsCategory category) {
+    return filesConfigSchema().keysForCategory(categoryDescriptor(category).id, false);
   }
 
   // Returns the preference keys managed by the Settings interface (explicitly
   // excluding saved_places, place_order, hidden_mounts, and runtime state).
   [[nodiscard]] inline std::vector<nythera::config::ConfigKeyPath> categoryResettableKeys(SettingsCategory category) {
-    std::vector<nythera::config::ConfigKeyPath> keys;
-    const auto base = categoryPreferenceKeys(category);
-    keys.assign(base.begin(), base.end());
-    return keys;
+    return filesConfigSchema().keysForCategory(categoryDescriptor(category).id, true);
   }
 
   [[nodiscard]] inline std::vector<nythera::config::ConfigKeyPath> allResettablePreferenceKeys() {
-    std::vector<nythera::config::ConfigKeyPath> all;
-    for (const auto& descriptor : kSettingsCategories) {
-      auto keys = categoryResettableKeys(descriptor.category);
-      all.insert(all.end(), keys.begin(), keys.end());
-    }
-    return all;
+    return filesConfigSchema().allResettableKeys();
   }
 
 } // namespace filemanager

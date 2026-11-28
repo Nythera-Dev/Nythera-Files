@@ -50,10 +50,11 @@ namespace filemanager {
 
   SettingsWindow::SettingsWindow(
       WaylandConnection& wayland, RenderContext& renderContext, ConfigService& shellConfig,
-      FileManagerSettings& settings, Callbacks callbacks, std::optional<FolderViewTarget> folder
+      FileManagerSettings& settings, FilesRuntimeState& runtimeState, Callbacks callbacks,
+      std::optional<FolderViewTarget> folder
   )
       : m_wayland(wayland), m_renderContext(renderContext), m_shellConfig(shellConfig), m_settings(settings),
-        m_callbacks(std::move(callbacks)), m_folder(std::move(folder)) {
+        m_runtimeState(runtimeState), m_callbacks(std::move(callbacks)), m_folder(std::move(folder)) {
     if (m_folder) {
       m_selectedCategory = SettingsCategory::FilesAndFolders;
       m_preferredWidth = 660;
@@ -81,7 +82,7 @@ namespace filemanager {
       return true;
     }
     if (!m_folder) {
-      if (const auto saved = m_settings.loadSettingsWindowSize()) {
+      if (const auto saved = m_runtimeState.loadSettingsWindowSize()) {
         m_preferredWidth = saved->first;
         m_preferredHeight = saved->second;
       }
@@ -153,7 +154,7 @@ namespace filemanager {
   SettingsWindow& SettingsWindow::folderViewWindow(FolderViewTarget folder) {
     if (!m_folderWindow || m_folderWindow->m_folder != folder) {
       m_folderWindow = std::make_unique<SettingsWindow>(
-          m_wayland, m_renderContext, m_shellConfig, m_settings, m_callbacks, std::move(folder)
+          m_wayland, m_renderContext, m_shellConfig, m_settings, m_runtimeState, m_callbacks, std::move(folder)
       );
     }
     if (!m_folderWindow->isOpen())
@@ -188,7 +189,7 @@ namespace filemanager {
     m_folderWindow.reset();
     m_thumbnailCacheUsage.clear();
     if (!m_folder && m_surface && m_surface->width() >= 640 && m_surface->height() >= 420)
-      (void)m_settings.saveSettingsWindowSize(m_surface->width(), m_surface->height());
+      (void)m_runtimeState.saveSettingsWindowSize(m_surface->width(), m_surface->height());
     if (m_dropdown)
       m_dropdown->closeSelectDropdown();
     m_dropdown.reset();
@@ -719,7 +720,9 @@ namespace filemanager {
     pageBody->setAlign(FlexAlign::Stretch);
     pageBody->setGap(Style::spaceMd * scale);
 
-    const auto ctx = makePageContext();
+    std::vector<std::pair<Flex*, Flex*>> cards;
+    auto ctx = makePageContext();
+    ctx.cards = &cards;
     if (m_folder) {
       buildFolderViewEditor(*pageBody, ctx, *m_folder);
     } else {
@@ -752,10 +755,8 @@ namespace filemanager {
     }
 
     if (m_modifiedOnly) {
-      // Page builders append cards whose last child is the settings body.
-      for (std::size_t i = pageBody->children().size(); i > 0; --i) {
-        auto* card = pageBody->children()[i - 1].get();
-        if (card->children().back()->children().empty())
+      for (const auto& [card, body] : cards) {
+        if (card != nullptr && body != nullptr && body->children().empty())
           pageBody->removeChild(card);
       }
       if (pageBody->children().empty())

@@ -25,7 +25,7 @@
 namespace filemanager {
 
   void buildSearchSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
-    auto* matchingCard = addPreferenceCard(parent, "Matching & Ranking", "adjustments", ctx.scale);
+    auto* matchingCard = addPreferenceCard(parent, "Matching & Ranking", "adjustments", ctx.scale, ctx.cards);
 
     addPreferenceRow(
         *matchingCard, ctx,
@@ -84,7 +84,7 @@ namespace filemanager {
         }
     );
 
-    auto* resultsCard = addPreferenceCard(parent, "Search Results Presentation", "list-details", ctx.scale);
+    auto* resultsCard = addPreferenceCard(parent, "Search Results Presentation", "list-details", ctx.scale, ctx.cards);
     const auto searchView = ctx.settings.loadFileView(true);
     const float searchScale = ctx.settings.loadViewScale(1.0F, true);
 
@@ -303,7 +303,7 @@ namespace filemanager {
     );
 
     const auto& searchSettings = ctx.settings.searchSettings();
-    auto* exclusionsCard = addPreferenceCard(parent, "Global Search Exclusions", "filter-off", ctx.scale);
+    auto* exclusionsCard = addPreferenceCard(parent, "Global Search Exclusions", "filter-off", ctx.scale, ctx.cards);
     if (!ctx.modifiedOnly || !searchSettings.exclusions.empty()) {
       exclusionsCard->addChild(
           ui::label({
@@ -355,7 +355,7 @@ namespace filemanager {
       exclusionsCard->addChild(std::move(editor));
     }
 
-    auto* profilesCard = addPreferenceCard(parent, "Custom Search Scopes", "folder-search", ctx.scale);
+    auto* profilesCard = addPreferenceCard(parent, "Custom Search Scopes", "folder-search", ctx.scale, ctx.cards);
     addPreferenceRow(
         *profilesCard, ctx,
         {

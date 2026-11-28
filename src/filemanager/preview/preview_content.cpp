@@ -2,6 +2,7 @@
 #include "filemanager/preview/preview_content.h"
 
 #include "core/files/display_text.h"
+#include "filemanager/byte_size_format.h"
 #include "filemanager/folder_size.h"
 #include "filemanager/preview/thumbnail_provider.h"
 #include "filemanager/search_thumbnails.h"
@@ -123,7 +124,7 @@ namespace filemanager::preview {
           return g_cancellable_is_cancelled(cancel);
         });
         if (!result.failed && !result.cancelled) {
-          g_autofree char* size = g_format_size(result.bytes);
+          const auto size = filemanager::formatCompactByteSize(result.bytes, request.displayFormat.sizeUnits);
           content.details.push_back({"Contents", std::format("{} files · {} folders", result.files, result.folders)});
           content.details.push_back({"Total Size", std::format("{}{}", result.partial() ? "≥ " : "", size)});
         }

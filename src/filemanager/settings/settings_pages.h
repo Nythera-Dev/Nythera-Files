@@ -7,6 +7,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 class Flex;
 
@@ -24,6 +26,7 @@ namespace filemanager {
     FileManagerSettings& settings;
     float scale = 1.0F;
     bool modifiedOnly = false;
+    std::vector<std::pair<Flex*, Flex*>>* cards = nullptr;
     // Executes a preference mutation against FileManagerSettings. On success,
     // FileManager applies live changes and the settings page rebuilds; on failure,
     // an error banner is shown and controls revert to the unchanged settings state.

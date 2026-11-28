@@ -1,5 +1,4 @@
 #include "config/config_service.h"
-#include "config/files_config_validator.h"
 #include "filemanager/file_manager_settings.h"
 #include "filemanager/settings/settings_category.h"
 #include "test_isolation.h"
@@ -144,7 +143,7 @@ namespace {
     write(shared, validShared + "search_grid_view = true\n");
     TEST_CHECK(!settings.reload() && resolve(documents) == edited);
     const auto loaded = nythera::config::mergeConfigWithSources(dir.string());
-    const auto problem = nythera::config::validateFilesConfiguration(loaded);
+    const auto problem = filemanager::validateFilesConfig(loaded);
     TEST_CHECK(problem && fs::equivalent(problem->origin.file, shared));
     write(shared, validShared);
     TEST_CHECK(settings.reload());

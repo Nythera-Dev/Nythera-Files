@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/files/display_text.h"
+#include "core/files/file_display_format.h"
 #include "filemanager/directory_session.h"
 #include "filemanager/file_columns.h"
 #include "render/core/renderer.h"
@@ -73,18 +74,26 @@ namespace filemanager {
     return {left, left};
   }
 
-  inline std::string fileColumnText(const DirectorySession& session, const FileEntry& entry, FileColumn column) {
+  inline std::string fileColumnText(
+      const DirectorySession& session, const FileEntry& entry, FileColumn column,
+      const nythera::files::FileDisplayFormat& displayFormat = {}, bool showFolderItemCount = true
+  ) {
     const auto location =
         session.search().active() && column == kSearchLocationSlot ? searchLocationText(entry.absPath) : std::string{};
-    const auto count = column == FileColumn::Size && entry.isDir ? session.cachedFolderItemCount(entry) : std::nullopt;
-    return FileEntryRow::columnText(entry, column, count, location);
+    const auto count = column == FileColumn::Size && entry.isDir && showFolderItemCount
+        ? session.cachedFolderItemCount(entry)
+        : std::nullopt;
+    return FileEntryRow::columnText(entry, column, count, location, true, displayFormat);
   }
 
-  inline float measureFileColumn(Renderer& renderer, const DirectorySession& session, FileColumn column) {
+  inline float measureFileColumn(
+      Renderer& renderer, const DirectorySession& session, FileColumn column,
+      const nythera::files::FileDisplayFormat& displayFormat = {}, bool showFolderItemCount = true
+  ) {
     const bool searchView = session.search().active();
     float width = 0;
     for (const auto& entry : session.entries()) {
-      const auto text = fileColumnText(session, entry, column);
+      const auto text = fileColumnText(session, entry, column, displayFormat, showFolderItemCount);
       width = std::max(width, measureListColumnText(renderer, column, searchView, text));
     }
     return width;

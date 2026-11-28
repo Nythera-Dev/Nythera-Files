@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/files/directory_scanner.h"
+#include "core/files/file_display_format.h"
 #include "filemanager/preview/preview_options.h"
 
 #include <gio/gio.h>
@@ -16,6 +17,7 @@ namespace filemanager::preview {
     PreviewMode mode = PreviewMode::Hidden;
     ThumbnailPolicy policy = ThumbnailPolicy::Local;
     int side = 0;
+    nythera::files::FileDisplayFormat displayFormat{};
   };
 
   struct Detail {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "filemanager/file_manager_settings.h"
+#include "filemanager/files_runtime_state.h"
 #include "filemanager/path_resolution_cache.h"
 #include "filemanager/places_model.h"
 #include "filemanager/recent_activity_store.h"
@@ -30,6 +31,13 @@ class ScrollView;
 class ToplevelSurface;
 
 struct PointerEvent;
+
+namespace filemanager {
+  class FileManagerSettings;
+  class FilesRuntimeState;
+  class PathResolutionCache;
+  class RuntimeFileLock;
+} // namespace filemanager
 
 namespace filemanager {
 
@@ -72,8 +80,8 @@ namespace filemanager {
     };
 
     PlacesSidebarController(
-        FileManagerSettings& settings, FileOperationManager& operations, PathResolutionCache& pathCache,
-        Callbacks callbacks
+        FileManagerSettings& settings, FilesRuntimeState& runtimeState, FileOperationManager& operations,
+        PathResolutionCache& pathCache, Callbacks callbacks
     );
     ~PlacesSidebarController();
 
@@ -153,6 +161,7 @@ namespace filemanager {
     static void placeCapacityReady(GObject* source, GAsyncResult* result, gpointer data);
 
     FileManagerSettings& m_settings;
+    FilesRuntimeState& m_runtimeState;
     FileOperationManager& m_operations;
     PathResolutionCache& m_pathCache;
     Callbacks m_callbacks;
@@ -176,6 +185,7 @@ namespace filemanager {
     std::unordered_map<std::string, std::string> m_placeFilesystemIds;
     std::unordered_map<std::string, GCancellable*> m_capacityQueries;
     std::unordered_set<std::string> m_deviceOperations;
+    std::unordered_map<std::string, std::shared_ptr<RuntimeFileLock>> m_deviceWastebinLocks;
     std::vector<std::shared_ptr<GMountOperation>> m_mountPrompts;
 
     bool m_reordering = false;

@@ -1,0 +1,88 @@
+#pragma once
+
+#include "config/state_store.h"
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace filemanager {
+
+  struct WindowGeometryState {
+    std::uint32_t width = 1120;
+    std::uint32_t height = 760;
+    bool maximized = false;
+  };
+
+  struct SavedTabsState {
+    std::vector<std::filesystem::path> paths;
+    std::size_t activeIndex = 0;
+  };
+
+  struct WastebinAutoCleanupRecord {
+    std::int64_t timestampSec = 0;
+    std::string policyToken;
+  };
+
+  class FilesRuntimeState {
+  public:
+    FilesRuntimeState();
+    explicit FilesRuntimeState(std::filesystem::path runtimeStatePath);
+
+    [[nodiscard]] static std::filesystem::path defaultStatePath();
+    [[nodiscard]] std::filesystem::path stateDir() const;
+    [[nodiscard]] const std::filesystem::path& statePath() const noexcept { return m_state.path(); }
+    [[nodiscard]] std::filesystem::path wastebinLockPath() const;
+
+    [[nodiscard]] float loadPreviewWidth() const;
+    [[nodiscard]] bool savePreviewWidth(float width);
+
+    [[nodiscard]] float loadSidebarWidth(float defaultWidth, float minWidth, float maxWidth) const;
+    [[nodiscard]] bool saveSidebarWidth(float width);
+
+    [[nodiscard]] float loadStatusHeight(float defaultHeight, float minHeight, float maxHeight) const;
+    [[nodiscard]] bool saveStatusHeight(float height);
+
+    [[nodiscard]] bool placesSectionExpanded(std::string_view key) const;
+    [[nodiscard]] bool setPlacesSectionExpanded(std::string_view key, bool expanded);
+
+    [[nodiscard]] static std::string dialogSizeStateKey(std::string_view title, bool conflictDialog);
+    [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> loadDialogSize(std::string_view key) const;
+    [[nodiscard]] bool saveDialogSize(std::string_view key, std::uint32_t width, std::uint32_t height);
+
+    [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> loadPropertiesSize() const;
+    [[nodiscard]] bool savePropertiesSize(std::uint32_t width, std::uint32_t height);
+
+    [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> loadSettingsWindowSize() const;
+    [[nodiscard]] bool saveSettingsWindowSize(std::uint32_t width, std::uint32_t height);
+
+    [[nodiscard]] std::optional<WindowGeometryState> loadMainWindowGeometry() const;
+    [[nodiscard]] bool saveMainWindowGeometry(const WindowGeometryState& geometry);
+
+    [[nodiscard]] std::optional<std::filesystem::path> loadLastVisitedLocation() const;
+    [[nodiscard]] bool saveLastVisitedLocation(const std::filesystem::path& path);
+
+    [[nodiscard]] SavedTabsState loadLastWindowTabs() const;
+    [[nodiscard]] bool saveLastWindowTabs(const SavedTabsState& tabs);
+
+    [[nodiscard]] std::optional<WastebinAutoCleanupRecord> loadWastebinAutoCleanupRecord(bool reloadFromDisk = false);
+    [[nodiscard]] bool saveWastebinAutoCleanupRecord(const WastebinAutoCleanupRecord& record);
+    [[nodiscard]] bool clearWastebinAutoCleanupPolicyToken();
+
+    [[nodiscard]] std::optional<std::int64_t> loadWastebinLastAutoCleanup(bool reloadFromDisk = false);
+    [[nodiscard]] bool saveWastebinLastAutoCleanup(std::int64_t unixSec);
+
+  private:
+    bool updateRuntimeState(const std::function<bool()>& update);
+    [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>>
+    loadWindowSize(std::string_view key, std::uint32_t minWidth, std::uint32_t minHeight) const;
+
+    StateStore m_state;
+  };
+
+} // namespace filemanager

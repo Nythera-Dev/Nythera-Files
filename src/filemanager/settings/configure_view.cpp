@@ -203,7 +203,7 @@ namespace filemanager {
     constexpr std::array viewKeys{"grid_view",   "sort_field",  "sort_descending", "folders_first",
                                   "hidden_last", "show_hidden", "list_view_scale", "grid_view_scale"};
     if (!ctx.modifiedOnly || std::ranges::any_of(viewKeys, [&](auto key) { return ui.modified(key); })) {
-      auto& card = *addPreferenceCard(parent, title, "layout-grid", ctx.scale);
+      auto& card = *addPreferenceCard(parent, title, "layout-grid", ctx.scale, ctx.cards);
       ui.row(
           card, "grid_view", "Default view",
           ui.choice({"List", "Grid"}, view.gridMode, ui.setter(&TabViewState::gridMode))
@@ -255,7 +255,7 @@ namespace filemanager {
     const bool widthsModified = ui.modified("list_column_widths");
     if (ctx.modifiedOnly && !layoutModified && !widthsModified && !ui.modified("list_side_padding"))
       return;
-    auto& card = *addPreferenceCard(parent, "List Columns", "columns", ctx.scale);
+    auto& card = *addPreferenceCard(parent, "List Columns", "columns", ctx.scale, ctx.cards);
     ui.row(
         card, "list_side_padding", "Side padding",
         ui.number(

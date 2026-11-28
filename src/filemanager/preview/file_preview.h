@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/files/directory_scanner.h"
+#include "core/files/file_display_format.h"
 #include "filemanager/preview/preview_options.h"
 #include "render/core/thumbnail_service.h"
 
@@ -41,7 +42,7 @@ namespace filemanager {
     void setActionsEnabled(bool open, bool openWith);
     void select(
         const FileEntry* entry, std::string source, bool protectedCopy, PreviewMode mode, ThumbnailPolicy policy,
-        int side
+        int side, const nythera::files::FileDisplayFormat& displayFormat = {}
     );
     struct Layout {
       bool pending = false;

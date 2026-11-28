@@ -2,11 +2,10 @@
 
 #include "config/application_paths.h"
 #include "config/config_service.h"
-#include "config/files_config_validator.h"
+#include "config/schema/declarative_schema.h"
 #include "config/toml_persistence.h"
 #include "core/log.h"
 #include "filemanager/file_column_serialization.h"
-#include "filemanager/runtime_file_lock.h"
 #include "render/core/color.h"
 #include "ui/palette.h"
 #include "util/string_utils.h"
@@ -31,11 +30,6 @@ namespace filemanager {
     constexpr Logger kLog("files-config");
     constexpr std::string_view kOwner = "files";
 
-    fs::path statePath() {
-      const auto dir = FileUtils::applicationStateDir(FileUtils::Application::Files);
-      return dir.empty() ? fs::path{} : fs::path(dir) / "state.toml";
-    }
-
     template <typename T> std::string literal(T value) {
       std::ostringstream stream;
       stream << toml::value<T>(std::move(value));
@@ -53,20 +47,6 @@ namespace filemanager {
       for (const auto& value : values)
         array.push_back(value);
       return literal(std::move(array));
-    }
-
-    float loadClampedFloat(
-        const StateStore& state, std::string_view key, float defaultValue, float minValue, float maxValue
-    ) {
-      if (const auto stored = state.stringValue(kOwner, key)) {
-        try {
-          const float value = std::stof(*stored);
-          if (std::isfinite(value))
-            return std::clamp(value, minValue, maxValue);
-        } catch (const std::exception&) {
-        }
-      }
-      return defaultValue;
     }
 
     std::vector<std::string> readStrings(toml::node_view<const toml::node> node) {
@@ -92,72 +72,7 @@ namespace filemanager {
       return toml::node_view(left) == toml::node_view(right);
     }
 
-    const toml::node* preferenceDefault(const ConfigKeyPath& path) {
-      // Optional Shell overrides have no stored default. An explicit value can
-      // match Shell today and still override future changes.
-      static const auto defaults = [] {
-        auto values = toml::parse(R"(
-          [files]
-          fzf_search = true
-          search_default_mode = "contiguous"
-          search_grid_view = false
-          grid_view = false
-          show_hidden = false
-          folders_first = true
-          hidden_last = true
-          search_sort_field = 0
-          sort_field = 0
-          search_sort_descending = false
-          sort_descending = false
-          show_menu_bar = true
-          always_show_tab_bar = false
-          open_tabs_in_background = false
-          admin_inactivity_timeout_seconds = 600
-          view_scale = 1.0
-          auto_save_folder_view = true
-          search_view_scale = 1.0
-          preview_mode = "full"
-          avoid_redundant_extraction_folders = true
-          thumbnail_policy = "local"
-          thumbnail_max_file_mib = 64
-          thumbnail_cache_mib = 1024
-          startup_location = "home"
-          startup_custom_path = ""
-          restore_tabs = false
-          remember_window_geometry = true
-          external_open_mode = "new_tab"
-          confirm_close_multiple_tabs = true
-          confirm_close_active_operations = true
-          branding_mode = "full"
-          new_tab_location = "home"
-          new_tab_custom_path = ""
-          new_tab_position = "end"
-          middle_click_folder = "background_tab"
-          click_activation = "double"
-          address_bar_mode = "breadcrumbs"
-          show_places_personal = true
-          show_places_devices = true
-          show_places_network = true
-          show_places_capacity = true
-          recent_activity_enabled = true
-          show_recent_sidebar = true
-          show_frequent_locations = true
-          frequent_locations_count = 5
-          recent_retention = "30d"
-
-          [theme]
-          inherit_shell = true
-          theme_file = ""
-        )");
-        auto& files = *values["files"].as_table();
-        files.insert("list_side_padding", static_cast<double>(Style::spaceSm));
-        files.insert("list_column_widths", serializeFileColumns(FileColumns{}));
-        files.insert("list_column_layout", serializeFileColumnLayout(FileColumnLayout{}));
-        files.insert("search_column_layout", serializeSearchFileColumnLayout(kDefaultSearchColumnLayout));
-        return values;
-      }();
-      return find(defaults, path);
-    }
+    const toml::node* preferenceDefault(const ConfigKeyPath& path) { return filesConfigSchema().defaultValue(path); }
 
     bool matchesDefault(const toml::node& value, const toml::node& defaultValue) {
       if (defaultValue.is_floating_point() && value.is_number())
@@ -175,22 +90,39 @@ namespace filemanager {
     }
   } // namespace
 
-  FileManagerSettings::FileManagerSettings(const ConfigService& shellConfig)
-      : FileManagerSettings(shellConfig, FileUtils::applicationConfigDir(FileUtils::Application::Files), statePath()) {}
+  const DeclarativeConfigSchema& filesConfigSchema() {
+    static const DeclarativeConfigSchema schema = [] {
+      const auto path = discoverAppConfigSchemaPath(kOwner);
+      auto loaded = DeclarativeConfigSchema::loadFromFile(path);
+      if (!loaded.ok()) {
+        throw std::runtime_error(std::format("Could not load Nythera Files configuration schema: {}", loaded.error));
+      }
+      return std::move(*loaded.schema);
+    }();
+    return schema;
+  }
 
-  FileManagerSettings::FileManagerSettings(
-      const ConfigService& shellConfig, fs::path configDir, fs::path runtimeStatePath
-  )
-      : m_shellConfig(shellConfig), m_configDir(configDir.empty() ? fs::path{} : fs::absolute(configDir)),
-        m_state(std::move(runtimeStatePath)) {
-    m_state.load();
+  std::optional<ConfigurationProblem> validateFilesConfig(const SourcedMergeResult& loaded) {
+    static const auto validator = makeDeclarativeAppConfigValidator({
+        .appId = std::string(kOwner),
+        .displayName = "Nythera Files",
+        .requireSchema = true,
+    });
+    return validator(loaded);
+  }
+
+  FileManagerSettings::FileManagerSettings(const ConfigService& shellConfig)
+      : FileManagerSettings(shellConfig, FileUtils::applicationConfigDir(FileUtils::Application::Files)) {}
+
+  FileManagerSettings::FileManagerSettings(const ConfigService& shellConfig, fs::path configDir)
+      : m_shellConfig(shellConfig), m_configDir(configDir.empty() ? fs::path{} : fs::absolute(configDir)) {
     if (!m_configDir.empty()) {
       m_monitor.emplace(
           nythera::config::ApplicationConfigMonitor::Options{
               .appId = std::string(kOwner),
               .displayName = "Files",
               .configDir = m_configDir,
-              .validator = validateFilesConfiguration,
+              .validator = validateFilesConfig,
               .additionalWatchFiles = {searchSettingsPath()},
           }
       );
@@ -274,6 +206,7 @@ namespace filemanager {
 
   void FileManagerSettings::accept(SourcedMergeResult loaded, bool notify) {
     m_problem.reset();
+    m_sources = std::move(loaded.sources);
     if (loaded.config.merged == m_preferences)
       return;
     auto previous = std::exchange(m_preferences, std::move(loaded.config.merged));
@@ -310,7 +243,7 @@ namespace filemanager {
       return false;
     }
     auto current = mergeConfigWithSources(m_configDir.string());
-    if (auto error = validateFilesConfiguration(current)) {
+    if (auto error = validateFilesConfig(current)) {
       m_lastSaveError = error->origin.prefixed(error->message);
       kLog.warn("Cannot save Files configuration: {}", m_lastSaveError);
       reportProblem(std::move(*error));
@@ -389,7 +322,7 @@ namespace filemanager {
     const auto result =
         persistTomlEdits(files, [&](std::span<const StagedTomlFile> staged) -> std::optional<std::string> {
           candidate = mergeConfigWithSources(m_configDir.string(), staged);
-          if (auto error = validateFilesConfiguration(*candidate))
+          if (auto error = validateFilesConfig(*candidate))
             return error->origin.prefixed(error->message);
           for (const auto& [path, value] : changes) {
             const auto* actual = find(candidate->config.merged, path);
@@ -794,30 +727,6 @@ namespace filemanager {
     return save({{{"files", "thumbnail_cache_mib"}, literal(static_cast<std::int64_t>(mib))}});
   }
 
-  float FileManagerSettings::loadPreviewWidth() const {
-    return loadClampedFloat(m_state, "preview_width", 320.0F, 208.0F, 800.0F);
-  }
-
-  bool FileManagerSettings::savePreviewWidth(float width) {
-    return updateRuntimeState([&] { return m_state.setString(kOwner, "preview_width", std::to_string(width)); });
-  }
-
-  float FileManagerSettings::loadSidebarWidth(float defaultWidth, float minWidth, float maxWidth) const {
-    return loadClampedFloat(m_state, "sidebar_width", defaultWidth, minWidth, maxWidth);
-  }
-
-  bool FileManagerSettings::saveSidebarWidth(float width) {
-    return updateRuntimeState([&] { return m_state.setString(kOwner, "sidebar_width", std::to_string(width)); });
-  }
-
-  float FileManagerSettings::loadStatusHeight(float defaultHeight, float minHeight, float maxHeight) const {
-    return loadClampedFloat(m_state, "status_height", defaultHeight, minHeight, maxHeight);
-  }
-
-  bool FileManagerSettings::saveStatusHeight(float height) {
-    return updateRuntimeState([&] { return m_state.setString(kOwner, "status_height", std::to_string(height)); });
-  }
-
   std::vector<SavedPlace> FileManagerSettings::loadSavedPlaces() const {
     std::vector<SavedPlace> result;
     const auto* places = m_preferences["files"]["saved_places"].as_table();
@@ -881,86 +790,6 @@ namespace filemanager {
 
   bool FileManagerSettings::saveHiddenMounts(const std::vector<std::string>& identities) {
     return save({{{"files", "hidden_mounts"}, arrayLiteral(identities)}});
-  }
-
-  bool FileManagerSettings::placesSectionExpanded(std::string_view key) const {
-    return m_state.boolValue(kOwner, key).value_or(true);
-  }
-
-  bool FileManagerSettings::setPlacesSectionExpanded(std::string_view key, bool expanded) {
-    return updateRuntimeState([&] { return m_state.setBool(kOwner, key, expanded); });
-  }
-
-  std::string FileManagerSettings::dialogSizeStateKey(std::string_view title, bool conflictDialog) {
-    if (conflictDialog)
-      return "conflict_dialog_size";
-    std::string key = "dialog_size_";
-    bool separator = false;
-    for (const unsigned char character : title) {
-      if ((character >= 'A' && character <= 'Z')
-          || (character >= 'a' && character <= 'z')
-          || (character >= '0' && character <= '9')) {
-        const auto normalized = character >= 'A' && character <= 'Z' ? character + ('a' - 'A') : character;
-        key.push_back(static_cast<char>(normalized));
-        separator = false;
-      } else if (!separator && key.back() != '_') {
-        key.push_back('_');
-        separator = true;
-      }
-    }
-    while (!key.empty() && key.back() == '_')
-      key.pop_back();
-    return key;
-  }
-
-  std::optional<std::pair<std::uint32_t, std::uint32_t>>
-  FileManagerSettings::loadWindowSize(std::string_view key, std::uint32_t minWidth, std::uint32_t minHeight) const {
-    const auto saved = m_state.stringValue(kOwner, key);
-    if (!saved)
-      return std::nullopt;
-    const auto separator = saved->find('x');
-    if (separator == std::string::npos)
-      return std::nullopt;
-    std::uint32_t savedWidth = 0;
-    std::uint32_t savedHeight = 0;
-    const auto [widthEnd, widthError] = std::from_chars(saved->data(), saved->data() + separator, savedWidth);
-    const auto [heightEnd, heightError] =
-        std::from_chars(saved->data() + separator + 1, saved->data() + saved->size(), savedHeight);
-    if (widthError == std::errc{}
-        && widthEnd == saved->data() + separator
-        && heightError == std::errc{}
-        && heightEnd == saved->data() + saved->size()
-        && savedWidth >= minWidth
-        && savedHeight >= minHeight) {
-      return std::pair{savedWidth, savedHeight};
-    }
-    return std::nullopt;
-  }
-
-  bool FileManagerSettings::saveDialogSize(std::string_view key, std::uint32_t width, std::uint32_t height) {
-    const auto size = std::to_string(width) + "x" + std::to_string(height);
-    return updateRuntimeState([&] { return m_state.setString(kOwner, key, size); });
-  }
-
-  std::optional<std::pair<std::uint32_t, std::uint32_t>>
-  FileManagerSettings::loadDialogSize(std::string_view key) const {
-    return loadWindowSize(key, 360, 180);
-  }
-
-  std::optional<std::pair<std::uint32_t, std::uint32_t>> FileManagerSettings::loadPropertiesSize() const {
-    return loadWindowSize("properties_window_size", 440, 400);
-  }
-
-  bool FileManagerSettings::savePropertiesSize(std::uint32_t width, std::uint32_t height) {
-    return saveDialogSize("properties_window_size", width, height);
-  }
-
-  std::optional<std::pair<std::uint32_t, std::uint32_t>> FileManagerSettings::loadSettingsWindowSize() const {
-    return loadWindowSize("settings_window_size", 640, 420);
-  }
-
-  bool FileManagerSettings::saveSettingsWindowSize(std::uint32_t width, std::uint32_t height) {
-    return saveDialogSize("settings_window_size", width, height);
   }
 
   // Stage 2: General preferences
@@ -1376,96 +1205,142 @@ namespace filemanager {
     return save({{{"files", "recent_retention"}, literal(std::string(key))}});
   }
 
-  // Stage 2: Runtime state persistence
+  // Stage 3B: Size display, date/time formatting, Wastebin, and Undo/Redo preferences
 
-  fs::path FileManagerSettings::stateDir() const {
-    if (!m_state.path().empty())
-      return m_state.path().parent_path();
-    const auto dir = FileUtils::applicationStateDir(FileUtils::Application::Files);
-    return dir.empty() ? fs::path{} : fs::path(dir);
+  SizeFormat FileManagerSettings::sizeFormat() const {
+    const auto value = m_preferences["files"]["size_format"].value_or<std::string_view>("binary");
+    return value == "decimal" ? SizeFormat::Decimal : SizeFormat::Binary;
   }
 
-  bool FileManagerSettings::updateRuntimeState(const std::function<bool()>& update) {
-    const RuntimeFileLock lock(m_state.path());
-    if (!lock)
+  bool FileManagerSettings::setSizeFormat(SizeFormat format) {
+    const std::string_view key = format == SizeFormat::Decimal ? "decimal" : "binary";
+    return save({{{"files", "size_format"}, literal(std::string(key))}});
+  }
+
+  bool FileManagerSettings::showFolderItemCount() const {
+    return m_preferences["files"]["show_folder_item_count"].value_or(true);
+  }
+
+  bool FileManagerSettings::setShowFolderItemCount(bool show) {
+    return save({{{"files", "show_folder_item_count"}, literal(show)}});
+  }
+
+  DateTimeFormat FileManagerSettings::dateFormat() const {
+    const auto value = m_preferences["files"]["date_format"].value_or<std::string_view>("iso");
+    if (value == "adaptive")
+      return DateTimeFormat::Adaptive;
+    if (value == "relative")
+      return DateTimeFormat::Relative;
+    if (value == "locale")
+      return DateTimeFormat::Locale;
+    if (value == "custom")
+      return DateTimeFormat::Custom;
+    return DateTimeFormat::Iso;
+  }
+
+  bool FileManagerSettings::setDateFormat(DateTimeFormat format) {
+    std::string_view key = "iso";
+    switch (format) {
+    case DateTimeFormat::Adaptive:
+      key = "adaptive";
+      break;
+    case DateTimeFormat::Relative:
+      key = "relative";
+      break;
+    case DateTimeFormat::Locale:
+      key = "locale";
+      break;
+    case DateTimeFormat::Iso:
+      key = "iso";
+      break;
+    case DateTimeFormat::Custom:
+      key = "custom";
+      break;
+    }
+    return save({{{"files", "date_format"}, literal(std::string(key))}});
+  }
+
+  std::string FileManagerSettings::dateCustomFormat() const {
+    const auto value = m_preferences["files"]["date_custom_format"].value_exact<std::string_view>();
+    if (value && nythera::files::isValidCustomDateFormat(*value))
+      return std::string(*value);
+    return std::string(nythera::files::kDefaultCustomDateFormat);
+  }
+
+  bool FileManagerSettings::setDateCustomFormat(std::string_view format) {
+    if (!nythera::files::isValidCustomDateFormat(format)) {
+      m_lastSaveError = "Custom date format must be non-empty and contain no control characters";
       return false;
-    m_state.loadReadOnly();
-    return m_state.parseError().empty() && update();
+    }
+    return save({{{"files", "date_custom_format"}, literal(std::string(format))}});
   }
 
-  std::optional<WindowGeometryState> FileManagerSettings::loadMainWindowGeometry() const {
-    const auto size = loadWindowSize("main_window_size", 560, 380);
-    if (!size)
-      return std::nullopt;
-    return WindowGeometryState{
-        .width = size->first,
-        .height = size->second,
-        .maximized = m_state.boolValue(kOwner, "main_window_maximized").value_or(false),
+  nythera::files::FileDisplayFormat FileManagerSettings::displayFormat() const {
+    return {
+        .sizeUnits = sizeFormat(),
+        .dateFormat = dateFormat(),
+        .customDateFormat = dateCustomFormat(),
     };
   }
 
-  bool FileManagerSettings::saveMainWindowGeometry(const WindowGeometryState& geometry) {
-    return updateRuntimeState([&] {
-      const auto size = std::format("{}x{}", geometry.width, geometry.height);
-      return m_state.setString(kOwner, "main_window_size", size)
-          && m_state.setBool(kOwner, "main_window_maximized", geometry.maximized);
-    });
+  bool FileManagerSettings::confirmMoveToWastebin() const {
+    return m_preferences["files"]["confirm_move_to_wastebin"].value_or(false);
   }
 
-  std::optional<fs::path> FileManagerSettings::loadLastVisitedLocation() const {
-    const auto stored = m_state.stringValue(kOwner, "last_visited_location");
-    if (!stored || stored->empty())
-      return std::nullopt;
-    fs::path p(*stored);
-    return p.is_absolute() ? std::optional(p) : std::nullopt;
+  bool FileManagerSettings::setConfirmMoveToWastebin(bool confirm) {
+    return save({{{"files", "confirm_move_to_wastebin"}, literal(confirm)}});
   }
 
-  bool FileManagerSettings::saveLastVisitedLocation(const fs::path& path) {
-    if (path.empty() || !path.is_absolute())
-      return false;
-    return updateRuntimeState([&] { return m_state.setString(kOwner, "last_visited_location", path.string()); });
+  bool FileManagerSettings::confirmEmptyWastebin() const {
+    return m_preferences["files"]["confirm_empty_wastebin"].value_or(true);
   }
 
-  SavedTabsState FileManagerSettings::loadLastWindowTabs() const {
-    SavedTabsState result;
-    const auto stored = m_state.stringValue(kOwner, "last_window_tabs");
-    if (!stored || stored->empty())
-      return result;
-    try {
-      const auto root = nlohmann::json::parse(*stored);
-      if (!root.is_object())
-        return result;
-      if (const auto it = root.find("paths"); it != root.end() && it->is_array()) {
-        for (const auto& entry : *it) {
-          if (!entry.is_string())
-            continue;
-          const fs::path p(entry.get<std::string>());
-          if (p.is_absolute())
-            result.paths.push_back(p);
-        }
-      }
-      result.activeIndex = root.value("active", std::size_t{0});
-      if (!result.paths.empty() && result.activeIndex >= result.paths.size())
-        result.activeIndex = 0;
-    } catch (const std::exception&) {
-    }
-    return result;
+  bool FileManagerSettings::setConfirmEmptyWastebin(bool confirm) {
+    return save({{{"files", "confirm_empty_wastebin"}, literal(confirm)}});
   }
 
-  bool FileManagerSettings::saveLastWindowTabs(const SavedTabsState& tabs) {
-    try {
-      nlohmann::json pathsJson = nlohmann::json::array();
-      for (const auto& p : tabs.paths) {
-        if (!p.empty() && p.is_absolute())
-          pathsJson.push_back(p.string());
-      }
-      const nlohmann::json root = {
-          {"paths", std::move(pathsJson)},
-          {"active", tabs.activeIndex},
-      };
-      return updateRuntimeState([&] { return m_state.setString(kOwner, "last_window_tabs", root.dump()); });
-    } catch (const std::exception&) {
+  bool FileManagerSettings::wastebinAutoCleanupEnabled() const {
+    return m_preferences["files"]["wastebin_auto_cleanup_enabled"].value_or(false);
+  }
+
+  bool FileManagerSettings::setWastebinAutoCleanupEnabled(bool enabled) {
+    return save({{{"files", "wastebin_auto_cleanup_enabled"}, literal(enabled)}});
+  }
+
+  int FileManagerSettings::wastebinAutoCleanupDays() const {
+    const auto value = m_preferences["files"]["wastebin_auto_cleanup_days"].value_or(
+        static_cast<std::int64_t>(kDefaultWastebinAutoCleanupDays)
+    );
+    return static_cast<int>(std::clamp<std::int64_t>(value, kMinWastebinAutoCleanupDays, kMaxWastebinAutoCleanupDays));
+  }
+
+  bool FileManagerSettings::setWastebinAutoCleanupDays(int days) {
+    if (days < kMinWastebinAutoCleanupDays || days > kMaxWastebinAutoCleanupDays) {
+      m_lastSaveError = "Wastebin auto-cleanup age must be between 1 and 365 days";
       return false;
     }
+    return save({{{"files", "wastebin_auto_cleanup_days"}, literal(static_cast<std::int64_t>(days))}});
+  }
+
+  bool FileManagerSettings::undoRedoEnabled() const {
+    return m_preferences["files"]["undo_redo_enabled"].value_or(true);
+  }
+
+  bool FileManagerSettings::setUndoRedoEnabled(bool enabled) {
+    return save({{{"files", "undo_redo_enabled"}, literal(enabled)}});
+  }
+
+  int FileManagerSettings::undoHistoryLimit() const {
+    const auto value =
+        m_preferences["files"]["undo_history_limit"].value_or(static_cast<std::int64_t>(kDefaultUndoHistoryLimit));
+    return static_cast<int>(std::clamp<std::int64_t>(value, kMinUndoHistoryLimit, kMaxUndoHistoryLimit));
+  }
+
+  bool FileManagerSettings::setUndoHistoryLimit(int limit) {
+    if (limit < kMinUndoHistoryLimit || limit > kMaxUndoHistoryLimit) {
+      m_lastSaveError = "Undo history limit must be between 1 and 256 steps";
+      return false;
+    }
+    return save({{{"files", "undo_history_limit"}, literal(static_cast<std::int64_t>(limit))}});
   }
 } // namespace filemanager

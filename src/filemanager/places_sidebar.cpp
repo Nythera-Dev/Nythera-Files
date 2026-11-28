@@ -6,6 +6,7 @@
 #include "filemanager/file_view_menu.h"
 #include "filemanager/menu_ids.h"
 #include "filemanager/place_metadata.h"
+#include "filemanager/runtime_file_lock.h"
 #include "render/scene/input_dispatcher.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
@@ -34,7 +35,9 @@ namespace filemanager {
 
     constexpr float kToolbarHeight = 32.0F;
 
-    std::string compactFreeSpace(std::uint64_t bytes) { return formatCompactBinaryByteSize(bytes) + " free"; }
+    std::string compactFreeSpace(std::uint64_t bytes, SizeFormat format) {
+      return formatCompactByteSize(bytes, format) + " free";
+    }
 
     void useSubtleSelection(Button& button, bool muted = false) {
       auto palette = Button::defaultPalette(button.variant());
@@ -72,10 +75,11 @@ namespace filemanager {
   } // namespace
 
   PlacesSidebarController::PlacesSidebarController(
-      FileManagerSettings& settings, FileOperationManager& operations, PathResolutionCache& pathCache,
-      Callbacks callbacks
+      FileManagerSettings& settings, FilesRuntimeState& runtimeState, FileOperationManager& operations,
+      PathResolutionCache& pathCache, Callbacks callbacks
   )
-      : m_settings(settings), m_operations(operations), m_pathCache(pathCache), m_callbacks(std::move(callbacks)) {}
+      : m_settings(settings), m_runtimeState(runtimeState), m_operations(operations), m_pathCache(pathCache),
+        m_callbacks(std::move(callbacks)) {}
 
   PlacesSidebarController::~PlacesSidebarController() { shutdown(); }
 
@@ -108,6 +112,7 @@ namespace filemanager {
     m_placesAlive.reset();
     cancelCapacityQueries();
     m_pathCache.cancel();
+    m_deviceWastebinLocks.clear();
     m_model.reset();
     detachUi();
   }
@@ -515,7 +520,21 @@ namespace filemanager {
         m_callbacks.onStatus("Wait for transfers on this device to finish before removing it");
       return;
     }
+    std::shared_ptr<RuntimeFileLock> wastebinLock;
+    if (operation != PlaceOperation::Mount) {
+      if (const auto lockPath = m_runtimeState.wastebinLockPath(); !lockPath.empty()) {
+        auto lock = RuntimeFileLock::tryAcquire(lockPath);
+        if (!lock) {
+          if (m_callbacks.onStatus)
+            m_callbacks.onStatus("Wait for Wastebin operations to finish before removing this device");
+          return;
+        }
+        wastebinLock = std::make_shared<RuntimeFileLock>(std::move(lock));
+      }
+    }
     m_deviceOperations.insert(place.identity);
+    if (wastebinLock)
+      m_deviceWastebinLocks[place.identity] = std::move(wastebinLock);
     if (m_callbacks.onStatus)
       m_callbacks.onStatus("Working on " + place.label + "…");
     GMountOperation* prompt = g_mount_operation_new();
@@ -570,6 +589,7 @@ namespace filemanager {
             error = "This device is busy; close files and wait for other applications before trying again";
           std::erase_if(m_mountPrompts, [prompt](const auto& retained) { return retained.get() == prompt; });
           m_deviceOperations.erase(identity);
+          m_deviceWastebinLocks.erase(identity);
           if (m_callbacks.onStatus)
             m_callbacks.onStatus(error.empty() ? "Device operation completed" : error);
           markDirty(true);
@@ -800,15 +820,15 @@ namespace filemanager {
           || (name == "Devices" && !m_settings.showPlacesDevices())
           || (name == "Network" && !m_settings.showPlacesNetwork()))
         continue;
-      const bool expanded = m_settings.placesSectionExpanded(key);
+      const bool expanded = m_runtimeState.placesSectionExpanded(key);
       auto group = std::make_unique<Flex>();
       Flex* groupPtr = group.get();
       auto headingPtr = std::make_shared<Button*>(nullptr);
       auto heading = makeButton(
           name,
           [this, key, groupPtr, headingPtr] {
-            const bool expand = !m_settings.placesSectionExpanded(key);
-            (void)m_settings.setPlacesSectionExpanded(key, expand);
+            const bool expand = !m_runtimeState.placesSectionExpanded(key);
+            (void)m_runtimeState.setPlacesSectionExpanded(key, expand);
             groupPtr->setVisible(expand);
             groupPtr->setParticipatesInLayout(expand);
             if (*headingPtr)
@@ -976,7 +996,7 @@ namespace filemanager {
         place.bar->setParticipatesInLayout(false);
         return;
       }
-      place.freeSpaceLabel->setText(compactFreeSpace(info.free));
+      place.freeSpaceLabel->setText(compactFreeSpace(info.free, m_settings.sizeFormat()));
       place.bar->setProgress(
           static_cast<float>(info.total - std::min(info.free, info.total)) / static_cast<float>(info.total)
       );

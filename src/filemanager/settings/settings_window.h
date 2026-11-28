@@ -1,6 +1,7 @@
 #pragma once
 
 #include "filemanager/file_manager_settings.h"
+#include "filemanager/files_runtime_state.h"
 #include "filemanager/settings/settings_category.h"
 #include "filemanager/settings/settings_pages.h"
 #include "render/animation/animation_manager.h"
@@ -52,7 +53,8 @@ namespace filemanager {
 
     SettingsWindow(
         WaylandConnection& wayland, RenderContext& renderContext, ConfigService& shellConfig,
-        FileManagerSettings& settings, Callbacks callbacks, std::optional<FolderViewTarget> folder = std::nullopt
+        FileManagerSettings& settings, FilesRuntimeState& runtimeState, Callbacks callbacks,
+        std::optional<FolderViewTarget> folder = std::nullopt
     );
     ~SettingsWindow();
 
@@ -103,6 +105,7 @@ namespace filemanager {
     RenderContext& m_renderContext;
     ConfigService& m_shellConfig;
     FileManagerSettings& m_settings;
+    FilesRuntimeState& m_runtimeState;
     Callbacks m_callbacks;
     const std::optional<FolderViewTarget> m_folder;
     std::unique_ptr<SettingsWindow> m_folderWindow;

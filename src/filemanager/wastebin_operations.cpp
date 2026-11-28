@@ -6,7 +6,10 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <ctime>
 #include <filesystem>
+#include <iomanip>
+#include <sstream>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -815,6 +818,123 @@ namespace filemanager::wastebin_operations {
         result.ok = true;
     }
 
+    return result;
+  }
+
+  std::optional<std::int64_t> parseTrashDeletionDate(std::string_view text) {
+    if (text.size() < 19)
+      return std::nullopt;
+    std::tm tm{};
+    std::istringstream input{std::string(text.substr(0, 19))};
+    input >> std::get_time(&tm, "%Y-%m-%dT%H:%M:%S");
+    if (input.fail() || !input.eof())
+      return std::nullopt;
+    tm.tm_isdst = -1;
+    const std::time_t parsed = std::mktime(&tm);
+    if (parsed == static_cast<std::time_t>(-1))
+      return std::nullopt;
+    return static_cast<std::int64_t>(parsed);
+  }
+
+  namespace {
+    bool gioListTopLevelWithDates(GCancellable* cancellable, std::vector<ExpiredItem>& out, std::string& message) {
+      if (wastebin_fallback::productionWastebinForbidden()) {
+        out.clear();
+        message = "Production Wastebin access is disabled in test isolation mode.";
+        return false;
+      }
+      g_autoptr(GFile) root = g_file_new_for_uri("trash:///");
+      GError* error = nullptr;
+      GFileEnumerator* entries = g_file_enumerate_children(
+          root, G_FILE_ATTRIBUTE_STANDARD_NAME "," G_FILE_ATTRIBUTE_TRASH_DELETION_DATE,
+          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, &error
+      );
+      if (entries == nullptr) {
+        message = error == nullptr ? "Could not enumerate the Wastebin." : error->message;
+        g_clear_error(&error);
+        return false;
+      }
+      while (GFileInfo* child = g_file_enumerator_next_file(entries, cancellable, &error)) {
+        g_autoptr(GFile) item = g_file_get_child(root, g_file_info_get_name(child));
+        g_autofree char* uri = g_file_get_uri(item);
+        const char* deletionDate = g_file_info_get_attribute_string(child, G_FILE_ATTRIBUTE_TRASH_DELETION_DATE);
+        if (uri != nullptr) {
+          out.push_back(
+              {.uri = uri, .deletedAtUnixSec = deletionDate ? parseTrashDeletionDate(deletionDate) : std::nullopt}
+          );
+        }
+        g_object_unref(child);
+      }
+      const bool ok = error == nullptr;
+      if (!ok)
+        message = error->message;
+      g_clear_error(&error);
+      g_object_unref(entries);
+      return ok;
+    }
+
+    bool gioDeleteTrashItem(const std::string& uri, GCancellable* cancellable, std::string& message) {
+      if (wastebin_fallback::productionWastebinForbidden()) {
+        message = "Production Wastebin mutation is disabled in test isolation mode.";
+        return false;
+      }
+      if (!isTrashUri(uri) || !isDirectTrashChild(uri)) {
+        message = "Refused to delete non-top-level Wastebin URI.";
+        return false;
+      }
+      g_autoptr(GFile) target = g_file_new_for_uri(uri.c_str());
+      GError* error = nullptr;
+      const bool ok = g_file_delete(target, cancellable, &error);
+      if (!ok) {
+        message = error == nullptr ? "Could not delete Wastebin item." : error->message;
+        g_clear_error(&error);
+      }
+      return ok;
+    }
+  } // namespace
+
+  AutoCleanupResult runAutoCleanup(
+      int maxAgeDays, std::int64_t nowUnixSec, const AutoCleanupBackend& backend, GCancellable* cancellable
+  ) {
+    AutoCleanupResult result;
+    if (maxAgeDays < 1) {
+      result.ok = true;
+      return result;
+    }
+
+    std::vector<ExpiredItem> items;
+    const bool listed = backend.listTopLevel ? backend.listTopLevel(cancellable, items, result.error)
+                                             : gioListTopLevelWithDates(cancellable, items, result.error);
+    if (!listed)
+      return result;
+
+    const std::int64_t thresholdSeconds = static_cast<std::int64_t>(maxAgeDays) * 86400LL;
+    for (const auto& item : items) {
+      if (cancellable != nullptr && g_cancellable_is_cancelled(cancellable)) {
+        result.error = "Cancelled";
+        return result;
+      }
+      ++result.inspected;
+      if (!item.deletedAtUnixSec) {
+        ++result.skippedMissingDate;
+        continue;
+      }
+      const std::int64_t age = nowUnixSec - *item.deletedAtUnixSec;
+      if (age < thresholdSeconds)
+        continue;
+      std::string deleteError;
+      const bool deleted = backend.deleteItem ? backend.deleteItem(item.uri, cancellable, deleteError)
+                                              : gioDeleteTrashItem(item.uri, cancellable, deleteError);
+      if (deleted) {
+        ++result.removed;
+      } else {
+        ++result.failed;
+        if (result.error.empty())
+          result.error = std::move(deleteError);
+      }
+    }
+
+    result.ok = result.failed == 0;
     return result;
   }
 } // namespace filemanager::wastebin_operations

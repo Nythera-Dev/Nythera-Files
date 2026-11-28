@@ -9,6 +9,7 @@
 #include "filemanager/file_interaction.h"
 #include "filemanager/file_manager_settings.h"
 #include "filemanager/file_operation_manager.h"
+#include "filemanager/files_runtime_state.h"
 #include "filemanager/places_model.h"
 #include "filemanager/property_metadata.h"
 #include "filemanager/property_scan_presentation.h"
@@ -65,18 +66,23 @@ namespace {
     std::filesystem::path path;
   };
 
-  std::string sizeText(std::uint64_t bytes) { return filemanager::formatFixedBinaryByteSize(bytes); }
-
   std::string groupedNumber(std::uint64_t value) { return filemanager::propertyScanCountText(value); }
 
-  std::string timeText(guint64 seconds) {
-    const auto value = static_cast<std::time_t>(seconds);
-    std::tm local{};
-    if (localtime_r(&value, &local) == nullptr)
-      return {};
-    std::ostringstream out;
-    out << std::put_time(&local, "%Y-%m-%d %H:%M");
-    return out.str();
+  std::string formatCapacityText(std::uint64_t used, std::uint64_t total, nythera::files::SizeUnitFormat units) {
+    std::ostringstream capacity;
+    capacity
+        << filemanager::formatFixedByteSize(used, units)
+        << " / "
+        << filemanager::formatFixedByteSize(total, units)
+        << " used";
+    if (total)
+      capacity
+          << " ("
+          << std::fixed
+          << std::setprecision(1)
+          << static_cast<double>(used) / static_cast<double>(total) * 100.0
+          << "%)";
+    return capacity.str();
   }
 
   std::string specialPermissionsText(std::uint32_t mode) {
@@ -135,10 +141,11 @@ namespace {
 
 PropertiesWindow::PropertiesWindow(
     WaylandConnection& wayland, RenderContext& renderer, filemanager::FileManagerSettings& settings,
-    FileOperationManager& operations, std::function<void(std::string)> copyText
+    filemanager::FilesRuntimeState& runtimeState, FileOperationManager& operations,
+    std::function<void(std::string)> copyText
 )
-    : m_wayland(wayland), m_renderer(renderer), m_settings(settings), m_operations(operations),
-      m_copyText(std::move(copyText)) {}
+    : m_wayland(wayland), m_renderer(renderer), m_settings(settings), m_runtimeState(runtimeState),
+      m_operations(operations), m_copyText(std::move(copyText)) {}
 
 PropertiesWindow::~PropertiesWindow() {
   *m_alive = false;
@@ -214,6 +221,7 @@ bool PropertiesWindow::openTarget(
   m_renderedTab = -1;
   m_contentDirty = true;
   m_general.clear();
+  clearCachedDisplayValues();
   m_permissions.clear();
   m_details.clear();
   m_filesystem = {PropertySectionId::Filesystem, "Filesystem", {}};
@@ -264,7 +272,7 @@ bool PropertiesWindow::openTarget(
   m_displayName = m_multipleSelection ? std::to_string(m_selectionPaths.size()) + " items selected"
       : path.filename().empty()       ? path.string()
                                       : path.filename().string();
-  if (const auto saved = m_settings.loadPropertiesSize()) {
+  if (const auto saved = m_runtimeState.loadPropertiesSize()) {
     m_preferredWidth = saved->first;
     m_preferredHeight = saved->second;
   }
@@ -512,7 +520,7 @@ void PropertiesWindow::updateFolderSizeRows() {
     if (m_multipleSelection)
       rows.push_back({PropertyRowId::SizeOnDisk, "Size on disk", "Calculating…"});
   } else {
-    auto text = sizeText(m_folderResult.bytes);
+    auto text = formatSizeText(m_folderResult.bytes);
     if (m_folderResult.bytes >= 1024)
       text += " (" + groupedNumber(m_folderResult.bytes) + " bytes)";
     rows.push_back(
@@ -522,7 +530,7 @@ void PropertiesWindow::updateFolderSizeRows() {
     if (m_multipleSelection)
       rows.push_back(
           {PropertyRowId::SizeOnDisk, "Size on disk",
-           m_folderResult.allocatedSizeAvailable ? sizeText(m_folderResult.allocatedBytes)
+           m_folderResult.allocatedSizeAvailable ? formatSizeText(m_folderResult.allocatedBytes)
                                                  : "Unavailable from the active filesystem helper"}
       );
     std::string counts =
@@ -1230,7 +1238,10 @@ void PropertiesWindow::queryFilesystemMetadata() {
     }
     struct statvfs state{};
     if (metadata->mountTarget && statvfs(metadata->path.c_str(), &state) == 0)
-      metadata->section.rows.push_back({PropertyRowId::CustomMetadata, "Block size", sizeText(state.f_frsize)});
+      metadata->section.rows.push_back(
+          {PropertyRowId::CustomMetadata, "Block size",
+           filemanager::formatFixedByteSize(state.f_frsize, nythera::files::SizeUnitFormat::Binary)}
+      );
     g_task_return_pointer(worker, new MountData(*metadata), [](gpointer value) {
       delete static_cast<MountData*>(value);
     });
@@ -1346,39 +1357,36 @@ void PropertiesWindow::queryReady(GFileInfo* info, const std::string& error) {
 
     Section size{PropertySectionId::SizeAndStorage, "Size and storage", {}};
     if (link) {
+      if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_STANDARD_SIZE))
+        m_rawLinkSize = g_file_info_get_size(info);
       size.rows.push_back(
-          {PropertyRowId::LinkSize, "Link size",
-           g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_STANDARD_SIZE) ? sizeText(g_file_info_get_size(info))
-                                                                           : "Unavailable"}
+          {PropertyRowId::LinkSize, "Link size", m_rawLinkSize ? formatSizeText(*m_rawLinkSize) : "Unavailable"}
       );
     } else if (type != G_FILE_TYPE_DIRECTORY && g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_STANDARD_SIZE)) {
-      size.rows.push_back({PropertyRowId::Size, "Size", sizeText(g_file_info_get_size(info))});
-      if (!link && g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_BLOCKS))
-        size.rows.push_back(
-            {PropertyRowId::SizeOnDisk, "Size on disk",
-             sizeText(g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_UNIX_BLOCKS) * 512ULL)}
-        );
+      m_rawFileSize = g_file_info_get_size(info);
+      size.rows.push_back({PropertyRowId::Size, "Size", formatSizeText(*m_rawFileSize)});
+      if (!link && g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_BLOCKS)) {
+        m_rawSizeOnDisk = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_UNIX_BLOCKS) * 512ULL;
+        size.rows.push_back({PropertyRowId::SizeOnDisk, "Size on disk", formatSizeText(*m_rawSizeOnDisk)});
+      }
     } else if (type == G_FILE_TYPE_DIRECTORY) {
       size.rows.push_back({PropertyRowId::FolderSize, "Folder size", "Calculating…"});
     }
     m_general.push_back(std::move(size));
 
     Section timestamps{PropertySectionId::Timestamps, "Timestamps", {}};
-    if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_TIME_CREATED))
-      timestamps.rows.push_back(
-          {PropertyRowId::None, "Created",
-           timeText(g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_CREATED))}
-      );
-    if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_TIME_MODIFIED))
-      timestamps.rows.push_back(
-          {PropertyRowId::None, "Modified",
-           timeText(g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_MODIFIED))}
-      );
-    if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_TIME_ACCESS))
-      timestamps.rows.push_back(
-          {PropertyRowId::None, "Last accessed",
-           timeText(g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_ACCESS))}
-      );
+    if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_TIME_CREATED)) {
+      m_createdTimeSec = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_CREATED);
+      timestamps.rows.push_back({PropertyRowId::None, "Created", formatTimeText(*m_createdTimeSec)});
+    }
+    if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_TIME_MODIFIED)) {
+      m_modifiedTimeSec = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_MODIFIED);
+      timestamps.rows.push_back({PropertyRowId::None, "Modified", formatTimeText(*m_modifiedTimeSec)});
+    }
+    if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_TIME_ACCESS)) {
+      m_accessedTimeSec = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_ACCESS);
+      timestamps.rows.push_back({PropertyRowId::None, "Last accessed", formatTimeText(*m_accessedTimeSec)});
+    }
     if (!timestamps.rows.empty())
       m_general.push_back(std::move(timestamps));
 
@@ -1560,24 +1568,20 @@ void PropertiesWindow::filesystemReady(GFileInfo* info) {
   }
   if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_FILESYSTEM_SIZE)) {
     const auto total = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_FILESYSTEM_SIZE);
+    m_rawFsTotal = total;
     if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_FILESYSTEM_FREE)) {
       const auto free = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_FILESYSTEM_FREE);
+      m_rawFsFree = free;
       const auto used = total - std::min(total, free);
-      std::ostringstream capacity;
-      capacity << sizeText(used) << " / " << sizeText(total) << " used";
-      if (total)
-        capacity
-            << " ("
-            << std::fixed
-            << std::setprecision(1)
-            << static_cast<double>(used) / static_cast<double>(total) * 100.0
-            << "%)";
-      m_filesystem.rows.push_back({PropertyRowId::Capacity, "Capacity", capacity.str()});
-      m_filesystem.rows.push_back({PropertyRowId::FreeSpace, "Free space", sizeText(free)});
+      m_filesystem.rows.push_back(
+          {PropertyRowId::Capacity, "Capacity", formatCapacityText(used, total, m_settings.sizeFormat())}
+      );
+      m_filesystem.rows.push_back({PropertyRowId::FreeSpace, "Free space", formatSizeText(free)});
       if (total)
         m_capacity = static_cast<float>(static_cast<double>(used) / static_cast<double>(total));
     } else {
-      m_filesystem.rows.push_back({PropertyRowId::Capacity, "Capacity", sizeText(total)});
+      m_rawFsFree.reset();
+      m_filesystem.rows.push_back({PropertyRowId::Capacity, "Capacity", formatSizeText(total)});
     }
   }
   syncFilesystemSections();
@@ -1934,7 +1938,7 @@ void PropertiesWindow::close() {
   if (!m_multipleSelection && m_surface && m_surface->width() >= 440 && m_surface->height() >= 400) {
     m_preferredWidth = m_surface->width();
     m_preferredHeight = m_surface->height();
-    (void)m_settings.savePropertiesSize(m_preferredWidth, m_preferredHeight);
+    (void)m_runtimeState.savePropertiesSize(m_preferredWidth, m_preferredHeight);
   }
   ++m_generation;
   m_input.setSceneRoot(nullptr);
@@ -3187,5 +3191,104 @@ void PropertiesWindow::handlePointer(const PointerEvent& event) {
         event.axisDiscrete, event.axisValue120, event.axisLines, event.axisGestureSerial
     );
     break;
+  }
+}
+
+void PropertiesWindow::clearCachedDisplayValues() {
+  m_createdTimeSec.reset();
+  m_modifiedTimeSec.reset();
+  m_accessedTimeSec.reset();
+  m_rawLinkSize.reset();
+  m_rawFileSize.reset();
+  m_rawSizeOnDisk.reset();
+  m_rawBlockSize.reset();
+  m_rawFsFree.reset();
+  m_rawFsTotal.reset();
+}
+
+std::string PropertiesWindow::formatSizeText(std::uint64_t bytes) const {
+  return filemanager::formatFixedByteSize(bytes, m_settings.sizeFormat());
+}
+
+std::string PropertiesWindow::formatTimeText(std::uint64_t seconds) const {
+  return nythera::files::formatUnixTimestamp(static_cast<std::int64_t>(seconds), m_settings.displayFormat());
+}
+
+void PropertiesWindow::refreshDisplayFormatting() {
+  if (!isOpen())
+    return;
+
+  bool updated = false;
+  for (auto& section : m_general) {
+    if (section.id == PropertySectionId::Timestamps) {
+      for (auto& row : section.rows) {
+        if (row.label == "Created" && m_createdTimeSec) {
+          row.value = formatTimeText(*m_createdTimeSec);
+          updated = true;
+        } else if (row.label == "Modified" && m_modifiedTimeSec) {
+          row.value = formatTimeText(*m_modifiedTimeSec);
+          updated = true;
+        } else if (row.label == "Last accessed" && m_accessedTimeSec) {
+          row.value = formatTimeText(*m_accessedTimeSec);
+          updated = true;
+        }
+      }
+    } else if (section.id == PropertySectionId::SizeAndStorage) {
+      for (auto& row : section.rows) {
+        if (row.id == PropertyRowId::LinkSize && m_rawLinkSize) {
+          row.value = formatSizeText(*m_rawLinkSize);
+          updated = true;
+        } else if (row.id == PropertyRowId::Size && m_rawFileSize) {
+          row.value = formatSizeText(*m_rawFileSize);
+          updated = true;
+        } else if (row.id == PropertyRowId::SizeOnDisk) {
+          if (m_multipleSelection && m_folderComplete && m_folderResult.allocatedSizeAvailable) {
+            row.value = formatSizeText(m_folderResult.allocatedBytes);
+            updated = true;
+          } else if (m_rawSizeOnDisk) {
+            row.value = formatSizeText(*m_rawSizeOnDisk);
+            updated = true;
+          }
+        } else if ((row.id == PropertyRowId::FolderSize || row.id == PropertyRowId::TotalSize) && m_folderComplete) {
+          auto text = formatSizeText(m_folderResult.bytes);
+          if (m_folderResult.bytes >= 1024)
+            text += " (" + groupedNumber(m_folderResult.bytes) + " bytes)";
+          row.value = std::move(text);
+          updated = true;
+        } else if (row.id == PropertyRowId::Capacity && m_rawFsTotal) {
+          if (m_rawFsFree) {
+            const auto used = *m_rawFsTotal - std::min(*m_rawFsTotal, *m_rawFsFree);
+            row.value = formatCapacityText(used, *m_rawFsTotal, m_settings.sizeFormat());
+          } else {
+            row.value = formatSizeText(*m_rawFsTotal);
+          }
+          updated = true;
+        } else if (row.id == PropertyRowId::FreeSpace && m_rawFsFree) {
+          row.value = formatSizeText(*m_rawFsFree);
+          updated = true;
+        }
+      }
+    }
+  }
+
+  for (auto& row : m_filesystem.rows) {
+    if (row.id == PropertyRowId::Capacity && m_rawFsTotal) {
+      if (m_rawFsFree) {
+        const auto used = *m_rawFsTotal - std::min(*m_rawFsTotal, *m_rawFsFree);
+        row.value = formatCapacityText(used, *m_rawFsTotal, m_settings.sizeFormat());
+      } else {
+        row.value = formatSizeText(*m_rawFsTotal);
+      }
+      updated = true;
+    } else if (row.id == PropertyRowId::FreeSpace && m_rawFsFree) {
+      row.value = formatSizeText(*m_rawFsFree);
+      updated = true;
+    }
+  }
+
+  if (updated) {
+    m_contentDirty = true;
+    if (m_surface)
+      m_surface->requestLayout();
   }
 }

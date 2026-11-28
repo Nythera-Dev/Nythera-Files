@@ -246,9 +246,27 @@ namespace filemanager {
     return ok;
   }
 
+  void OperationHistory::setEnabled(bool enabled) {
+    m_enabled = enabled;
+    if (!m_enabled && !m_replaying) {
+      m_undo.clear();
+      m_redo.clear();
+    }
+  }
+
+  void OperationHistory::setHistoryLimit(std::size_t limit) {
+    m_historyLimit = std::clamp(limit, kMinHistoryLimit, kMaxHistoryLimit);
+    const std::size_t minKeep = m_replaying ? 1 : 0;
+    const std::size_t cap = std::max(m_historyLimit, minKeep);
+    if (m_undo.size() > cap)
+      m_undo.erase(m_undo.begin(), m_undo.begin() + static_cast<std::ptrdiff_t>(m_undo.size() - cap));
+    if (m_redo.size() > cap)
+      m_redo.erase(m_redo.begin(), m_redo.begin() + static_cast<std::ptrdiff_t>(m_redo.size() - cap));
+  }
+
   bool OperationHistory::canReplay(bool undoing) const noexcept {
     const auto& stack = undoing ? m_undo : m_redo;
-    return !m_replaying && !stack.empty() && !stack.back().blocked;
+    return m_enabled && !m_replaying && !stack.empty() && !stack.back().blocked;
   }
 
   const OperationHistory::Entry& OperationHistory::next(bool undoing) const {
@@ -294,18 +312,26 @@ namespace filemanager {
         rebase(after.source, *before.sourceRevision, *after.sourceRevision);
       if (!undoing && after.resultRevision.inode)
         rebase(after.destination, before.resultRevision, after.resultRevision);
-      if (after.resultRevision.inode)
+      if (after.resultRevision.inode) {
+        if (to.size() >= m_historyLimit)
+          to.erase(to.begin(), to.begin() + static_cast<std::ptrdiff_t>(to.size() - m_historyLimit + 1));
         to.push_back(std::move(after));
+      }
     } else if (blocked) {
       from.back().blocked = true;
+    }
+    if (!m_enabled) {
+      m_undo.clear();
+      m_redo.clear();
     }
   }
 
   void OperationHistory::append(std::vector<Entry> entries) {
-    constexpr std::size_t historyLimit = 32;
+    if (!m_enabled)
+      return;
     for (auto& entry : entries) {
-      if (m_undo.size() == historyLimit)
-        m_undo.erase(m_undo.begin());
+      if (m_undo.size() >= m_historyLimit)
+        m_undo.erase(m_undo.begin(), m_undo.begin() + static_cast<std::ptrdiff_t>(m_undo.size() - m_historyLimit + 1));
       m_undo.push_back(std::move(entry));
     }
   }

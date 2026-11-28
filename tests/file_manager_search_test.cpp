@@ -711,7 +711,7 @@ class FileManagerTestAccess {
     dialog.setCompactHeight(std::nullopt);
     TEST_CHECK(dialog.m_normalDialogSize == ModalDialogHost::DialogSize{810, 660});
     dialog.forceCloseImmediate();
-    TEST_CHECK(manager.m_settings.loadDialogSize("quick_look") == ModalDialogHost::DialogSize{810, 660});
+    TEST_CHECK(manager.m_runtimeState.loadDialogSize("quick_look") == ModalDialogHost::DialogSize{810, 660});
 
     key(manager, XKB_KEY_space);
     TEST_CHECK(dialog.isOpen() && !dialog.surface());
@@ -735,7 +735,7 @@ class FileManagerTestAccess {
     dialog.recordConfiguredSize(presented.first, presented.second);
     TEST_CHECK(dialog.normalHeight() == 660);
     dialog.forceCloseImmediate();
-    TEST_CHECK(manager.m_settings.loadDialogSize("quick_look") == ModalDialogHost::DialogSize{810, 660});
+    TEST_CHECK(manager.m_runtimeState.loadDialogSize("quick_look") == ModalDialogHost::DialogSize{810, 660});
   }
 
   static void testProfileDialogs(FileManager& manager, const fs::path& folder) {
@@ -954,7 +954,7 @@ class FileManagerTestAccess {
     const auto& saved = manager.m_settings.searchSettings().profiles;
     const auto final = std::ranges::find(saved, "Final line", &CustomSearch::name);
     TEST_CHECK(final != saved.end() && final->included == SearchLocations{"/"} && !final->includeMounts);
-    FileManagerSettings reopened(manager.m_configService);
+    filemanager::FilesRuntimeState reopened;
     TEST_CHECK(reopened.loadDialogSize("custom_search_editor") == ModalDialogHost::DialogSize{930, 760});
     TEST_CHECK(reopened.loadDialogSize("custom_search_management") == ModalDialogHost::DialogSize{830, 630});
     TEST_CHECK(ModalDialogHost::initialExtent(930, 690, 420, 750) == 750);

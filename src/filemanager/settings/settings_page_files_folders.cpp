@@ -1,11 +1,14 @@
 #include "filemanager/settings/configure_view.h"
+#include "filemanager/settings/preference_rows.h"
 #include "filemanager/settings/settings_presentation.h"
 #include "ui/controls/button.h"
+#include "ui/controls/input.h"
 #include "ui/controls/select.h"
 #include "ui/controls/stepper.h"
 #include "ui/controls/toggle.h"
 
 #include <algorithm>
+#include <chrono>
 #include <format>
 
 namespace filemanager {
@@ -90,7 +93,7 @@ namespace filemanager {
       const auto autoSaveModified = ctx.settings.hasPreferenceKey(autoSaveKey);
       if (ctx.modifiedOnly && overrides.empty() && !autoSaveModified)
         return;
-      auto& card = *addPreferenceCard(parent, "Folder Views", "folder", ctx.scale);
+      auto& card = *addPreferenceCard(parent, "Folder Views", "folder", ctx.scale, ctx.cards);
       addPreferenceRow(
           card, ctx,
           {
@@ -176,7 +179,7 @@ namespace filemanager {
   void buildFilesFoldersSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
     addViewEditor(parent, ctx, {}, "Configure View — Global Defaults");
     if (ctx.settings.hasPreferenceKey({"files", "view_scale"})) {
-      auto& card = *addPreferenceCard(parent, "Legacy View Scale", "zoom-in", ctx.scale);
+      auto& card = *addPreferenceCard(parent, "Legacy View Scale", "zoom-in", ctx.scale, ctx.cards);
       addPreferenceRow(
           card, ctx,
           {
@@ -193,94 +196,224 @@ namespace filemanager {
     }
     addFolderViews(parent, ctx);
 
-    if (ctx.modifiedOnly
-        && !ctx.settings.hasPreferenceKey({"files", "preview_mode"})
-        && !ctx.settings.hasPreferenceKey({"files", "thumbnail_policy"})
-        && !ctx.settings.hasPreferenceKey({"files", "thumbnail_max_file_mib"}))
-      return;
-    auto* previewCard = addPreferenceCard(parent, "Preview & Thumbnails", "photo", ctx.scale);
-    const auto previewMode = ctx.settings.previewMode();
-    const std::size_t previewIndex = previewMode == PreviewMode::Hidden ? 0
-        : previewMode == PreviewMode::Information                       ? 1
-                                                                        : 2;
-    addPreferenceRow(
-        *previewCard, ctx,
-        {
-            .title = "Preview pane",
-            .subtitle = "Choose whether the side preview pane shows full previews, metadata only, or stays hidden.",
-            .control = ui::select({
-                .options = std::vector<std::string>{"Hidden", "Information Only", "Full Preview"},
-                .selectedIndex = previewIndex,
-                .fontSize = Style::fontSizeCaption * ctx.scale,
-                .controlHeight = Style::controlHeightSm * ctx.scale,
-                .width = 180.0F * ctx.scale,
-                .onSelectionChanged =
-                    [mutate = ctx.mutate](std::size_t index, std::string_view) {
-                      const auto mode = index == 0 ? PreviewMode::Hidden
-                          : index == 1             ? PreviewMode::Information
-                                                   : PreviewMode::Full;
-                      mutate([mode](FileManagerSettings& settings) { return settings.setPreviewMode(mode); });
+    const bool showPreviewCard = !ctx.modifiedOnly
+        || ctx.settings.hasPreferenceKey({"files", "preview_mode"})
+        || ctx.settings.hasPreferenceKey({"files", "thumbnail_policy"})
+        || ctx.settings.hasPreferenceKey({"files", "thumbnail_max_file_mib"});
+    if (showPreviewCard) {
+      auto* previewCard = addPreferenceCard(parent, "Preview & Thumbnails", "photo", ctx.scale, ctx.cards);
+      const auto previewMode = ctx.settings.previewMode();
+      const std::size_t previewIndex = previewMode == PreviewMode::Hidden ? 0
+          : previewMode == PreviewMode::Information                       ? 1
+                                                                          : 2;
+      addPreferenceRow(
+          *previewCard, ctx,
+          {
+              .title = "Preview pane",
+              .subtitle = "Choose whether the side preview pane shows full previews, metadata only, or stays hidden.",
+              .control = ui::select({
+                  .options = std::vector<std::string>{"Hidden", "Information Only", "Full Preview"},
+                  .selectedIndex = previewIndex,
+                  .fontSize = Style::fontSizeCaption * ctx.scale,
+                  .controlHeight = Style::controlHeightSm * ctx.scale,
+                  .width = 180.0F * ctx.scale,
+                  .onSelectionChanged =
+                      [mutate = ctx.mutate](std::size_t index, std::string_view) {
+                        const auto mode = index == 0 ? PreviewMode::Hidden
+                            : index == 1             ? PreviewMode::Information
+                                                     : PreviewMode::Full;
+                        mutate([mode](FileManagerSettings& settings) { return settings.setPreviewMode(mode); });
+                      },
+              }),
+              .scale = ctx.scale,
+              .showReset = ctx.settings.hasPreferenceKey({"files", "preview_mode"}),
+              .onReset = [mutate = ctx.mutate] {
+                mutate([](FileManagerSettings& settings) { return settings.reset({"files", "preview_mode"}); });
+              },
+          }
+      );
+
+      const auto policy = ctx.settings.thumbnailPolicy();
+      const std::size_t policyIndex = policy == ThumbnailPolicy::Never ? 0 : policy == ThumbnailPolicy::Local ? 1 : 2;
+      addPreferenceRow(
+          *previewCard, ctx,
+          {
+              .title = "Generate thumbnails",
+              .subtitle = "Control where thumbnails are generated for images, videos, and documents.",
+              .control = ui::select({
+                  .options = std::vector<std::string>{"Never", "Local Filesystems Only", "All Filesystems"},
+                  .selectedIndex = policyIndex,
+                  .fontSize = Style::fontSizeCaption * ctx.scale,
+                  .controlHeight = Style::controlHeightSm * ctx.scale,
+                  .width = 200.0F * ctx.scale,
+                  .onSelectionChanged =
+                      [mutate = ctx.mutate](std::size_t index, std::string_view) {
+                        const auto next = index == 0 ? ThumbnailPolicy::Never
+                            : index == 1             ? ThumbnailPolicy::Local
+                                                     : ThumbnailPolicy::All;
+                        mutate([next](FileManagerSettings& settings) { return settings.setThumbnailPolicy(next); });
+                      },
+              }),
+              .scale = ctx.scale,
+              .showReset = ctx.settings.hasPreferenceKey({"files", "thumbnail_policy"}),
+              .onReset = [mutate = ctx.mutate] {
+                mutate([](FileManagerSettings& settings) { return settings.reset({"files", "thumbnail_policy"}); });
+              },
+          }
+      );
+
+      auto maxSizeStepper = std::make_unique<Stepper>();
+      maxSizeStepper->setScale(ctx.scale);
+      maxSizeStepper->setRange(1, 64);
+      maxSizeStepper->setStep(1);
+      maxSizeStepper->setValueSuffix(" MiB");
+      maxSizeStepper->setValue(ctx.settings.thumbnailMaxFileMiB());
+      maxSizeStepper->setOnValueCommitted([mutate = ctx.mutate](int value) {
+        mutate([value](FileManagerSettings& settings) { return settings.setThumbnailMaxFileMiB(value); });
+      });
+      addPreferenceRow(
+          *previewCard, ctx,
+          {
+              .title = "Maximum thumbnail source file size",
+              .subtitle = "Skip generating thumbnails for files larger than this limit (1 – 64 MiB).",
+              .control = std::move(maxSizeStepper),
+              .scale = ctx.scale,
+              .showReset = ctx.settings.hasPreferenceKey({"files", "thumbnail_max_file_mib"}),
+              .onReset = [mutate = ctx.mutate] {
+                mutate([](FileManagerSettings& settings) {
+                  return settings.reset({"files", "thumbnail_max_file_mib"});
+                });
+              },
+          }
+      );
+    }
+
+    const bool showSizeDateCard = !ctx.modifiedOnly
+        || ctx.settings.hasPreferenceKey({"files", "size_format"})
+        || ctx.settings.hasPreferenceKey({"files", "show_folder_item_count"})
+        || ctx.settings.hasPreferenceKey({"files", "date_format"})
+        || ctx.settings.hasPreferenceKey({"files", "date_custom_format"});
+    if (showSizeDateCard) {
+      auto& displayCard = *addPreferenceCard(parent, "Size & Date Display", "clock", ctx.scale, ctx.cards);
+      choicePreference(
+          displayCard, ctx, "Size units",
+          "Choose between binary (1024-based KiB, MiB) and decimal (1000-based kB, MB) size formatting.",
+          {"files", "size_format"}, {"Binary (KiB, MiB)", "Decimal (kB, MB)"},
+          {SizeFormat::Binary, SizeFormat::Decimal}, ctx.settings.sizeFormat(), &FileManagerSettings::setSizeFormat
+      );
+      togglePreference(
+          displayCard, ctx, "Show folder item counts",
+          "Display the number of immediate items inside each folder in the Size column.",
+          {"files", "show_folder_item_count"}, ctx.settings.showFolderItemCount(),
+          &FileManagerSettings::setShowFolderItemCount
+      );
+      choicePreference(
+          displayCard, ctx, "Date and time format",
+          "Choose how file timestamps appear across views and Properties. Sorting always uses exact timestamps.",
+          {"files", "date_format"}, {"Adaptive", "Relative", "Locale", "ISO (YYYY-MM-DD HH:MM)", "Custom"},
+          {DateTimeFormat::Adaptive, DateTimeFormat::Relative, DateTimeFormat::Locale, DateTimeFormat::Iso,
+           DateTimeFormat::Custom},
+          ctx.settings.dateFormat(), &FileManagerSettings::setDateFormat
+      );
+      const bool customDateSelected = ctx.settings.dateFormat() == DateTimeFormat::Custom;
+      if (customDateSelected || ctx.settings.hasPreferenceKey({"files", "date_custom_format"})) {
+        const auto customFormat = ctx.settings.dateCustomFormat();
+        const auto nowSeconds =
+            std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
+                .count();
+        const auto preview = nythera::files::formatUnixTimestamp(
+            nowSeconds,
+            {.sizeUnits = ctx.settings.sizeFormat(),
+             .dateFormat = DateTimeFormat::Custom,
+             .customDateFormat = customFormat},
+            nowSeconds
+        );
+        preferenceRow(
+            displayCard, ctx, "Custom date format",
+            std::format("strftime format string (for example %Y-%m-%d %H:%M). Preview: {}", preview),
+            {"files", "date_custom_format"},
+            ui::input({
+                .value = customFormat,
+                .placeholder = std::string(nythera::files::kDefaultCustomDateFormat),
+                .width = 195.0F * ctx.scale,
+                .onSubmit =
+                    [mutate = ctx.mutate](const std::string& value) {
+                      mutate([value](FileManagerSettings& settings) { return settings.setDateCustomFormat(value); });
                     },
             }),
-            .scale = ctx.scale,
-            .showReset = ctx.settings.hasPreferenceKey({"files", "preview_mode"}),
-            .onReset = [mutate = ctx.mutate] {
-              mutate([](FileManagerSettings& settings) { return settings.reset({"files", "preview_mode"}); });
-            },
-        }
-    );
+            true, 16.0F
+        );
+      }
+    }
 
-    const auto policy = ctx.settings.thumbnailPolicy();
-    const std::size_t policyIndex = policy == ThumbnailPolicy::Never ? 0 : policy == ThumbnailPolicy::Local ? 1 : 2;
-    addPreferenceRow(
-        *previewCard, ctx,
-        {
-            .title = "Generate thumbnails",
-            .subtitle = "Control where thumbnails are generated for images, videos, and documents.",
-            .control = ui::select({
-                .options = std::vector<std::string>{"Never", "Local Filesystems Only", "All Filesystems"},
-                .selectedIndex = policyIndex,
-                .fontSize = Style::fontSizeCaption * ctx.scale,
-                .controlHeight = Style::controlHeightSm * ctx.scale,
-                .width = 200.0F * ctx.scale,
-                .onSelectionChanged =
-                    [mutate = ctx.mutate](std::size_t index, std::string_view) {
-                      const auto next = index == 0 ? ThumbnailPolicy::Never
-                          : index == 1             ? ThumbnailPolicy::Local
-                                                   : ThumbnailPolicy::All;
-                      mutate([next](FileManagerSettings& settings) { return settings.setThumbnailPolicy(next); });
-                    },
-            }),
-            .scale = ctx.scale,
-            .showReset = ctx.settings.hasPreferenceKey({"files", "thumbnail_policy"}),
-            .onReset = [mutate = ctx.mutate] {
-              mutate([](FileManagerSettings& settings) { return settings.reset({"files", "thumbnail_policy"}); });
-            },
-        }
-    );
+    const bool showWastebinCard = !ctx.modifiedOnly
+        || ctx.settings.hasPreferenceKey({"files", "confirm_move_to_wastebin"})
+        || ctx.settings.hasPreferenceKey({"files", "confirm_empty_wastebin"})
+        || ctx.settings.hasPreferenceKey({"files", "wastebin_auto_cleanup_enabled"})
+        || ctx.settings.hasPreferenceKey({"files", "wastebin_auto_cleanup_days"});
+    if (showWastebinCard) {
+      auto& wastebinCard = *addPreferenceCard(parent, "Wastebin", "trash", ctx.scale, ctx.cards);
+      togglePreference(
+          wastebinCard, ctx, "Confirm before moving to Wastebin",
+          "Ask for confirmation before moving selected items to the Wastebin.", {"files", "confirm_move_to_wastebin"},
+          ctx.settings.confirmMoveToWastebin(), &FileManagerSettings::setConfirmMoveToWastebin
+      );
+      togglePreference(
+          wastebinCard, ctx, "Confirm before emptying Wastebin",
+          "Ask for confirmation before permanently deleting all items in the Wastebin.",
+          {"files", "confirm_empty_wastebin"}, ctx.settings.confirmEmptyWastebin(),
+          &FileManagerSettings::setConfirmEmptyWastebin
+      );
+      const bool autoCleanupEnabled = ctx.settings.wastebinAutoCleanupEnabled();
+      togglePreference(
+          wastebinCard, ctx, "Automatically empty old Wastebin items",
+          "Periodically remove Wastebin items older than the configured retention age.",
+          {"files", "wastebin_auto_cleanup_enabled"}, autoCleanupEnabled,
+          &FileManagerSettings::setWastebinAutoCleanupEnabled
+      );
+      auto cleanupDaysStepper = std::make_unique<Stepper>();
+      cleanupDaysStepper->setScale(ctx.scale);
+      cleanupDaysStepper->setRange(kMinWastebinAutoCleanupDays, kMaxWastebinAutoCleanupDays);
+      cleanupDaysStepper->setStep(1);
+      cleanupDaysStepper->setValueSuffix(" days");
+      cleanupDaysStepper->setEnabled(autoCleanupEnabled);
+      cleanupDaysStepper->setValue(ctx.settings.wastebinAutoCleanupDays());
+      cleanupDaysStepper->setOnValueCommitted([mutate = ctx.mutate](int value) {
+        mutate([value](FileManagerSettings& settings) { return settings.setWastebinAutoCleanupDays(value); });
+      });
+      preferenceRow(
+          wastebinCard, ctx, "Delete items older than",
+          "Items in the Wastebin older than this many days are permanently removed (1 – 365 days).",
+          {"files", "wastebin_auto_cleanup_days"}, std::move(cleanupDaysStepper), autoCleanupEnabled, 16.0F
+      );
+    }
 
-    auto maxSizeStepper = std::make_unique<Stepper>();
-    maxSizeStepper->setScale(ctx.scale);
-    maxSizeStepper->setRange(1, 64);
-    maxSizeStepper->setStep(1);
-    maxSizeStepper->setValueSuffix(" MiB");
-    maxSizeStepper->setValue(ctx.settings.thumbnailMaxFileMiB());
-    maxSizeStepper->setOnValueCommitted([mutate = ctx.mutate](int value) {
-      mutate([value](FileManagerSettings& settings) { return settings.setThumbnailMaxFileMiB(value); });
-    });
-    addPreferenceRow(
-        *previewCard, ctx,
-        {
-            .title = "Maximum thumbnail source file size",
-            .subtitle = "Skip generating thumbnails for files larger than this limit (1 – 64 MiB).",
-            .control = std::move(maxSizeStepper),
-            .scale = ctx.scale,
-            .showReset = ctx.settings.hasPreferenceKey({"files", "thumbnail_max_file_mib"}),
-            .onReset = [mutate = ctx.mutate] {
-              mutate([](FileManagerSettings& settings) { return settings.reset({"files", "thumbnail_max_file_mib"}); });
-            },
-        }
-    );
+    const bool showUndoCard = !ctx.modifiedOnly
+        || ctx.settings.hasPreferenceKey({"files", "undo_redo_enabled"})
+        || ctx.settings.hasPreferenceKey({"files", "undo_history_limit"});
+    if (showUndoCard) {
+      auto& undoCard = *addPreferenceCard(parent, "Undo & Redo", "history", ctx.scale, ctx.cards);
+      const bool undoEnabled = ctx.settings.undoRedoEnabled();
+      togglePreference(
+          undoCard, ctx, "Enable Undo and Redo",
+          "Record local file operations for Undo and Redo. Administrator Mode operations are never recorded.",
+          {"files", "undo_redo_enabled"}, undoEnabled, &FileManagerSettings::setUndoRedoEnabled
+      );
+      auto historyStepper = std::make_unique<Stepper>();
+      historyStepper->setScale(ctx.scale);
+      historyStepper->setRange(kMinUndoHistoryLimit, kMaxUndoHistoryLimit);
+      historyStepper->setStep(1);
+      historyStepper->setValueSuffix(" steps");
+      historyStepper->setEnabled(undoEnabled);
+      historyStepper->setValue(ctx.settings.undoHistoryLimit());
+      historyStepper->setOnValueCommitted([mutate = ctx.mutate](int value) {
+        mutate([value](FileManagerSettings& settings) { return settings.setUndoHistoryLimit(value); });
+      });
+      preferenceRow(
+          undoCard, ctx, "History length", "Maximum number of local operations kept for Undo and Redo (1 – 256 steps).",
+          {"files", "undo_history_limit"}, std::move(historyStepper), undoEnabled, 16.0F
+      );
+    }
   }
 
 } // namespace filemanager

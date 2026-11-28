@@ -1,0 +1,282 @@
+#include "filemanager/files_runtime_state.h"
+
+#include "config/application_paths.h"
+#include "filemanager/runtime_file_lock.h"
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <format>
+#include <nlohmann/json.hpp>
+
+namespace filemanager {
+
+  namespace {
+    namespace fs = std::filesystem;
+    constexpr std::string_view kOwner = "files";
+
+    float loadClampedFloat(
+        const StateStore& state, std::string_view key, float defaultValue, float minValue, float maxValue
+    ) {
+      if (const auto stored = state.stringValue(kOwner, key)) {
+        try {
+          const float value = std::stof(*stored);
+          if (std::isfinite(value))
+            return std::clamp(value, minValue, maxValue);
+        } catch (const std::exception&) {
+        }
+      }
+      return defaultValue;
+    }
+  } // namespace
+
+  FilesRuntimeState::FilesRuntimeState() : FilesRuntimeState(defaultStatePath()) {}
+
+  FilesRuntimeState::FilesRuntimeState(fs::path runtimeStatePath) : m_state(std::move(runtimeStatePath)) {
+    m_state.load();
+  }
+
+  fs::path FilesRuntimeState::defaultStatePath() {
+    const auto dir = FileUtils::applicationStateDir(FileUtils::Application::Files);
+    return dir.empty() ? fs::path{} : fs::path(dir) / "state.toml";
+  }
+
+  fs::path FilesRuntimeState::stateDir() const {
+    if (!m_state.path().empty())
+      return m_state.path().parent_path();
+    const auto dir = FileUtils::applicationStateDir(FileUtils::Application::Files);
+    return dir.empty() ? fs::path{} : fs::path(dir);
+  }
+
+  fs::path FilesRuntimeState::wastebinLockPath() const {
+    const auto dir = stateDir();
+    return dir.empty() ? fs::path{} : dir / "wastebin";
+  }
+
+  bool FilesRuntimeState::updateRuntimeState(const std::function<bool()>& update) {
+    const RuntimeFileLock lock(m_state.path());
+    if (!lock)
+      return false;
+    m_state.loadReadOnly();
+    return m_state.parseError().empty() && update();
+  }
+
+  float FilesRuntimeState::loadPreviewWidth() const {
+    return loadClampedFloat(m_state, "preview_width", 320.0F, 208.0F, 800.0F);
+  }
+
+  bool FilesRuntimeState::savePreviewWidth(float width) {
+    return updateRuntimeState([&] { return m_state.setString(kOwner, "preview_width", std::to_string(width)); });
+  }
+
+  float FilesRuntimeState::loadSidebarWidth(float defaultWidth, float minWidth, float maxWidth) const {
+    return loadClampedFloat(m_state, "sidebar_width", defaultWidth, minWidth, maxWidth);
+  }
+
+  bool FilesRuntimeState::saveSidebarWidth(float width) {
+    return updateRuntimeState([&] { return m_state.setString(kOwner, "sidebar_width", std::to_string(width)); });
+  }
+
+  float FilesRuntimeState::loadStatusHeight(float defaultHeight, float minHeight, float maxHeight) const {
+    return loadClampedFloat(m_state, "status_height", defaultHeight, minHeight, maxHeight);
+  }
+
+  bool FilesRuntimeState::saveStatusHeight(float height) {
+    return updateRuntimeState([&] { return m_state.setString(kOwner, "status_height", std::to_string(height)); });
+  }
+
+  bool FilesRuntimeState::placesSectionExpanded(std::string_view key) const {
+    return m_state.boolValue(kOwner, key).value_or(true);
+  }
+
+  bool FilesRuntimeState::setPlacesSectionExpanded(std::string_view key, bool expanded) {
+    return updateRuntimeState([&] { return m_state.setBool(kOwner, key, expanded); });
+  }
+
+  std::string FilesRuntimeState::dialogSizeStateKey(std::string_view title, bool conflictDialog) {
+    if (conflictDialog)
+      return "conflict_dialog_size";
+    std::string key = "dialog_size_";
+    bool separator = false;
+    for (const unsigned char character : title) {
+      if ((character >= 'A' && character <= 'Z')
+          || (character >= 'a' && character <= 'z')
+          || (character >= '0' && character <= '9')) {
+        const auto normalized = character >= 'A' && character <= 'Z' ? character + ('a' - 'A') : character;
+        key.push_back(static_cast<char>(normalized));
+        separator = false;
+      } else if (!separator && key.back() != '_') {
+        key.push_back('_');
+        separator = true;
+      }
+    }
+    while (!key.empty() && key.back() == '_')
+      key.pop_back();
+    return key;
+  }
+
+  std::optional<std::pair<std::uint32_t, std::uint32_t>>
+  FilesRuntimeState::loadWindowSize(std::string_view key, std::uint32_t minWidth, std::uint32_t minHeight) const {
+    const auto saved = m_state.stringValue(kOwner, key);
+    if (!saved)
+      return std::nullopt;
+    const auto separator = saved->find('x');
+    if (separator == std::string::npos)
+      return std::nullopt;
+    std::uint32_t savedWidth = 0;
+    std::uint32_t savedHeight = 0;
+    const auto [widthEnd, widthError] = std::from_chars(saved->data(), saved->data() + separator, savedWidth);
+    const auto [heightEnd, heightError] =
+        std::from_chars(saved->data() + separator + 1, saved->data() + saved->size(), savedHeight);
+    if (widthError == std::errc{}
+        && widthEnd == saved->data() + separator
+        && heightError == std::errc{}
+        && heightEnd == saved->data() + saved->size()
+        && savedWidth >= minWidth
+        && savedHeight >= minHeight) {
+      return std::pair{savedWidth, savedHeight};
+    }
+    return std::nullopt;
+  }
+
+  bool FilesRuntimeState::saveDialogSize(std::string_view key, std::uint32_t width, std::uint32_t height) {
+    const auto size = std::to_string(width) + "x" + std::to_string(height);
+    return updateRuntimeState([&] { return m_state.setString(kOwner, key, size); });
+  }
+
+  std::optional<std::pair<std::uint32_t, std::uint32_t>> FilesRuntimeState::loadDialogSize(std::string_view key) const {
+    return loadWindowSize(key, 360, 180);
+  }
+
+  std::optional<std::pair<std::uint32_t, std::uint32_t>> FilesRuntimeState::loadPropertiesSize() const {
+    return loadWindowSize("properties_window_size", 440, 400);
+  }
+
+  bool FilesRuntimeState::savePropertiesSize(std::uint32_t width, std::uint32_t height) {
+    return saveDialogSize("properties_window_size", width, height);
+  }
+
+  std::optional<std::pair<std::uint32_t, std::uint32_t>> FilesRuntimeState::loadSettingsWindowSize() const {
+    return loadWindowSize("settings_window_size", 640, 420);
+  }
+
+  bool FilesRuntimeState::saveSettingsWindowSize(std::uint32_t width, std::uint32_t height) {
+    return saveDialogSize("settings_window_size", width, height);
+  }
+
+  std::optional<WindowGeometryState> FilesRuntimeState::loadMainWindowGeometry() const {
+    const auto size = loadWindowSize("main_window_size", 560, 380);
+    if (!size)
+      return std::nullopt;
+    return WindowGeometryState{
+        .width = size->first,
+        .height = size->second,
+        .maximized = m_state.boolValue(kOwner, "main_window_maximized").value_or(false),
+    };
+  }
+
+  bool FilesRuntimeState::saveMainWindowGeometry(const WindowGeometryState& geometry) {
+    return updateRuntimeState([&] {
+      const auto size = std::format("{}x{}", geometry.width, geometry.height);
+      return m_state.setString(kOwner, "main_window_size", size)
+          && m_state.setBool(kOwner, "main_window_maximized", geometry.maximized);
+    });
+  }
+
+  std::optional<fs::path> FilesRuntimeState::loadLastVisitedLocation() const {
+    const auto stored = m_state.stringValue(kOwner, "last_visited_location");
+    if (!stored || stored->empty())
+      return std::nullopt;
+    fs::path p(*stored);
+    return p.is_absolute() ? std::optional(p) : std::nullopt;
+  }
+
+  bool FilesRuntimeState::saveLastVisitedLocation(const fs::path& path) {
+    if (path.empty() || !path.is_absolute())
+      return false;
+    return updateRuntimeState([&] { return m_state.setString(kOwner, "last_visited_location", path.string()); });
+  }
+
+  SavedTabsState FilesRuntimeState::loadLastWindowTabs() const {
+    SavedTabsState result;
+    const auto stored = m_state.stringValue(kOwner, "last_window_tabs");
+    if (!stored || stored->empty())
+      return result;
+    try {
+      const auto root = nlohmann::json::parse(*stored);
+      if (!root.is_object())
+        return result;
+      if (const auto it = root.find("paths"); it != root.end() && it->is_array()) {
+        for (const auto& entry : *it) {
+          if (!entry.is_string())
+            continue;
+          const fs::path p(entry.get<std::string>());
+          if (p.is_absolute())
+            result.paths.push_back(p);
+        }
+      }
+      result.activeIndex = root.value("active", std::size_t{0});
+      if (!result.paths.empty() && result.activeIndex >= result.paths.size())
+        result.activeIndex = 0;
+    } catch (const std::exception&) {
+    }
+    return result;
+  }
+
+  bool FilesRuntimeState::saveLastWindowTabs(const SavedTabsState& tabs) {
+    try {
+      nlohmann::json pathsJson = nlohmann::json::array();
+      for (const auto& p : tabs.paths) {
+        if (!p.empty() && p.is_absolute())
+          pathsJson.push_back(p.string());
+      }
+      const nlohmann::json root = {
+          {"paths", std::move(pathsJson)},
+          {"active", tabs.activeIndex},
+      };
+      return updateRuntimeState([&] { return m_state.setString(kOwner, "last_window_tabs", root.dump()); });
+    } catch (const std::exception&) {
+      return false;
+    }
+  }
+
+  std::optional<WastebinAutoCleanupRecord> FilesRuntimeState::loadWastebinAutoCleanupRecord(bool reloadFromDisk) {
+    if (reloadFromDisk)
+      m_state.loadReadOnly();
+    const auto stored = m_state.stringValue(kOwner, "wastebin_last_auto_cleanup");
+    if (!stored || stored->empty())
+      return std::nullopt;
+    std::int64_t value = 0;
+    const auto [end, error] = std::from_chars(stored->data(), stored->data() + stored->size(), value);
+    if (error != std::errc{} || end != stored->data() + stored->size() || value < 0)
+      return std::nullopt;
+    const auto policy = m_state.stringValue(kOwner, "wastebin_last_auto_cleanup_policy");
+    return WastebinAutoCleanupRecord{
+        .timestampSec = value,
+        .policyToken = policy.value_or(std::string{}),
+    };
+  }
+
+  bool FilesRuntimeState::saveWastebinAutoCleanupRecord(const WastebinAutoCleanupRecord& record) {
+    return updateRuntimeState([&] {
+      return m_state.setString(kOwner, "wastebin_last_auto_cleanup", std::to_string(record.timestampSec))
+          && m_state.setString(kOwner, "wastebin_last_auto_cleanup_policy", record.policyToken);
+    });
+  }
+
+  bool FilesRuntimeState::clearWastebinAutoCleanupPolicyToken() {
+    return updateRuntimeState([&] { return m_state.setString(kOwner, "wastebin_last_auto_cleanup_policy", ""); });
+  }
+
+  std::optional<std::int64_t> FilesRuntimeState::loadWastebinLastAutoCleanup(bool reloadFromDisk) {
+    const auto record = loadWastebinAutoCleanupRecord(reloadFromDisk);
+    return record ? std::optional<std::int64_t>{record->timestampSec} : std::nullopt;
+  }
+
+  bool FilesRuntimeState::saveWastebinLastAutoCleanup(std::int64_t unixSec) {
+    return updateRuntimeState([&] {
+      return m_state.setString(kOwner, "wastebin_last_auto_cleanup", std::to_string(unixSec));
+    });
+  }
+
+} // namespace filemanager

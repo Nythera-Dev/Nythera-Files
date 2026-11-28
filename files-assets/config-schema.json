@@ -1,0 +1,486 @@
+{
+  "schema_version": 1,
+  "app_id": "files",
+  "display_name": "Nythera Files",
+  "error_label": "Files",
+  "sections": {
+    "files": {
+      "fields": {
+        "startup_location": {
+          "type": "enum",
+          "values": ["home", "last", "custom"],
+          "default": "home",
+          "category": "general"
+        },
+        "startup_custom_path": {
+          "type": "path",
+          "allow_empty": true,
+          "require_absolute": true,
+          "default": "",
+          "category": "general"
+        },
+        "restore_tabs": {
+          "type": "bool",
+          "default": false,
+          "category": "general"
+        },
+        "remember_window_geometry": {
+          "type": "bool",
+          "default": true,
+          "category": "general"
+        },
+        "external_open_mode": {
+          "type": "enum",
+          "values": ["new_tab", "new_window"],
+          "default": "new_tab",
+          "category": "general"
+        },
+        "confirm_close_multiple_tabs": {
+          "type": "bool",
+          "default": true,
+          "category": "general"
+        },
+        "confirm_close_active_operations": {
+          "type": "bool",
+          "default": true,
+          "category": "general"
+        },
+        "font_family": {
+          "type": "string",
+          "non_empty_trimmed": true,
+          "category": "appearance"
+        },
+        "icon_theme": {
+          "type": "string",
+          "non_empty_trimmed": true,
+          "category": "appearance"
+        },
+        "animations_enabled": {
+          "type": "bool",
+          "category": "appearance"
+        },
+        "animation_speed": {
+          "type": "number",
+          "min": 0.25,
+          "max": 4.0,
+          "category": "appearance"
+        },
+        "haze_enabled": {
+          "type": "bool",
+          "category": "appearance"
+        },
+        "branding_mode": {
+          "type": "enum",
+          "values": ["full", "glyph", "off"],
+          "default": "full",
+          "category": "appearance"
+        },
+        "show_menu_bar": {
+          "type": "bool",
+          "default": true,
+          "category": "appearance"
+        },
+        "always_show_tab_bar": {
+          "type": "bool",
+          "default": false,
+          "category": "navigation"
+        },
+        "open_tabs_in_background": {
+          "type": "bool",
+          "default": false,
+          "category": "navigation"
+        },
+        "new_tab_location": {
+          "type": "enum",
+          "values": ["current", "home", "custom", "startup"],
+          "default": "home",
+          "category": "navigation"
+        },
+        "new_tab_custom_path": {
+          "type": "path",
+          "allow_empty": true,
+          "require_absolute": true,
+          "default": "",
+          "category": "navigation"
+        },
+        "new_tab_position": {
+          "type": "enum",
+          "values": ["end", "after_current"],
+          "default": "end",
+          "category": "navigation"
+        },
+        "middle_click_folder": {
+          "type": "enum",
+          "values": ["background_tab", "foreground_tab", "new_window", "none"],
+          "default": "background_tab",
+          "category": "navigation"
+        },
+        "click_activation": {
+          "type": "enum",
+          "values": ["double", "single"],
+          "default": "double",
+          "category": "navigation"
+        },
+        "address_bar_mode": {
+          "type": "enum",
+          "values": ["breadcrumbs", "full_path"],
+          "default": "breadcrumbs",
+          "category": "navigation"
+        },
+        "show_places_personal": {
+          "type": "bool",
+          "default": true,
+          "category": "navigation"
+        },
+        "show_places_devices": {
+          "type": "bool",
+          "default": true,
+          "category": "navigation"
+        },
+        "show_places_network": {
+          "type": "bool",
+          "default": true,
+          "category": "navigation"
+        },
+        "show_places_capacity": {
+          "type": "bool",
+          "default": true,
+          "category": "navigation"
+        },
+        "recent_activity_enabled": {
+          "type": "bool",
+          "default": true,
+          "category": "navigation"
+        },
+        "show_recent_sidebar": {
+          "type": "bool",
+          "default": true,
+          "category": "navigation"
+        },
+        "show_frequent_locations": {
+          "type": "bool",
+          "default": true,
+          "category": "navigation"
+        },
+        "frequent_locations_count": {
+          "type": "int",
+          "min": 1,
+          "max": 20,
+          "default": 5,
+          "category": "navigation"
+        },
+        "recent_retention": {
+          "type": "enum",
+          "values": ["7d", "30d", "90d", "indefinite"],
+          "default": "30d",
+          "category": "navigation"
+        },
+        "grid_view": {
+          "type": "bool",
+          "default": false,
+          "category": "files_and_folders"
+        },
+        "sort_field": {
+          "type": "int",
+          "min": 0,
+          "max": 5,
+          "default": 0,
+          "category": "files_and_folders"
+        },
+        "sort_descending": {
+          "type": "bool",
+          "default": false,
+          "category": "files_and_folders"
+        },
+        "folders_first": {
+          "type": "bool",
+          "default": true,
+          "category": "files_and_folders"
+        },
+        "hidden_last": {
+          "type": "bool",
+          "default": true,
+          "category": "files_and_folders"
+        },
+        "show_hidden": {
+          "type": "bool",
+          "default": false,
+          "category": "files_and_folders"
+        },
+        "view_scale": {
+          "type": "number",
+          "min": 0.8,
+          "max": 1.8,
+          "default": 1.0,
+          "category": "files_and_folders"
+        },
+        "list_column_layout": {
+          "type": "csv_toggle_permutation",
+          "tokens": ["Name", "Size", "Modified", "Type", "Created", "Accessed"],
+          "optional_prefix": "-",
+          "required_visible": ["Name"],
+          "default": "Name,Size,Modified,-Type,-Created,-Accessed",
+          "category": "files_and_folders"
+        },
+        "list_column_widths": {
+          "type": "csv_number_list",
+          "allowed_counts": [3, 6],
+          "min": 0.0,
+          "max": 10000.0,
+          "zero_allowed_indices": [0],
+          "default": "0.000000,96.000000,152.000000,144.000000,152.000000,152.000000",
+          "category": "files_and_folders"
+        },
+        "list_view_scale": {
+          "type": "number",
+          "min": 0.8,
+          "max": 1.8,
+          "category": "files_and_folders"
+        },
+        "grid_view_scale": {
+          "type": "number",
+          "min": 0.8,
+          "max": 1.8,
+          "category": "files_and_folders"
+        },
+        "list_side_padding": {
+          "type": "number",
+          "min": 0.0,
+          "max": 48.0,
+          "default": 8.0,
+          "category": "files_and_folders"
+        },
+        "auto_save_folder_view": {
+          "type": "bool",
+          "default": true,
+          "category": "files_and_folders"
+        },
+        "folder_views": {
+          "type": "table_map",
+          "key_rule": "literal_or_normalized_absolute_path",
+          "allowed_literals": ["home", "desktop", "documents", "downloads", "music", "pictures", "videos"],
+          "field_refs": [
+            "grid_view",
+            "show_hidden",
+            "folders_first",
+            "hidden_last",
+            "sort_field",
+            "sort_descending",
+            "list_view_scale",
+            "grid_view_scale",
+            "list_column_widths",
+            "list_column_layout",
+            "list_side_padding"
+          ],
+          "category": "files_and_folders"
+        },
+        "thumbnail_max_file_mib": {
+          "type": "int",
+          "min": 1,
+          "max": 64,
+          "default": 64,
+          "category": "files_and_folders"
+        },
+        "preview_mode": {
+          "type": "enum",
+          "values": ["full", "information", "hidden"],
+          "default": "full",
+          "category": "files_and_folders"
+        },
+        "thumbnail_policy": {
+          "type": "enum",
+          "values": ["never", "local", "all"],
+          "default": "local",
+          "category": "files_and_folders"
+        },
+        "size_format": {
+          "type": "enum",
+          "values": ["binary", "decimal"],
+          "default": "binary",
+          "category": "files_and_folders"
+        },
+        "show_folder_item_count": {
+          "type": "bool",
+          "default": true,
+          "category": "files_and_folders"
+        },
+        "date_format": {
+          "type": "enum",
+          "values": ["adaptive", "relative", "locale", "iso", "custom"],
+          "default": "iso",
+          "category": "files_and_folders"
+        },
+        "date_custom_format": {
+          "type": "strftime_format",
+          "default": "%Y-%m-%d %H:%M",
+          "category": "files_and_folders"
+        },
+        "confirm_move_to_wastebin": {
+          "type": "bool",
+          "default": false,
+          "category": "files_and_folders"
+        },
+        "confirm_empty_wastebin": {
+          "type": "bool",
+          "default": true,
+          "category": "files_and_folders"
+        },
+        "wastebin_auto_cleanup_enabled": {
+          "type": "bool",
+          "default": false,
+          "category": "files_and_folders"
+        },
+        "wastebin_auto_cleanup_days": {
+          "type": "int",
+          "min": 1,
+          "max": 365,
+          "default": 30,
+          "category": "files_and_folders"
+        },
+        "undo_redo_enabled": {
+          "type": "bool",
+          "default": true,
+          "category": "files_and_folders"
+        },
+        "undo_history_limit": {
+          "type": "int",
+          "min": 1,
+          "max": 256,
+          "default": 32,
+          "category": "files_and_folders"
+        },
+        "fzf_search": {
+          "type": "bool",
+          "default": true,
+          "category": "search"
+        },
+        "search_default_mode": {
+          "type": "enum",
+          "values": ["contiguous", "fuzzy", "starts_with", "ends_with", "exclude", "exact", "none"],
+          "default": "contiguous",
+          "category": "search"
+        },
+        "search_grid_view": {
+          "type": "bool",
+          "default": false,
+          "category": "search"
+        },
+        "search_sort_field": {
+          "type": "int",
+          "one_of": [0, 1, 2, 3, 6],
+          "default": 0,
+          "category": "search"
+        },
+        "search_sort_descending": {
+          "type": "bool",
+          "default": false,
+          "category": "search"
+        },
+        "search_view_scale": {
+          "type": "number",
+          "min": 0.8,
+          "max": 1.8,
+          "default": 1.0,
+          "category": "search"
+        },
+        "search_column_layout": {
+          "type": "csv_toggle_permutation",
+          "tokens": ["Name", "Size", "Modified", "Type", "Location", "Accessed"],
+          "optional_prefix": "-",
+          "required_visible": ["Name", "Location"],
+          "required_hidden": ["Accessed"],
+          "default": "Name,Location,Size,Modified,Type,-Accessed",
+          "category": "search"
+        },
+        "search_column_widths": {
+          "type": "csv_number_list",
+          "allowed_counts": [3, 6],
+          "min": 0.0,
+          "max": 10000.0,
+          "zero_allowed_indices": [0],
+          "category": "search"
+        },
+        "avoid_redundant_extraction_folders": {
+          "type": "bool",
+          "default": true,
+          "category": "integrations"
+        },
+        "readline_shortcuts": {
+          "type": "bool",
+          "category": "shortcuts"
+        },
+        "admin_inactivity_timeout_seconds": {
+          "type": "int",
+          "min": 60,
+          "max": 3600,
+          "default": 600,
+          "category": "advanced"
+        },
+        "thumbnail_cache_mib": {
+          "type": "int",
+          "min": 16,
+          "max": 8192,
+          "default": 1024,
+          "category": "advanced"
+        },
+        "saved_places": {
+          "type": "table_map",
+          "key_rule": "non_empty",
+          "required_keys": ["path", "label"],
+          "value_fields": {
+            "path": {
+              "type": "path",
+              "allow_empty": false,
+              "require_absolute": true
+            },
+            "label": {
+              "type": "string"
+            },
+            "order": {
+              "type": "int",
+              "min": 0
+            }
+          },
+          "resettable": false
+        },
+        "place_order": {
+          "type": "string_array",
+          "resettable": false
+        },
+        "hidden_mounts": {
+          "type": "string_array",
+          "resettable": false
+        }
+      }
+    },
+    "theme": {
+      "fields": {
+        "inherit_shell": {
+          "type": "bool",
+          "default": true,
+          "category": "appearance"
+        },
+        "transparency_mode": {
+          "type": "enum",
+          "values": ["solid", "soft", "glass"],
+          "category": "appearance"
+        },
+        "theme_file": {
+          "type": "path",
+          "allow_empty": true,
+          "require_absolute": true,
+          "default": "",
+          "category": "appearance"
+        },
+        "colors": {
+          "type": "table_map",
+          "key_rule": "palette_role",
+          "value_type": {
+            "type": "hex_color"
+          },
+          "category": "appearance"
+        }
+      }
+    }
+  }
+}

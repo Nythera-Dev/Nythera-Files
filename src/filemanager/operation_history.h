@@ -21,7 +21,18 @@ namespace filemanager {
       std::pair<std::uint64_t, std::uint64_t> destinationParent;
       bool blocked = false;
     };
+    static constexpr std::size_t kDefaultHistoryLimit = 32;
+    static constexpr std::size_t kMinHistoryLimit = 1;
+    static constexpr std::size_t kMaxHistoryLimit = 256;
+
     static bool replay(Entry& entry, bool undo, GCancellable* cancellable, GError** error);
+
+    void setEnabled(bool enabled);
+    [[nodiscard]] bool enabled() const noexcept { return m_enabled; }
+    void setHistoryLimit(std::size_t limit);
+    [[nodiscard]] std::size_t historyLimit() const noexcept { return m_historyLimit; }
+    [[nodiscard]] std::size_t undoCount() const noexcept { return m_undo.size(); }
+    [[nodiscard]] std::size_t redoCount() const noexcept { return m_redo.size(); }
 
     [[nodiscard]] bool replaying() const noexcept { return m_replaying; }
     [[nodiscard]] bool canReplay(bool undoing) const noexcept;
@@ -41,6 +52,8 @@ namespace filemanager {
   private:
     std::vector<Entry> m_undo;
     std::vector<Entry> m_redo;
+    std::size_t m_historyLimit = kDefaultHistoryLimit;
+    bool m_enabled = true;
     bool m_replaying = false;
   };
 } // namespace filemanager

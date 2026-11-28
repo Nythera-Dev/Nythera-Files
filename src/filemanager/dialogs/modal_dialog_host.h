@@ -36,6 +36,7 @@ class WaylandConnection;
 namespace filemanager {
 
   class FileManagerSettings;
+  class FilesRuntimeState;
   class ConflictDialogController;
   class SymlinkDialogController;
 
@@ -114,7 +115,8 @@ namespace filemanager {
     };
 
     ModalDialogHost(
-        WaylandConnection& wayland, RenderContext& renderContext, FileManagerSettings& settings, Callbacks callbacks
+        WaylandConnection& wayland, RenderContext& renderContext, FileManagerSettings& settings,
+        FilesRuntimeState& runtimeState, Callbacks callbacks
     );
     ~ModalDialogHost();
 
@@ -186,6 +188,7 @@ namespace filemanager {
     WaylandConnection& m_wayland;
     RenderContext& m_renderContext;
     FileManagerSettings& m_settings;
+    FilesRuntimeState& m_runtimeState;
     Callbacks m_callbacks;
 
     std::unique_ptr<ToplevelSurface> m_surface;

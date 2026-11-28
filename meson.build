@@ -112,6 +112,9 @@ _nythera_files_sources = files(
   'src/filemanager/file_manager_preview_pane.cpp',
   'src/filemanager/file_manager_quick_look.cpp',
   'src/filemanager/file_manager_settings.cpp',
+  'src/filemanager/files_appearance_controller.cpp',
+  'src/filemanager/files_runtime_state.cpp',
+  'src/filemanager/wastebin_maintenance_controller.cpp',
   'src/filemanager/configuration_notice.cpp',
   'src/filemanager/file_list_header.cpp',
   'src/filemanager/directory_session.cpp',
@@ -349,6 +352,16 @@ files_assets = []
 files_asset_copy = import('fs')
 subdir('files-assets')
 
+files_config_schema = custom_target('files_config_schema',
+  input: 'files-assets/config-schema.json',
+  output: 'files.json',
+  command: ['sh', '-c', 'mkdir -p config-schemas && cp "$1" config-schemas/files.json && cp "$1" "$2"', 'sh', '@INPUT@', '@OUTPUT@'],
+  install: true,
+  install_dir: get_option('datadir') / 'nythera' / 'config-schemas',
+  install_tag: 'files',
+)
+files_assets += [files_config_schema]
+
 executable('nythera-file-manager',
   sources: files('src/filemanager/main.cpp'),
   dependencies: _nythera_files_dependencies + [file_operation_engine_dep] + archive_files_deps,
@@ -402,6 +415,7 @@ if build_tests
   file_manager_search_test_exe = executable('file_manager_search_test',
     sources: files('tests/file_manager_search_test.cpp'),
     dependencies: nythera_files_test_dep,
+    link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
   test('file_manager_search', file_manager_search_test_exe, timeout: 30)
@@ -492,27 +506,38 @@ if build_tests
 
   file_manager_settings_test_exe = executable('file_manager_settings_test',
     sources: files('tests/file_manager_settings_test.cpp'), dependencies: nythera_files_test_dep,
+    link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
   test('file_manager_settings', file_manager_settings_test_exe, timeout: 10)
 
   folder_view_preferences_test_exe = executable('folder_view_preferences_test',
     sources: files('tests/folder_view_preferences_test.cpp'), dependencies: nythera_files_test_dep,
+    link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
   test('folder_view_preferences', folder_view_preferences_test_exe, timeout: 10)
 
   file_manager_settings_window_test_exe = executable('file_manager_settings_window_test',
     sources: files('tests/file_manager_settings_window_test.cpp'), dependencies: nythera_files_test_dep,
+    link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
   test('file_manager_settings_window', file_manager_settings_window_test_exe, timeout: 15)
 
   stage2_settings_behaviour_test_exe = executable('stage2_settings_behaviour_test',
     sources: files('tests/stage2_settings_behaviour_test.cpp'), dependencies: nythera_files_test_dep,
+    link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
   test('stage2_settings_behaviour', stage2_settings_behaviour_test_exe, timeout: 20)
+
+  stage3b_settings_behaviour_test_exe = executable('stage3b_settings_behaviour_test',
+    sources: files('tests/stage3b_settings_behaviour_test.cpp'), dependencies: nythera_files_test_dep,
+    link_depends: files_assets,
+    override_options: ['b_ndebug=false'],
+  )
+  test('stage3b_settings_behaviour', stage3b_settings_behaviour_test_exe, timeout: 20)
 
   file_manager_sort_test_exe = executable('file_manager_sort_test',
     sources: files('tests/file_manager_sort_test.cpp'), dependencies: nythera_files_test_dep,
@@ -747,6 +772,7 @@ if build_tests
   test_isolation_test_exe = executable('test_isolation_test',
     sources: files('tests/test_isolation_test.cpp'),
     dependencies: nythera_files_test_dep,
+    link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
   test('test_isolation', test_isolation_test_exe, timeout: 20)

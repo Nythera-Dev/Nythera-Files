@@ -22,11 +22,12 @@ public:
     fs::create_directory(c);
     ConfigService inherited(ConfigService::SettingsAccess::InheritanceOnly);
     FileManagerSettings settings(inherited);
+    FilesRuntimeState runtimeState;
     TEST_CHECK(settings.startupLocation() == StartupLocation::Home);
     TEST_CHECK(!settings.restoreTabs() && settings.rememberWindowGeometry());
     TEST_CHECK(settings.externalOpenMode() == ExternalOpenMode::NewTab);
     TEST_CHECK(settings.confirmCloseMultipleTabs() && settings.confirmCloseActiveOperations());
-    TEST_CHECK(settings.saveLastVisitedLocation(b));
+    TEST_CHECK(runtimeState.saveLastVisitedLocation(b));
     TEST_CHECK(settings.setStartupLocation(StartupLocation::Last));
     {
       FileManager manager(FileManager::StartupOptions{});
@@ -39,15 +40,15 @@ public:
       TEST_CHECK(manager.activeSession().path() == c);
     }
 
-    FileManagerSettings anotherWindow(inherited);
-    TEST_CHECK(settings.saveMainWindowGeometry({928, 704, true}));
-    TEST_CHECK(anotherWindow.saveLastWindowTabs({{a, fixture.work() / "missing", b}, 2}));
+    FilesRuntimeState anotherRuntimeState;
+    TEST_CHECK(runtimeState.saveMainWindowGeometry({928, 704, true}));
+    TEST_CHECK(anotherRuntimeState.saveLastWindowTabs({{a, fixture.work() / "missing", b}, 2}));
     {
-      FileManagerSettings reopened(inherited);
-      const auto geometry = reopened.loadMainWindowGeometry();
+      FilesRuntimeState reopenedState;
+      const auto geometry = reopenedState.loadMainWindowGeometry();
       TEST_CHECK(geometry.has_value());
       TEST_CHECK(geometry->width == 928 && geometry->height == 704 && geometry->maximized);
-      TEST_CHECK(reopened.loadLastWindowTabs().activeIndex == 2);
+      TEST_CHECK(reopenedState.loadLastWindowTabs().activeIndex == 2);
     }
     TEST_CHECK(settings.setRestoreTabs(true));
     {
@@ -136,13 +137,13 @@ public:
     manager.navigate(admin);
     record();
     TEST_CHECK(manager.m_recentActivity.locations().size() == 1);
-    TEST_CHECK(manager.m_settings.loadLastVisitedLocation() == initial);
+    TEST_CHECK(manager.m_runtimeState.loadLastVisitedLocation() == initial);
     manager.activeTab().administratorBrowsing = false;
     TEST_CHECK(manager.m_settings.setRecentActivityEnabled(false));
     manager.navigate(fixture.home());
     record();
     TEST_CHECK(manager.m_recentActivity.locations().size() == 1);
-    TEST_CHECK(manager.m_settings.loadLastVisitedLocation() == fixture.home());
+    TEST_CHECK(manager.m_runtimeState.loadLastVisitedLocation() == fixture.home());
     TEST_CHECK(manager.m_settings.showRecentSidebar());
 
     const auto* builtin = nythera::theme::findBuiltinPalette("Nythera");
@@ -155,10 +156,10 @@ public:
     auto input = nythera::theme::fixedPaletteFromTokens(base.dark);
     input.primary = shellColor;
     inherited.dark = nythera::theme::expandFixedPaletteMode(input, true);
-    manager.applyFilesPalette(inherited);
+    manager.m_appearance.applyFilesPalette(inherited);
     TEST_CHECK(colorForRole(ColorRole::Primary) == shellColor);
     TEST_CHECK(manager.m_settings.setInheritShellTheme(false));
-    manager.applyFilesPalette(inherited);
+    manager.m_appearance.applyFilesPalette(inherited);
     TEST_CHECK(colorForRole(ColorRole::Primary) != shellColor);
     TEST_CHECK(manager.m_settings.setInheritShellTheme(true));
 
@@ -167,13 +168,13 @@ public:
     setColorForRole(filePalette, ColorRole::Primary, fileColor);
     TEST_CHECK(nythera::theme::writePaletteFile(themeFile, filePalette, filePalette));
     TEST_CHECK(manager.m_settings.setThemeFile(themeFile));
-    manager.applyFilesPalette(inherited);
+    manager.m_appearance.applyFilesPalette(inherited);
     TEST_CHECK(colorForRole(ColorRole::Primary) == fileColor);
     TEST_CHECK(manager.m_settings.setThemeColorOverride(ColorRole::Primary, overrideColor));
-    manager.applyFilesPalette(inherited);
+    manager.m_appearance.applyFilesPalette(inherited);
     TEST_CHECK(colorForRole(ColorRole::Primary) == overrideColor);
     TEST_CHECK(manager.m_settings.clearAllThemeColorOverrides());
-    manager.applyFilesPalette(inherited);
+    manager.m_appearance.applyFilesPalette(inherited);
     TEST_CHECK(colorForRole(ColorRole::Primary) == fileColor);
   }
 };
