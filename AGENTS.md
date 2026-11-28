@@ -51,8 +51,12 @@ The objective is reliable software for everyday use, not absolute guarantees at 
 #### Publishing `dev`
 
 - GitHub (`origin`) is the canonical development remote. GitGud (`gitgud`) is the publishing mirror. Keep one push destination per remote.
-- When authorised to publish, confirm both remote `dev` tips and record the approved commit SHA. Push that exact SHA explicitly with `git push origin <sha>:refs/heads/dev` and then `git push gitgud <sha>:refs/heads/dev`. For coordinated changes, publish and verify NytheraLib on both remotes before publishing its consumers.
-- Verify each remote tip independently with `git ls-remote --exit-code origin refs/heads/dev` and `git ls-remote --exit-code gitgud refs/heads/dev`. Both must match the approved SHA. If a push fails or a tip has moved, report the actual state of each remote and investigate before retrying. Preserve history and use the same commit on both remotes.
+- When authorised to publish, run commands individually rather than chaining them:
+  1. Commit the approved changes to `dev`.
+  2. Run `git push origin dev`.
+  3. Run `git push gitgud dev`.
+  4. Verify both remote `dev` branches match local `dev`.
+- If a push fails, investigate the failure before retrying. Preserve history and use the same commit on both remotes; never force-push without explicit authorisation.
 - Keep manual acceptance testing and release approval separate from `dev` publication. The maintainer manually promotes approved NytheraLib and Nythera Files snapshots to `testing` for the existing AUR workflow. Update `main` or `testing` only with separate release authorisation.
 
 ### Baseline test isolation and data safety
