@@ -2,12 +2,14 @@
 
 #include "config/application_paths.h"
 #include "filemanager/runtime_file_lock.h"
+#include "filemanager/tab_presentation.h"
 
 #include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <format>
 #include <nlohmann/json.hpp>
+#include <sstream>
 
 namespace filemanager {
 
@@ -59,6 +61,58 @@ namespace filemanager {
       return false;
     m_state.loadReadOnly();
     return m_state.parseError().empty() && update();
+  }
+
+  namespace {
+    constexpr std::string_view kFolderViews = "remembered_folder_views";
+
+    toml::table readFolderView(const StateStore& state, const std::string& path) {
+      const auto views = state.stringMap(kOwner, kFolderViews);
+      const auto found = views.find(path);
+      if (found == views.end() || found->second.empty())
+        return {};
+      try {
+        return toml::parse(found->second);
+      } catch (const toml::parse_error&) {
+        return {};
+      }
+    }
+  } // namespace
+
+  toml::table FilesRuntimeState::loadFolderView(const fs::path& directory) const {
+    if (!directory.is_absolute())
+      return {};
+    StateStore state(m_state.path());
+    state.loadReadOnly();
+    return readFolderView(state, normalizeTabPath(directory).native());
+  }
+
+  bool FilesRuntimeState::saveFolderView(const fs::path& directory, const toml::table& changes) {
+    if (!directory.is_absolute() || changes.empty())
+      return true;
+    const auto key = normalizeTabPath(directory).native();
+    return updateRuntimeState([&] {
+      auto table = readFolderView(m_state, key);
+      for (const auto& [field, value] : changes)
+        table.insert_or_assign(field, value);
+      std::ostringstream output;
+      output << table;
+      const auto stored = output.str();
+      const std::pair<std::string_view, std::string_view> entry{key, stored};
+      return m_state.setValues(kOwner, {}, kFolderViews, std::span(&entry, 1));
+    });
+  }
+
+  bool FilesRuntimeState::resetFolderView(const fs::path& directory) {
+    if (!directory.is_absolute())
+      return true;
+    const auto key = normalizeTabPath(directory).native();
+    return updateRuntimeState([&] {
+      if (readFolderView(m_state, key).empty())
+        return true;
+      const std::pair<std::string_view, std::string_view> entry{key, {}};
+      return m_state.setValues(kOwner, {}, kFolderViews, std::span(&entry, 1));
+    });
   }
 
   float FilesRuntimeState::loadPreviewWidth() const {

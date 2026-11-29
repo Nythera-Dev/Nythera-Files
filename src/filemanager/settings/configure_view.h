@@ -7,15 +7,14 @@ namespace filemanager {
   struct ConfigureViewContext {
     TabViewState view;
     std::vector<FileDialogSortField> sortFields;
-    std::span<const std::string_view> columnLabels = kFileColumnLabels;
-    std::span<const FileColumn> availableColumns = kFileColumns;
+    std::span<const std::string_view> columnLabels = kViewColumnLabels;
+    std::span<const ViewColumn> availableColumns = kViewColumns;
     bool inherited = false;
-    bool hasTemporaryWidths = false;
     bool includeShowHidden = true;
     bool extraViewModified = false;
     std::function<nythera::config::ConfigKeyPath(std::string_view)> keyPath;
     std::function<void(std::function<void(TabViewState&)>)> edit;
-    std::function<void(std::function<void(FileColumns&)>)> editWidths;
+    std::function<void(std::function<void(ViewColumns&)>)> editWidths;
     std::function<void()> resetWidths;
     std::function<void(Flex&)> appendViewRows;
   };

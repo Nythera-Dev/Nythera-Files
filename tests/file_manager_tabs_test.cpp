@@ -335,8 +335,8 @@ public:
     const float savedScrollA = manager.activeTab().scrollState.offset;
 
     // An unsaved column change belongs to this tab.
-    manager.m_listHeader.columnLayout().visible[filemanager::columnIndex(filemanager::FileColumn::Type)] = true;
-    manager.m_listHeader.m_preferredColumns[filemanager::FileColumn::Size] = 148.0F;
+    manager.m_listHeader.columnLayout().visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Type)] = true;
+    manager.m_listHeader.m_preferredColumns[filemanager::ViewColumn::Size] = 148.0F;
     manager.m_listHeader.persistColumnLayout();
 
     // Open Tab B directly via TabManager with default TabViewState so its view settings differ from Tab A.
@@ -359,8 +359,10 @@ public:
     TEST_CHECK(manager.activeSession().hiddenLast());
     TEST_CHECK(!manager.activeSession().showHidden());
     TEST_CHECK(manager.m_listHeader.viewScale() == 1.0F);
-    TEST_CHECK(!manager.m_listHeader.columnLayout().visible[filemanager::columnIndex(filemanager::FileColumn::Type)]);
-    TEST_CHECK(manager.m_listHeader.preferredColumns()[filemanager::FileColumn::Size] == 96.0F);
+    TEST_CHECK(
+        !manager.m_listHeader.columnLayout().visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Type)]
+    );
+    TEST_CHECK(manager.m_listHeader.preferredColumns()[filemanager::ViewColumn::Size] == 96.0F);
 
     // Switch back to Tab A and verify all per-tab state is restored intact.
     TEST_CHECK(manager.activateTab(tabAId));
@@ -375,8 +377,10 @@ public:
     TEST_CHECK(!manager.activeSession().hiddenLast());
     TEST_CHECK(manager.activeSession().showHidden());
     TEST_CHECK(manager.m_listHeader.viewScale() == 1.25F);
-    TEST_CHECK(manager.m_listHeader.columnLayout().visible[filemanager::columnIndex(filemanager::FileColumn::Type)]);
-    TEST_CHECK(manager.m_listHeader.preferredColumns()[filemanager::FileColumn::Size] == 148.0F);
+    TEST_CHECK(
+        manager.m_listHeader.columnLayout().visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Type)]
+    );
+    TEST_CHECK(manager.m_listHeader.preferredColumns()[filemanager::ViewColumn::Size] == 148.0F);
     TEST_CHECK(manager.activeTab().m_selectedPath == chosenA);
     TEST_CHECK(manager.activeTab().scrollState.offset == savedScrollA);
 
@@ -1052,7 +1056,7 @@ public:
     const filemanager::TabId tabAId = manager.activeTab().id;
     auto& sessionA = manager.activeTab().session;
 
-    manager.m_listHeader.columnLayout().visible[filemanager::columnIndex(filemanager::FileColumn::Size)] = true;
+    manager.m_listHeader.columnLayout().visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Size)] = true;
     const auto findDirEntry = [&](const std::filesystem::path& p) -> FileEntry {
       const auto it = std::ranges::find(sessionA.entries(), p, &FileEntry::absPath);
       TEST_CHECK(it != sessionA.entries().end());
@@ -1475,7 +1479,7 @@ public:
       TEST_CHECK(
           showColsDetails != viewDetails.end()
           && showColsDetails->hasSubmenu
-          && showColsDetails->submenuEntries.size() == filemanager::kFileColumns.size()
+          && showColsDetails->submenuEntries.size() == filemanager::kViewColumns.size()
       );
       manager.setGridMode(true);
       TEST_CHECK(!headerBar->visible());
@@ -1492,7 +1496,7 @@ public:
       TEST_CHECK(
           showColsRestored != viewRestoredDetails.end()
           && showColsRestored->hasSubmenu
-          && showColsRestored->submenuEntries.size() == filemanager::kFileColumns.size()
+          && showColsRestored->submenuEntries.size() == filemanager::kViewColumns.size()
       );
 
       // Tab switching updates header bar visibility to match each tab's view mode.

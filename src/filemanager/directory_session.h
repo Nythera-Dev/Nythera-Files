@@ -3,6 +3,7 @@
 #include "core/files/directory_scanner.h"
 #include "filemanager/admin_protocol.h"
 #include "filemanager/archive/archive_backend.h"
+#include "filemanager/column_metadata.h"
 #include "filemanager/file_search_session.h"
 #include "filemanager/recent_activity_store.h"
 #include "ui/dialogs/file_dialog.h"
@@ -122,6 +123,12 @@ namespace filemanager {
     void setHistory(std::vector<BrowserLocation> back, std::vector<BrowserLocation> forward);
 
     void sortEntries(bool includeBrowsing = false);
+    void sortMetadata(std::function<bool()> canApply, std::function<void()> applied);
+    void cancelMetadataSort();
+    [[nodiscard]] const MetadataValues* columnMetadata(const std::filesystem::path& path) const;
+    void setColumnMetadata(const std::filesystem::path& path, MetadataValues values);
+    void clearColumnMetadata();
+    [[nodiscard]] std::uint64_t metadataRevision() const noexcept { return m_metadataRevision; }
     void setSearchQuery(std::string query);
     void configureSearchBackend(std::string executable, SearchMode defaultMode);
     void setSearchMode(SearchMode mode);
@@ -252,6 +259,9 @@ namespace filemanager {
     std::optional<std::string> m_archiveDirectory;
     std::shared_ptr<const archive_backend::Catalogue> m_archiveCatalogue;
     std::shared_ptr<ArchiveCredentials> m_archiveCredentials;
+    std::unordered_map<std::filesystem::path, MetadataValues> m_columnMetadata;
+    std::uint64_t m_metadataRevision = 0;
+    std::uint64_t m_metadataSortSerial = 0;
     std::vector<FileEntry> m_entries;
     std::vector<FileEntry> m_loadingEntries;
     FileSearchSession m_search;

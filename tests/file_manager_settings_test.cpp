@@ -386,6 +386,55 @@ namespace {
     TEST_CHECK(!fs::exists(root / "config.toml"));
   }
 
+  void metadataPreferences() {
+    using namespace filemanager;
+    using enum nythera::metadata::Scope;
+    const nythera::test::ScopedTestEnv env({.prefix = "files-metadata-settings"});
+    const auto root = env.config() / "nythera/files";
+    TEST_CHECK(fs::create_directories(root));
+    write(root / "config.toml", "[include]\nfiles = ['metadata.toml']\n");
+    const auto include = root / "metadata.toml";
+    write(include, R"([files]
+metadata_scope = "all"
+list_column_layout = "Name,Size,Modified,-Type,-Created,-Accessed"
+list_column_widths = "0,110,150,144,152,152"
+)");
+    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    FileManagerSettings settings(shell);
+    TEST_CHECK(settings.metadataScope() == All);
+    TEST_CHECK(settings.metadataCache() && settings.metadataPrefetch());
+    ViewColumnLayout layout;
+    ViewColumns widths;
+    settings.loadListColumnLayout(layout, false);
+    settings.loadListColumnWidths(widths, false);
+    TEST_CHECK(widths[ViewColumn::Size] == 110);
+    TEST_CHECK(!layout.visible[viewColumnIndex(ViewColumn::Words)]);
+    layout.visible[viewColumnIndex(ViewColumn::Words)] = true;
+    TEST_CHECK(settings.saveListColumnLayout(layout, false));
+    auto view = settings.loadFileView();
+    auto next = view;
+    next.sortField = viewSortField(ViewColumn::Words);
+    TEST_CHECK(settings.saveFileView(next, view));
+    TEST_CHECK(settings.setMetadataScope(Never));
+    TEST_CHECK(settings.setMetadataCache(false));
+    TEST_CHECK(settings.setMetadataPrefetch(false));
+    FileManagerSettings reopened(shell);
+    TEST_CHECK(reopened.metadataScope() == Never);
+    TEST_CHECK(!reopened.metadataCache() && !reopened.metadataPrefetch());
+    TEST_CHECK(reopened.loadFileView().sortField == next.sortField);
+    ViewColumnLayout restored;
+    reopened.loadListColumnLayout(restored, false);
+    TEST_CHECK(restored.visible == layout.visible);
+    const std::array<nythera::config::ConfigKeyPath, 3> keys{
+        nythera::config::ConfigKeyPath{"files", "metadata_scope"},
+        nythera::config::ConfigKeyPath{"files", "metadata_cache"},
+        nythera::config::ConfigKeyPath{"files", "metadata_prefetch"},
+    };
+    TEST_CHECK(reopened.resetKeys(keys));
+    TEST_CHECK(reopened.metadataScope() == Local);
+    TEST_CHECK(reopened.metadataCache() && reopened.metadataPrefetch());
+  }
+
   void stage2PreferenceRoundTrips() {
     using namespace filemanager;
     using nythera::config::ConfigKeyPath;
@@ -416,6 +465,12 @@ namespace {
     const auto boolean = [&](std::string key, auto set, auto get) {
       roundTrip({"files", std::move(key)}, set, get, !(settings.*get)());
     };
+    roundTrip(
+        {"files", "metadata_scope"}, &FileManagerSettings::setMetadataScope, &FileManagerSettings::metadataScope,
+        nythera::metadata::Scope::All
+    );
+    boolean("metadata_cache", &FileManagerSettings::setMetadataCache, &FileManagerSettings::metadataCache);
+    boolean("metadata_prefetch", &FileManagerSettings::setMetadataPrefetch, &FileManagerSettings::metadataPrefetch);
     boolean("restore_tabs", &FileManagerSettings::setRestoreTabs, &FileManagerSettings::restoreTabs);
     boolean(
         "remember_window_geometry", &FileManagerSettings::setRememberWindowGeometry,
@@ -602,20 +657,20 @@ namespace {
       checkReset({"files", search ? "search_view_scale" : "view_scale"});
       TEST_CHECK(reopened.loadViewScale(1.F, search) == 1.F);
 
-      auto layout = search ? kDefaultSearchColumnLayout : FileColumnLayout{};
-      layout.visible[columnIndex(FileColumn::Size)] = false;
+      auto layout = search ? kDefaultSearchViewColumnLayout : ViewColumnLayout{};
+      layout.visible[viewColumnIndex(ViewColumn::Size)] = false;
       TEST_CHECK(settings.saveListColumnLayout(layout, search));
       TEST_CHECK(reopened.reload());
-      FileColumnLayout restored;
+      ViewColumnLayout restored;
       reopened.loadListColumnLayout(restored, search);
       TEST_CHECK(restored.visible == layout.visible && restored.order == layout.order);
       checkReset({"files", search ? "search_column_layout" : "list_column_layout"});
 
-      FileColumns widths;
-      widths[FileColumn::Size] = 120;
+      ViewColumns widths;
+      widths[ViewColumn::Size] = 120;
       TEST_CHECK(settings.saveListColumnWidths(widths, search));
       TEST_CHECK(reopened.reload());
-      FileColumns restoredWidths;
+      ViewColumns restoredWidths;
       reopened.loadListColumnWidths(restoredWidths, search);
       TEST_CHECK(restoredWidths.widths == widths.widths);
       checkReset({"files", search ? "search_column_widths" : "list_column_widths"});
@@ -853,7 +908,7 @@ namespace {
     TEST_CHECK(!stale.reload(false) && staleProblems == 1);
     TEST_CHECK(observer.reload(false) && problems == 0);
     TEST_CHECK(settings.setAvoidRedundantExtractionFolders(true));
-    TEST_CHECK(settings.saveListColumnWidths(filemanager::FileColumns{}, true));
+    TEST_CHECK(settings.saveListColumnWidths(filemanager::ViewColumns{}, true));
     TEST_CHECK(settings.setRestoreTabs(true));
     TEST_CHECK(reopened.reload());
     TEST_CHECK(reopened.restoreTabs() && !reopened.confirmCloseMultipleTabs());
@@ -1043,15 +1098,15 @@ namespace {
     );
     TEST_CHECK(
         schema.defaultValue({"files", "list_column_widths"})->value_exact<std::string>()
-        == filemanager::serializeFileColumns(filemanager::FileColumns{})
+        == filemanager::serializeFileColumns(filemanager::ViewColumns{})
     );
     TEST_CHECK(
         schema.defaultValue({"files", "list_column_layout"})->value_exact<std::string>()
-        == filemanager::serializeFileColumnLayout(filemanager::FileColumnLayout{})
+        == filemanager::serializeFileColumnLayout(filemanager::ViewColumnLayout{})
     );
     TEST_CHECK(
         schema.defaultValue({"files", "search_column_layout"})->value_exact<std::string>()
-        == filemanager::serializeSearchFileColumnLayout(filemanager::kDefaultSearchColumnLayout)
+        == filemanager::serializeSearchFileColumnLayout(filemanager::kDefaultSearchViewColumnLayout)
     );
 
     // Verify resettable keys exclude saved_places, place_order, and hidden_mounts.
@@ -1074,6 +1129,7 @@ int main() {
     shortcutProfiles();
     validatesWholeCandidate();
     stage2PreferenceRoundTrips();
+    metadataPreferences();
     shellObservesValidatedPreferenceWrites();
     searchSettingsPersistence();
     sharedThemeInheritanceAndStandaloneFallback();

@@ -10,6 +10,12 @@ Owner/group controls use native selects, with the current account and normal use
 
 Unmounted volume Properties reuses the same window and tabs with discovered name, state and available filesystem/source/UUID/device metadata. It does not query an invented path, scan contents or enable item editing. Mounted locations and bookmarks use the ordinary item path and exact mount-root detection.
 
+When Properties shows a single file, the header uses its thumbnail when available and allowed by the thumbnail
+preferences. The thumbnail keeps its aspect ratio within the existing icon area. The **Metadata** tab follows
+**Details** and requests the selected item’s extended metadata through the shared NytheraLib service. The configured
+extraction scope applies independently of the enabled list columns. The tab remains visible and disabled for
+directories and file types without a supported extended metadata extractor.
+
 ## Staged changes
 
 Owner and Group Change actions list local accounts from the system account files, with reentrant NSS validation before execution. Eligible process groups are marked; other groups and owner changes require administrator authorisation. R/W/X changes, owner/group selections and MIME default application selections remain staged until Apply. Cancel/close requests with pending edits require the explicit Discard & Close action; Escape dismisses that confirmation. Metadata is queried again without following symlinks after execution, including after partial failure. Failed unapplied root changes remain staged against refreshed metadata.

@@ -30,9 +30,6 @@ namespace filemanager {
     constexpr float kDraggedColumnBorderOpacity = 0.7F;
     constexpr float kResizeMarkerHoveredOpacity = 0.82F;
 
-    constexpr std::array kColumnSortFields{FileDialogSortField::Name,     FileDialogSortField::Size,
-                                           FileDialogSortField::Modified, FileDialogSortField::Type,
-                                           FileDialogSortField::Created,  FileDialogSortField::Accessed};
   } // namespace
 
   FileListHeaderController::FileListHeaderController(
@@ -85,8 +82,8 @@ namespace filemanager {
       button.setContentAlign(ButtonContentAlign::Start);
       button.setMirrorInRtl(false);
     };
-    for (auto column : kFileColumns) {
-      const auto index = columnIndex(column);
+    for (auto column : kViewColumns) {
+      const auto index = viewColumnIndex(column);
       auto header = std::make_unique<Button>();
       header->setText(columnLabel(column));
       header->setVariant(ButtonVariant::Ghost);
@@ -166,8 +163,8 @@ namespace filemanager {
   }
 
   void FileListHeaderController::reloadColumnPreferences() {
-    m_preferredColumns = FileColumns{};
-    m_columnLayout = m_searchView ? kDefaultSearchColumnLayout : FileColumnLayout{};
+    m_preferredColumns = ViewColumns{};
+    m_columnLayout = m_searchView ? kDefaultSearchViewColumnLayout : ViewColumnLayout{};
     m_settings.loadListColumnWidths(m_preferredColumns, m_searchView);
     m_settings.loadListColumnLayout(m_columnLayout, m_searchView);
     m_listColumns = m_preferredColumns;
@@ -230,18 +227,17 @@ namespace filemanager {
     syncSortControls();
   }
 
-  std::string_view FileListHeaderController::columnLabel(FileColumn column) const {
-    return (m_searchView ? kSearchFileColumnLabels : kFileColumnLabels)[columnIndex(column)];
+  std::string_view FileListHeaderController::columnLabel(ViewColumn column) const {
+    return (m_searchView ? kSearchViewColumnLabels : kViewColumnLabels)[viewColumnIndex(column)];
   }
 
-  FileDialogSortField FileListHeaderController::columnSortField(FileColumn column) const {
-    return m_searchView && column == kSearchLocationSlot ? FileDialogSortField::Location
-                                                         : kColumnSortFields[columnIndex(column)];
+  FileDialogSortField FileListHeaderController::columnSortField(ViewColumn column) const {
+    return m_searchView && column == kSearchViewLocationSlot ? FileDialogSortField::Location : viewSortField(column);
   }
 
   void FileListHeaderController::syncSortControls() {
-    for (auto column : kFileColumns) {
-      const auto index = columnIndex(column);
+    for (auto column : kViewColumns) {
+      const auto index = viewColumnIndex(column);
       if (auto* header = m_headers[index]) {
         const bool selected = m_sortField == columnSortField(column);
         auto text = std::string(columnLabel(column));
@@ -305,10 +301,10 @@ namespace filemanager {
       m_horizontalTrack->setVisible(false);
       m_horizontalTrack->setParticipatesInLayout(false);
     }
-    m_visibleColumns = m_gridMode ? std::vector<FileColumn>(kDefaultFileColumns.begin(), kDefaultFileColumns.end())
+    m_visibleColumns = m_gridMode ? std::vector<ViewColumn>(kDefaultViewColumns.begin(), kDefaultViewColumns.end())
                                   : m_columnLayout.displayed();
-    for (auto column : kFileColumns) {
-      const auto index = columnIndex(column);
+    for (auto column : kViewColumns) {
+      const auto index = viewColumnIndex(column);
       const bool visible = showHeader && std::ranges::contains(m_visibleColumns, column);
       m_headers[index]->setVisible(visible);
       m_headers[index]->setParticipatesInLayout(visible);
@@ -316,7 +312,7 @@ namespace filemanager {
     }
     if (showHeader) {
       for (auto column : m_visibleColumns)
-        m_strip->addChild(m_strip->removeChild(m_headers[columnIndex(column)]));
+        m_strip->addChild(m_strip->removeChild(m_headers[viewColumnIndex(column)]));
       applyColumnWidths();
       if (m_grid)
         m_grid->notifyDataChanged();
@@ -334,8 +330,8 @@ namespace filemanager {
     }
   }
 
-  float FileListHeaderController::columnTextInset(FileColumn column) const {
-    if (column == FileColumn::Name)
+  float FileListHeaderController::columnTextInset(ViewColumn column) const {
+    if (column == ViewColumn::Name)
       return fileViewMetrics(m_viewScale).listIcon + Style::spaceSm;
     return fileColumnTextInset(column == m_visibleColumns.back(), Style::spaceSm);
   }
@@ -351,7 +347,7 @@ namespace filemanager {
     return x + std::max(0.0F, m_leftGutter);
   }
 
-  std::optional<FileColumn> FileListHeaderController::columnAt(float x) const {
+  std::optional<ViewColumn> FileListHeaderController::columnAt(float x) const {
     const float local = x - stripOrigin();
     if (m_gridMode || local < 0 || local >= availableWidth())
       return std::nullopt;
@@ -385,7 +381,7 @@ namespace filemanager {
     return m_header && !m_gridMode && m_header->containsScenePoint(x, y);
   }
 
-  void FileListHeaderController::revealColumn(FileColumn column) {
+  void FileListHeaderController::revealColumn(ViewColumn column) {
     if (m_gridMode || !std::ranges::contains(m_visibleColumns, column))
       return;
     const auto bounds =
@@ -424,7 +420,7 @@ namespace filemanager {
       m_horizontalTrack->setParticipatesInLayout(overflow);
     }
     for (const auto column : m_visibleColumns) {
-      auto* header = m_headers[columnIndex(column)];
+      auto* header = m_headers[viewColumnIndex(column)];
       header->setMinWidth(widths[column]);
       header->setMaxWidth(widths[column]);
       const float inset = columnTextInset(column);
@@ -465,15 +461,15 @@ namespace filemanager {
       const auto bounds =
           listColumnBounds(column, m_listColumns, m_visibleColumns, Style::spaceSm, 0.0F, m_sidePadding);
       const auto edge = bounds.right + (column == m_visibleColumns.back() ? 0.0F : Style::spaceSm * 0.5F);
-      m_markers[columnIndex(column)]->setPosition(edge - 1.0F, (m_header->height() - 20.0F) * 0.5F);
+      m_markers[viewColumnIndex(column)]->setPosition(edge - 1.0F, (m_header->height() - 20.0F) * 0.5F);
     }
   }
 
-  FileColumns FileListHeaderController::previewColumnWidths() const {
+  ViewColumns FileListHeaderController::previewColumnWidths() const {
     auto widths = m_preferredColumns;
     if (m_resizingColumn && !m_dividerPress && m_listColumns[*m_resizingColumn] != m_columnStart[*m_resizingColumn]) {
-      if (widths[FileColumn::Name] == 0.0F)
-        widths[FileColumn::Name] = m_columnStart[FileColumn::Name];
+      if (widths[ViewColumn::Name] == 0.0F)
+        widths[ViewColumn::Name] = m_columnStart[ViewColumn::Name];
       widths[*m_resizingColumn] = m_listColumns[*m_resizingColumn];
     }
     return widths;
@@ -488,10 +484,10 @@ namespace filemanager {
     }
   }
 
-  void FileListHeaderController::requestFit(std::optional<FileColumn> column) {
+  void FileListHeaderController::requestFit(std::optional<ViewColumn> column) {
     if (m_gridMode)
       return;
-    m_pendingFit = column ? std::vector<FileColumn>{*column} : m_visibleColumns;
+    m_pendingFit = column ? std::vector<ViewColumn>{*column} : m_visibleColumns;
     if (m_callbacks.onRequestLayout)
       m_callbacks.onRequestLayout();
   }
@@ -500,8 +496,8 @@ namespace filemanager {
     if (m_pendingFit.empty() || m_gridMode || !m_callbacks.measureColumn)
       return;
     const auto columns = std::exchange(m_pendingFit, {});
-    if (m_preferredColumns[FileColumn::Name] == 0.0F)
-      m_preferredColumns[FileColumn::Name] = m_listColumns[FileColumn::Name];
+    if (m_preferredColumns[ViewColumn::Name] == 0.0F)
+      m_preferredColumns[ViewColumn::Name] = m_listColumns[ViewColumn::Name];
     for (const auto column : columns) {
       if (!std::ranges::contains(m_visibleColumns, column))
         continue;
@@ -530,16 +526,16 @@ namespace filemanager {
     const auto resize = m_resizingColumn;
     m_dividerPress.reset();
     m_resizingColumn.reset();
-    if (resize && m_markers[columnIndex(*resize)])
-      m_markers[columnIndex(*resize)]->setColor(colorSpecFromRole(ColorRole::Primary, kResizeMarkerIdleOpacity));
-    if (m_hoverBoundary && m_markers[columnIndex(*m_hoverBoundary)])
-      m_markers[columnIndex(*m_hoverBoundary)]->setColor(
+    if (resize && m_markers[viewColumnIndex(*resize)])
+      m_markers[viewColumnIndex(*resize)]->setColor(colorSpecFromRole(ColorRole::Primary, kResizeMarkerIdleOpacity));
+    if (m_hoverBoundary && m_markers[viewColumnIndex(*m_hoverBoundary)])
+      m_markers[viewColumnIndex(*m_hoverBoundary)]->setColor(
           colorSpecFromRole(ColorRole::Primary, kResizeMarkerIdleOpacity)
       );
     m_hoverBoundary.reset();
     if (m_columnDrag) {
-      if (m_headers[columnIndex(m_columnDrag->column)])
-        m_headers[columnIndex(m_columnDrag->column)]->setBorder(clearColorSpec(), 0.0F);
+      if (m_headers[viewColumnIndex(m_columnDrag->column)])
+        m_headers[viewColumnIndex(m_columnDrag->column)]->setBorder(clearColorSpec(), 0.0F);
       if (m_dropMarker)
         m_dropMarker->setVisible(false);
       m_columnDrag.reset();
@@ -632,7 +628,7 @@ namespace filemanager {
         if (!drag.destination) {
           m_dispatcher.cancelPointerCapture();
           m_dispatcher.pointerLeave();
-          m_headers[columnIndex(drag.column)]->setBorder(
+          m_headers[viewColumnIndex(drag.column)]->setBorder(
               colorSpecFromRole(ColorRole::Primary, kDraggedColumnBorderOpacity), 1.0F
           );
         }
@@ -663,7 +659,7 @@ namespace filemanager {
       return false;
     }
 
-    std::optional<FileColumn> boundary;
+    std::optional<ViewColumn> boundary;
     if (inHeader) {
       for (const auto column : m_visibleColumns) {
         const auto bounds =
@@ -682,12 +678,14 @@ namespace filemanager {
     }
     if ((motion || leave || event.type == PointerEvent::Type::Enter) && m_hoverBoundary != boundary) {
       if (m_hoverBoundary)
-        m_markers[columnIndex(*m_hoverBoundary)]->setColor(
+        m_markers[viewColumnIndex(*m_hoverBoundary)]->setColor(
             colorSpecFromRole(ColorRole::Primary, kResizeMarkerIdleOpacity)
         );
       m_hoverBoundary = boundary;
       if (boundary)
-        m_markers[columnIndex(*boundary)]->setColor(colorSpecFromRole(ColorRole::Primary, kResizeMarkerHoveredOpacity));
+        m_markers[viewColumnIndex(*boundary)]->setColor(
+            colorSpecFromRole(ColorRole::Primary, kResizeMarkerHoveredOpacity)
+        );
       if (m_callbacks.onRequestRedraw)
         m_callbacks.onRequestRedraw();
     }
@@ -706,7 +704,7 @@ namespace filemanager {
       m_resizingColumn = boundary;
       m_dragX = x;
       m_columnStart = m_listColumns;
-      m_markers[columnIndex(*boundary)]->setColor(colorSpecFromRole(ColorRole::Primary));
+      m_markers[viewColumnIndex(*boundary)]->setColor(colorSpecFromRole(ColorRole::Primary));
       return true;
     }
     if (boundary && (motion || event.type == PointerEvent::Type::Enter)) {

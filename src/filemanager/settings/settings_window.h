@@ -45,12 +45,11 @@ namespace filemanager {
       std::function<void(std::optional<CustomSearch>)> onEditCustomSearch;
       std::function<void(std::function<void(std::string)>)> onInspectThumbnailCache;
       std::function<void()> onClearThumbnailCache;
+      std::function<void()> onClearMetadataCache;
       std::function<bool(const std::filesystem::path&, std::string&)> onExportTheme;
       std::function<void(std::string, Color, std::function<void(Color)>)> onPickColor;
       std::function<bool()> onClearRecentHistory;
       std::function<bool()> onClearSearchHistory;
-      std::function<std::optional<std::pair<std::string, FileColumns>>()> currentFolderWidths;
-      std::function<void(std::string_view)> applyFolderWidths;
       std::function<void(ToplevelSurface*, external_tools::Tool, IntegrationDialogController::Save)> editCustomTool;
       std::function<void(ToplevelSurface*, IntegrationDialogController::Save)> manageAssociations;
       std::function<void(ToplevelSurface*, std::optional<std::string>, IntegrationDialogController::Save)>
@@ -81,7 +80,6 @@ namespace filemanager {
 
     void updateTheme();
     void onPreferencesReloaded();
-    void onFolderViewChanged();
 
     void selectCategory(SettingsCategory category);
     [[nodiscard]] SettingsCategory selectedCategory() const noexcept { return m_selectedCategory; }
@@ -140,6 +138,8 @@ namespace filemanager {
     SettingsCategory m_selectedCategory = SettingsCategory::General;
     bool m_modifiedOnly = false;
     ShortcutEditorState m_shortcutEditor;
+    std::set<std::string_view> m_expandedColumnCategories;
+    std::set<std::string_view> m_expandedSearchColumnCategories;
     bool m_confirmingPageReset = false;
     bool m_confirmingGlobalReset = false;
     bool m_contentDirty = true;

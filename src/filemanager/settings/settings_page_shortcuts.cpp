@@ -215,9 +215,7 @@ namespace filemanager {
             any && (query.empty() ? state.expanded[group.title] : !searchCollapsed->contains(group.title));
         group.header->setVisible(any);
         group.header->setParticipatesInLayout(any);
-        group.body->setVisible(open);
-        group.body->setParticipatesInLayout(open);
-        group.toggle->setGlyph(open ? "chevron-down" : "chevron-right");
+        ExpandableSettingsCategory::setExpanded(*group.toggle, *group.body, open);
       }
     };
     card->addChild(
@@ -274,30 +272,16 @@ namespace filemanager {
       if (group == groups->end()) {
         const std::string category(action.category);
         auto header = tableRow();
-        Button* toggle = nullptr;
-        header->addChild(
-            ui::button({
-                .out = &toggle,
-                .text = category,
-                .glyph = "chevron-right",
-                .fontSize = Style::fontSizeCaption * ctx.scale,
-                .glyphSize = 14.0F * ctx.scale,
-                .controlHeight = 28.0F * ctx.scale,
-                .contentAlign = ButtonContentAlign::Start,
-                .variant = ButtonVariant::Ghost,
-                .paddingH = Style::spaceXs * ctx.scale,
-                .flexGrow = 1.0F,
-                .onClick =
-                    [&state, category, filter, searchCollapsed] {
-                      if (StringUtils::trim(state.query).empty())
-                        state.expanded[category] = !state.expanded[category];
-                      else if (!searchCollapsed->erase(category))
-                        searchCollapsed->insert(category);
-                      filter();
-                    },
-                .configure = [](Button& section) { section.label()->setFontWeight(FontWeight::Bold); },
-            })
-        );
+        auto expandable = makeExpandableSettingsCategory(category, ctx.scale);
+        auto* toggle = expandable.toggle.get();
+        toggle->setOnClick([&state, category, filter, searchCollapsed] {
+          if (StringUtils::trim(state.query).empty())
+            state.expanded[category] = !state.expanded[category];
+          else if (!searchCollapsed->erase(category))
+            searchCollapsed->insert(category);
+          filter();
+        });
+        header->addChild(std::move(expandable.toggle));
         const bool changed = std::ranges::any_of(ctx.settings.shortcutActions(), [&](const auto& other) {
           return other.category == category && overrides.contains(other.id);
         });
@@ -309,11 +293,10 @@ namespace filemanager {
               }
           ));
         }
-        auto body = ui::column({.align = FlexAlign::Stretch, .gap = Style::spaceXs * ctx.scale});
-        groups->push_back({header.get(), body.get(), toggle, category, {}});
+        groups->push_back({header.get(), expandable.content.get(), toggle, category, {}});
         group = std::prev(groups->end());
         tableBody->addChild(std::move(header));
-        tableBody->addChild(std::move(body));
+        tableBody->addChild(std::move(expandable.content));
       }
 
       auto row = ui::column({.align = FlexAlign::Stretch, .gap = Style::spaceXs * ctx.scale});

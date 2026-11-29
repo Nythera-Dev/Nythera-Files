@@ -7,6 +7,7 @@
 
 #include <fstream>
 #include <linux/input-event-codes.h>
+#include <thread>
 
 class ContextMenuPopupTestAccess {
 public:
@@ -178,11 +179,13 @@ public:
     const auto sibling = manager.openFolderInNewTab(root, false);
     TEST_CHECK(manager.m_settings.reset({"files", "auto_save_folder_view"}));
     TEST_CHECK(manager.m_settings.autoSaveFolderView());
+    const auto configuredFolders = manager.m_settings.folderViewOverrides();
     const auto savedGlobalWidths = manager.m_settings.loadDirectoryView().widths.widths;
-    manager.m_listHeader.m_preferredColumns[filemanager::FileColumn::Size] = 217.0F;
+    manager.m_listHeader.m_preferredColumns[filemanager::ViewColumn::Size] = 217.0F;
     manager.m_listHeader.saveWidths();
-    TEST_CHECK(manager.m_settings.loadDirectoryView(root.string()).widths[filemanager::FileColumn::Size] == 217.0F);
-    TEST_CHECK(manager.m_tabs.findTab(sibling)->viewState.widths[filemanager::FileColumn::Size] == 217.0F);
+    TEST_CHECK(manager.directoryViewForPath(root).widths[filemanager::ViewColumn::Size] == 217.0F);
+    TEST_CHECK(manager.m_settings.folderViewOverrides() == configuredFolders);
+    TEST_CHECK(manager.m_tabs.findTab(sibling)->viewState.widths[filemanager::ViewColumn::Size] == 217.0F);
     TEST_CHECK(manager.m_settings.loadDirectoryView().widths.widths == savedGlobalWidths);
     VirtualGridView scaleGrid;
     manager.m_listHeader.attachGrid(&scaleGrid);
@@ -211,6 +214,46 @@ public:
     TEST_CHECK(manager.m_tabs.findTab(sibling)->viewState == filemanager::TabViewState{});
     manager.m_listHeader.attachGrid(nullptr);
   }
+  static void verifyMetadataSort(FileManager& manager, const std::filesystem::path& root) {
+    using namespace std::chrono_literals;
+    using namespace nythera::metadata;
+    const auto first = root / "a-many.txt";
+    const auto second = root / "b-few.txt";
+
+    auto& session = manager.activeSession();
+    session.entries() = {
+        FileEntry{.name = first.filename(), .absPath = first, .type = "text/plain"},
+        FileEntry{.name = second.filename(), .absPath = second, .type = "text/plain"},
+    };
+    const auto field = filemanager::viewSortField(filemanager::ViewColumn::Words);
+    manager.setSortField(field);
+    if (manager.m_listHeader.sortOrder() == FileDialogSortOrder::Descending)
+      manager.m_listHeader.toggleSortOrder();
+    TEST_CHECK(session.entries().front().absPath == first);
+    manager.m_columnMetadata.m_plan = filemanager::ColumnMetadataController::Plan{
+        .tab = manager.m_tabs.activeTabId(),
+        .revision = session.metadataRevision(),
+        .scope = Scope::Local,
+        .persistent = false,
+        .prefetch = false,
+        .count = session.entries().size(),
+        .visible = {{0, first}},
+        .sort = Role::Words,
+    };
+    manager.m_columnMetadata.request();
+    const auto until = std::chrono::steady_clock::now() + 4s;
+    while (session.entries().front().absPath != second && std::chrono::steady_clock::now() < until) {
+      manager.m_columnMetadata.dispatch();
+      while (g_main_context_iteration(nullptr, false)) {
+      }
+      std::this_thread::sleep_for(2ms);
+    }
+    TEST_CHECK(session.entries().front().absPath == second);
+    const auto* metadata = session.columnMetadata(second);
+    TEST_CHECK(metadata && std::get<std::int64_t>(metadata->at(Role::Words)) == 2);
+    manager.m_columnMetadata.reset();
+  }
+
   static void verifyRestored(const FileManager& m) {
     TEST_CHECK(
         m.m_listHeader.m_sortField == FileDialogSortField::Size
@@ -238,5 +281,11 @@ int main() {
       FileManagerTestAccess::verifyAutoSaveAndReset(restored, filesDir);
       FileManagerTestAccess::verifyManualPreferences(restored, env.config() / "nythera/files/config.toml");
     }
+    const auto metadataDir = env.work() / "metadata";
+    TEST_CHECK(std::filesystem::create_directory(metadataDir));
+    std::ofstream(metadataDir / "a-many.txt") << "one two three four five six seven eight nine ten";
+    std::ofstream(metadataDir / "b-few.txt") << "one two";
+    FileManager metadataManager(metadataDir.string());
+    FileManagerTestAccess::verifyMetadataSort(metadataManager, metadataDir);
   });
 }

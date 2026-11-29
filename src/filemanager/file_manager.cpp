@@ -13,7 +13,6 @@
 #include "filemanager/byte_size_format.h"
 #include "filemanager/file_archive_actions.h"
 #include "filemanager/file_breadcrumbs.h"
-#include "filemanager/file_columns.h"
 #include "filemanager/file_creation.h"
 #include "filemanager/file_interaction.h"
 #include "filemanager/file_list_columns.h"
@@ -25,6 +24,7 @@
 #include "filemanager/permanent_delete_prompt.h"
 #include "filemanager/property_operations.h"
 #include "filemanager/startup_path.h"
+#include "filemanager/view_columns.h"
 #include "filemanager/wastebin_fallback.h"
 #include "filemanager/wastebin_operations.h"
 #include "i18n/i18n_service.h"
@@ -99,8 +99,8 @@ namespace {
 
   using namespace filemanager::menu_id;
 
-  using filemanager::columnIndex;
-  using filemanager::FileColumn;
+  using filemanager::ViewColumn;
+  using filemanager::viewColumnIndex;
 
   FileManager* g_activeInputHooksOwner = nullptr;
 
@@ -234,8 +234,13 @@ public:
       auto& row = static_cast<FileEntryRow&>(tile);
       row.setAllowThumbnailsAndMetadata(allowThumbnails);
       row.setManageThumbnail(manageThumbnail);
-      row.setDisplayFormat(m_owner.m_settings.displayFormat());
-      row.setColumns(m_owner.m_listHeader.visibleColumns(), m_owner.m_listHeader.listColumns());
+      const auto displayFormat = m_owner.m_settings.displayFormat();
+      row.setDisplayFormat(displayFormat);
+      row.setColumns(
+          filemanager::fileRowCells(
+              session, entry, m_owner.m_listHeader.visibleColumns(), m_owner.m_listHeader.listColumns(), displayFormat
+          )
+      );
       row.setColumnSidePadding(m_owner.m_listHeader.sidePadding());
       const auto folderItems = m_owner.m_settings.showFolderItemCount() ? session.folderItemCount(entry) : std::nullopt;
       row.bind(
@@ -243,7 +248,7 @@ public:
           folderItems, cut, protectedThumbnail, itemFocused
       );
       if (!location.empty()
-          && m_owner.m_listHeader.columnLayout().visible[columnIndex(filemanager::kSearchLocationSlot)])
+          && m_owner.m_listHeader.columnLayout().visible[viewColumnIndex(filemanager::kSearchViewLocationSlot)])
         row.setSearchLocation(location);
       row.setColumnViewport(
           *m_renderer, std::max(tile.width(), m_owner.m_listHeader.contentWidth()), m_owner.m_listHeader.scrollOffset()
@@ -472,7 +477,7 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
       .isSizeColumnVisible =
           [this] {
             return m_settings.showFolderItemCount()
-                && m_listHeader.columnLayout().visible[columnIndex(FileColumn::Size)];
+                && m_listHeader.columnLayout().visible[viewColumnIndex(ViewColumn::Size)];
           },
       .isRenaming =
           [this](filemanager::TabId tabId) { return tabId == m_tabs.activeTabId() && m_renamePath.has_value(); },
@@ -578,7 +583,9 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
           },
       .onActiveMonitorQueryCompleted =
           [this](filemanager::BrowserTab& active) {
-            if (active.pendingPasteRevealPath && m_surface)
+            if (m_columnMetadata.needsRefresh(active.session) && m_grid)
+              m_grid->notifyDataChanged();
+            if ((active.pendingPasteRevealPath || m_columnMetadata.needsRefresh(active.session)) && m_surface)
               m_surface->requestLayout();
           },
       .onActiveStatus =
@@ -902,7 +909,7 @@ FileManager::FileManager(StartupOptions options)
                   [this](const filemanager::Place& place) {
                     if (!m_propertiesWindow)
                       m_propertiesWindow = std::make_unique<PropertiesWindow>(
-                          m_wayland, m_renderContext, m_settings, m_runtimeState, m_operations,
+                          m_wayland, m_renderContext, m_settings, m_runtimeState, m_operations, m_pickerThumbnails,
                           [this](std::string text) {
                             writeDesktopClipboard(std::move(text), "text/plain;charset=utf-8");
                           }
@@ -1258,7 +1265,7 @@ void FileManager::beginRenamePath(const std::filesystem::path& path) {
   m_selection.clearTypeahead();
   m_grid->setSelectedIndex(index, false);
   m_grid->scrollToIndex(index);
-  m_listHeader.revealColumn(FileColumn::Name);
+  m_listHeader.revealColumn(ViewColumn::Name);
   m_renamePath = path;
   const auto stablePath = path.string();
   InputArea* editor = m_grid->beginInlineEdit(
@@ -1408,6 +1415,7 @@ void FileManager::uninstallInputHooks() {
 }
 
 FileManager::~FileManager() {
+  m_columnMetadata.reset();
   *m_alive = false;
   m_wastebinMaintenance.shutdown();
   uninstallInputHooks();
@@ -1640,6 +1648,8 @@ int FileManager::run() {
       m_surface->requestUpdate();
     if (m_quickLookOpen)
       m_modalDialog.requestLayout();
+    if (m_propertiesWindow)
+      m_propertiesWindow->requestThumbnailUpdate();
   });
 
   m_pickerHosts.registerHost(
@@ -2117,6 +2127,7 @@ filemanager::SettingsWindow& FileManager::settingsWindow() {
                                   ) { m_customSearches.editCustomSearch(std::move(profile)); },
             .onInspectThumbnailCache = [this](auto onResult) { inspectThumbnailCache(false, std::move(onResult)); },
             .onClearThumbnailCache = [this] { inspectThumbnailCache(true); },
+            .onClearMetadataCache = [this] { m_columnMetadata.clearCache(); },
             .onExportTheme =
                 [this](const auto& path, std::string& error) { return m_appearance.exportTheme(path, error); },
             .onPickColor = [this](
@@ -2133,28 +2144,6 @@ filemanager::SettingsWindow& FileManager::settingsWindow() {
                 },
             .onClearSearchHistory =
                 [this] { return m_searchHistory.update([](auto& store) { return store.clear(); }); },
-            .currentFolderWidths = [this]() -> std::optional<std::pair<std::string, filemanager::FileColumns>> {
-              const auto& tab = activeTab();
-              if (tab.session.search().active())
-                return std::nullopt;
-              auto id = filemanager::FileManagerSettings::folderViewId(m_settings.preferences(), tab.viewDirectory());
-              if (id.empty())
-                return std::nullopt;
-              return std::pair{std::move(id), m_listHeader.previewColumnWidths()};
-            },
-            .applyFolderWidths =
-                [this](std::string_view id) {
-                  auto& tab = activeTab();
-                  if (tab.session.search().active()
-                      || filemanager::FileManagerSettings::folderViewId(m_settings.preferences(), tab.viewDirectory())
-                          != id)
-                    return;
-                  const auto widths = m_settings.loadDirectoryView(id).widths;
-                  if (!filemanager::sameViewField(tab.viewState.widths, widths)) {
-                    tab.viewState.widths = widths;
-                    applyActiveView();
-                  }
-                },
             .editCustomTool = [this](
                                   auto* parent, auto tool, auto save
                               ) { m_integrationDialogs.editCustomTool(parent, tool, std::move(save)); },
@@ -2203,7 +2192,7 @@ void FileManager::openProperties(const std::filesystem::path& path) {
   }
   if (!m_propertiesWindow)
     m_propertiesWindow = std::make_unique<PropertiesWindow>(
-        m_wayland, m_renderContext, m_settings, m_runtimeState, m_operations,
+        m_wayland, m_renderContext, m_settings, m_runtimeState, m_operations, m_pickerThumbnails,
         [this](std::string text) { writeDesktopClipboard(std::move(text), "text/plain;charset=utf-8"); }
     );
   PropertiesWindow::AdministratorTab administrator;
@@ -2334,6 +2323,19 @@ void FileManager::applyFilesPreferences(const toml::table& previous) {
     m_menus.loadInitialPreference();
     m_menus.syncResponsiveMenuBar(m_lastHeaderWidth);
   }
+  if (m_propertiesWindow && (changed("metadata_scope") || changed("metadata_cache")))
+    m_propertiesWindow->refreshExtendedMetadata();
+  if (m_propertiesWindow && (changed("thumbnail_policy") || changed("thumbnail_max_file_mib")))
+    m_propertiesWindow->requestThumbnailUpdate();
+  if (changed("metadata_scope") || changed("metadata_cache") || changed("metadata_prefetch")) {
+    m_columnMetadata.reset();
+    for (const auto& tab : m_tabs.tabs())
+      tab->session.clearColumnMetadata();
+    if (m_grid)
+      m_grid->notifyDataChanged();
+    if (m_surface)
+      m_surface->requestLayout();
+  }
   if (changed("thumbnail_max_file_mib") || changed("thumbnail_cache_mib"))
     applyThumbnailLimits();
   if (changed("preview_mode") || changed("thumbnail_policy") || changed("thumbnail_max_file_mib")) {
@@ -2413,7 +2415,11 @@ filemanager::TabViewState FileManager::directoryViewForPath(const std::filesyste
     return m_settings.loadDirectoryView();
   std::error_code error;
   const auto absolute = std::filesystem::absolute(path, error);
-  return filemanager::FileManagerSettings::resolveDirectoryView(m_settings.preferences(), error ? path : absolute);
+  const auto directory = error ? path : absolute;
+  return filemanager::FileManagerSettings::resolveDirectoryView(
+      m_settings.preferences(), directory,
+      m_settings.autoSaveFolderView() ? m_runtimeState.loadFolderView(directory) : toml::table{}
+  );
 }
 
 void FileManager::applyFileViewPreferences(const toml::table& previous, bool resetActiveFolder) {
@@ -2421,7 +2427,7 @@ void FileManager::applyFileViewPreferences(const toml::table& previous, bool res
   const auto& current = m_settings.preferences();
   const auto changed = [&](std::string_view key) { return previous["files"][key] != current["files"][key]; };
 
-  bool directoryChanged = changed("view_scale") || changed("folder_views");
+  bool directoryChanged = changed("view_scale") || changed("folder_views") || changed("auto_save_folder_view");
   filemanager::visitDirectoryViewFields([&](auto key, auto) { directoryChanged |= changed(key); });
   bool searchChanged = changed("search_view_scale");
   filemanager::visitSearchViewFields([&](auto key, auto) {
@@ -2443,6 +2449,7 @@ void FileManager::applyFileViewPreferences(const toml::table& previous, bool res
   bool updateActiveView = false;
   bool activeVisibilityChanged = false;
   bool activeSortingChanged = false;
+  const auto resetPath = resetActiveFolder ? activeTab().viewDirectory() : std::filesystem::path{};
   for (const auto& tab : m_tabs.tabs()) {
     auto& searchState = tab->searchViewState;
     const bool searching = tab->session.search().active();
@@ -2474,15 +2481,23 @@ void FileManager::applyFileViewPreferences(const toml::table& previous, bool res
       tab->applySearchViewOptions();
     const auto before = tab->viewState;
     auto& state = tab->viewState;
-    if (active && resetActiveFolder) {
+    if (!resetPath.empty() && tab->viewDirectory() == resetPath) {
       state = directoryViewForPath(tab->viewDirectory());
     } else if (directoryChanged) {
       const auto path = tab->viewDirectory();
-      const auto oldDefaults = FileManagerSettings::resolveDirectoryView(previous, path);
-      const auto newDefaults = FileManagerSettings::resolveDirectoryView(current, path);
+      const auto remembered = m_runtimeState.loadFolderView(path);
+      const auto oldDefaults = FileManagerSettings::resolveDirectoryView(
+          previous, path, previous["files"]["auto_save_folder_view"].value_or(true) ? remembered : toml::table{}
+      );
+      const auto newDefaults = FileManagerSettings::resolveDirectoryView(
+          current, path, m_settings.autoSaveFolderView() ? remembered : toml::table{}
+      );
+      const auto oldExplicit = FileManagerSettings::resolveDirectoryView(previous, path);
+      const auto newExplicit = FileManagerSettings::resolveDirectoryView(current, path);
       filemanager::visitDirectoryViewFields([&](auto, auto member) {
         // Update per-field defaults, even when other fields have temporary edits.
-        if (!filemanager::sameViewField(oldDefaults.*member, newDefaults.*member))
+        if (!filemanager::sameViewField(oldDefaults.*member, newDefaults.*member)
+            || !filemanager::sameViewField(oldExplicit.*member, newExplicit.*member))
           state.*member = newDefaults.*member;
       });
     }
@@ -2548,18 +2563,30 @@ void FileManager::persistFileViewState() {
   (state.gridMode ? state.gridScale : state.viewScale) = m_listHeader.viewScale();
   state.columns = m_listHeader.columnLayout();
   state.widths = m_listHeader.preferredColumns();
-  if (m_settingsWindow && !filemanager::sameViewField(previous.widths, state.widths))
-    m_settingsWindow->onFolderViewChanged();
   if (previous == state || !m_settings.autoSaveFolderView() || tab.viewDirectory().empty())
     return;
-  const auto preferences = m_settings.preferences();
-  if (!m_settings.saveInPlaceFolderView(tab.viewDirectory(), state, previous)) {
-    setStatus("Unable to save folder view preferences");
+  const auto path = tab.viewDirectory();
+  if (!m_runtimeState.saveFolderView(path, filemanager::FileManagerSettings::directoryViewPatch(state, previous))) {
+    setStatus("Unable to remember folder view");
     return;
   }
-  applyFileViewPreferences(preferences);
-  if (m_settingsWindow)
-    m_settingsWindow->onPreferencesReloaded();
+  const auto resolved = directoryViewForPath(path);
+  for (const auto& other : m_tabs.tabs()) {
+    if (other.get() == &tab || other->viewDirectory() != path)
+      continue;
+    const auto before = other->viewState;
+    filemanager::visitDirectoryViewFields([&](auto, auto member) {
+      if (!filemanager::sameViewField(state.*member, previous.*member))
+        other->viewState.*member = resolved.*member;
+    });
+    if (!other->session.search().active())
+      other->applyBrowsingViewOptions();
+    other->needsRefresh |= before.showHidden != other->viewState.showHidden
+        || before.sortField != other->viewState.sortField
+        || before.sortOrder != other->viewState.sortOrder
+        || before.foldersFirst != other->viewState.foldersFirst
+        || before.hiddenLast != other->viewState.hiddenLast;
+  }
 }
 
 void FileManager::saveCurrentFolderView(bool reset) {
@@ -2576,6 +2603,10 @@ void FileManager::saveCurrentFolderView(bool reset) {
   const bool ok = reset ? m_settings.resetFolderView(id) : m_settings.saveDirectoryView(id, tab.viewState, defaults);
   if (!ok) {
     setStatus(m_settings.lastSaveError());
+    return;
+  }
+  if (reset && !m_runtimeState.resetFolderView(path)) {
+    setStatus("Unable to reset remembered folder view");
     return;
   }
   applyFileViewPreferences(preferences, reset);
@@ -3298,8 +3329,6 @@ void FileManager::applyActiveView() {
   else
     tab.applyBrowsingViewOptions();
   m_listHeader.applyTabViewState(state, search);
-  if (m_settingsWindow)
-    m_settingsWindow->onFolderViewChanged();
   if (m_grid) {
     m_grid->bindScrollState(&tab.displayedScrollState());
     if (geometryChanged)
@@ -3804,6 +3833,10 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     UiPhaseScope layoutPhase(UiPhase::Layout);
     updateSearchThumbnails(renderer);
     updateSearchFolderCounts();
+    const std::span<const filemanager::ViewColumn> metadataColumns = m_listHeader.gridMode()
+        ? std::span<const filemanager::ViewColumn>{}
+        : std::span<const filemanager::ViewColumn>(m_listHeader.visibleColumns());
+    m_columnMetadata.update(m_grid, metadataColumns, m_listHeader.sortOrder());
     renderPreviewPane(renderer);
   }
   if (m_transfers.refreshDropTargetAfterScroll() && (m_transfers.isDraggingFiles() || m_transfers.hasDragPreview())) {

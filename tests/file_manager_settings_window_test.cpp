@@ -1,7 +1,6 @@
 #include "config/config_service.h"
 #include "core/input/keybind_matcher.h"
 #include "filemanager/dialogs/help_dialog.h"
-#include "filemanager/file_columns.h"
 #include "filemanager/file_list_columns.h"
 #include "filemanager/file_manager.h"
 #include "filemanager/file_manager_settings.h"
@@ -10,6 +9,7 @@
 #include "filemanager/settings/palette_colour_preference.h"
 #include "filemanager/settings/settings_category.h"
 #include "filemanager/settings/settings_window.h"
+#include "filemanager/view_columns.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
 #include "render/render_context.h"
@@ -620,7 +620,7 @@ public:
     };
     const auto divider = [&] {
       return filemanager::listColumnBounds(
-                 FileColumn::Size, header.listColumns(), header.visibleColumns(), Style::spaceSm, header.scrollOffset()
+                 ViewColumn::Size, header.listColumns(), header.visibleColumns(), Style::spaceSm, header.scrollOffset()
              )
                  .right
           + Style::spaceSm * 0.5F;
@@ -629,40 +629,42 @@ public:
     auto edge = divider();
     pointer(PointerEvent::Type::Button, edge, true, 100);
     pointer(PointerEvent::Type::Motion, edge + 241.F, false, 120);
-    TEST_CHECK(folderWidth(337));
-    TEST_CHECK(settings.folderViewOverrides().empty());
+    TEST_CHECK(!folderWidth(337));
     pointer(PointerEvent::Type::Button, edge + 241.F, false, 140);
-    TEST_CHECK(folderWidth(337));
-    TEST_CHECK(settings.folderViewOverrides().empty());
+    TEST_CHECK(!folderWidth(337) && settings.folderViewOverrides().empty());
+    TEST_CHECK(manager.m_runtimeState.loadFolderView(folder).empty());
 
-    // Make the new divider reachable after the first resize overflowed the viewport.
     headerNode->setSize(1000.F, filemanager::kFileListHeaderHeight);
     header.applyColumnWidths();
-
-    // A cancelled drag restores the committed temporary width in both views.
     edge = divider();
     pointer(PointerEvent::Type::Button, edge, true, 800);
     pointer(PointerEvent::Type::Motion, edge - 40.F, false, 820);
-    TEST_CHECK(folderWidth(297));
     pointer(PointerEvent::Type::Leave, 0.F, false, 840);
-    TEST_CHECK(folderWidth(337) && !folderWidth(297));
+    TEST_CHECK(header.preferredColumns()[ViewColumn::Size] == 337.F);
 
     TEST_CHECK(settings.setAutoSaveFolderView(true));
     edge = divider();
     pointer(PointerEvent::Type::Button, edge, true, 1500);
     pointer(PointerEvent::Type::Motion, edge - 60.F, false, 1520);
-    TEST_CHECK(folderWidth(277));
-    TEST_CHECK(settings.folderViewOverrides().empty());
+    TEST_CHECK(!folderWidth(277));
     pointer(PointerEvent::Type::Button, edge - 60.F, false, 1540);
-    TEST_CHECK(settings.loadDirectoryView(folder).widths[FileColumn::Size] == 277.F);
+    const auto globalWidth = static_cast<int>(global.widths[ViewColumn::Size]);
+    TEST_CHECK(settings.loadDirectoryView(folder).widths[ViewColumn::Size] == globalWidth);
+    TEST_CHECK(settings.folderViewOverrides().empty());
+    TEST_CHECK(manager.directoryViewForPath(folder).widths[ViewColumn::Size] == 277.F);
     TEST_CHECK(settings.loadDirectoryView() == global);
 
     TEST_CHECK(!widthControl(277, window));
-    const auto* control = folderWidth(277);
+    const auto beforeConfiguration = settings.loadDirectoryView(folder);
+    auto customWidths = beforeConfiguration;
+    customWidths.widths[ViewColumn::Name] = 240.F;
+    TEST_CHECK(settings.saveDirectoryView(folder, customWidths, beforeConfiguration));
+    child.onPreferencesReloaded();
+    const auto* control = folderWidth(globalWidth);
     TEST_CHECK(control && control->minValue() == 32);
     auto* field = dynamic_cast<Input*>(control->parent()->children()[1].get());
     const auto* unit = dynamic_cast<const Label*>(control->parent()->children()[2].get());
-    TEST_CHECK(field && field->value() == "277");
+    TEST_CHECK(field && field->value() == std::to_string(globalWidth));
     TEST_CHECK(unit && unit->text() == "px");
     TEST_CHECK(control->x() + control->width() < field->x() && field->x() + field->width() < unit->x());
     const auto submit = [](Input& input, std::string text) {
@@ -670,27 +672,27 @@ public:
       input.inputArea()->dispatchFocusLoss();
     };
     submit(*field, "10001");
-    TEST_CHECK(field->invalid() && settings.loadDirectoryView(folder).widths[FileColumn::Size] == 277.F);
+    TEST_CHECK(field->invalid() && settings.loadDirectoryView(folder).widths[ViewColumn::Size] == globalWidth);
     submit(*field, "10000");
-    TEST_CHECK(settings.loadDirectoryView(folder).widths[FileColumn::Size] == 10000.F);
+    TEST_CHECK(settings.loadDirectoryView(folder).widths[ViewColumn::Size] == 10000.F);
     control = folderWidth(10000);
     TEST_CHECK(control);
     auto* sliderInput = dynamic_cast<InputArea*>(control->children().back().get());
     TEST_CHECK(sliderInput);
     sliderInput->dispatchKey(XKB_KEY_Home, 0, 0, true);
-    TEST_CHECK(settings.loadDirectoryView(folder).widths[FileColumn::Size] == 32.F);
+    TEST_CHECK(settings.loadDirectoryView(folder).widths[ViewColumn::Size] == 32.F);
     TEST_CHECK(folderWidth(32));
-    const auto nameWidth = static_cast<int>(settings.loadDirectoryView(folder).widths[FileColumn::Name]);
+    const auto nameWidth = static_cast<int>(settings.loadDirectoryView(folder).widths[ViewColumn::Name]);
     control = folderWidth(nameWidth);
     TEST_CHECK(control && control->minValue() == 0);
     auto* nameField = dynamic_cast<Input*>(control->parent()->children()[1].get());
     TEST_CHECK(nameField);
     submit(*nameField, "0");
-    TEST_CHECK(settings.loadDirectoryView(folder).widths[FileColumn::Name] == 0.F);
+    TEST_CHECK(settings.loadDirectoryView(folder).widths[ViewColumn::Name] == 0.F);
     TEST_CHECK(settings.loadDirectoryView() == global);
 
     auto customGlobal = global;
-    customGlobal.widths[FileColumn::Size] = 197.F;
+    customGlobal.widths[ViewColumn::Size] = 197.F;
     TEST_CHECK(settings.saveDirectoryView({}, customGlobal, global));
     window.onPreferencesReloaded();
     const auto* globalSlider = widthControl(197, window);
@@ -698,8 +700,8 @@ public:
     auto* globalField = dynamic_cast<Input*>(globalSlider->parent()->children()[1].get());
     TEST_CHECK(globalField && globalField->value() == "197");
     submit(*globalField, "198");
-    TEST_CHECK(settings.loadDirectoryView().widths[FileColumn::Size] == 198.F);
-    TEST_CHECK(settings.loadDirectoryView(folder).widths[FileColumn::Size] == 32.F);
+    TEST_CHECK(settings.loadDirectoryView().widths[ViewColumn::Size] == 198.F);
+    TEST_CHECK(settings.loadDirectoryView(folder).widths[ViewColumn::Size] == 32.F);
   }
 
   static void runPaletteColourPreferenceTest() {
@@ -951,6 +953,107 @@ public:
     TEST_CHECK(saves == 4 && settings.shortcutOverrides().empty());
   }
 
+  static void runListColumnCategoryTest() {
+    const nythera::test::ScopedTestEnv env({.prefix = "files-column-categories"});
+    FileManager manager(env.work().string());
+    auto& window = manager.settingsWindow();
+    window.selectCategory(SettingsCategory::FilesAndFolders);
+    const auto folderId = env.work().string();
+    auto& folder = window.folderViewWindow({folderId, "Column test", env.work()});
+    StubRenderer renderer;
+    KeybindMatcher::setMatcher(KeybindAction::Validate, [](std::uint32_t sym, std::uint32_t mods) {
+      return sym == XKB_KEY_Return && mods == 0;
+    });
+    const auto restoreMatcher =
+        nythera::test::makeScopeExit([] { KeybindMatcher::setMatcher(KeybindAction::Validate, {}); });
+
+    const auto check = [&](SettingsWindow& editor, std::string_view id) {
+      const auto rebuild = [&] { editor.updateScene(renderer, 800, 680); };
+      const auto button = [&](std::string_view text) -> const Button* {
+        std::vector<const Button*> buttons;
+        collectNodes(editor.m_contentScroll, buttons);
+        const auto match = std::ranges::find_if(buttons, [text](const auto* candidate) {
+          return candidate->label() && candidate->label()->text() == text;
+        });
+        TEST_CHECK(match != buttons.end());
+        return *match;
+      };
+      const auto category = [&](std::string_view text) -> const Node* {
+        const auto* toggle = button(text);
+        const auto& children = toggle->parent()->children();
+        const auto element =
+            std::ranges::find_if(children, [toggle](const auto& child) { return child.get() == toggle; });
+        TEST_CHECK(element != children.end() && std::next(element) != children.end());
+        return std::next(element)->get();
+      };
+      const auto titleColumn = [&](const Node* container) -> const Toggle* {
+        std::vector<const Label*> labels;
+        collectNodes(container, labels);
+        const auto label = std::ranges::find_if(labels, [](const auto* item) { return item->text() == "Title"; });
+        TEST_CHECK(label != labels.end());
+        const Node* row = *label;
+        while (row && row != container) {
+          std::vector<const Toggle*> switches;
+          collectNodes(row, switches);
+          if (switches.size() == 1)
+            return switches.front();
+          row = row->parent();
+        }
+        TEST_CHECK(false);
+        return nullptr;
+      };
+      const auto activateToggle = [](const Toggle* toggle) {
+        auto* input = dynamic_cast<InputArea*>(toggle->children().back().get());
+        TEST_CHECK(input);
+        input->dispatchKey(XKB_KEY_Return, 0, 0, true);
+      };
+
+      rebuild();
+      for (const auto* label : {"General", "Documents", "Images", "Audio", "Video", "Other"}) {
+        const auto* body = category(label);
+        TEST_CHECK(!body->visible() && !body->participatesInLayout());
+      }
+      auto originalLayout = manager.m_settings.loadDirectoryView(id).columns;
+      const auto previous = originalLayout.displayed();
+      const auto* addCategory = button("Documents");
+      addCategory->inputArea()->dispatchKey(XKB_KEY_space, ' ', 0, true);
+      TEST_CHECK(category("Documents")->visible());
+      const auto* disabled = titleColumn(category("Documents"));
+      TEST_CHECK(!disabled->checked());
+      activateToggle(disabled);
+      TEST_CHECK(disabled->checked());
+      TEST_CHECK(!editor.m_statusIsError);
+      TEST_CHECK(manager.m_settings.loadDirectoryView(id).columns.visible[viewColumnIndex(ViewColumn::Title)]);
+      rebuild();
+
+      originalLayout.visible[viewColumnIndex(ViewColumn::Title)] = true;
+      auto withTitle = originalLayout.displayed();
+      TEST_CHECK(manager.m_settings.loadDirectoryView(id).columns.displayed() == withTitle);
+      TEST_CHECK(category("Documents")->visible());
+      const auto* enabled = titleColumn(editor.m_contentScroll);
+      TEST_CHECK(enabled->checked());
+      std::vector<const Toggle*> disabledRows;
+      collectNodes(category("Documents"), disabledRows);
+      TEST_CHECK(!std::ranges::contains(disabledRows, enabled));
+      std::vector<const Button*> reorder;
+      collectNodes(enabled->parent(), reorder);
+      TEST_CHECK(reorder.size() == 2);
+      reorder.front()->inputArea()->dispatchKey(XKB_KEY_space, ' ', 0, true);
+      rebuild();
+      const auto title = std::ranges::find(withTitle, ViewColumn::Title);
+      TEST_CHECK(title != withTitle.begin() && title != withTitle.end());
+      std::iter_swap(title, std::prev(title));
+      TEST_CHECK(manager.m_settings.loadDirectoryView(id).columns.displayed() == withTitle);
+      activateToggle(titleColumn(editor.m_contentScroll));
+      rebuild();
+      TEST_CHECK(manager.m_settings.loadDirectoryView(id).columns.displayed() == previous);
+      TEST_CHECK(category("Documents")->visible() && !titleColumn(category("Documents"))->checked());
+    };
+
+    check(window, {});
+    check(folder, folderId);
+  }
+
   static void runHelpMenuRetentionTest() {
     const auto helpEntries = HelpDialogController::menuEntries();
     TEST_CHECK(helpEntries.size() == 6);
@@ -970,5 +1073,8 @@ int main() {
   FileManagerTestAccess::runLiveFolderWidthTest();
   FileManagerTestAccess::runStage3BFilesAndFoldersPageTest();
   FileManagerTestAccess::runHelpMenuRetentionTest();
-  return nythera::test::runTest(FileManagerTestAccess::runShortcutEditorTest);
+  return nythera::test::runTest([] {
+    FileManagerTestAccess::runShortcutEditorTest();
+    FileManagerTestAccess::runListColumnCategoryTest();
+  });
 }

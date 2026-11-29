@@ -2,8 +2,8 @@
 
 #include "core/input/key_modifiers.h"
 #include "core/input/key_symbols.h"
-#include "filemanager/file_columns.h"
 #include "filemanager/menu_ids.h"
+#include "filemanager/view_columns.h"
 #include "util/string_utils.h"
 
 #include <stdexcept>
@@ -237,14 +237,15 @@ namespace filemanager::shortcuts {
           define("Menus & Help", "github", "Nythera Files on GitHub", Route::Help, kGitHub),
           define("Menus & Help", "about", "About Nythera Files", Route::Help, kAboutFiles),
       };
-      for (const auto& column : kFileColumns) {
+      for (const auto& column : kViewColumns) {
         const auto index = static_cast<int>(column);
-        const std::string label(kFileColumnLabels[columnIndex(column)]);
-        const std::string name = StringUtils::toLower(label);
+        const std::string label(kViewColumnLabels[viewColumnIndex(column)]);
+        auto name = StringUtils::toLower(label);
+        std::ranges::replace(name, ' ', '-');
         definitions.push_back(
             define("Columns", "fit-column-" + name, "Fit " + label + " Column", Route::View, kFirstFitColumn + index)
         );
-        if (column != FileColumn::Name)
+        if (column != ViewColumn::Name)
           definitions.push_back(define(
               "Columns", "show-column-" + name, "Show " + label + " Column", Route::View, kFirstColumnAction + index
           ));

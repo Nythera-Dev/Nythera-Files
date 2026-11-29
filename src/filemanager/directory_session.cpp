@@ -584,6 +584,7 @@ namespace filemanager {
     const FzfSearch backend{m_fzfExecutable, manual.value_or(m_selectedSearchMode), manual.has_value()};
     clearFolderCounts();
     const auto options = searchOptions();
+    clearColumnMetadata();
     m_search.edit(
         m_path, std::move(query), options.showHidden, fileOrder(true),
         [this](bool complete) {
@@ -674,6 +675,7 @@ namespace filemanager {
     }
     clearFolderCounts();
     m_enumerationCancellable = g_cancellable_new();
+    clearColumnMetadata();
     const auto generation = ++m_enumerationGeneration;
     m_pendingMonitorQueries = 0;
     m_loading = true;
@@ -944,8 +946,87 @@ namespace filemanager {
     };
   }
 
+  const MetadataValues* DirectorySession::columnMetadata(const std::filesystem::path& path) const {
+    const auto found = m_columnMetadata.find(path);
+    return found == m_columnMetadata.end() ? nullptr : &found->second;
+  }
+
+  void DirectorySession::setColumnMetadata(const std::filesystem::path& path, MetadataValues values) {
+    m_columnMetadata.insert_or_assign(path, std::move(values));
+  }
+
+  void DirectorySession::clearColumnMetadata() {
+    m_columnMetadata.clear();
+    ++m_metadataRevision;
+    cancelMetadataSort();
+  }
+
+  void DirectorySession::cancelMetadataSort() { ++m_metadataSortSerial; }
+
+  void DirectorySession::sortMetadata(std::function<bool()> canApply, std::function<void()> applied) {
+    struct Work {
+      DirectorySession* session;
+      std::weak_ptr<bool> alive;
+      std::uint64_t serial;
+      std::uint64_t revision;
+      FileSearchSession::Order order;
+      bool search;
+      std::vector<FileEntry> entries;
+      std::unordered_map<std::filesystem::path, MetadataValues> metadata;
+      std::function<bool()> canApply;
+      std::function<void()> applied;
+    };
+    const bool searching = m_search.active();
+    g_autoptr(GTask) task = g_task_new(
+        nullptr, nullptr,
+        [](GObject*, GAsyncResult* result, gpointer) {
+          auto* finished = G_TASK(result);
+          auto& work = *static_cast<Work*>(g_task_get_task_data(finished));
+          const auto alive = work.alive.lock();
+          if (!g_task_propagate_boolean(finished, nullptr) || !alive || !*alive)
+            return;
+          auto& session = *work.session;
+          if (session.m_metadataSortSerial != work.serial
+              || session.metadataRevision() != work.revision
+              || session.m_search.active() != work.search
+              || session.fileOrder(work.search) != work.order
+              || session.entries().size() != work.entries.size()
+              || !work.canApply())
+            return;
+          session.entries().swap(work.entries);
+          work.applied();
+        },
+        nullptr
+    );
+    g_task_set_priority(task, G_PRIORITY_DEFAULT_IDLE);
+    g_task_set_task_data(
+        task,
+        new Work{
+            this, m_alive, ++m_metadataSortSerial, m_metadataRevision, fileOrder(searching), searching, entries(),
+            m_columnMetadata, std::move(canApply), std::move(applied)
+        },
+        [](gpointer data) { delete static_cast<Work*>(data); }
+    );
+    g_task_run_in_thread(task, [](GTask* worker, gpointer, gpointer data, GCancellable*) {
+      auto& work = *static_cast<Work*>(data);
+      const auto lookup = [&](const auto& path) -> const MetadataValues* {
+        const auto found = work.metadata.find(path);
+        return found == work.metadata.end() ? nullptr : &found->second;
+      };
+      const auto order = work.order;
+      std::ranges::stable_sort(work.entries, [&](const FileEntry& lhs, const FileEntry& rhs) {
+        return fileEntryLess(
+            lhs, rhs, order.field, order.direction, order.foldersFirst, order.hiddenLast, lookup(lhs.absPath),
+            lookup(rhs.absPath)
+        );
+      });
+      g_task_return_boolean(worker, true);
+    });
+  }
+
   void DirectorySession::sortFileEntries(std::vector<FileEntry>& entries) {
     const auto order = fileOrder();
+    // Missing values use the existing deterministic fallback until the asynchronous sort can run.
     std::ranges::stable_sort(entries, [order](const FileEntry& lhs, const FileEntry& rhs) {
       return fileEntryLess(lhs, rhs, order.field, order.direction, order.foldersFirst, order.hiddenLast);
     });
@@ -1156,6 +1237,7 @@ namespace filemanager {
 
   void
   DirectorySession::queryMonitoredFile(const std::filesystem::path& path, const std::filesystem::path& replacedPath) {
+    clearColumnMetadata();
     ++m_pendingMonitorQueries;
     if (m_enumerationCancellable == nullptr)
       m_enumerationCancellable = g_cancellable_new();
@@ -1239,6 +1321,7 @@ namespace filemanager {
   void DirectorySession::removeMonitoredFile(const std::filesystem::path& path) {
     if (path.empty())
       return;
+    clearColumnMetadata();
     const auto oldSize = m_entries.size();
     std::erase_if(m_entries, [&path](const FileEntry& entry) { return entry.absPath == path; });
     if (oldSize == m_entries.size())

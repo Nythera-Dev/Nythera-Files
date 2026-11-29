@@ -128,6 +128,7 @@ _nythera_files_sources = files(
   'src/filemanager/search_content.cpp',
   'src/filemanager/fzf_search.cpp',
   'src/filemanager/file_manager_search.cpp',
+  'src/filemanager/column_metadata_controller.cpp',
   'src/filemanager/search_bar_controller.cpp',
   'src/filemanager/dialogs/custom_search_dialog_controller.cpp',
   'src/filemanager/dialogs/search_date_picker.cpp',
@@ -580,6 +581,11 @@ if build_tests
     sources: files('tests/file_manager_sort_test.cpp'), dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'])
   test('file_manager_sort', file_manager_sort_test_exe, timeout: 15)
+
+  properties_extended_metadata_test_exe = executable('properties_extended_metadata_test',
+    sources: files('tests/properties_extended_metadata_test.cpp'), dependencies: nythera_files_test_dep,
+    override_options: ['b_ndebug=false'])
+  test('properties_extended_metadata', properties_extended_metadata_test_exe, timeout: 10)
 
   property_scan_presentation_test_exe = executable('property_scan_presentation_test',
     sources: files('tests/property_scan_presentation_test.cpp'),

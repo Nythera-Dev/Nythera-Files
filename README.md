@@ -131,6 +131,23 @@ The freedesktop PNG cache lives at `$XDG_CACHE_HOME/thumbnails` or `~/.cache/thu
 
 Thumbnail providers and preview behaviour are adapted from [Luciole](https://github.com/noctalia-dev/luciole) under the [MIT licence](src/filemanager/preview/LICENSE.luciole).
 
+### Extended metadata
+
+Enable columns from the list header or **Settings → Files & Folders → Configure View**.
+Files reads enabled columns for visible rows and can prefetch one additional viewport. Sorting by an
+extracted field schedules the whole result set, with missing values ordered last in either direction.
+Document counts come from embedded properties where present, or are counted directly for plain text. Open the
+**Metadata** tab in Properties to read available extended fields for one item independently of the visible columns.
+The Properties header uses the file thumbnail when allowed by the thumbnail preferences.
+
+In **Settings → Files & Folders → Metadata**, choose Local Filesystems Only (default), All Filesystems
+or Never. The persistent cache and prefetch are enabled by default. Clear the SQLite cache from the
+same page. The cache lives at `$XDG_CACHE_HOME/nythera-files/metadata-v1.sqlite3` (under `~/.cache`
+when unset). It uses a 100 MiB target and evicts entries unused for 90 days. Archive-member and
+Administrator Mode listings do not extract extended metadata. GIO-only remote files may need a
+temporary local copy for content extraction, limited to 64 MiB. Native paths, including mounted
+network shares, are read directly when All Filesystems is selected.
+
 ## Appearance & Theming
 
 Nythera Files shares the same general design language as Nythera Shell: dark surfaces, crimson accents, subtle effects and custom branding.
@@ -153,7 +170,9 @@ Appearance can import or export a Nythera palette JSON file and apply colour ove
 
 Recent activity is stored separately in `$XDG_STATE_HOME/nythera/files/recent_activity.json`. Files records normal file opens and directory visits, excluding Administrator Mode and refreshes. Disabling recording hides Recent and preserves history. Clearing history removes file and visit records while retaining pins and exclusions.
 
-Files & Folders contains Configure View for global defaults and for individual folders. Standard folder entries follow the configured XDG user directories. When an XDG entry points to Home or is absent, Files recognises a conventional home symlink that resolves to a separate directory. Linked standard folders use the same override through the link and its target. Custom entries match one absolute folder path. Unspecified folder fields inherit the global values, and each view has separate list and grid scales. **Automatically save folder views** is enabled by default and saves in-place changes to the current folder. If you turn it off, use **View → Save Folder View** to keep those changes. Use **Configure** beside a folder to open its Configure View window. The active folder’s editor shows the latest column widths even when they are temporary. **View → Reset Folder View** removes the saved override and restores the inherited view.
+Files & Folders contains Configure View for global defaults and individual folders. Standard folders follow the configured XDG user directories. Linked standard folders use the same explicit configuration through the link and its target. Choose **Include subfolders** to let descendants inherit the properties configured for that folder. The nearest applicable configuration wins for each property, and a descendant can override individual properties.
+
+**Automatically save folder views** remembers browsing changes such as column widths, sorting and view mode in Files runtime state. Remembered changes apply to that folder only and stay out of the Folder Views settings list. Explicit folder configuration takes precedence. Use **View → Save Folder View** to save the current view as explicit configuration and **View → Reset Folder View** to clear saved view choices for that folder.
 
 **Integrations → Context Menus** has separate editors for file, folder, empty-area, Places and tab menus. Drag rows to reorder them, toggle actions to change their visibility, and add or remove separators. Context-menu custom actions appear in the file or folder editor according to their configured selection types. Use **Restore Defaults**, then **Save**, to reset a single menu. Saved layouts apply when a menu is next opened, and each action still follows the rules of the current selection and location.
 

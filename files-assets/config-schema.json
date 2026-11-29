@@ -183,7 +183,7 @@
         "sort_field": {
           "type": "int",
           "min": 0,
-          "max": 5,
+          "one_of": [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46],
           "default": 0,
           "category": "files_and_folders"
         },
@@ -217,6 +217,7 @@
         "list_column_layout": {
           "type": "csv_toggle_permutation",
           "tokens": ["Name", "Size", "Modified", "Type", "Created", "Accessed"],
+          "extended_tokens": ["MIME Type", "Title", "Author", "Publisher", "Page Count", "Word Count", "Line Count", "Photo Date", "Image Dimensions", "Image Width", "Image Height", "Orientation", "Album", "Artist", "Audio Codec", "Audio Bitrate", "Audio Duration", "Genre", "Release Year", "Track", "Aspect Ratio", "Video Audio Codec", "Video Bitrate", "Colour Space", "Video Dimensions", "Video Duration", "Frame Rate", "Video Height", "Video Width", "Pixel Format", "Video Codec", "Path", "Folder Name", "Extension", "Deletion Time", "Link Destination", "Origin", "Permissions", "Owner", "Group"],
           "optional_prefix": "-",
           "required_visible": ["Name"],
           "default": "Name,Size,Modified,-Type,-Created,-Accessed",
@@ -224,7 +225,7 @@
         },
         "list_column_widths": {
           "type": "csv_number_list",
-          "allowed_counts": [3, 6],
+          "allowed_counts": [3, 6, 46],
           "min": 0.0,
           "max": 10000.0,
           "zero_allowed_indices": [0],
@@ -272,6 +273,9 @@
             "list_column_layout",
             "list_side_padding"
           ],
+          "value_fields": {
+            "include_subfolders": { "type": "bool" }
+          },
           "category": "files_and_folders"
         },
         "thumbnail_max_file_mib": {
@@ -291,6 +295,22 @@
           "type": "enum",
           "values": ["never", "local", "all"],
           "default": "local",
+          "category": "files_and_folders"
+        },
+        "metadata_scope": {
+          "type": "enum",
+          "values": ["local", "all", "never"],
+          "default": "local",
+          "category": "files_and_folders"
+        },
+        "metadata_cache": {
+          "type": "bool",
+          "default": true,
+          "category": "files_and_folders"
+        },
+        "metadata_prefetch": {
+          "type": "bool",
+          "default": true,
           "category": "files_and_folders"
         },
         "size_format": {
@@ -408,7 +428,7 @@
         },
         "search_sort_field": {
           "type": "int",
-          "one_of": [0, 1, 2, 3, 6],
+          "one_of": [0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46],
           "default": 0,
           "category": "search"
         },
@@ -452,6 +472,7 @@
         "search_column_layout": {
           "type": "csv_toggle_permutation",
           "tokens": ["Name", "Size", "Modified", "Type", "Location", "Accessed"],
+          "extended_tokens": ["MIME Type", "Title", "Author", "Publisher", "Page Count", "Word Count", "Line Count", "Photo Date", "Image Dimensions", "Image Width", "Image Height", "Orientation", "Album", "Artist", "Audio Codec", "Audio Bitrate", "Audio Duration", "Genre", "Release Year", "Track", "Aspect Ratio", "Video Audio Codec", "Video Bitrate", "Colour Space", "Video Dimensions", "Video Duration", "Frame Rate", "Video Height", "Video Width", "Pixel Format", "Video Codec", "Path", "Folder Name", "Extension", "Deletion Time", "Link Destination", "Origin", "Permissions", "Owner", "Group"],
           "optional_prefix": "-",
           "required_visible": ["Name"],
           "required_hidden": ["Accessed"],
@@ -460,7 +481,7 @@
         },
         "search_column_widths": {
           "type": "csv_number_list",
-          "allowed_counts": [3, 6],
+          "allowed_counts": [3, 6, 46],
           "min": 0.0,
           "max": 10000.0,
           "zero_allowed_indices": [0],

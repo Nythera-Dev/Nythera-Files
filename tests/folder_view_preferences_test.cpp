@@ -1,5 +1,6 @@
 #include "config/config_service.h"
 #include "filemanager/file_manager_settings.h"
+#include "filemanager/files_runtime_state.h"
 #include "filemanager/settings/settings_category.h"
 #include "test_isolation.h"
 
@@ -55,8 +56,11 @@ namespace {
 
     ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
     FileManagerSettings settings(shell);
+    filemanager::FilesRuntimeState runtime(state);
     const auto resolve = [&](const fs::path& path) {
-      return FileManagerSettings::resolveDirectoryView(settings.preferences(), path);
+      return FileManagerSettings::resolveDirectoryView(
+          settings.preferences(), path, settings.autoSaveFolderView() ? runtime.loadFolderView(path) : toml::table{}
+      );
     };
 
     TEST_CHECK(settings.autoSaveFolderView());
@@ -72,8 +76,8 @@ namespace {
     for (const auto& [id, target] : {std::pair{"pictures", pictures}, std::pair{"videos", videos}}) {
       TEST_CHECK(settings.folderViewId(settings.preferences(), target) == id);
       auto view = resolve(target);
-      view.widths[filemanager::FileColumn::Size] = 175.F;
-      TEST_CHECK(settings.saveInPlaceFolderView(target, view, resolve(target)));
+      view.widths[filemanager::ViewColumn::Size] = 175.F;
+      TEST_CHECK(settings.saveDirectoryView(id, view, resolve(target)));
       TEST_CHECK(resolve(standardPath(id)) == view);
       TEST_CHECK(settings.loadDirectoryView(id) == view);
       TEST_CHECK(settings.resetFolderView(id));
@@ -89,14 +93,14 @@ namespace {
     auto updated = global;
     updated.gridScale = 1.0F; // Must override the non-default legacy fallback independently.
     updated.foldersFirst = false;
-    updated.widths[filemanager::FileColumn::Size] = 190.0F;
-    updated.columns.move(filemanager::FileColumn::Size, 0);
+    updated.widths[filemanager::ViewColumn::Size] = 190.0F;
+    updated.columns.move(filemanager::ViewColumn::Size, 0);
     updated.sidePadding = 16.0F;
     TEST_CHECK(settings.saveDirectoryView({}, updated, global));
     TEST_CHECK(settings.loadDirectoryView() == updated);
     TEST_CHECK(resolve(documents).gridScale == 1.0F && resolve(documents).viewScale == 1.25F);
-    TEST_CHECK(resolve(documents).widths[filemanager::FileColumn::Size] == 190.0F);
-    TEST_CHECK(resolve(documents).columns.order.front() == filemanager::FileColumn::Size);
+    TEST_CHECK(resolve(documents).widths[filemanager::ViewColumn::Size] == 190.0F);
+    TEST_CHECK(resolve(documents).columns.order.front() == filemanager::ViewColumn::Size);
     TEST_CHECK(!resolve(documents).foldersFirst && resolve(documents).sidePadding == 16.0F);
 
     auto before = resolve(custom);
@@ -110,17 +114,38 @@ namespace {
       TEST_CHECK(optedOut.hasPreferenceKey({"files", "auto_save_folder_view"}));
     }
     const auto beforeAutoSave = read(primary);
-    TEST_CHECK(settings.saveInPlaceFolderView(custom, inPlace, before));
     TEST_CHECK(read(primary) == beforeAutoSave && resolve(custom) == before);
     TEST_CHECK(settings.reset({"files", "auto_save_folder_view"}));
     TEST_CHECK(settings.autoSaveFolderView());
     TEST_CHECK(!settings.preferences()["files"]["auto_save_folder_view"]);
-    TEST_CHECK(settings.saveInPlaceFolderView(custom / ".", inPlace, before));
-    TEST_CHECK(resolve(custom) == inPlace && resolve(custom.parent_path()) == settings.loadDirectoryView());
-    const auto customRecord = settings.preferences()["files"]["folder_views"][custom.string()].as_table();
-    TEST_CHECK(customRecord && customRecord->size() == 2);
-    TEST_CHECK(std::ranges::contains(settings.folderViewOverrides(), custom.string()));
-    TEST_CHECK(!fs::exists(state));
+    TEST_CHECK(runtime.saveFolderView(custom / ".", settings.directoryViewPatch(inPlace, before)));
+    TEST_CHECK(resolve(custom) == inPlace && resolve(custom / "child") == before);
+    TEST_CHECK(!settings.preferences()["files"]["folder_views"][custom.string()]);
+    TEST_CHECK(!std::ranges::contains(settings.folderViewOverrides(), custom.string()));
+    TEST_CHECK(fs::exists(state));
+
+    TEST_CHECK(settings.setIncludeSubfolders("documents", true));
+    const auto child = documents / "new child";
+    TEST_CHECK(fs::create_directory(child));
+    TEST_CHECK(resolve(child).showHidden && resolve(child).viewScale == 1.25F);
+    auto childMemory = resolve(child);
+    auto changedMemory = childMemory;
+    changedMemory.showHidden = false;
+    changedMemory.gridMode = true;
+    TEST_CHECK(runtime.saveFolderView(child, settings.directoryViewPatch(changedMemory, childMemory)));
+    TEST_CHECK(resolve(child).showHidden && resolve(child).gridMode);
+    auto explicitChild = settings.loadDirectoryView(child.string());
+    const auto inherited = explicitChild;
+    explicitChild.showHidden = false;
+    TEST_CHECK(settings.saveDirectoryView(child.string(), explicitChild, inherited));
+    TEST_CHECK(!resolve(child).showHidden && resolve(child).gridMode);
+    TEST_CHECK(!resolve(child / "deeper").gridMode && resolve(child / "deeper").showHidden);
+    TEST_CHECK(settings.setIncludeSubfolders(child.string(), true));
+    TEST_CHECK(!resolve(child / "deeper").showHidden);
+    TEST_CHECK(settings.resetFolderView(child.string()));
+    TEST_CHECK(settings.setIncludeSubfolders("documents", false));
+    TEST_CHECK(!resolve(child).showHidden && resolve(child).viewScale == settings.loadDirectoryView().viewScale);
+    TEST_CHECK(runtime.resetFolderView(child) && runtime.loadFolderView(child).empty());
 
     before = resolve(documents);
     auto edited = before;
@@ -131,7 +156,7 @@ namespace {
 
     FileManagerSettings reopened(shell);
     TEST_CHECK(reopened.loadDirectoryView("documents") == edited);
-    TEST_CHECK(reopened.loadDirectoryView(custom.string()) == inPlace);
+    TEST_CHECK(reopened.loadDirectoryView(custom.string()) == updated);
     TEST_CHECK(reopened.autoSaveFolderView());
 
     const auto validPrimary = read(primary);
@@ -165,7 +190,7 @@ namespace {
     TEST_CHECK(settings.loadDirectoryView() == filemanager::TabViewState{});
     TEST_CHECK(!settings.showApplicationMenuBar() && fs::is_symlink(link));
     TEST_CHECK(read(shared).contains("# shared defaults"));
-    TEST_CHECK(!fs::exists(state));
+    TEST_CHECK(fs::exists(state));
 
     TEST_CHECK(settings.saveDirectoryView(custom.string(), inPlace, filemanager::TabViewState{}));
     TEST_CHECK(settings.setAutoSaveFolderView(false));

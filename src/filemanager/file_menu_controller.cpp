@@ -3,11 +3,11 @@
 #include "config/config_service.h"
 #include "core/files/display_text.h"
 #include "filemanager/file_archive_actions.h"
-#include "filemanager/file_columns.h"
 #include "filemanager/file_interaction.h"
 #include "filemanager/file_sort.h"
 #include "filemanager/file_view_menu.h"
 #include "filemanager/search_dropdown.h"
+#include "filemanager/view_columns.h"
 #include "render/render_context.h"
 #include "ui/controls/box.h"
 #include "ui/controls/button.h"
@@ -1352,19 +1352,39 @@ namespace filemanager {
   std::vector<ContextMenuControlEntry> FileMenuController::columnVisibilityEntries(bool keepOpen) const {
     std::vector<ContextMenuControlEntry> columns;
     for (auto column : m_listHeader.columnLayout().order) {
-      if (m_listHeader.searchView() && column == FileColumn::Accessed)
+      if (m_listHeader.searchView() && column == ViewColumn::Accessed)
         continue;
-      const auto index = columnIndex(column);
+      const auto index = viewColumnIndex(column);
       columns.push_back(
           {.id = menu_id::kFirstColumnAction + static_cast<int>(index),
            .label = std::string(m_listHeader.columnLabel(column)),
-           .enabled = column != FileColumn::Name,
+           .enabled = column != ViewColumn::Name,
            .checkmark = true,
            .toggleState = keepOpen
                ? (m_listHeader.columnLayout().visible[index] ? ContextMenuControlEntry::PersistentChecked
                                                              : ContextMenuControlEntry::PersistentUnchecked)
                : (m_listHeader.columnLayout().visible[index] ? 1 : 0)}
       );
+    }
+    if (keepOpen) {
+      for (std::size_t i = 0; i < kMetadataColumnGroups.size(); ++i) {
+        const auto& group = kMetadataColumnGroups[i];
+        ContextMenuControlEntry menu{
+            .id = menu_id::kFirstMetadataColumnGroup + static_cast<int>(i),
+            .label = std::string(group.label),
+            .hasSubmenu = true
+        };
+        for (const auto& entry : columns) {
+          const auto column = static_cast<ViewColumn>(entry.id - menu_id::kFirstColumnAction);
+          if (column >= group.first && column <= group.last)
+            menu.submenuEntries.push_back(entry);
+        }
+        std::erase_if(columns, [&](const auto& entry) {
+          const auto column = static_cast<ViewColumn>(entry.id - menu_id::kFirstColumnAction);
+          return column >= group.first && column <= group.last;
+        });
+        columns.push_back(std::move(menu));
+      }
     }
     return columns;
   }
@@ -2202,19 +2222,19 @@ namespace filemanager {
       return true;
     }
     if (entry.id >= menu_id::kFirstFitColumn
-        && entry.id < menu_id::kFirstFitColumn + static_cast<int>(kFileColumns.size())) {
-      m_listHeader.requestFit(static_cast<FileColumn>(entry.id - menu_id::kFirstFitColumn));
+        && entry.id < menu_id::kFirstFitColumn + static_cast<int>(kViewColumns.size())) {
+      m_listHeader.requestFit(static_cast<ViewColumn>(entry.id - menu_id::kFirstFitColumn));
       return true;
     }
     if (entry.id >= menu_id::kFirstColumnAction
-        && entry.id < menu_id::kFirstColumnAction + static_cast<int>(kFileColumns.size())) {
+        && entry.id < menu_id::kFirstColumnAction + static_cast<int>(kViewColumns.size())) {
       if (m_callbacks.recordAdminTabUserActivity)
         m_callbacks.recordAdminTabUserActivity(tab);
-      const auto column = static_cast<FileColumn>(entry.id - menu_id::kFirstColumnAction);
-      if (column != FileColumn::Name && !(m_listHeader.searchView() && column == FileColumn::Accessed)) {
-        auto& visible = m_listHeader.columnLayout().visible[columnIndex(column)];
+      const auto column = static_cast<ViewColumn>(entry.id - menu_id::kFirstColumnAction);
+      if (column != ViewColumn::Name && !(m_listHeader.searchView() && column == ViewColumn::Accessed)) {
+        auto& visible = m_listHeader.columnLayout().visible[viewColumnIndex(column)];
         visible = !visible;
-        if (column == FileColumn::Size && !visible) {
+        if (column == ViewColumn::Size && !visible) {
           if (session.search().active()) {
             session.updateVisibleSearchFolders({});
           } else {
@@ -2226,6 +2246,16 @@ namespace filemanager {
           m_listHeader.updateColumnHeaders();
         m_listHeader.persistColumnLayout();
       }
+      return true;
+    }
+    if (entry.id >= menu_id::kFirstMetadataSort
+        && entry.id < menu_id::kFirstMetadataSort + static_cast<int>(kViewColumns.size())) {
+      if (m_callbacks.isRenaming && m_callbacks.isRenaming())
+        return true;
+      const auto column = static_cast<ViewColumn>(entry.id - menu_id::kFirstMetadataSort);
+      const auto field = viewSortField(column);
+      if (metadataRole(column) && field != m_listHeader.sortField() && m_callbacks.setSortField)
+        m_callbacks.setSortField(field);
       return true;
     }
     if (entry.id >= menu_id::kSortName && entry.id <= menu_id::kSortAccessed) {

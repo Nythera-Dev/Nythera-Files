@@ -20,6 +20,7 @@
 #include <iterator>
 #include <limits>
 #include <nlohmann/json.hpp>
+#include <ranges>
 #include <sstream>
 
 namespace filemanager {
@@ -820,12 +821,12 @@ namespace filemanager {
         order = *descending ? FileDialogSortOrder::Descending : FileDialogSortOrder::Ascending;
     }
 
-    void readViewField(toml::node_view<const toml::node> node, FileColumnLayout& layout) {
+    void readViewField(toml::node_view<const toml::node> node, ViewColumnLayout& layout) {
       if (const auto value = node.value_exact<std::string_view>())
         parseFileColumnLayout(*value, layout);
     }
 
-    void readViewField(toml::node_view<const toml::node> node, FileColumns& widths) {
+    void readViewField(toml::node_view<const toml::node> node, ViewColumns& widths) {
       if (const auto value = node.value_exact<std::string_view>())
         parseFileColumns(*value, widths);
     }
@@ -834,41 +835,59 @@ namespace filemanager {
 
     std::string viewLiteral(FileDialogSortField field) { return literal(static_cast<std::int64_t>(field)); }
     std::string viewLiteral(FileDialogSortOrder order) { return literal(order == FileDialogSortOrder::Descending); }
-    std::string viewLiteral(const FileColumnLayout& columns) { return literal(serializeFileColumnLayout(columns)); }
-    std::string viewLiteral(const FileColumns& widths) { return literal(serializeFileColumns(widths)); }
+    std::string viewLiteral(const ViewColumnLayout& columns) { return literal(serializeFileColumnLayout(columns)); }
+    std::string viewLiteral(const ViewColumns& widths) { return literal(serializeFileColumns(widths)); }
     std::string viewLiteral(float value) { return std::format("{:.6f}", value); }
     std::string viewLiteral(bool value) { return literal(value); }
 
-    void readSearchViewField(toml::node_view<const toml::node> node, FileColumnLayout& layout) {
+    void readSearchViewField(toml::node_view<const toml::node> node, ViewColumnLayout& layout) {
       if (const auto value = node.value_exact<std::string_view>())
         parseSearchFileColumnLayout(*value, layout);
     }
 
     void readSearchViewField(toml::node_view<const toml::node> node, auto& field) { readViewField(node, field); }
 
-    std::string searchViewLiteral(const FileColumnLayout& columns) {
+    std::string searchViewLiteral(const ViewColumnLayout& columns) {
       return literal(serializeSearchFileColumnLayout(columns));
     }
 
     std::string searchViewLiteral(const auto& value) { return viewLiteral(value); }
 
-    TabViewState readDirectoryView(const toml::table& preferences, std::string_view id) {
+    TabViewState readDirectoryView(
+        const toml::table& preferences, std::string_view id, const fs::path& directory,
+        const toml::table& remembered = {}
+    ) {
       const auto files = preferences["files"];
-      const auto folder = files["folder_views"][id];
       TabViewState view;
       view.gridScale = view.viewScale = files["view_scale"].value_or(1.0F);
-      visitDirectoryViewFields([&](auto key, auto member) {
-        readViewField(files[key], view.*member);
-        if (!id.empty())
-          readViewField(folder[key], view.*member);
-      });
+      const auto apply = [&](const auto& table) {
+        visitDirectoryViewFields([&](auto key, auto member) { readViewField(table[key], view.*member); });
+      };
+      apply(files);
+      apply(remembered);
+      if (directory.is_absolute() && files["folder_views"].is_table()) {
+        std::vector<fs::path> ancestors;
+        const auto normalized = normalizeTabPath(directory);
+        for (auto path = normalized; path != path.root_path();) {
+          path = path.parent_path();
+          ancestors.push_back(path);
+        }
+        for (const auto& ancestor : ancestors | std::views::reverse) {
+          const auto key = FileManagerSettings::folderViewId(preferences, ancestor);
+          const auto folder = files["folder_views"][key];
+          if (folder["include_subfolders"].value_or(false))
+            apply(folder);
+        }
+      }
+      if (!id.empty())
+        apply(files["folder_views"][id]);
       return view;
     }
 
     TabViewState readSearchView(const toml::table& preferences) {
       const auto files = preferences["files"];
       TabViewState view;
-      view.columns = kDefaultSearchColumnLayout;
+      view.columns = kDefaultSearchViewColumnLayout;
       view.gridScale = view.viewScale = files["search_view_scale"].value_or(1.0F);
       visitSearchViewFields([&](auto key, auto member) {
         const auto mapped = FileManagerSettings::searchViewKey(key);
@@ -908,7 +927,15 @@ namespace filemanager {
   }
 
   TabViewState FileManagerSettings::loadDirectoryView(std::string_view overrideId) const {
-    return readDirectoryView(m_preferences, overrideId);
+    fs::path directory(overrideId);
+    if (!overrideId.empty() && !directory.is_absolute()) {
+      for (const auto& folder : standardViewFolders())
+        if (folder.id == overrideId) {
+          directory = folder.path;
+          break;
+        }
+    }
+    return readDirectoryView(m_preferences, overrideId, directory);
   }
 
   TabViewState FileManagerSettings::loadSearchView() const { return readSearchView(m_preferences); }
@@ -954,8 +981,30 @@ namespace filemanager {
     return linked.empty() ? customId : std::string(linked);
   }
 
-  TabViewState FileManagerSettings::resolveDirectoryView(const toml::table& preferences, const fs::path& directory) {
-    return readDirectoryView(preferences, folderViewId(preferences, directory));
+  TabViewState FileManagerSettings::resolveDirectoryView(
+      const toml::table& preferences, const fs::path& directory, const toml::table& remembered
+  ) {
+    return readDirectoryView(preferences, folderViewId(preferences, directory), directory, remembered);
+  }
+
+  toml::table FileManagerSettings::directoryViewPatch(const TabViewState& next, const TabViewState& previous) {
+    std::string assignments;
+    visitDirectoryViewFields([&](auto key, auto member) {
+      if (!sameViewField(next.*member, previous.*member))
+        assignments += std::format("{} = {}\n", key, viewLiteral(next.*member));
+    });
+    return toml::parse(assignments);
+  }
+
+  bool FileManagerSettings::includeSubfolders(std::string_view id) const {
+    return m_preferences["files"]["folder_views"][id]["include_subfolders"].value_or(false);
+  }
+
+  bool FileManagerSettings::setIncludeSubfolders(std::string_view id, bool enabled) {
+    if (id.empty())
+      return false;
+    const auto key = directoryViewKey(id, "include_subfolders");
+    return enabled ? save({{key, literal(true)}}) : reset(key);
   }
 
   std::vector<std::string> FileManagerSettings::folderViewOverrides() const {
@@ -996,13 +1045,6 @@ namespace filemanager {
     return save({{{"files", "auto_save_folder_view"}, literal(enabled)}});
   }
 
-  bool FileManagerSettings::saveInPlaceFolderView(
-      const fs::path& directory, const TabViewState& next, const TabViewState& previous
-  ) {
-    const auto id = folderViewId(m_preferences, directory);
-    return id.empty() || !autoSaveFolderView() || saveDirectoryView(id, next, previous);
-  }
-
   bool FileManagerSettings::showApplicationMenuBar() const {
     return m_preferences["files"]["show_menu_bar"].value_or(true);
   }
@@ -1037,19 +1079,19 @@ namespace filemanager {
     return save({{{"files", "admin_inactivity_timeout_seconds"}, literal(static_cast<std::int64_t>(seconds))}});
   }
 
-  void FileManagerSettings::loadListColumnWidths(FileColumns& out, bool search) const {
+  void FileManagerSettings::loadListColumnWidths(ViewColumns& out, bool search) const {
     if (const auto widths = m_preferences["files"][search ? "search_column_widths" : "list_column_widths"]
                                 .value_exact<std::string_view>())
       parseFileColumns(*widths, out);
   }
 
-  bool FileManagerSettings::saveListColumnWidths(const FileColumns& columns, bool search) {
+  bool FileManagerSettings::saveListColumnWidths(const ViewColumns& columns, bool search) {
     return save(
         {{{"files", search ? "search_column_widths" : "list_column_widths"}, literal(serializeFileColumns(columns))}}
     );
   }
 
-  void FileManagerSettings::loadListColumnLayout(FileColumnLayout& out, bool search) const {
+  void FileManagerSettings::loadListColumnLayout(ViewColumnLayout& out, bool search) const {
     const auto columns =
         m_preferences["files"][search ? "search_column_layout" : "list_column_layout"].value_exact<std::string_view>();
     if (!columns)
@@ -1060,7 +1102,7 @@ namespace filemanager {
       parseFileColumnLayout(*columns, out);
   }
 
-  bool FileManagerSettings::saveListColumnLayout(const FileColumnLayout& layout, bool search) {
+  bool FileManagerSettings::saveListColumnLayout(const ViewColumnLayout& layout, bool search) {
     const auto text = search ? serializeSearchFileColumnLayout(layout) : serializeFileColumnLayout(layout);
     return save({{{"files", search ? "search_column_layout" : "list_column_layout"}, literal(text)}});
   }
@@ -1231,6 +1273,32 @@ namespace filemanager {
 
   bool FileManagerSettings::setAvoidRedundantExtractionFolders(bool enabled) {
     return save({{{"files", "avoid_redundant_extraction_folders"}, literal(enabled)}});
+  }
+
+  nythera::metadata::Scope FileManagerSettings::metadataScope() const {
+    using enum nythera::metadata::Scope;
+    const auto scope = m_preferences["files"]["metadata_scope"].value_or<std::string_view>("local");
+    return scope == "never" ? Never : scope == "all" ? All : Local;
+  }
+
+  bool FileManagerSettings::metadataCache() const { return m_preferences["files"]["metadata_cache"].value_or(true); }
+
+  bool FileManagerSettings::metadataPrefetch() const {
+    return m_preferences["files"]["metadata_prefetch"].value_or(true);
+  }
+
+  bool FileManagerSettings::setMetadataScope(nythera::metadata::Scope scope) {
+    using enum nythera::metadata::Scope;
+    const std::string value = scope == Never ? "never" : scope == All ? "all" : "local";
+    return save({{{"files", "metadata_scope"}, literal(value)}});
+  }
+
+  bool FileManagerSettings::setMetadataCache(bool enabled) {
+    return save({{{"files", "metadata_cache"}, literal(enabled)}});
+  }
+
+  bool FileManagerSettings::setMetadataPrefetch(bool enabled) {
+    return save({{{"files", "metadata_prefetch"}, literal(enabled)}});
   }
 
   ThumbnailPolicy FileManagerSettings::thumbnailPolicy() const {

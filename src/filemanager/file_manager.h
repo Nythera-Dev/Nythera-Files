@@ -8,6 +8,7 @@
 #include "core/timer_manager.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/checksum.h"
+#include "filemanager/column_metadata_controller.h"
 #include "filemanager/dialogs/checksum_dialog.h"
 #include "filemanager/dialogs/context_menu_dialog_controller.h"
 #include "filemanager/dialogs/custom_action_dialog_controller.h"
@@ -19,7 +20,6 @@
 #include "filemanager/dialogs/trash_fallback_dialog.h"
 #include "filemanager/external_tools.h"
 #include "filemanager/file_clipboard_controller.h"
-#include "filemanager/file_columns.h"
 #include "filemanager/file_list_columns.h"
 #include "filemanager/file_list_header.h"
 #include "filemanager/file_manager_settings.h"
@@ -45,6 +45,7 @@
 #include "filemanager/settings/settings_window.h"
 #include "filemanager/tab_bar_controller.h"
 #include "filemanager/tab_manager.h"
+#include "filemanager/view_columns.h"
 #include "filemanager/wastebin_maintenance_controller.h"
 #include "net/http_client.h"
 #include "render/animation/animation_manager.h"
@@ -515,11 +516,6 @@ private:
       m_dispatcher,
       {
           .onViewStateChanged = [this] { persistFileViewState(); },
-          .onResizePreviewChanged =
-              [this] {
-                if (m_settingsWindow)
-                  m_settingsWindow->onFolderViewChanged();
-              },
           .onSortChanged =
               [this] {
                 sortEntries();
@@ -554,13 +550,13 @@ private:
           .canAdjustScale = [this] { return !m_renamePath; },
           .pointerSerial = [this] { return m_pointerSerial; },
           .measureColumn =
-              [this](Renderer& renderer, filemanager::FileColumn column) {
+              [this](Renderer& renderer, filemanager::ViewColumn column) {
                 return filemanager::measureFileColumn(
                     renderer, activeSession(), column, m_settings.displayFormat(), m_settings.showFolderItemCount()
                 );
               },
           .openHeaderMenu =
-              [this](std::optional<filemanager::FileColumn> column, float x, float y) {
+              [this](std::optional<filemanager::ViewColumn> column, float x, float y) {
                 using namespace filemanager::menu_id;
                 auto entries = m_menus.columnVisibilityEntries(true);
                 entries.insert(entries.begin(), {.label = "Visible Columns", .header = true});
@@ -688,6 +684,25 @@ private:
   };
   Timer m_statusMessageTimer;
   Timer m_relativeTimeRefreshTimer;
+
+  filemanager::ColumnMetadataController m_columnMetadata{
+      m_settings,
+      {
+          .activeTab = [this]() -> filemanager::BrowserTab& { return activeTab(); },
+          .sortField = [this] { return m_listHeader.sortField(); },
+          .canReorder = [this] { return !hasActiveGesture() && !m_renamePath; },
+          .rowsChanged =
+              [this](bool reordered) {
+                if (m_grid) {
+                  m_grid->notifyDataChanged();
+                  if (reordered)
+                    restoreSelection(false);
+                }
+                if (m_surface)
+                  m_surface->requestLayout();
+              },
+      },
+  };
   filemanager::WastebinMaintenanceController m_wastebinMaintenance{
       m_settings,
       m_runtimeState,
@@ -894,7 +909,7 @@ private:
   std::uint64_t m_locationEditGeneration = 0;
   std::function<void(std::function<void(std::optional<std::string>)>)> m_readLocationClipboardForTesting;
   bool m_refreshAfterRename = false;
-  std::optional<filemanager::FileColumn> m_hoveredFileColumn;
+  std::optional<filemanager::ViewColumn> m_hoveredFileColumn;
   std::optional<float> m_filePointerX;
   bool m_running = true;
 };

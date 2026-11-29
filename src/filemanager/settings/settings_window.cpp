@@ -89,6 +89,8 @@ namespace filemanager {
       m_modifiedOnly = false;
       m_shortcutEditor = {};
     }
+    m_expandedColumnCategories.clear();
+    m_expandedSearchColumnCategories.clear();
     m_confirmingPageReset = false;
     m_confirmingGlobalReset = false;
     m_contentDirty = true;
@@ -250,16 +252,6 @@ namespace filemanager {
     requestRebuild();
   }
 
-  void SettingsWindow::onFolderViewChanged() {
-    if (m_folderWindow)
-      m_folderWindow->onFolderViewChanged();
-    if (m_selectedCategory != SettingsCategory::FilesAndFolders)
-      return;
-    requestRebuild();
-    if (m_surface)
-      m_surface->requestRedraw();
-  }
-
   bool SettingsWindow::mutatePreferences(const std::function<bool(FileManagerSettings&)>& fn) {
     const auto previous = m_settings.preferences();
     m_suppressExternalReload = true;
@@ -321,7 +313,7 @@ namespace filemanager {
     m_confirmingPageReset = false;
     if (m_folder) {
       if (mutatePreferences([this](FileManagerSettings& settings) { return settings.resetFolderView(m_folder->id); }))
-        showStatus("Reset folder view to global defaults", false);
+        showStatus("Reset folder view", false);
       return;
     }
     const auto keys = categoryResettableKeys(m_selectedCategory);
@@ -392,6 +384,7 @@ namespace filemanager {
             },
         .thumbnailCacheUsage = m_thumbnailCacheUsage,
         .clearThumbnailCache = m_callbacks.onClearThumbnailCache,
+        .clearMetadataCache = m_callbacks.onClearMetadataCache,
         .chooseFile =
             [this](FileDialogOptions options, auto callback) {
               const std::weak_ptr<bool> alive = m_alive;
@@ -417,11 +410,6 @@ namespace filemanager {
         .clearRecentHistory = m_callbacks.onClearRecentHistory,
         .clearSearchHistory = m_callbacks.onClearSearchHistory,
         .showStatus = [this](std::string msg, bool err) { showStatus(std::move(msg), err); },
-        .currentFolderWidths =
-            m_selectedCategory == SettingsCategory::FilesAndFolders && m_callbacks.currentFolderWidths
-            ? m_callbacks.currentFolderWidths()
-            : std::nullopt,
-        .applyFolderWidths = m_callbacks.applyFolderWidths,
         .configureFolderView = [this](FolderViewTarget folder) { openFolderView(std::move(folder)); },
         .editCustomTool =
             [this, saveFromDialog](external_tools::Tool tool) {
@@ -765,6 +753,8 @@ namespace filemanager {
     auto ctx = makePageContext();
     ctx.cards = &cards;
     ctx.shortcutEditor = &m_shortcutEditor;
+    ctx.expandedColumnCategories = m_selectedCategory == SettingsCategory::Search ? &m_expandedSearchColumnCategories
+                                                                                  : &m_expandedColumnCategories;
     ctx.rebuild = [this] { requestRebuild(); };
     if (m_folder) {
       buildFolderViewEditor(*pageBody, ctx, *m_folder);

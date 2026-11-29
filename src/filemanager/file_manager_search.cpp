@@ -232,7 +232,7 @@ void FileManager::updateSearchFolderCounts() {
     return;
   std::unordered_map<std::string, std::size_t> visible;
   if (!m_listHeader.gridMode()
-      && m_listHeader.columnLayout().visible[filemanager::columnIndex(filemanager::FileColumn::Size)]) {
+      && m_listHeader.columnLayout().visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Size)]) {
     const auto& entries = session.entries();
     m_grid->visitVisibleTiles([&](Node&, std::size_t index) {
       if (index < entries.size() && entries[index].isDir)

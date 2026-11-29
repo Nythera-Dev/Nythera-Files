@@ -49,6 +49,22 @@ int main() {
   old.type = "Text document";
   fresh.type = "Image";
 
+  {
+    using namespace filemanager;
+    assert(formatColumnMetadata(16.0 / 9.0, MetadataRole::AspectRatio, {}) == "16:9");
+    assert(formatColumnMetadata(4.0 / 3.0, MetadataRole::AspectRatio, {}) == "4:3");
+    assert(formatColumnMetadata(std::int64_t{69'279'000}, MetadataRole::VideoBitrate, {}) == "69.3 Mbit/s");
+    assert(formatColumnMetadata(std::int64_t{128'000}, MetadataRole::AudioBitrate, {}) == "128.0 kbit/s");
+    const auto field = viewSortField(ViewColumn::Words);
+    const MetadataValues smaller{{MetadataRole::Words, std::int64_t{2}}};
+    const MetadataValues larger{{MetadataRole::Words, std::int64_t{10}}};
+    assert(fileEntryLess(old, fresh, field, Order::Ascending, false, false, &smaller, &larger));
+    assert(fileEntryLess(fresh, old, field, Order::Descending, false, false, &larger, &smaller));
+    assert(fileEntryLess(fresh, unknown, field, Order::Descending, false, false, &larger));
+    assert(fileEntryLess(old, unknown, field, Order::Ascending, false, false, &smaller));
+    assert(!fileEntryLess(unknown, old, field, Order::Descending, false, false, nullptr, &smaller));
+  }
+
   for (Field field : {Field::Name, Field::Size, Field::Modified, Field::Created, Field::Accessed, Field::Type}) {
     const auto less = [=](const auto& a, const auto& b) {
       return filemanager::fileEntryLess(a, b, field, Order::Ascending, false, false);

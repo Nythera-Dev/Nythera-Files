@@ -1,8 +1,8 @@
 #pragma once
 
 #include "core/files/directory_scanner.h"
-#include "filemanager/file_columns.h"
 #include "filemanager/tab_presentation.h"
+#include "filemanager/view_columns.h"
 #include "wayland/wayland_seat.h"
 
 #include <array>
@@ -42,8 +42,8 @@ namespace filemanager {
       std::function<bool()> canHandlePointer;
       std::function<bool()> canAdjustScale;
       std::function<std::uint32_t()> pointerSerial;
-      std::function<float(Renderer&, FileColumn)> measureColumn;
-      std::function<void(std::optional<FileColumn>, float, float)> openHeaderMenu;
+      std::function<float(Renderer&, ViewColumn)> measureColumn;
+      std::function<void(std::optional<ViewColumn>, float, float)> openHeaderMenu;
     };
 
     FileListHeaderController(
@@ -72,18 +72,18 @@ namespace filemanager {
     void positionColumnMarkers();
     void layoutVisibleMarkers(Renderer& renderer);
     void cancelGesture();
-    void requestFit(std::optional<FileColumn> column);
+    void requestFit(std::optional<ViewColumn> column);
     void applyPendingFit(Renderer& renderer);
-    [[nodiscard]] std::optional<FileColumn> columnAt(float x) const;
+    [[nodiscard]] std::optional<ViewColumn> columnAt(float x) const;
     [[nodiscard]] float scrollOffset() const { return m_scrollOffset; }
     [[nodiscard]] float contentWidth() const;
     [[nodiscard]] float sidePadding() const { return m_sidePadding; }
-    [[nodiscard]] const FileColumns& preferredColumns() const { return m_preferredColumns; }
-    [[nodiscard]] FileColumns previewColumnWidths() const;
+    [[nodiscard]] const ViewColumns& preferredColumns() const { return m_preferredColumns; }
+    [[nodiscard]] ViewColumns previewColumnWidths() const;
     void setDirectoryScales(float list, float grid);
-    [[nodiscard]] float columnTextInset(FileColumn column) const;
+    [[nodiscard]] float columnTextInset(ViewColumn column) const;
     bool scrollHorizontally(float delta);
-    void revealColumn(FileColumn column);
+    void revealColumn(ViewColumn column);
     [[nodiscard]] bool headerAt(float x, float y) const;
     bool handlePointer(const PointerEvent& event, float x, float y);
 
@@ -91,13 +91,13 @@ namespace filemanager {
     [[nodiscard]] float viewScale() const noexcept { return m_viewScale; }
     [[nodiscard]] FileDialogSortField sortField() const noexcept { return m_sortField; }
     [[nodiscard]] FileDialogSortOrder sortOrder() const noexcept { return m_sortOrder; }
-    [[nodiscard]] const FileColumns& listColumns() const noexcept { return m_listColumns; }
-    [[nodiscard]] const std::vector<FileColumn>& visibleColumns() const noexcept { return m_visibleColumns; }
+    [[nodiscard]] const ViewColumns& listColumns() const noexcept { return m_listColumns; }
+    [[nodiscard]] const std::vector<ViewColumn>& visibleColumns() const noexcept { return m_visibleColumns; }
     [[nodiscard]] bool searchView() const noexcept { return m_searchView; }
-    [[nodiscard]] std::string_view columnLabel(FileColumn column) const;
-    [[nodiscard]] FileDialogSortField columnSortField(FileColumn column) const;
-    [[nodiscard]] FileColumnLayout& columnLayout() noexcept { return m_columnLayout; }
-    [[nodiscard]] const FileColumnLayout& columnLayout() const noexcept { return m_columnLayout; }
+    [[nodiscard]] std::string_view columnLabel(ViewColumn column) const;
+    [[nodiscard]] FileDialogSortField columnSortField(ViewColumn column) const;
+    [[nodiscard]] ViewColumnLayout& columnLayout() noexcept { return m_columnLayout; }
+    [[nodiscard]] const ViewColumnLayout& columnLayout() const noexcept { return m_columnLayout; }
     [[nodiscard]] bool gestureActive() const noexcept {
       return m_resizingColumn.has_value() || m_columnDrag.has_value();
     }
@@ -106,7 +106,7 @@ namespace filemanager {
     friend class ::FileManagerTestAccess;
 
     struct ColumnDrag {
-      FileColumn column;
+      ViewColumn column;
       float x;
       float y;
       std::optional<std::size_t> destination;
@@ -117,7 +117,7 @@ namespace filemanager {
     [[nodiscard]] float stripOrigin() const;
     void setScrollOffset(float offset);
     struct DividerClick {
-      FileColumn column;
+      ViewColumn column;
       std::uint32_t time;
       float x;
     };
@@ -133,24 +133,24 @@ namespace filemanager {
     Flex* m_horizontalTrack = nullptr;
     Scrollbar* m_horizontalScrollbar = nullptr;
     VirtualGridView* m_grid = nullptr;
-    std::array<Button*, kFileColumns.size()> m_headers{};
-    std::array<Separator*, kFileColumns.size()> m_markers{};
+    std::array<Button*, kViewColumns.size()> m_headers{};
+    std::array<Separator*, kViewColumns.size()> m_markers{};
     Separator* m_dropMarker = nullptr;
 
-    std::optional<FileColumn> m_resizingColumn;
-    std::optional<FileColumn> m_hoverBoundary;
+    std::optional<ViewColumn> m_resizingColumn;
+    std::optional<ViewColumn> m_hoverBoundary;
     std::optional<DividerClick> m_dividerClick;
     std::optional<DividerClick> m_dividerPress;
-    std::vector<FileColumn> m_pendingFit;
+    std::vector<ViewColumn> m_pendingFit;
     float m_scrollOffset = 0.0F;
     std::array<float, 2> m_savedViewOffsets{};
     float m_dragX = 0.0F;
-    FileColumns m_columnStart{};
-    FileColumns m_listColumns{};
-    FileColumns m_preferredColumns{};
+    ViewColumns m_columnStart{};
+    ViewColumns m_listColumns{};
+    ViewColumns m_preferredColumns{};
     bool m_searchView = false;
-    FileColumnLayout m_columnLayout;
-    std::vector<FileColumn> m_visibleColumns;
+    ViewColumnLayout m_columnLayout;
+    std::vector<ViewColumn> m_visibleColumns;
     float m_leftGutter = -1.0F;
     float m_viewportWidth = 0.0F;
     std::optional<ColumnDrag> m_columnDrag;

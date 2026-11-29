@@ -3,7 +3,7 @@
 #include "core/files/directory_scanner.h"
 #include "core/files/display_text.h"
 #include "filemanager/file_breadcrumbs.h"
-#include "filemanager/file_columns.h"
+#include "filemanager/view_columns.h"
 #include "ui/palette.h"
 #include "ui/style.h"
 
@@ -27,8 +27,8 @@ namespace filemanager {
     FileDialogSortOrder sortOrder = FileDialogSortOrder::Ascending;
     float viewScale = 1.0F;
     float gridScale = 1.0F;
-    FileColumnLayout columns;
-    FileColumns widths;
+    ViewColumnLayout columns;
+    ViewColumns widths;
     float sidePadding = Style::spaceSm;
 
     [[nodiscard]] float scale() const { return gridMode ? gridScale : viewScale; }
@@ -62,11 +62,11 @@ namespace filemanager {
     visit("list_side_padding", &TabViewState::sidePadding);
   }
 
-  inline bool sameViewField(const FileColumnLayout& a, const FileColumnLayout& b) {
+  inline bool sameViewField(const ViewColumnLayout& a, const ViewColumnLayout& b) {
     return a.order == b.order && a.visible == b.visible;
   }
 
-  inline bool sameViewField(const FileColumns& a, const FileColumns& b) { return a.widths == b.widths; }
+  inline bool sameViewField(const ViewColumns& a, const ViewColumns& b) { return a.widths == b.widths; }
 
   inline bool sameViewField(const auto& a, const auto& b) { return a == b; }
 

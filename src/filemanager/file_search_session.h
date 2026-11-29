@@ -36,6 +36,9 @@ namespace filemanager {
     void stop();
     void resumeOrdering();
 
+    [[nodiscard]] bool settledForMetadataSort() const noexcept {
+      return m_status != Status::Searching && !m_sort && m_pendingEntries.empty();
+    }
     [[nodiscard]] bool usingFallback() const noexcept { return m_fzfFallback; }
     [[nodiscard]] bool active() const noexcept { return m_status != Status::Idle; }
     [[nodiscard]] Status status() const noexcept { return m_status; }

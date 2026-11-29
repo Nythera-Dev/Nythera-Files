@@ -1,7 +1,10 @@
 #pragma once
 
+#include "core/timer_manager.h"
+#include "filemanager/column_metadata.h"
 #include "filemanager/folder_size.h"
 #include "filemanager/property_operations.h"
+#include "filemanager/search_thumbnails.h"
 #include "render/animation/animation_manager.h"
 #include "render/render_context.h"
 #include "render/scene/input_dispatcher.h"
@@ -27,6 +30,8 @@ class Button;
 class Label;
 class Node;
 class FileIcon;
+class Image;
+class Renderer;
 class Checkbox;
 class Spinner;
 class Separator;
@@ -50,7 +55,7 @@ class PropertiesWindow {
 public:
   PropertiesWindow(
       WaylandConnection& wayland, RenderContext& renderer, filemanager::FileManagerSettings& settings,
-      filemanager::FilesRuntimeState& runtimeState, FileOperationManager& operations,
+      filemanager::FilesRuntimeState& runtimeState, FileOperationManager& operations, ThumbnailService& thumbnails,
       std::function<void(std::string)> copyText
   );
   ~PropertiesWindow();
@@ -67,6 +72,8 @@ public:
   void handlePointer(const PointerEvent& event);
   [[nodiscard]] bool isOpen() const noexcept { return m_surface != nullptr; }
   void refreshDisplayFormatting();
+  void refreshExtendedMetadata();
+  void requestThumbnailUpdate();
   [[nodiscard]] wl_surface* wlSurface() const noexcept;
   [[nodiscard]] bool ownsSurface(wl_surface* surface) const noexcept;
 
@@ -142,6 +149,13 @@ private:
   void buildGeneralTab();
   void buildPermissionsTab();
   void buildDetailsTab();
+  void buildPropertySections(const std::vector<Section>& sections);
+  void buildMetadataTab();
+  static constexpr int kMetadataTab = 3;
+  [[nodiscard]] bool metadataTabAvailable() const;
+  [[nodiscard]] int adjacentTab(int delta) const;
+  void requestExtendedMetadata();
+  void updateHeaderThumbnail(Renderer& renderer);
   [[nodiscard]] std::unique_ptr<Input> makeReadOnlyValue(const std::string& value, bool expanded, bool prominent);
   void addPathCopyButton(Flex& row, InputArea* valueArea, const std::string& name, const std::string& value);
   void appendErrorNote(Flex& parent, const std::string& message, std::function<void()> dismiss);
@@ -243,6 +257,14 @@ private:
   float m_underlineStartWidth = 0.0F;
   Flex* m_body = nullptr;
   FileIcon* m_icon = nullptr;
+  Image* m_headerThumbnail = nullptr;
+  ThumbnailService& m_thumbnails;
+  filemanager::SearchThumbnails m_propertyThumbnail;
+  std::optional<FileEntry> m_metadataEntry;
+  std::shared_ptr<nythera::metadata::Service> m_extendedMetadataService;
+  nythera::metadata::Service::Client m_extendedMetadataClient = 0;
+  Timer m_extendedMetadataDispatch;
+  std::optional<filemanager::MetadataValues> m_extendedMetadata;
   Button* m_closeButton = nullptr;
   Button* m_applyButton = nullptr;
   Separator* m_footerSeparator = nullptr;
@@ -262,7 +284,7 @@ private:
   bool m_modeAvailable = false;
   bool m_applying = false;
   float m_capacity = -1.0F;
-  std::array<Button*, 3> m_tabButtons{};
+  std::array<Button*, 4> m_tabButtons{};
   InputDispatcher m_input;
   std::filesystem::path m_path;
   bool m_multipleSelection = false;

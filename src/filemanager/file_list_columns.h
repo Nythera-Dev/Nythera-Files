@@ -3,7 +3,7 @@
 #include "core/files/display_text.h"
 #include "core/files/file_display_format.h"
 #include "filemanager/directory_session.h"
-#include "filemanager/file_columns.h"
+#include "filemanager/view_columns.h"
 #include "render/core/renderer.h"
 #include "ui/dialogs/file_entry_row.h"
 #include "ui/style.h"
@@ -18,39 +18,39 @@ namespace filemanager {
     return sanitizeFilenameForDisplay(path.parent_path().native());
   }
 
-  inline float measureListColumnText(Renderer& renderer, FileColumn column, bool searchView, std::string_view text) {
+  inline float measureListColumnText(Renderer& renderer, ViewColumn column, bool searchView, std::string_view text) {
     const float fontSize =
-        column == FileColumn::Name ? Style::fontSizeBody : Style::fontSizeCaption + kMetadataFontSizeIncrease;
+        column == ViewColumn::Name ? Style::fontSizeBody : Style::fontSizeCaption + kMetadataFontSizeIncrease;
     TextFont font;
-    if (fileColumnUsesTabularNumerals(column, searchView))
+    if (viewColumnUsesTabularNumerals(column, searchView))
       font.features = "tnum";
     return renderer.measureText(text, fontSize, font).width;
   }
 
-  inline float listColumnWidth(FileColumn column, float width) {
+  inline float listColumnWidth(ViewColumn column, float width) {
     // Leave room for the resize handle and an ellipsis, plus artwork in Name.
-    const float minimum = column == FileColumn::Name ? 80.0F : 32.0F;
+    const float minimum = column == ViewColumn::Name ? 80.0F : 32.0F;
     return std::clamp(width, minimum, 10000.0F);
   }
 
   inline float listContentWidth(
-      const FileColumns& widths, std::span<const FileColumn> visible, float gap, float sidePadding = Style::spaceSm
+      const ViewColumns& widths, std::span<const ViewColumn> visible, float gap, float sidePadding = Style::spaceSm
   ) {
     const auto gaps = visible.empty() ? 0 : visible.size() - 1;
-    return fileColumnTotal(widths, visible) + static_cast<float>(gaps) * gap + 2.0F * sidePadding;
+    return viewColumnTotal(widths, visible) + static_cast<float>(gaps) * gap + 2.0F * sidePadding;
   }
 
-  inline FileColumns listDisplayWidths(
-      FileColumns widths, float viewport, std::span<const FileColumn> visible, float gap,
+  inline ViewColumns listDisplayWidths(
+      ViewColumns widths, float viewport, std::span<const ViewColumn> visible, float gap,
       float sidePadding = Style::spaceSm
   ) {
-    const bool automaticName = widths[FileColumn::Name] == 0.0F;
+    const bool automaticName = widths[ViewColumn::Name] == 0.0F;
     for (const auto column : visible)
       widths[column] = listColumnWidth(column, widths[column]);
     if (automaticName)
-      widths[FileColumn::Name] = listColumnWidth(
-          FileColumn::Name,
-          widths[FileColumn::Name] + std::max(0.0F, viewport - listContentWidth(widths, visible, gap, sidePadding))
+      widths[ViewColumn::Name] = listColumnWidth(
+          ViewColumn::Name,
+          widths[ViewColumn::Name] + std::max(0.0F, viewport - listContentWidth(widths, visible, gap, sidePadding))
       );
     return widths;
   }
@@ -61,7 +61,7 @@ namespace filemanager {
   };
 
   inline FileColumnBounds listColumnBounds(
-      FileColumn target, const FileColumns& widths, std::span<const FileColumn> visible, float gap, float offset = 0.0F,
+      ViewColumn target, const ViewColumns& widths, std::span<const ViewColumn> visible, float gap, float offset = 0.0F,
       float sidePadding = Style::spaceSm
   ) {
     float left = sidePadding - offset;
@@ -75,19 +75,44 @@ namespace filemanager {
   }
 
   inline std::string fileColumnText(
-      const DirectorySession& session, const FileEntry& entry, FileColumn column,
+      const DirectorySession& session, const FileEntry& entry, ViewColumn column,
       const nythera::files::FileDisplayFormat& displayFormat = {}, bool showFolderItemCount = true
   ) {
-    const auto location =
-        session.search().active() && column == kSearchLocationSlot ? searchLocationText(entry.absPath) : std::string{};
-    const auto count = column == FileColumn::Size && entry.isDir && showFolderItemCount
+    const auto location = session.search().active() && column == kSearchViewLocationSlot
+        ? searchLocationText(entry.absPath)
+        : std::string{};
+    const auto count = column == ViewColumn::Size && entry.isDir && showFolderItemCount
         ? session.cachedFolderItemCount(entry)
         : std::nullopt;
-    return FileEntryRow::columnText(entry, column, count, location, true, displayFormat);
+    if (auto role = metadataRole(column)) {
+      const auto value = columnMetadataValue(entry, *role, session.columnMetadata(entry.absPath));
+      return sanitizeFilenameForDisplay(formatColumnMetadata(value, *role, displayFormat));
+    }
+    return FileEntryRow::columnText(entry, static_cast<FileColumn>(column), count, location, true, displayFormat);
+  }
+
+  inline std::vector<FileEntryRow::Cell> fileRowCells(
+      const DirectorySession& session, const FileEntry& entry, std::span<const ViewColumn> visible,
+      const ViewColumns& widths, const nythera::files::FileDisplayFormat& displayFormat = {}
+  ) {
+    std::vector<FileEntryRow::Cell> cells;
+    cells.reserve(visible.size());
+    for (const auto column : visible) {
+      if (metadataRole(column))
+        cells.push_back(
+            {{},
+             widths[column],
+             fileColumnText(session, entry, column, displayFormat),
+             viewColumnUsesTabularNumerals(column, session.search().active())}
+        );
+      else
+        cells.push_back({static_cast<FileColumn>(column), widths[column]});
+    }
+    return cells;
   }
 
   inline float measureFileColumn(
-      Renderer& renderer, const DirectorySession& session, FileColumn column,
+      Renderer& renderer, const DirectorySession& session, ViewColumn column,
       const nythera::files::FileDisplayFormat& displayFormat = {}, bool showFolderItemCount = true
   ) {
     const bool searchView = session.search().active();

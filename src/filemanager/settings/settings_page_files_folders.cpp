@@ -29,21 +29,13 @@ namespace filemanager {
     }
 
     void addViewEditor(Flex& parent, const SettingsPageContext& ctx, const std::string& id, std::string_view title) {
-      using Field = FileDialogSortField;
-      auto view = ctx.settings.loadDirectoryView(id);
-      const auto* liveWidths = !id.empty() && ctx.currentFolderWidths && ctx.currentFolderWidths->first == id
-          ? &ctx.currentFolderWidths->second
-          : nullptr;
-      const bool hasTemporaryWidths = liveWidths && !sameViewField(view.widths, *liveWidths);
-      if (liveWidths)
-        view.widths = *liveWidths;
+      const auto view = ctx.settings.loadDirectoryView(id);
       buildConfigureView(
           parent, ctx,
           {
               .view = view,
-              .sortFields = {Field::Name, Field::Size, Field::Type, Field::Modified, Field::Created, Field::Accessed},
+              .sortFields = availableViewSortFields(false),
               .inherited = !id.empty(),
-              .hasTemporaryWidths = hasTemporaryWidths,
               .keyPath = [id](std::string_view key) { return FileManagerSettings::directoryViewKey(id, key); },
               .edit =
                   [mutate = ctx.mutate, id](auto update) {
@@ -55,26 +47,19 @@ namespace filemanager {
                     });
                   },
               .editWidths =
-                  [mutate = ctx.mutate, apply = ctx.applyFolderWidths, id, widths = view.widths](auto update) {
-                    if (mutate([&](FileManagerSettings& settings) {
-                          const auto previous = settings.loadDirectoryView(id);
-                          auto next = previous;
-                          next.widths = widths;
-                          update(next.widths);
-                          return settings.saveDirectoryView(id, next, previous);
-                        })
-                        && apply
-                        && !id.empty())
-                      apply(id);
+                  [mutate = ctx.mutate, id](auto update) {
+                    mutate([&](FileManagerSettings& settings) {
+                      const auto previous = settings.loadDirectoryView(id);
+                      auto next = previous;
+                      update(next.widths);
+                      return settings.saveDirectoryView(id, next, previous);
+                    });
                   },
               .resetWidths =
-                  [mutate = ctx.mutate, apply = ctx.applyFolderWidths, id] {
-                    if (mutate([&](FileManagerSettings& settings) {
-                          return settings.reset(FileManagerSettings::directoryViewKey(id, "list_column_widths"));
-                        })
-                        && apply
-                        && !id.empty())
-                      apply(id);
+                  [mutate = ctx.mutate, id] {
+                    mutate([&](FileManagerSettings& settings) {
+                      return settings.reset(FileManagerSettings::directoryViewKey(id, "list_column_widths"));
+                    });
                   },
           },
           title
@@ -144,9 +129,6 @@ namespace filemanager {
         if (id.starts_with('/'))
           addFolder(customFolderTarget(id), sanitizeFilenameForDisplay(id), {});
       }
-      const auto activeId = ctx.currentFolderWidths ? ctx.currentFolderWidths->first : std::string{};
-      if (activeId.starts_with('/') && !std::ranges::contains(overrides, activeId))
-        addFolder(customFolderTarget(activeId), sanitizeFilenameForDisplay(activeId), "Current folder");
       if (!ctx.modifiedOnly) {
         card.addChild(viewButton(
             ctx, "Choose Custom Folder…",
@@ -173,6 +155,27 @@ namespace filemanager {
   } // namespace
 
   void buildFolderViewEditor(Flex& parent, const SettingsPageContext& ctx, const FolderViewTarget& folder) {
+    const auto key = FileManagerSettings::directoryViewKey(folder.id, "include_subfolders");
+    addPreferenceRow(
+        parent, ctx,
+        {
+            .title = "Include subfolders",
+            .subtitle = "Apply this folder’s configured defaults to its descendants.",
+            .control = ui::toggle({
+                .checked = ctx.settings.includeSubfolders(folder.id),
+                .scale = ctx.scale,
+                .onChange =
+                    [mutate = ctx.mutate, id = folder.id](bool enabled) {
+                      mutate([&](FileManagerSettings& settings) { return settings.setIncludeSubfolders(id, enabled); });
+                    },
+            }),
+            .scale = ctx.scale,
+            .showReset = ctx.settings.hasPreferenceKey(key),
+            .onReset = [mutate = ctx.mutate,
+                        key] { mutate([&](FileManagerSettings& settings) { return settings.reset(key); }); },
+        },
+        0.0F, true
+    );
     addViewEditor(parent, ctx, folder.id, "View Defaults");
   }
 
@@ -286,6 +289,36 @@ namespace filemanager {
               },
           }
       );
+    }
+
+    if (!ctx.modifiedOnly
+        || ctx.settings.hasPreferenceKey({"files", "metadata_scope"})
+        || ctx.settings.hasPreferenceKey({"files", "metadata_cache"})
+        || ctx.settings.hasPreferenceKey({"files", "metadata_prefetch"})) {
+      auto& card = *addPreferenceCard(parent, "Metadata", "file-description", ctx.scale, ctx.cards);
+      using enum nythera::metadata::Scope;
+      choicePreference(
+          card, ctx, "Extract extended metadata", "Choose where Files reads extended metadata for columns.",
+          {"files", "metadata_scope"}, {"Local Filesystems Only", "All Filesystems", "Never"}, {Local, All, Never},
+          ctx.settings.metadataScope(), &FileManagerSettings::setMetadataScope
+      );
+      togglePreference(
+          card, ctx, "Persistent metadata cache", "Reuse extracted metadata across Files sessions.",
+          {"files", "metadata_cache"}, ctx.settings.metadataCache(), &FileManagerSettings::setMetadataCache
+      );
+      togglePreference(
+          card, ctx, "Prefetch metadata", "Read metadata for one additional viewport as you browse.",
+          {"files", "metadata_prefetch"}, ctx.settings.metadataPrefetch(), &FileManagerSettings::setMetadataPrefetch
+      );
+      if (!ctx.modifiedOnly && ctx.clearMetadataCache)
+        addPreferenceRow(
+            card, ctx,
+            {
+                .title = "Clear metadata cache",
+                .control = viewButton(ctx, "Clear Cache", ctx.clearMetadataCache),
+                .scale = ctx.scale,
+            }
+        );
     }
 
     const bool showSizeDateCard = !ctx.modifiedOnly

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/files/directory_scanner.h"
+#include "filemanager/column_metadata.h"
 
 #include <cstring>
 #include <gio/gio.h>
@@ -25,7 +25,8 @@ namespace filemanager {
   // groups, so changing sort direction never changes either preference.
   [[nodiscard]] inline bool fileEntryLess(
       const FileEntry& lhs, const FileEntry& rhs, FileDialogSortField field, FileDialogSortOrder order,
-      bool foldersFirst, bool hiddenLast
+      bool foldersFirst, bool hiddenLast, const MetadataValues* lhsMetadata = nullptr,
+      const MetadataValues* rhsMetadata = nullptr
   ) {
     const bool lhsHidden = !lhs.name.empty() && lhs.name.front() == '.';
     const bool rhsHidden = !rhs.name.empty() && rhs.name.front() == '.';
@@ -67,6 +68,20 @@ namespace filemanager {
       comparison = fileSortKey(lhs.type).compare(fileSortKey(rhs.type));
       break;
     }
+    default:
+      if (const auto column = metadataSortColumn(field)) {
+        const auto role = *metadataRole(*column);
+        const auto left = columnMetadataValue(lhs, role, lhsMetadata);
+        const auto right = columnMetadataValue(rhs, role, rhsMetadata);
+        const auto* leftText = std::get_if<std::string>(&left);
+        const auto* rightText = std::get_if<std::string>(&right);
+        lhsHasValue = !leftText || !leftText->empty();
+        rhsHasValue = !rightText || !rightText->empty();
+        if (lhsHasValue && rhsHasValue)
+          comparison = leftText && rightText ? fileSortKey(*leftText).compare(fileSortKey(*rightText))
+                                             : (left < right ? -1 : (right < left ? 1 : 0));
+      }
+      break;
     }
     if (lhsHasValue != rhsHasValue)
       return lhsHasValue; // Missing metadata is always last, in either direction.

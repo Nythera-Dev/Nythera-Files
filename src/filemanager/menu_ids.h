@@ -116,8 +116,11 @@ namespace filemanager::menu_id {
   inline constexpr int kUseCustomSearch = 30047;
   inline constexpr int kDefineCustomSearch = 30048;
   inline constexpr int kManageCustomSearches = 30049;
-  inline constexpr int kFirstFitColumn = 30050;
-  inline constexpr int kFitAllColumns = 30056;
+  inline constexpr int kFirstFitColumn = 30400;
+  inline constexpr int kFitAllColumns = 30460;
+  inline constexpr int kFirstMetadataSort = 30500;
+  inline constexpr int kFirstMetadataColumnGroup = 30560;
+  inline constexpr int kFirstMetadataSortGroup = 30570;
   inline constexpr int kSearchShowHidden = 30057;
   inline constexpr int kSearchFollowLinks = 30058;
   inline constexpr int kSaveFolderView = 30059;

@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -44,14 +45,13 @@ namespace filemanager {
     std::function<void()> inspectThumbnailCache;
     std::string_view thumbnailCacheUsage;
     std::function<void()> clearThumbnailCache;
+    std::function<void()> clearMetadataCache;
     std::function<void(FileDialogOptions, std::function<void(const std::filesystem::path&)>)> chooseFile;
     std::function<bool(const std::filesystem::path&, std::string&)> exportTheme;
     std::function<void(std::string, Color, std::function<void(Color)>)> pickColor;
     std::function<bool()> clearRecentHistory;
     std::function<bool()> clearSearchHistory;
     std::function<void(std::string, bool)> showStatus;
-    std::optional<std::pair<std::string, FileColumns>> currentFolderWidths;
-    std::function<void(std::string_view)> applyFolderWidths;
     std::function<void(FolderViewTarget)> configureFolderView;
     std::function<void(external_tools::Tool)> editCustomTool;
     std::function<void()> manageAssociations;
@@ -60,6 +60,7 @@ namespace filemanager {
     std::function<void(context_menus::Menu)> editContextMenu;
     std::function<void()> openTemplatesDirectory;
     ShortcutEditorState* shortcutEditor = nullptr;
+    std::set<std::string_view>* expandedColumnCategories = nullptr;
     std::function<void()> rebuild;
   };
 

@@ -39,6 +39,10 @@ namespace filemanager {
     [[nodiscard]] const std::filesystem::path& statePath() const noexcept { return m_state.path(); }
     [[nodiscard]] std::filesystem::path wastebinLockPath() const;
 
+    [[nodiscard]] toml::table loadFolderView(const std::filesystem::path& directory) const;
+    [[nodiscard]] bool saveFolderView(const std::filesystem::path& directory, const toml::table& changes);
+    [[nodiscard]] bool resetFolderView(const std::filesystem::path& directory);
+
     [[nodiscard]] float loadPreviewWidth() const;
     [[nodiscard]] bool savePreviewWidth(float width);
 

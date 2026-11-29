@@ -2,6 +2,7 @@
 
 #include "filemanager/settings/settings_pages.h"
 #include "ui/builders.h"
+#include "ui/controls/button.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/label.h"
 #include "ui/settings_layout.h"
@@ -9,6 +10,37 @@
 namespace filemanager {
 
   inline constexpr float kPreferenceCardTitleSize = Style::fontSizeTitle;
+
+  struct ExpandableSettingsCategory {
+    std::unique_ptr<Button> toggle;
+    std::unique_ptr<Flex> content;
+
+    static void setExpanded(Button& toggle, Flex& content, bool expanded) {
+      content.setVisible(expanded);
+      content.setParticipatesInLayout(expanded);
+      toggle.setGlyph(expanded ? "chevron-down" : "chevron-right");
+    }
+  };
+
+  [[nodiscard]] inline ExpandableSettingsCategory makeExpandableSettingsCategory(std::string_view label, float scale) {
+    ExpandableSettingsCategory category{
+        ui::button({
+            .text = std::string(label),
+            .glyph = "chevron-right",
+            .fontSize = Style::fontSizeCaption * scale,
+            .glyphSize = 14.0F * scale,
+            .controlHeight = 28.0F * scale,
+            .contentAlign = ButtonContentAlign::Start,
+            .variant = ButtonVariant::Ghost,
+            .paddingH = Style::spaceXs * scale,
+            .flexGrow = 1.0F,
+            .configure = [](Button& button) { button.label()->setFontWeight(FontWeight::Bold); },
+        }),
+        ui::column({.align = FlexAlign::Stretch, .gap = Style::spaceXs * scale}),
+    };
+    ExpandableSettingsCategory::setExpanded(*category.toggle, *category.content, false);
+    return category;
+  }
 
   [[nodiscard]] inline Flex* addPreferenceCard(
       Flex& parent, std::string_view title, std::string_view glyph, float scale,

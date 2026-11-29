@@ -1,10 +1,10 @@
-#include "filemanager/file_columns.h"
 #include "filemanager/fzf_search.h"
 #include "filemanager/search_scope.h"
 #include "filemanager/settings/configure_view.h"
 #include "filemanager/settings/preference_rows.h"
 #include "filemanager/settings/settings_pages.h"
 #include "filemanager/settings/settings_presentation.h"
+#include "filemanager/view_columns.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
@@ -323,17 +323,20 @@ namespace filemanager {
     }
 
     // 5. Search Results Presentation (shared ConfigureView editor)
-    using Field = FileDialogSortField;
-    constexpr std::array<FileColumn, 5> searchColumns{
-        FileColumn::Name, kSearchLocationSlot, FileColumn::Size, FileColumn::Modified, FileColumn::Type,
-    };
+    const auto searchColumns = [] {
+      std::vector<ViewColumn> columns;
+      for (const auto column : kDefaultSearchViewColumnLayout.order)
+        if (column != ViewColumn::Accessed)
+          columns.push_back(column);
+      return columns;
+    }();
     const auto searchView = ctx.settings.loadSearchView();
     buildConfigureView(
         parent, ctx,
         {
             .view = searchView,
-            .sortFields = {Field::Name, Field::Size, Field::Type, Field::Modified, Field::Location},
-            .columnLabels = kSearchFileColumnLabels,
+            .sortFields = availableViewSortFields(true),
+            .columnLabels = kSearchViewColumnLabels,
             .availableColumns = searchColumns,
             .includeShowHidden = false,
             .extraViewModified = ctx.settings.hasPreferenceKey({"files", "search_thumbnail_policy"}),

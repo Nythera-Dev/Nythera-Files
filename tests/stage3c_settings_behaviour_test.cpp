@@ -250,8 +250,8 @@ namespace {
     const auto searchInitial = search;
 
     // Location column is visible by default in search view and can be toggled off.
-    TEST_CHECK(search.columns.visible[columnIndex(kSearchLocationSlot)]);
-    search.columns.visible[columnIndex(kSearchLocationSlot)] = false;
+    TEST_CHECK(search.columns.visible[viewColumnIndex(kSearchViewLocationSlot)]);
+    search.columns.visible[viewColumnIndex(kSearchViewLocationSlot)] = false;
     search.gridMode = true;
     search.sortField = FileDialogSortField::Location;
     search.sortOrder = FileDialogSortOrder::Descending;
@@ -260,12 +260,12 @@ namespace {
     search.viewScale = 1.25F;
     search.gridScale = 1.55F;
     search.sidePadding = 16.0F;
-    search.widths[FileColumn::Size] = 140.0F;
+    search.widths[ViewColumn::Size] = 140.0F;
     TEST_CHECK(settings.saveSearchView(search, searchInitial));
 
     const auto loadedSearch = settings.loadSearchView();
     TEST_CHECK(loadedSearch == search);
-    TEST_CHECK(!loadedSearch.columns.visible[columnIndex(kSearchLocationSlot)]);
+    TEST_CHECK(!loadedSearch.columns.visible[viewColumnIndex(kSearchViewLocationSlot)]);
     // Directory view must be completely unaffected.
     TEST_CHECK(settings.loadDirectoryView() == dirBefore);
 

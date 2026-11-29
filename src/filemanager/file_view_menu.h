@@ -3,6 +3,7 @@
 #include "core/files/directory_scanner.h"
 #include "filemanager/file_archive_actions.h"
 #include "filemanager/menu_ids.h"
+#include "filemanager/view_columns.h"
 #include "ui/controls/context_menu.h"
 
 #include <algorithm>
@@ -105,9 +106,9 @@ namespace filemanager {
       FileDialogSortField sortField, FileDialogSortOrder sortOrder, bool foldersFirst, bool hiddenLast,
       bool search = false
   ) {
-    const auto field = [sortField](int id, const char* label, FileDialogSortField value) {
+    const auto field = [sortField](int id, std::string_view label, FileDialogSortField value) {
       return ContextMenuControlEntry{
-          .id = id, .label = label, .radio = true, .toggleState = sortField == value ? 1 : 0
+          .id = id, .label = std::string(label), .radio = true, .toggleState = sortField == value ? 1 : 0
       };
     };
     std::vector<ContextMenuControlEntry> children{
@@ -137,6 +138,26 @@ namespace filemanager {
           {field(menu_id::kSortCreated, "Created", FileDialogSortField::Created),
            field(menu_id::kSortAccessed, "Accessed", FileDialogSortField::Accessed)}
       );
+    }
+    const auto metadataField = [&](ViewColumn column) {
+      return field(
+          menu_id::kFirstMetadataSort + static_cast<int>(column), kViewColumnLabels[viewColumnIndex(column)],
+          viewSortField(column)
+      );
+    };
+    auto position = children.begin() + (search ? 5 : 6);
+    position = children.insert(position, metadataField(ViewColumn::MimeType)) + 1;
+    for (std::size_t i = 0; i < kMetadataColumnGroups.size(); ++i) {
+      const auto& group = kMetadataColumnGroups[i];
+      ContextMenuControlEntry menu{
+          .id = menu_id::kFirstMetadataSortGroup + static_cast<int>(i),
+          .label = std::string(group.label),
+          .hasSubmenu = true
+      };
+      for (auto column : kViewColumns)
+        if (column >= group.first && column <= group.last)
+          menu.submenuEntries.push_back(metadataField(column));
+      position = children.insert(position, std::move(menu)) + 1;
     }
     return {
         .id = menu_id::kSortBySubmenu,

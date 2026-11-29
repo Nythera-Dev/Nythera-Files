@@ -387,7 +387,12 @@ public:
         return;
       auto& row = static_cast<FileEntryRow&>(tile);
       row.setAllowThumbnailsAndMetadata(tab.capabilities().canGenerateThumbnails);
-      row.setColumns(manager.m_listHeader.visibleColumns(), manager.m_listHeader.listColumns());
+      row.setColumns(
+          filemanager::fileRowCells(
+              session, session.entries()[index], manager.m_listHeader.visibleColumns(),
+              manager.m_listHeader.listColumns()
+          )
+      );
       row.bind(renderer, session.entries()[index], index, tile.width(), selected, hovered, false);
     }
 
@@ -1200,7 +1205,8 @@ private:
     TEST_CHECK(!std::filesystem::exists(writableDir / "New File"));
     TEST_CHECK(manager.activeTab().m_selectedPath == writableDir / "created_doc.txt");
     TEST_CHECK(
-        manager.activeTab().m_selectedPaths == std::unordered_set<std::string>{(writableDir / "created_doc.txt").string()}
+        manager.activeTab().m_selectedPaths
+        == std::unordered_set<std::string>{(writableDir / "created_doc.txt").string()}
     );
     scene.relayout(manager, 1120.0F, 760.0F);
 

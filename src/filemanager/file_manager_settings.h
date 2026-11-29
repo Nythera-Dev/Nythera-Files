@@ -10,12 +10,12 @@
 #include "filemanager/configuration_notice.h"
 #include "filemanager/context_menu_layout.h"
 #include "filemanager/custom_actions.h"
-#include "filemanager/file_columns.h"
 #include "filemanager/fzf_search.h"
 #include "filemanager/integration_preferences.h"
 #include "filemanager/preview/preview_options.h"
 #include "filemanager/search_scope.h"
 #include "filemanager/tab_presentation.h"
+#include "filemanager/view_columns.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -165,8 +165,12 @@ namespace filemanager {
     saveFileView(const FileViewSettings& settings, const FileViewSettings& previous, bool search = false);
 
     [[nodiscard]] TabViewState loadDirectoryView(std::string_view overrideId = {}) const;
-    [[nodiscard]] static TabViewState
-    resolveDirectoryView(const toml::table& preferences, const std::filesystem::path& directory);
+    [[nodiscard]] static TabViewState resolveDirectoryView(
+        const toml::table& preferences, const std::filesystem::path& directory, const toml::table& remembered = {}
+    );
+    [[nodiscard]] static toml::table directoryViewPatch(const TabViewState& next, const TabViewState& previous);
+    [[nodiscard]] bool includeSubfolders(std::string_view id) const;
+    bool setIncludeSubfolders(std::string_view id, bool enabled);
     [[nodiscard]] static std::string
     folderViewId(const toml::table& preferences, const std::filesystem::path& directory);
     [[nodiscard]] std::vector<std::string> folderViewOverrides() const;
@@ -175,9 +179,6 @@ namespace filemanager {
     [[nodiscard]] bool resetFolderView(std::string_view id);
     [[nodiscard]] bool autoSaveFolderView() const;
     [[nodiscard]] bool setAutoSaveFolderView(bool enabled);
-    [[nodiscard]] bool saveInPlaceFolderView(
-        const std::filesystem::path& directory, const TabViewState& next, const TabViewState& previous
-    );
 
     [[nodiscard]] bool showApplicationMenuBar() const;
     [[nodiscard]] bool setShowApplicationMenuBar(bool show);
@@ -191,11 +192,11 @@ namespace filemanager {
     [[nodiscard]] int adminInactivityTimeoutSeconds() const;
     [[nodiscard]] bool setAdminInactivityTimeoutSeconds(int seconds);
 
-    void loadListColumnWidths(FileColumns& out, bool search = false) const;
-    [[nodiscard]] bool saveListColumnWidths(const FileColumns& columns, bool search = false);
+    void loadListColumnWidths(ViewColumns& out, bool search = false) const;
+    [[nodiscard]] bool saveListColumnWidths(const ViewColumns& columns, bool search = false);
 
-    void loadListColumnLayout(FileColumnLayout& out, bool search = false) const;
-    [[nodiscard]] bool saveListColumnLayout(const FileColumnLayout& layout, bool search = false);
+    void loadListColumnLayout(ViewColumnLayout& out, bool search = false) const;
+    [[nodiscard]] bool saveListColumnLayout(const ViewColumnLayout& layout, bool search = false);
 
     [[nodiscard]] float loadViewScale(float defaultScale = 1.0F, bool search = false) const;
     [[nodiscard]] bool saveViewScale(float scale, bool search = false);
@@ -222,6 +223,13 @@ namespace filemanager {
 
     [[nodiscard]] bool avoidRedundantExtractionFolders() const;
     bool setAvoidRedundantExtractionFolders(bool enabled);
+    [[nodiscard]] nythera::metadata::Scope metadataScope() const;
+    [[nodiscard]] bool metadataCache() const;
+    [[nodiscard]] bool metadataPrefetch() const;
+    bool setMetadataScope(nythera::metadata::Scope scope);
+    bool setMetadataCache(bool enabled);
+    bool setMetadataPrefetch(bool enabled);
+
     [[nodiscard]] ThumbnailPolicy thumbnailPolicy() const;
     [[nodiscard]] bool setThumbnailPolicy(ThumbnailPolicy policy);
     [[nodiscard]] int thumbnailMaxFileMiB() const;

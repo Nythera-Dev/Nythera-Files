@@ -430,11 +430,11 @@ class FileManagerTestAccess {
     query(manager, "needle");
     TEST_CHECK(header.searchView() && !header.gridMode());
     const std::vector defaults{
-        FileColumn::Name, kSearchLocationSlot, FileColumn::Size, FileColumn::Modified, FileColumn::Type
+        ViewColumn::Name, kSearchViewLocationSlot, ViewColumn::Size, ViewColumn::Modified, ViewColumn::Type
     };
     TEST_CHECK(header.columnLayout().displayed() == defaults);
-    TEST_CHECK(header.columnLabel(kSearchLocationSlot) == "Location");
-    TEST_CHECK(header.columnSortField(kSearchLocationSlot) == FileDialogSortField::Location);
+    TEST_CHECK(header.columnLabel(kSearchViewLocationSlot) == "Location");
+    TEST_CHECK(header.columnSortField(kSearchViewLocationSlot) == FileDialogSortField::Location);
     TEST_CHECK(
         manager.m_searchBarController.m_searchStatus->parent() == manager.m_searchBarController.m_searchStatusArea
     );
@@ -466,19 +466,19 @@ class FileManagerTestAccess {
     session.updateVisibleSearchFolders({});
     TEST_CHECK(session.folderItemCount(*visibleFolder) == 2);
 
-    TEST_CHECK(header.columnLayout().move(kSearchLocationSlot, 3));
+    TEST_CHECK(header.columnLayout().move(kSearchViewLocationSlot, 3));
     manager.activateContextMenuEntry(
-        {.id = filemanager::menu_id::kFirstColumnAction + static_cast<int>(columnIndex(FileColumn::Type))}
+        {.id = filemanager::menu_id::kFirstColumnAction + static_cast<int>(viewColumnIndex(ViewColumn::Type))}
     );
     const auto expectedLayout = header.columnLayout().displayed();
-    FileColumns widths;
-    widths[kSearchLocationSlot] = 234.0F;
+    ViewColumns widths;
+    widths[kSearchViewLocationSlot] = 234.0F;
     TEST_CHECK(manager.m_settings.saveListColumnWidths(widths, true));
     manager.setGridMode(true);
     key(manager, XKB_KEY_Escape);
     TEST_CHECK(!header.searchView() && header.gridMode());
     TEST_CHECK(header.sortField() == FileDialogSortField::Modified);
-    TEST_CHECK(header.columnLabel(FileColumn::Created) == "Created");
+    TEST_CHECK(header.columnLabel(ViewColumn::Created) == "Created");
     manager.setGridMode(false);
     manager.setSortField(FileDialogSortField::Name);
 
@@ -491,12 +491,12 @@ class FileManagerTestAccess {
     TEST_CHECK(header.sortField() == FileDialogSortField::Location);
     TEST_CHECK(header.sortOrder() == FileDialogSortOrder::Descending);
     TEST_CHECK(header.columnLayout().displayed() == expectedLayout);
-    FileColumns loaded;
+    ViewColumns loaded;
     manager.m_settings.loadListColumnWidths(loaded, true);
-    TEST_CHECK(loaded[kSearchLocationSlot] == 234.0F);
-    FileColumns browsingWidths;
+    TEST_CHECK(loaded[kSearchViewLocationSlot] == 234.0F);
+    ViewColumns browsingWidths;
     manager.m_settings.loadListColumnWidths(browsingWidths);
-    TEST_CHECK(browsingWidths[kSearchLocationSlot] != 234.0F);
+    TEST_CHECK(browsingWidths[kSearchViewLocationSlot] != 234.0F);
     TEST_CHECK(manager.m_settings.loadFileView().sortField == FileDialogSortField::Name);
     manager.closeSearch();
     TEST_CHECK(!header.searchView() && !header.gridMode());
@@ -533,11 +533,11 @@ class FileManagerTestAccess {
     finish(manager);
     TEST_CHECK(session.entries().size() == 1);
     TEST_CHECK(
-        filemanager::fileColumnText(session, session.entries().front(), kSearchLocationSlot)
+        filemanager::fileColumnText(session, session.entries().front(), kSearchViewLocationSlot)
         == (root / "Needle Folder" / "Deep").native()
     );
     TEST_CHECK(
-        filemanager::fileColumnText(session, session.entries().front(), FileColumn::Name) == "scoped fixture.txt"
+        filemanager::fileColumnText(session, session.entries().front(), ViewColumn::Name) == "scoped fixture.txt"
     );
     TEST_CHECK(searchLocationText("/etc/test.conf") == "/etc");
     TEST_CHECK(searchLocationText("/mnt/Goku/SteamLibrary/steamapps/test") == "/mnt/Goku/SteamLibrary/steamapps");
@@ -967,7 +967,7 @@ class FileManagerTestAccess {
     auto& header = manager.m_listHeader;
     auto* scene = header.m_header;
     auto scrollbar = header.buildHorizontalScrollbar();
-    const FileColumns initial{{200, 104, 170, 144, 152, 152}};
+    const ViewColumns initial{{200, 104, 170, 144, 152, 152}};
     TEST_CHECK(manager.m_settings.saveListColumnWidths(initial));
     header.reloadColumnPreferences();
     const auto layout = [&](float viewport, bool fit = false) {
@@ -979,7 +979,7 @@ class FileManagerTestAccess {
       header.arrangeAfterWidthChange(renderer);
       header.positionColumnMarkers();
     };
-    const auto bounds = [&](FileColumn column) {
+    const auto bounds = [&](ViewColumn column) {
       return listColumnBounds(
           column, header.listColumns(), header.visibleColumns(), Style::spaceSm, header.scrollOffset()
       );
@@ -987,55 +987,55 @@ class FileManagerTestAccess {
     const auto event = [&](PointerEvent::Type type, float x, bool pressed = false, std::uint32_t time = 0) {
       return header.handlePointer({.type = type, .time = time, .button = BTN_LEFT, .pressed = pressed}, x, 14.0F);
     };
-    const auto divider = [&](FileColumn column) {
+    const auto divider = [&](ViewColumn column) {
       return bounds(column).right + (column == header.visibleColumns().back() ? 0.0F : Style::spaceSm * 0.5F);
     };
     layout(405.0F);
     TEST_CHECK(scrollbar->visible() && header.listColumns().widths == initial.widths);
-    const auto left = bounds(FileColumn::Size).left;
-    const auto modifiedLeft = bounds(FileColumn::Modified).left;
+    const auto left = bounds(ViewColumn::Size).left;
+    const auto modifiedLeft = bounds(ViewColumn::Modified).left;
     const auto sortBefore = header.sortField();
     const auto sortOrderBefore = header.sortOrder();
-    const auto x = divider(FileColumn::Size);
+    const auto x = divider(ViewColumn::Size);
     TEST_CHECK(event(PointerEvent::Type::Button, x, true, 100));
     TEST_CHECK(event(PointerEvent::Type::Motion, x + 40, false, 110));
-    TEST_CHECK(bounds(FileColumn::Size).left == left && bounds(FileColumn::Modified).left == modifiedLeft + 40);
-    TEST_CHECK(header.listColumns()[FileColumn::Name] == initial[FileColumn::Name]);
-    TEST_CHECK(header.listColumns()[FileColumn::Modified] == initial[FileColumn::Modified]);
+    TEST_CHECK(bounds(ViewColumn::Size).left == left && bounds(ViewColumn::Modified).left == modifiedLeft + 40);
+    TEST_CHECK(header.listColumns()[ViewColumn::Name] == initial[ViewColumn::Name]);
+    TEST_CHECK(header.listColumns()[ViewColumn::Modified] == initial[ViewColumn::Modified]);
     TEST_CHECK(event(PointerEvent::Type::Button, x + 40, false, 120));
     TEST_CHECK(header.sortField() == sortBefore && header.sortOrder() == sortOrderBefore);
     layout(760.0F);
-    TEST_CHECK(!scrollbar->visible() && header.listColumns()[FileColumn::Size] == 144.0F);
+    TEST_CHECK(!scrollbar->visible() && header.listColumns()[ViewColumn::Size] == 144.0F);
     layout(330.0F);
     TEST_CHECK(header.scrollHorizontally(1000.0F) && header.scrollOffset() > 0);
     layout(330.0F);
-    const auto finalEdge = divider(FileColumn::Modified);
-    TEST_CHECK(header.columnAt(finalEdge - 10) == FileColumn::Modified);
-    const auto finalLeft = bounds(FileColumn::Modified).left;
+    const auto finalEdge = divider(ViewColumn::Modified);
+    TEST_CHECK(header.columnAt(finalEdge - 10) == ViewColumn::Modified);
+    const auto finalLeft = bounds(ViewColumn::Modified).left;
     TEST_CHECK(event(PointerEvent::Type::Button, finalEdge, true, 1000));
     TEST_CHECK(event(PointerEvent::Type::Motion, finalEdge - 300, false, 1010));
-    TEST_CHECK(bounds(FileColumn::Modified).left == finalLeft);
-    TEST_CHECK(header.listColumns()[FileColumn::Modified] == listColumnWidth(FileColumn::Modified, 0.0F));
+    TEST_CHECK(bounds(ViewColumn::Modified).left == finalLeft);
+    TEST_CHECK(header.listColumns()[ViewColumn::Modified] == listColumnWidth(ViewColumn::Modified, 0.0F));
     TEST_CHECK(event(PointerEvent::Type::Button, finalEdge - 300, false, 1020));
-    TEST_CHECK(header.listColumns()[FileColumn::Size] == 144.0F);
+    TEST_CHECK(header.listColumns()[ViewColumn::Size] == 144.0F);
 
     layout(760.0F);
-    const auto current = divider(FileColumn::Name);
+    const auto current = divider(ViewColumn::Name);
     TEST_CHECK(event(PointerEvent::Type::Button, current, true, 2000));
     TEST_CHECK(event(PointerEvent::Type::Button, current, false, 2040));
     TEST_CHECK(event(PointerEvent::Type::Button, current, true, 2100));
-    TEST_CHECK(header.m_pendingFit == std::vector{FileColumn::Name});
+    TEST_CHECK(header.m_pendingFit == std::vector{ViewColumn::Name});
     layout(760.0F, true);
-    TEST_CHECK(header.listColumns()[FileColumn::Name] != initial[FileColumn::Name]);
-    TEST_CHECK(header.listColumns()[FileColumn::Size] == 144.0F);
+    TEST_CHECK(header.listColumns()[ViewColumn::Name] != initial[ViewColumn::Name]);
+    TEST_CHECK(header.listColumns()[ViewColumn::Size] == 144.0F);
 
     const auto widths = header.listColumns();
-    const auto middle = (bounds(FileColumn::Name).left + bounds(FileColumn::Name).right) * 0.5F;
+    const auto middle = (bounds(ViewColumn::Name).left + bounds(ViewColumn::Name).right) * 0.5F;
     TEST_CHECK(!event(PointerEvent::Type::Button, middle, true, 3000));
-    TEST_CHECK(event(PointerEvent::Type::Motion, bounds(FileColumn::Modified).right, false, 3100));
+    TEST_CHECK(event(PointerEvent::Type::Motion, bounds(ViewColumn::Modified).right, false, 3100));
     TEST_CHECK(header.m_dropMarker->visible());
-    TEST_CHECK(event(PointerEvent::Type::Button, bounds(FileColumn::Modified).right, false, 3200));
-    TEST_CHECK(header.visibleColumns().back() == FileColumn::Name);
+    TEST_CHECK(event(PointerEvent::Type::Button, bounds(ViewColumn::Modified).right, false, 3200));
+    TEST_CHECK(header.visibleColumns().back() == ViewColumn::Name);
     TEST_CHECK(header.listColumns().widths == widths.widths && header.sortField() == sortBefore);
     layout(315.0F);
     TEST_CHECK(header.scrollHorizontally(110.0F));
@@ -1043,8 +1043,8 @@ class FileManagerTestAccess {
 
     FileEntryRow row(1.0F);
     row.setAllowThumbnailsAndMetadata(false);
-    row.setColumns(header.visibleColumns(), header.listColumns());
     const FileEntry entry{.name = "file.txt", .absPath = root / "file.txt"};
+    row.setColumns(fileRowCells(manager.activeSession(), entry, header.visibleColumns(), header.listColumns()));
     row.bind(renderer, entry, 0, 315, false, false, false);
     row.setColumnViewport(renderer, header.contentWidth(), header.scrollOffset());
     auto* cells = row.children()[1].get();
@@ -1056,12 +1056,12 @@ class FileManagerTestAccess {
     TEST_CHECK(shown.size() == header.visibleColumns().size());
     for (std::size_t i = 0; i < shown.size(); ++i) {
       float hx = 0, hy = 0, rx = 0, ry = 0;
-      Node::absolutePosition(header.m_headers[columnIndex(header.visibleColumns()[i])], hx, hy);
+      Node::absolutePosition(header.m_headers[viewColumnIndex(header.visibleColumns()[i])], hx, hy);
       Node::absolutePosition(shown[i], rx, ry);
       TEST_CHECK(std::abs(hx - rx) < 0.1F);
       TEST_CHECK(std::abs(hx - bounds(header.visibleColumns()[i]).left) < 0.1F);
     }
-    const auto clickHeading = [&](FileColumn column, std::uint32_t time) {
+    const auto clickHeading = [&](ViewColumn column, std::uint32_t time) {
       layout(760.0F);
       const auto cell = bounds(column);
       const float x = (cell.left + cell.right) * 0.5F;
@@ -1070,10 +1070,10 @@ class FileManagerTestAccess {
       TEST_CHECK(!event(PointerEvent::Type::Button, x, false, time + 20));
       manager.m_dispatcher.pointerButton(x, 14.0F, BTN_LEFT, false, 0, time + 20, false);
     };
-    clickHeading(FileColumn::Modified, 4100);
+    clickHeading(ViewColumn::Modified, 4100);
     TEST_CHECK(header.sortField() == FileDialogSortField::Modified);
     const auto order = header.sortOrder();
-    clickHeading(FileColumn::Modified, 5100);
+    clickHeading(ViewColumn::Modified, 5100);
     TEST_CHECK(header.sortOrder() != order);
     header.m_horizontalTrack = nullptr;
     header.m_horizontalScrollbar = nullptr;
@@ -1325,9 +1325,9 @@ class FileManagerTestAccess {
     auto& session = manager.activeSession();
     waitFor([&] { return !session.loading(); });
     using namespace filemanager;
-    FileColumns manuallySized;
-    manuallySized[FileColumn::Name] = 275.0F;
-    manuallySized[kSearchLocationSlot] = 360.0F;
+    ViewColumns manuallySized;
+    manuallySized[ViewColumn::Name] = 275.0F;
+    manuallySized[kSearchViewLocationSlot] = 360.0F;
     TEST_CHECK(manager.m_settings.saveListColumnWidths(manuallySized, true));
     key(manager, XKB_KEY_f, KeyMod::Ctrl);
 
@@ -1490,21 +1490,21 @@ for path; do printf '%s\000' "$path"; done
     TEST_CHECK(orderMatches(FileDialogSortField::Name, FileDialogSortOrder::Ascending));
     const auto firstBatch = searching.session.entries().front().absPath;
 
-    const auto clickHeader = [&](FileColumn column) {
-      manager.m_dispatcher.setFocus(manager.m_listHeader.m_headers[columnIndex(column)]->inputArea());
+    const auto clickHeader = [&](ViewColumn column) {
+      manager.m_dispatcher.setFocus(manager.m_listHeader.m_headers[viewColumnIndex(column)]->inputArea());
       manager.m_dispatcher.keyEvent(XKB_KEY_Return, 0, 0, true);
     };
-    clickHeader(FileColumn::Name);
+    clickHeader(ViewColumn::Name);
     waitFor([&] { return orderMatches(FileDialogSortField::Name, FileDialogSortOrder::Descending); });
     TEST_CHECK(searching.session.entries().size() == 64 && searching.session.entries().back().absPath == firstBatch);
     TEST_CHECK(searching.session.search().status() == Status::Searching);
-    clickHeader(FileColumn::Size);
+    clickHeader(ViewColumn::Size);
     waitFor([&] { return orderMatches(FileDialogSortField::Size, FileDialogSortOrder::Descending); });
-    clickHeader(FileColumn::Name);
+    clickHeader(ViewColumn::Name);
     waitFor([&] { return orderMatches(FileDialogSortField::Name, FileDialogSortOrder::Descending); });
-    clickHeader(FileColumn::Name);
+    clickHeader(ViewColumn::Name);
     waitFor([&] { return orderMatches(FileDialogSortField::Name, FileDialogSortOrder::Ascending); });
-    clickHeader(FileColumn::Name);
+    clickHeader(ViewColumn::Name);
     waitFor([&] { return orderMatches(FileDialogSortField::Name, FileDialogSortOrder::Descending); });
 
     TEST_CHECK(manager.activateTab(otherId));
@@ -1536,7 +1536,7 @@ for path; do printf '%s\000' "$path"; done
     TEST_CHECK(otherTab.session.search().query() == "other-result" && otherTab.session.entries().size() == 1);
     TEST_CHECK(manager.activateTab(searchingId));
     TEST_CHECK(manager.m_searchBarController.m_searchStatus->text() == "128 found");
-    clickHeader(FileColumn::Name);
+    clickHeader(ViewColumn::Name);
     waitFor([&] { return orderMatches(FileDialogSortField::Name, FileDialogSortOrder::Ascending); });
     TEST_CHECK(searching.session.search().status() == Status::Finished && searching.session.entries().size() == 128);
     TEST_CHECK(searching.viewState.sortField == browsingField && searching.viewState.sortOrder == browsingDirection);

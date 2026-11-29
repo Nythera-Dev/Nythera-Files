@@ -1,11 +1,13 @@
 #include "filemanager/properties_window.h"
 
 #include "core/files/display_text.h"
+#include "core/files/metadata/capabilities.h"
 #include "core/input/keybind_matcher.h"
 #include "core/ui_phase.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/browser_tab.h"
 #include "filemanager/byte_size_format.h"
+#include "filemanager/file_entry_info.h"
 #include "filemanager/file_interaction.h"
 #include "filemanager/file_manager_settings.h"
 #include "filemanager/file_operation_manager.h"
@@ -19,6 +21,7 @@
 #include "ui/controls/checkbox.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/glyph.h"
+#include "ui/controls/image.h"
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
 #include "ui/controls/progress_bar.h"
@@ -141,11 +144,12 @@ namespace {
 
 PropertiesWindow::PropertiesWindow(
     WaylandConnection& wayland, RenderContext& renderer, filemanager::FileManagerSettings& settings,
-    filemanager::FilesRuntimeState& runtimeState, FileOperationManager& operations,
+    filemanager::FilesRuntimeState& runtimeState, FileOperationManager& operations, ThumbnailService& thumbnails,
     std::function<void(std::string)> copyText
 )
     : m_wayland(wayland), m_renderer(renderer), m_settings(settings), m_runtimeState(runtimeState),
-      m_operations(operations), m_copyText(std::move(copyText)) {}
+      m_operations(operations), m_copyText(std::move(copyText)), m_thumbnails(thumbnails),
+      m_propertyThumbnail(thumbnails, [this] { requestThumbnailUpdate(); }) {}
 
 PropertiesWindow::~PropertiesWindow() {
   *m_alive = false;
@@ -1310,6 +1314,11 @@ void PropertiesWindow::queryReady(GFileInfo* info, const std::string& error) {
   if (std::exchange(m_refreshing, false))
     m_applying = false;
   m_itemAvailable = info && !replaced;
+  m_metadataEntry.reset();
+  m_propertyThumbnail.clear();
+  if (m_itemAvailable && !m_administratorTab && g_file_info_get_file_type(info) == G_FILE_TYPE_REGULAR)
+    m_metadataEntry = filemanager::makeFileEntry(info, m_path);
+  refreshExtendedMetadata();
   if (!info || replaced) {
     cancelFolderSize();
     m_permissionEditable = false;
@@ -1917,6 +1926,12 @@ void PropertiesWindow::applyDefaultApplication() {
 }
 
 void PropertiesWindow::close() {
+  m_metadataEntry.reset();
+  refreshExtendedMetadata();
+  m_propertyThumbnail.clear();
+  if (m_surface && m_root)
+    m_renderer.makeCurrent(m_surface->renderTarget());
+  m_propertyThumbnail.releaseRetired();
   m_wayland.stopKeyRepeat();
   m_input.setTextInputContext(nullptr, nullptr);
   m_administratorTab = {};
@@ -1959,6 +1974,7 @@ void PropertiesWindow::close() {
   m_sizeStopButton = nullptr;
   m_body = nullptr;
   m_icon = nullptr;
+  m_headerThumbnail = nullptr;
   m_resizeEdges = {};
   m_nameInput = nullptr;
   m_recursiveCheck = nullptr;
@@ -2202,7 +2218,20 @@ void PropertiesWindow::buildGeneralTab() {
       }
       icon->setGlyphSize(52.0F);
       m_icon = icon.get();
-      identity->addChild(std::move(icon));
+      auto artwork = std::make_unique<Flex>();
+      artwork->setAlign(FlexAlign::Center);
+      artwork->setMinWidth(52.0F);
+      artwork->setMaxWidth(52.0F);
+      artwork->setMinHeight(52.0F);
+      artwork->setMaxHeight(52.0F);
+      artwork->addChild(std::move(icon));
+      auto thumbnail = std::make_unique<Image>();
+      thumbnail->setFit(ImageFit::Contain);
+      thumbnail->setSize(52.0F, 52.0F);
+      thumbnail->setVisible(false);
+      thumbnail->setParticipatesInLayout(false);
+      m_headerThumbnail = static_cast<Image*>(artwork->addChild(std::move(thumbnail)));
+      identity->addChild(std::move(artwork));
       const auto name = std::ranges::find(sectionData.rows, PropertyRowId::Name, &PropertyRow::id);
       const bool editable = generalIdentity
           && name != sectionData.rows.end()
@@ -2624,12 +2653,145 @@ void PropertiesWindow::buildPermissionsTab() {
   }
 }
 
-void PropertiesWindow::buildDetailsTab() {
-  if (m_details.empty()) {
+void PropertiesWindow::buildDetailsTab() { buildPropertySections(m_details); }
+
+void PropertiesWindow::requestThumbnailUpdate() {
+  if (m_surface)
+    m_surface->requestLayout();
+}
+
+void PropertiesWindow::updateHeaderThumbnail(Renderer& renderer) {
+  if (!m_headerThumbnail || !m_icon)
+    return;
+  std::vector<std::string> paths;
+  if (m_metadataEntry && filemanager::SearchThumbnails::eligible(*m_metadataEntry)) {
+    const auto& entry = *m_metadataEntry;
+    const auto limit = static_cast<std::uintmax_t>(m_settings.thumbnailMaxFileMiB()) * 1024 * 1024;
+    if (entry.size <= limit || entry.type.starts_with("audio/") || entry.type.starts_with("video/"))
+      paths.push_back(entry.absPath.string());
+  }
+  m_propertyThumbnail.updateVisible(paths, ThumbnailService::kDefaultTargetPx, m_settings.thumbnailPolicy());
+  const auto handle = paths.empty() ? TextureHandle{} : m_propertyThumbnail.peek(paths.front());
+  if (m_headerThumbnail->textureId() != handle.id)
+    m_headerThumbnail->setExternalTexture(renderer, handle);
+  const bool show = handle.valid();
+  m_headerThumbnail->setVisible(show);
+  m_headerThumbnail->setParticipatesInLayout(show);
+  m_icon->setVisible(!show);
+  m_icon->setParticipatesInLayout(!show);
+}
+
+bool PropertiesWindow::metadataTabAvailable() const {
+  return m_metadataEntry
+      && !m_metadataEntry->isDir
+      && !m_metadataEntry->isSymlink
+      && nythera::metadata::supportsExtendedMetadata(m_metadataEntry->absPath, m_metadataEntry->type);
+}
+
+int PropertiesWindow::adjacentTab(int delta) const {
+  const int count = static_cast<int>(m_tabButtons.size());
+  const int next = (m_tab + delta + count) % count;
+  return next == kMetadataTab && !metadataTabAvailable() ? (next + delta + count) % count : next;
+}
+
+void PropertiesWindow::refreshExtendedMetadata() {
+  m_extendedMetadataDispatch.stop();
+  if (m_extendedMetadataClient) {
+    m_extendedMetadataService->removeClient(m_extendedMetadataClient);
+    m_extendedMetadataClient = 0;
+  }
+  m_extendedMetadata.reset();
+  const bool available = metadataTabAvailable();
+  if (auto* button = m_tabButtons[kMetadataTab]) {
+    button->setEnabled(available);
+    button->setOpacity(available ? 1.0F : 0.5F);
+  }
+  if (m_tab == kMetadataTab) {
+    if (!available)
+      m_tab = kMetadataTab - 1;
+    m_contentDirty = true;
+    requestThumbnailUpdate();
+  }
+}
+
+void PropertiesWindow::requestExtendedMetadata() {
+  using namespace nythera::metadata;
+  if (m_tab != kMetadataTab || !metadataTabAvailable() || m_extendedMetadata || m_extendedMetadataClient)
+    return;
+  const auto scope = m_settings.metadataScope();
+  if (scope == Scope::Never) {
+    m_extendedMetadata.emplace();
+    return;
+  }
+  auto roles = filemanager::propertyMetadataRoles(*m_metadataEntry);
+  std::erase_if(roles, [](auto role) { return !filemanager::columnNeedsExtraction(role); });
+  m_extendedMetadataService = filemanager::applicationMetadata();
+  m_extendedMetadataClient = m_extendedMetadataService->addClient();
+  m_extendedMetadataService->submit(
+      m_extendedMetadataClient,
+      {{.location = m_metadataEntry->absPath.string(),
+        .mime = m_metadataEntry->type,
+        .roles = std::move(roles),
+        .scope = scope,
+        .persistent = m_settings.metadataCache()}},
+      [this](const Request&, Values values) {
+        m_extendedMetadata = std::move(values);
+        m_extendedMetadataDispatch.stop();
+        m_extendedMetadataService->removeClient(m_extendedMetadataClient);
+        m_extendedMetadataClient = 0;
+        if (m_tab == kMetadataTab) {
+          m_contentDirty = true;
+          requestThumbnailUpdate();
+        }
+      }
+  );
+  m_extendedMetadataDispatch.startRepeating(std::chrono::milliseconds(40), [this] {
+    m_extendedMetadataService->dispatch();
+  });
+}
+
+void PropertiesWindow::buildMetadataTab() {
+  if (!m_metadataEntry) {
+    buildPropertySections({});
+    return;
+  }
+  requestExtendedMetadata();
+  if (!m_extendedMetadata) {
+    m_body->addChild(makePropertyLabel("Reading extended metadata…", true));
+    return;
+  }
+
+  std::vector<Section> sections;
+  const auto append = [&](std::string_view title, filemanager::ViewColumn first, filemanager::ViewColumn last) {
+    Section group{PropertySectionId::OtherMetadata, std::string(title), {}};
+    for (auto column : filemanager::kViewColumns) {
+      if (column < first || column > last)
+        continue;
+      const auto role = *filemanager::metadataRole(column);
+      const auto value = filemanager::columnMetadataValue(*m_metadataEntry, role, &*m_extendedMetadata);
+      auto text = filemanager::formatColumnMetadata(value, role, m_settings.displayFormat());
+      if (!text.empty())
+        group.rows.push_back(
+            {PropertyRowId::CustomMetadata,
+             std::string(filemanager::kViewColumnLabels[filemanager::viewColumnIndex(column)]),
+             filemanager::sanitizeFilenameForDisplay(text)}
+        );
+    }
+    if (!group.rows.empty())
+      sections.push_back(std::move(group));
+  };
+  append("General", filemanager::ViewColumn::MimeType, filemanager::ViewColumn::MimeType);
+  for (const auto& group : filemanager::kMetadataColumnGroups)
+    append(group.label, group.first, group.last);
+  buildPropertySections(sections);
+}
+
+void PropertiesWindow::buildPropertySections(const std::vector<Section>& sections) {
+  if (sections.empty()) {
     m_body->addChild(makePropertyLabel("No metadata available for this item.", true));
     return;
   }
-  for (const auto& sectionData : m_details) {
+  for (const auto& sectionData : sections) {
     if (sectionData.rows.empty())
       continue;
     auto group = makePropertySection(sectionData.title);
@@ -2691,6 +2853,7 @@ void PropertiesWindow::rebuildTab() {
   m_nameInput = nullptr;
   m_filenameLabel = nullptr;
   m_icon = nullptr;
+  m_headerThumbnail = nullptr;
   m_recursiveCheck = nullptr;
   if (m_dropdown)
     m_dropdown->closeSelectDropdown();
@@ -2736,8 +2899,10 @@ void PropertiesWindow::rebuildTab() {
     buildGeneralTab();
   } else if (m_tab == 1) {
     buildPermissionsTab();
-  } else {
+  } else if (m_tab == 2) {
     buildDetailsTab();
+  } else {
+    buildMetadataTab();
   }
   updatePermissionControls();
   if (m_sizeSpinner) {
@@ -2751,7 +2916,10 @@ void PropertiesWindow::rebuildTab() {
     m_input.setFocus(m_nameInput->inputArea());
     m_scroll->requestScrollIntoView(m_nameInput);
   } else if (
-      m_input.focusedArea() == nullptr && m_tab >= 0 && m_tab < 3 && m_tabButtons[static_cast<std::size_t>(m_tab)]
+      m_input.focusedArea() == nullptr
+      && m_tab >= 0
+      && m_tab < static_cast<int>(m_tabButtons.size())
+      && m_tabButtons[static_cast<std::size_t>(m_tab)]
   ) {
     m_input.setFocus(m_tabButtons[static_cast<std::size_t>(m_tab)]->inputArea());
   }
@@ -2762,6 +2930,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
     return;
   m_renderer.makeCurrent(m_surface->renderTarget());
   auto& renderer = m_surface->renderTarget().renderer();
+  (void)m_thumbnails.uploadPending(renderer.textureManager());
   if (!m_root) {
     m_dropdown = std::make_unique<SelectDropdownPopup>(m_wayland, m_renderer);
     m_dropdown->setHighlightOnOpen(false);
@@ -2794,18 +2963,22 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
     auto tabs = std::make_unique<Flex>();
     tabs->setDirection(FlexDirection::Horizontal);
     tabs->setGap(8);
-    const char* names[] = {"General", "Permissions", "Details"};
-    for (int i = 0; i < 3; ++i) {
+    const char* names[] = {"General", "Permissions", "Details", "Metadata"};
+    for (int i = 0; i < static_cast<int>(m_tabButtons.size()); ++i) {
       auto tab = std::make_unique<Button>();
       tab->setText(names[i]);
       tab->setVisible(true);
+      if (i == kMetadataTab && !metadataTabAvailable()) {
+        tab->setEnabled(false);
+        tab->setOpacity(0.5F);
+      }
       tab->setControlHeight(Style::controlHeightSm);
       tab->setVariant(ButtonVariant::Tab);
       tab->setFocusHighlightEnabled(false);
       tab->inputArea()->setTabFocusKey("properties-tab-" + std::to_string(i));
       m_tabButtons[static_cast<std::size_t>(i)] = tab.get();
       tab->setOnClick([this, i] {
-        if (m_tab == i)
+        if (m_tab == i || (i == kMetadataTab && !metadataTabAvailable()))
           return;
         m_tab = i;
         m_contentDirty = true;
@@ -2925,6 +3098,9 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
   }
   if (m_contentDirty || m_renderedTab != m_tab)
     rebuildTab();
+  updateHeaderThumbnail(renderer);
+  if (!m_headerThumbnail)
+    m_propertyThumbnail.releaseRetired();
   if (needsLayout || m_root->layoutDirty()) {
     UiPhaseScope phase(UiPhase::Layout);
     if (m_outgoingScroll && m_tabProgress >= 1.0F) {
@@ -3041,8 +3217,7 @@ void PropertiesWindow::handleKeyForRoot(const KeyboardEvent& event) {
     }
   }
   const auto switchTab = [this](int delta, bool focusButton) {
-    constexpr int kTabCount = 3;
-    const int nextTab = (m_tab + delta + kTabCount) % kTabCount;
+    const int nextTab = adjacentTab(delta);
     if (nextTab != m_tab) {
       m_tab = nextTab;
       m_contentDirty = true;
@@ -3067,7 +3242,7 @@ void PropertiesWindow::handleKeyForRoot(const KeyboardEvent& event) {
   }
   if (event.modifiers == 0U && (event.sym == XKB_KEY_Left || event.sym == XKB_KEY_Right)) {
     const auto* focused = m_input.focusedArea();
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < static_cast<int>(m_tabButtons.size()); ++i) {
       if (m_tabButtons[static_cast<std::size_t>(i)] != nullptr
           && focused == m_tabButtons[static_cast<std::size_t>(i)]->inputArea()) {
         if (!event.repeat)
