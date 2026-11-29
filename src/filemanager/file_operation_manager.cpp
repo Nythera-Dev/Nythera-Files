@@ -206,6 +206,8 @@ struct FileOperationManager::Task {
   WastebinBackend wastebinBackend;
   std::function<void(std::uint64_t, std::uint64_t)> boundary;
   bool keepBoth = false;
+  std::optional<nythera::util::checksum::Algorithm> verificationAlgorithm;
+  std::vector<std::string> retryTargets;
   std::function<std::vector<filemanager::AdminServerFrame>()> waitForAdminFrames;
   std::function<bool(std::uint64_t, const ConflictDecision&)> replyToAdminConflict;
   std::optional<HistoryEntry> replayEntry;
@@ -235,7 +237,11 @@ FileOperationManager::FileOperationManager(Changed changed, WastebinBackend wast
         }
       },
       [this](std::uint64_t id) { cancel(id); }, [this](std::uint64_t id) { pause(id); },
-      [this](std::uint64_t id) { resume(id); }
+      [this](std::uint64_t id) { resume(id); },
+      [this](std::uint64_t id, std::string_view action) {
+        if (const auto* operation = find(id); operation && m_transferReportAction)
+          m_transferReportAction(*operation, action);
+      }
   );
 }
 void FileOperationManager::shutdown() noexcept {
@@ -576,6 +582,47 @@ std::uint64_t FileOperationManager::modifyProperties(
   return id;
 }
 
+std::uint64_t FileOperationManager::retryFailed(std::uint64_t id, std::optional<AdminOperationContext> admin) {
+  const auto* original = find(id);
+  if (!original
+      || !original->finished
+      || original->failedTransfers.empty()
+      || original->adminOrigin.has_value() != admin.has_value()
+      || (admin && admin->origin.tabId != original->adminOrigin->tabId))
+    return 0;
+  std::vector<std::string> sources, targets;
+  for (const auto& failed : original->failedTransfers) {
+    sources.push_back(failed.source);
+    targets.push_back(failed.destination);
+  }
+  return start(
+      original->kind, std::move(sources), original->destination, {}, 0, {}, {}, {}, false, std::move(admin), {}, {},
+      std::move(targets), original->verificationAlgorithm
+  );
+}
+
+void FileOperationManager::updateCurrentItem(std::uint64_t id, std::string item) {
+  auto* operation = find(id);
+  if (!operation || operation->finished || item.empty() || operation->currentItem == item)
+    return;
+  operation->currentItem = std::move(item);
+  publishJob(*operation);
+  if (m_changed)
+    m_changed(*operation);
+}
+
+void FileOperationManager::updateVerification(std::uint64_t id, bool active, std::uint64_t bytes, std::uint64_t total) {
+  auto* operation = find(id);
+  if (!operation || operation->finished)
+    return;
+  operation->verifying = active;
+  operation->verificationBytes = bytes;
+  operation->verificationTotal = total;
+  publishJob(*operation);
+  if (m_changed)
+    m_changed(*operation);
+}
+
 std::uint64_t FileOperationManager::start(
     Kind kind, std::vector<std::string> sources, std::string destination,
     std::optional<filemanager::PropertyRequest> metadata, std::uint32_t uid,
@@ -583,7 +630,8 @@ std::uint64_t FileOperationManager::start(
     std::optional<std::pair<std::uint64_t, std::uint64_t>> renameIdentity,
     std::function<void(bool, const std::string&)> renameCompleted, bool keepBoth,
     std::optional<AdminOperationContext> admin, std::optional<ArchiveOptions> archiveOptions,
-    std::optional<AutoCleanupOptions> autoCleanupOptions
+    std::optional<AutoCleanupOptions> autoCleanupOptions, std::vector<std::string> retryTargets,
+    std::optional<nythera::util::checksum::Algorithm> retryAlgorithm
 ) {
 #ifndef NYTHERA_FILES_ARCHIVES
   if (isArchive(kind))
@@ -606,7 +654,11 @@ std::uint64_t FileOperationManager::start(
       .kind = kind,
       .source = sources.empty() ? std::string{} : sources.front(),
       .destination = destination,
+      .currentItem = isTransfer(kind) && !sources.empty() ? std::filesystem::path(sources.front()).filename().string()
+                                                          : std::string{},
       .status = "Queued",
+      .verificationAlgorithm =
+          isTransfer(kind) ? (retryTargets.empty() ? m_verificationAlgorithm : retryAlgorithm) : std::nullopt,
       .requestedItemCount = std::max<std::size_t>(1, sources.size())
   };
   if (kind == Kind::Properties)
@@ -637,6 +689,8 @@ std::uint64_t FileOperationManager::start(
     for (const auto& source : sources)
       trackPath(source);
   trackPath(destination);
+  for (const auto& target : retryTargets)
+    trackPath(target);
   if (admin
       || kind == Kind::Restore
       || kind == Kind::EmptyWastebin
@@ -685,6 +739,8 @@ std::uint64_t FileOperationManager::start(
   if (isArchive(kind))
     taskData->archivePassword = m_archivePasswordResolver;
   taskData->keepBoth = keepBoth;
+  taskData->verificationAlgorithm = operation.verificationAlgorithm;
+  taskData->retryTargets = std::move(retryTargets);
   taskData->replayEntry = std::move(replayEntry);
   taskData->alive = m_alive;
   taskData->drain = m_workerDrain;
@@ -753,7 +809,9 @@ std::uint64_t FileOperationManager::start(
     const auto request = propertyEdit
         ? engine::Request{.kind = engine::Kind::ModifyProperties, .destination = taskData->metadata->path.string(),
                           .properties = taskData->metadata}
-        : engine::Request{*filemanager::localOperationKind(kind), taskData->sources, taskData->destination, renameIdentity, keepBoth};
+        : engine::Request{.kind = *filemanager::localOperationKind(kind), .sources = taskData->sources,
+                          .destination = taskData->destination, .renameIdentity = renameIdentity, .keepBoth = keepBoth,
+                          .verificationAlgorithm = taskData->verificationAlgorithm, .retryTargets = taskData->retryTargets};
     auto transport = admin->session.runOperation(request, operation.adminOrigin->sessionGeneration, cancellable);
     taskData->waitForAdminFrames = std::move(transport.waitForFrames);
     taskData->replyToAdminConflict = [reply = std::move(transport.sendConflictReply),
@@ -865,6 +923,35 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
   transferCallbacks.report = [data](auto bytes, auto totalBytes, auto items, auto totalItems, auto speed) {
     postProgressIdle(data->owner, data->alive, {data->id, bytes, totalBytes, items, totalItems, speed});
   };
+  transferCallbacks.currentItem = [data](std::string item) {
+    using Update = std::tuple<FileOperationManager*, std::uint64_t, std::weak_ptr<bool>, std::string>;
+    g_idle_add_full(
+        G_PRIORITY_DEFAULT_IDLE,
+        [](gpointer value) -> gboolean {
+          auto& [owner, id, alive, currentItem] = *static_cast<Update*>(value);
+          if (const auto locked = alive.lock(); locked && *locked)
+            owner->updateCurrentItem(id, std::move(currentItem));
+          return G_SOURCE_REMOVE;
+        },
+        new Update{data->owner, data->id, data->alive, std::move(item)},
+        [](gpointer value) { delete static_cast<Update*>(value); }
+    );
+  };
+  transferCallbacks.verificationProgress = [data](bool active, auto bytes, auto total) {
+    using Update =
+        std::tuple<FileOperationManager*, std::uint64_t, std::weak_ptr<bool>, bool, std::uint64_t, std::uint64_t>;
+    g_idle_add_full(
+        G_PRIORITY_DEFAULT_IDLE,
+        [](gpointer value) -> gboolean {
+          auto& [owner, id, alive, verifying, completed, available] = *static_cast<Update*>(value);
+          if (const auto locked = alive.lock(); locked && *locked)
+            owner->updateVerification(id, verifying, completed, available);
+          return G_SOURCE_REMOVE;
+        },
+        new Update{data->owner, data->id, data->alive, active, bytes, total},
+        [](gpointer value) { delete static_cast<Update*>(value); }
+    );
+  };
   if (data->boundary)
     transferCallbacks.boundary = [data](std::uint64_t bytes) { data->boundary(data->id, bytes); };
   transferCallbacks.acknowledgePause = [owner = data->owner, id = data->id,
@@ -893,6 +980,15 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
           );
           data->completedMeasure = {frame.completedBytes, frame.completedItems};
           data->totalMeasure = {frame.totalBytes, frame.totalItems};
+          break;
+        case AdminServerFrameKind::OpVerificationProgress:
+          transferCallbacks.verificationProgress(frame.verifying, frame.completedBytes, frame.totalBytes);
+          break;
+        case AdminServerFrameKind::OpVerificationResult:
+          result->verification.push_back(std::move(frame.verification));
+          break;
+        case AdminServerFrameKind::OpFailedTransfer:
+          result->failedTransfers.push_back(std::move(frame.failedTransfer));
           break;
         case AdminServerFrameKind::OpPaused:
           transferCallbacks.acknowledgePause(frame.paused);
@@ -1022,7 +1118,13 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
 #endif
   if (const auto kind = filemanager::localOperationKind(data->kind)) {
     engine::Request request{
-        *kind, std::move(data->sources), std::move(data->destination), data->renameIdentity, data->keepBoth
+        .kind = *kind,
+        .sources = std::move(data->sources),
+        .destination = std::move(data->destination),
+        .renameIdentity = data->renameIdentity,
+        .keepBoth = data->keepBoth,
+        .verificationAlgorithm = data->verificationAlgorithm,
+        .retryTargets = std::move(data->retryTargets)
     };
     const engine::Callbacks callbacks{
         .transfer = std::move(transferCallbacks),
@@ -1275,7 +1377,49 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
         self->m_metadataTargets.erase(data->id);
         operation->resultDescription = result ? result->message : "Properties operation failed.";
       }
-      operation->status = operation->resultDescription;
+      operation->verifying = false;
+      if (result && !result->verification.empty()) {
+        operation->verification = std::move(result->verification);
+        operation->failedTransfers = std::move(result->failedTransfers);
+        const auto verified = std::ranges::count(
+            operation->verification, filemanager::VerificationOutcome::Verified,
+            &filemanager::VerificationResult::outcome
+        );
+        const auto total = operation->verification.size();
+        const auto failed = std::ranges::count_if(operation->verification, [](const auto& entry) {
+          return entry.outcome != filemanager::VerificationOutcome::Verified
+              && entry.outcome != filemanager::VerificationOutcome::Cancelled;
+        });
+        const std::string transferSummary = operation->resultDescription;
+        if (!operation->cancelled) {
+          operation->resultTitle = operation->succeeded ? "Transfer complete" : "Transfer completed with errors";
+          if (operation->succeeded) {
+            const std::string verificationLine =
+                "Checksums verified (" + std::to_string(verified) + "/" + std::to_string(total) + ")";
+            operation->resultDescription = transferSummary + "\n" + verificationLine;
+            operation->status = transferSummary + " · " + verificationLine;
+          } else {
+            std::string verificationLine;
+            const auto mismatch = std::ranges::any_of(operation->verification, [](const auto& entry) {
+              return entry.outcome == filemanager::VerificationOutcome::ChecksumMismatch;
+            });
+            if (mismatch && transferSummary.find("Checksum mismatch") == std::string::npos)
+              verificationLine = "Checksum mismatch · ";
+            verificationLine += std::to_string(verified) + "/" + std::to_string(total) + " verified";
+            if (failed)
+              verificationLine += ", " + std::to_string(failed) + " verification failures";
+            operation->resultDescription = transferSummary + "\n" + verificationLine;
+            operation->status = transferSummary + " · " + verificationLine;
+          }
+        } else {
+          operation->resultDescription += " · " + std::to_string(verified) + "/" + std::to_string(total) + " verified";
+          if (failed)
+            operation->resultDescription += ", " + std::to_string(failed) + " verification failures";
+          operation->status = operation->resultDescription;
+        }
+      } else {
+        operation->status = operation->resultDescription;
+      }
       if (operation->undoUnavailable)
         operation->status += " · Undo unavailable for this operation";
       if (data->kind != Kind::WastebinAutoCleanup) {

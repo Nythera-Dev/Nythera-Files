@@ -303,9 +303,14 @@ namespace {
     TEST_CHECK(decodeAdminClientRequest(*encShutdown, decShutdown, &err));
     TEST_CHECK(decShutdown.command == AdminClientCommand::Shutdown && decShutdown.requestId == 9);
 
-    static_assert(kAdminProtocolVersion == 9);
+    static_assert(kAdminProtocolVersion == 10);
     for (const std::string_view command : {
-             "CREATE_FILE", "CREATE_DIR", "RENAME_ENTRY", "COPY_FILE", "COPY_ITEMS", "CONFLICT_REPLY",
+             "CREATE_FILE",
+             "CREATE_DIR",
+             "RENAME_ENTRY",
+             "COPY_FILE",
+             "COPY_ITEMS",
+             "CONFLICT_REPLY",
          }) {
       AdminClientRequest legacyRequest;
       TEST_CHECK(!decodeAdminClientRequest(std::string(command) + " 10", legacyRequest, &err));
@@ -519,6 +524,7 @@ namespace {
     std::atomic<bool> hold{false};
     std::atomic<bool> reached{false};
     std::atomic<std::uint64_t> holdBytes{0};
+    std::atomic_bool damageStaging = false;
     bool release = false;
     const auto releaseGate = [&] {
       std::lock_guard lock(gateMutex);
@@ -529,6 +535,12 @@ namespace {
         .helperPid = 801, .invokingUid = static_cast<std::uint32_t>(geteuid()), .creationUmask = mode_t{0022}
     };
     config.copyCheckpointForTesting = [&](std::uint64_t bytes) {
+      if (bytes == 16 && damageStaging.exchange(false)) {
+        for (const auto& entry : std::filesystem::directory_iterator(to)) {
+          if (entry.path().filename().string().starts_with(".nythera-partial-"))
+            std::ofstream(entry.path() / ".nythera-partial-item") << "modified payload";
+        }
+      }
       if (!hold.load() || bytes < holdBytes.load() || reached.exchange(true))
         return;
       std::unique_lock lock(gateMutex);
@@ -543,6 +555,7 @@ namespace {
     config.helperPid = 802;
     config.copyCheckpointForTesting = {};
     other.setTransportLauncher(fixture.makeLauncher(config));
+    other.setProtocolVersionForTesting(kAdminLegacyProtocolVersion);
     const engine::Request emptyFile{.kind = engine::Kind::CreateFile, .destination = (to / "empty").string()};
     const auto inactive = client.runOperation(emptyFile, client.sessionGeneration());
     TEST_CHECK(inactive.requestId == 0 && inactive.takeFrames().front().status == AdminStatusCode::Unauthorized);
@@ -580,6 +593,8 @@ namespace {
         }
         return !frames.empty() && frames.back().kind == Kind::OpResult;
       });
+      if (frames.back().status != status)
+        g_printerr("Unexpected operation status: %s\n", frames.back().detail.c_str());
       TEST_CHECK(frames.back().status == status);
       return frames;
     };
@@ -588,7 +603,14 @@ namespace {
       return std::string(std::istreambuf_iterator<char>(input), {});
     };
 
-    auto copy = begin(engine::Kind::Copy, {source.string()}, to);
+    auto copy = client.runOperation(
+        {.kind = engine::Kind::Copy,
+         .sources = {source.string()},
+         .destination = to.string(),
+         .verificationAlgorithm = nythera::util::checksum::Algorithm::Sha256},
+        client.sessionGeneration()
+    );
+    TEST_CHECK(copy.requestId != 0);
     const auto conflict = waitFrame(copy, Kind::OpConflict);
     TEST_CHECK(conflict.sourcePath == source && conflict.destinationPath == destination);
     TEST_CHECK(conflict.conflictMetadata.incoming.type == G_FILE_TYPE_REGULAR);
@@ -625,6 +647,48 @@ namespace {
       return frame.kind == Kind::OpCompletedEntry && frame.completedEntry.path == destination;
     }));
     TEST_CHECK(readText(destination) == "incoming payload");
+    TEST_CHECK(std::ranges::any_of(copied, [](const auto& frame) {
+      return frame.kind == Kind::OpVerificationProgress && frame.verifying;
+    }));
+    TEST_CHECK(std::ranges::any_of(copied, [&](const auto& frame) {
+      return frame.kind == Kind::OpVerificationResult
+          && frame.verification.outcome == VerificationOutcome::Verified
+          && frame.verification.source == source
+          && frame.verification.destination == destination
+          && frame.verification.expected == expectedHash
+          && frame.verification.actual == expectedHash;
+    }));
+
+    const auto verifiedTarget = to / "selected name";
+    std::ofstream(verifiedTarget) << "prior destination";
+    engine::Request retryRequest{
+        .kind = engine::Kind::Copy,
+        .sources = {source.string()},
+        .destination = to.string(),
+        .verificationAlgorithm = nythera::util::checksum::Algorithm::Sha384,
+        .retryTargets = {verifiedTarget.string()}
+    };
+    damageStaging = true;
+    auto damaged = client.runOperation(retryRequest, client.sessionGeneration());
+    const auto damageConflict = waitFrame(damaged, Kind::OpConflict);
+    TEST_CHECK(damageConflict.destinationPath == verifiedTarget);
+    TEST_CHECK(damaged.sendConflictReply(damageConflict.conflictId, {.action = engine::ConflictAction::Replace}));
+    const auto rejected = finish(damaged, AdminStatusCode::InternalError);
+    TEST_CHECK(std::ranges::any_of(rejected, [&](const auto& frame) {
+      return frame.kind == Kind::OpVerificationResult
+          && frame.verification.outcome == VerificationOutcome::ChecksumMismatch
+          && frame.verification.expected.size() == 96
+          && frame.verification.actual.size() == 96
+          && frame.verification.expected != frame.verification.actual;
+    }));
+    TEST_CHECK(std::ranges::any_of(rejected, [&](const auto& frame) {
+      return frame.kind == Kind::OpFailedTransfer && frame.failedTransfer.destination == verifiedTarget;
+    }));
+    TEST_CHECK(!rejected.back().mutated && readText(verifiedTarget) == "prior destination");
+    auto retry = client.runOperation(retryRequest, client.sessionGeneration());
+    const auto retryConflict = waitFrame(retry, Kind::OpConflict);
+    TEST_CHECK(retry.sendConflictReply(retryConflict.conflictId, {.action = engine::ConflictAction::Replace}));
+    TEST_CHECK(finish(retry).back().mutated && readText(verifiedTarget) == "incoming payload");
 
     const auto privateDir = root / "protected-edit";
     TEST_CHECK(mkdir(privateDir.c_str(), 0700) == 0);
@@ -647,15 +711,21 @@ namespace {
     TEST_CHECK(stat(source.c_str(), &sourceState) == 0 && (sourceState.st_mode & 0777) == 0640);
     TEST_CHECK(stat(from.c_str(), &folderState) == 0);
     const auto sized = client.runOperation(
-        {.kind = engine::Kind::ProtectedFolderSize, .destination = from.string(),
+        {.kind = engine::Kind::ProtectedFolderSize,
+         .destination = from.string(),
          .renameIdentity = {{folderState.st_dev, folderState.st_ino}}},
         client.sessionGeneration()
     );
     const auto stats = decodeFolderSizeResult(finish(sized).back().customDescription);
-    TEST_CHECK(stats && !stats->partial() && stats->files == 1
-               && stats->bytes == static_cast<std::uint64_t>(sourceState.st_size));
+    TEST_CHECK(
+        stats
+        && !stats->partial()
+        && stats->files == 1
+        && stats->bytes == static_cast<std::uint64_t>(sourceState.st_size)
+    );
     std::ofstream(source) << "the original changed";
-    const auto staleSave = finish(client.runOperation(save, client.sessionGeneration()), AdminStatusCode::InternalError).back();
+    const auto staleSave =
+        finish(client.runOperation(save, client.sessionGeneration()), AdminStatusCode::InternalError).back();
     TEST_CHECK(!staleSave.mutated && readText(source) == "the original changed");
     TEST_CHECK(readText(temporary) == "edited in temporary copy");
     std::ofstream(source) << "incoming payload";
@@ -668,14 +738,19 @@ namespace {
       const auto restoreUmask = nythera::test::makeScopeExit([prior] { ::umask(prior); });
       TEST_CHECK(finish(client.runOperation(emptyFile, client.sessionGeneration())).back().mutated);
       TEST_CHECK(!finish(client.runOperation(emptyFile, client.sessionGeneration()), AdminStatusCode::InternalError)
-                      .back().mutated);
+                      .back()
+                      .mutated);
       auto keepBoth = emptyFile;
       keepBoth.keepBoth = true;
       TEST_CHECK(finish(client.runOperation(keepBoth, client.sessionGeneration())).back().mutated);
       TEST_CHECK(finish(client.runOperation(
-          {.kind = engine::Kind::CreateFolder, .destination = (to / "independent").string(), .keepBoth = true},
-          client.sessionGeneration()
-      )).back().mutated);
+                            {.kind = engine::Kind::CreateFolder,
+                             .destination = (to / "independent").string(),
+                             .keepBoth = true},
+                            client.sessionGeneration()
+                        ))
+                     .back()
+                     .mutated);
       TEST_CHECK(::umask(0077) == 0077);
     }
     struct stat createdState{};
@@ -695,7 +770,9 @@ namespace {
     struct stat movedState{};
     TEST_CHECK(::lstat(movedPath.c_str(), &movedState) == 0);
     engine::Request rename{
-        .kind = engine::Kind::Rename, .sources = {movedPath.string()}, .destination = renamed.string(),
+        .kind = engine::Kind::Rename,
+        .sources = {movedPath.string()},
+        .destination = renamed.string(),
         .renameIdentity = {{movedState.st_dev, movedState.st_ino == 1 ? 2 : 1}}
     };
     auto stale = client.runOperation(rename, client.sessionGeneration());
@@ -754,8 +831,9 @@ namespace {
     };
     TEST_CHECK(finish(begin(engine::Kind::Move, {metadataSource.string()}, to)).back().mutated);
     checkOriginal(to / "metadata");
-    TEST_CHECK(finish(begin(engine::Kind::Rename, {(to / "metadata").string()}, to / "metadata-renamed"))
-                   .back().mutated);
+    TEST_CHECK(
+        finish(begin(engine::Kind::Rename, {(to / "metadata").string()}, to / "metadata-renamed")).back().mutated
+    );
     checkOriginal(to / "metadata-renamed");
 
     std::vector<std::string> batch;
@@ -1369,7 +1447,9 @@ namespace {
         TEST_CHECK(frames[0].kind == AdminServerFrameKind::OpCompletedEntry);
         TEST_CHECK(frames[1].kind == AdminServerFrameKind::OpMovedSource);
         TEST_CHECK(frames[2].kind == AdminServerFrameKind::OpResult);
-        TEST_CHECK(frames[2].mutated && frames[2].outcomeUncertain && frames[2].detail.contains("outcome is uncertain"));
+        TEST_CHECK(
+            frames[2].mutated && frames[2].outcomeUncertain && frames[2].detail.contains("outcome is uncertain")
+        );
         TEST_CHECK(operation.takeFrames().empty());
       } else {
         bool pingFailed = false;

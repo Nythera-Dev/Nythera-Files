@@ -54,10 +54,17 @@ public:
     Kind kind = Kind::Copy;
     std::string source;
     std::string destination;
+    std::string currentItem;
     std::string status;
     std::string resultTitle;
     std::string resultDescription;
     std::vector<CompletedEntry> completedEntries;
+    std::vector<filemanager::VerificationResult> verification;
+    std::vector<filemanager::FailedTransfer> failedTransfers;
+    std::optional<nythera::util::checksum::Algorithm> verificationAlgorithm;
+    std::uint64_t verificationBytes = 0;
+    std::uint64_t verificationTotal = 0;
+    bool verifying = false;
     std::vector<std::string> movedSources;
     std::optional<TrashFallbackOffer> trashFallback;
     std::optional<AdminOperationOrigin> adminOrigin;
@@ -162,6 +169,13 @@ public:
   void pause(std::uint64_t id);
   void resume(std::uint64_t id);
   void updatePaused(std::uint64_t id, bool paused);
+  void setTransferVerification(std::optional<nythera::util::checksum::Algorithm> algorithm) {
+    m_verificationAlgorithm = algorithm;
+  }
+  std::uint64_t retryFailed(std::uint64_t id, std::optional<AdminOperationContext> admin = std::nullopt);
+  void setTransferReportAction(std::function<void(const Operation&, std::string_view)> action) {
+    m_transferReportAction = std::move(action);
+  }
   void setUndoRedoEnabled(bool enabled) { m_history.setEnabled(enabled); }
   [[nodiscard]] bool undoRedoEnabled() const noexcept { return m_history.enabled(); }
   void setUndoHistoryLimit(std::size_t limit) { m_history.setHistoryLimit(limit); }
@@ -208,7 +222,8 @@ private:
       std::optional<std::pair<std::uint64_t, std::uint64_t>> renameIdentity = {},
       std::function<void(bool, const std::string&)> renameCompleted = {}, bool keepBoth = false,
       std::optional<AdminOperationContext> admin = std::nullopt, std::optional<ArchiveOptions> archiveOptions = {},
-      std::optional<AutoCleanupOptions> autoCleanupOptions = {}
+      std::optional<AutoCleanupOptions> autoCleanupOptions = {}, std::vector<std::string> retryTargets = {},
+      std::optional<nythera::util::checksum::Algorithm> retryAlgorithm = {}
   );
   static void worker(GTask* task, gpointer source, gpointer taskData, GCancellable* cancellable);
   static void completed(GObject* source, GAsyncResult* result, gpointer userData);
@@ -217,11 +232,15 @@ private:
   bool updateTransferMetrics(Operation& operation);
   void finishJob(const Operation& operation);
   void update(std::uint64_t id, double fraction, std::string status);
+  void updateCurrentItem(std::uint64_t id, std::string item);
+  void updateVerification(std::uint64_t id, bool active, std::uint64_t bytes, std::uint64_t total);
   Operation* find(std::uint64_t id);
 
   std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
   std::shared_ptr<WorkerDrain> m_workerDrain;
   Changed m_changed;
+  std::optional<nythera::util::checksum::Algorithm> m_verificationAlgorithm;
+  std::function<void(const Operation&, std::string_view)> m_transferReportAction;
   ConflictResolver m_conflictResolver;
   ConflictResolver m_adminConflictResolver;
   std::function<std::optional<std::string>(const std::string&, bool, GCancellable*)> m_archivePasswordResolver;

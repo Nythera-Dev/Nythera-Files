@@ -537,13 +537,13 @@ namespace filemanager {
             return;
           }
           if (frame.kind != AdminServerFrameKind::Ready
-              || frame.protocolVersion != kAdminProtocolVersion
+              || frame.protocolVersion != worker->protocolVersion
               || frame.nonce != worker->nonce) {
             if (channel->closeWrite)
               channel->closeWrite();
             if (channel->waitForExit)
               (void)channel->waitForExit();
-            const AdminSessionFailureReason reason = frame.protocolVersion != kAdminProtocolVersion
+            const AdminSessionFailureReason reason = frame.protocolVersion != worker->protocolVersion
                 ? AdminSessionFailureReason::VersionMismatch
                 : AdminSessionFailureReason::ProtocolError;
             finishStartFailure(reason, "Administrator helper protocol version or session token mismatch.");
@@ -880,7 +880,10 @@ namespace filemanager {
             const bool terminal =
                 frame.kind == Kind::OpResult || (frame.kind == Kind::Response && frame.status != AdminStatusCode::Ok);
             bool valid = terminal;
-            if (frame.kind == Kind::OpCompletedEntry || frame.kind == Kind::OpMovedSource) {
+            if (frame.kind == Kind::OpVerificationResult || frame.kind == Kind::OpFailedTransfer) {
+              pending.operationReportingResult = true;
+              valid = true;
+            } else if (frame.kind == Kind::OpCompletedEntry || frame.kind == Kind::OpMovedSource) {
               pending.operationReportingResult = true;
               auto& count = frame.kind == Kind::OpCompletedEntry ? pending.operationCompleted : pending.operationMoved;
               valid = ++count <= pending.operationSources;
@@ -888,7 +891,10 @@ namespace filemanager {
               valid = frame.conflictId > pending.lastConflict;
               pending.lastConflict = frame.conflictId;
             } else if (
-                !pending.operationReportingResult && (frame.kind == Kind::OpProgress || frame.kind == Kind::OpPaused)
+                !pending.operationReportingResult
+                && (frame.kind == Kind::OpProgress
+                    || frame.kind == Kind::OpPaused
+                    || frame.kind == Kind::OpVerificationProgress)
             ) {
               valid = true; // Merged subtrees may change the measured totals.
             }
@@ -1423,12 +1429,19 @@ namespace filemanager {
           .keepBoth = request.keepBoth,
           .properties = request.properties,
           .contentRevision = request.contentRevision,
+          .verificationAlgorithm = request.verificationAlgorithm,
       });
       if (!encoded)
         return failure(AdminStatusCode::BadRequest, "Invalid shared operation request.");
-      for (const auto& source : request.sources) {
-        auto chunk =
-            encodeAdminClientRequest({.command = AdminClientCommand::OpSource, .requestId = id, .path = source});
+      if (!request.retryTargets.empty() && request.retryTargets.size() != request.sources.size())
+        return failure(AdminStatusCode::BadRequest, "Invalid shared retry destinations.");
+      for (std::size_t index = 0; index < request.sources.size(); ++index) {
+        auto chunk = encodeAdminClientRequest(
+            {.command = AdminClientCommand::OpSource,
+             .requestId = id,
+             .path = request.sources[index],
+             .retryTarget = request.retryTargets.empty() ? std::string{} : request.retryTargets[index]}
+        );
         if (!chunk)
           return failure(AdminStatusCode::BadRequest, "Invalid shared operation source.");
         *encoded += *chunk;

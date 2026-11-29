@@ -1,7 +1,7 @@
 pkgbase = nythera-files-git
 	pkgdesc = Nythera Files native Wayland file manager
 	pkgver = 0.1.0.r23.gd3f8a4a12531
-	pkgrel = 4
+	pkgrel = 5
 	url = https://github.com/Nythera-Dev/Nythera-Files
 	arch = x86_64
 	license = MIT
@@ -9,6 +9,8 @@ pkgbase = nythera-files-git
 	makedepends = meson
 	makedepends = ninja
 	makedepends = pkgconf
+	depends = libblake3
+	depends = xxhash
 	depends = nythera-lib-git>=0.1.0
 	depends = nythera-lib-git<0.2.0
 	depends = libnythera_lib.so

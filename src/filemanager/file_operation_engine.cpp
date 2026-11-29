@@ -1,5 +1,6 @@
 #include "filemanager/file_operation_engine.h"
 
+#include "filemanager/checksum.h"
 #include "filemanager/file_interaction.h"
 #include "filemanager/protected_file_operations.h"
 
@@ -11,6 +12,7 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <glib/gstdio.h>
+#include <map>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -42,6 +44,13 @@ namespace filemanager::file_operation_engine {
       if (!copyStyle)
         return stem + (suffix == 1 ? std::string{} : "-" + std::to_string(suffix)) + extension;
       return stem + " (copy" + (suffix == 1 ? std::string{} : " " + std::to_string(suffix)) + ")" + extension;
+    }
+
+    std::string duplicatePath(const std::filesystem::path& path, bool directory, unsigned suffix) {
+      const auto name = path.filename();
+      const auto stem = directory ? name.string() : name.stem().string();
+      const auto extension = directory ? std::string{} : name.extension().string();
+      return (path.parent_path() / numberedName(stem, extension, suffix, true)).string();
     }
 
     bool isSameOrDescendant(const std::filesystem::path& parent, const std::filesystem::path& child) {
@@ -261,8 +270,9 @@ namespace filemanager::file_operation_engine {
       return;
     const std::uint64_t total = std::max(context.progressedBytes, context.baseBytes + currentBytes);
     const double seconds = std::chrono::duration<double>(activeElapsed).count();
-    const std::uint64_t speed =
-        seconds > 0.0 ? static_cast<std::uint64_t>(static_cast<double>(total - context.lastBytes) / seconds) : 0;
+    const std::uint64_t speed = seconds > 0.0 && total >= context.lastBytes
+        ? static_cast<std::uint64_t>(static_cast<double>(total - context.lastBytes) / seconds)
+        : 0;
     context.lastReport = now;
     context.reportedPause = paused;
     context.lastBytes = total;
@@ -418,87 +428,426 @@ namespace filemanager::file_operation_engine {
     }
   } // namespace
 
+  namespace {
+    namespace hashes = nythera::util::checksum;
+
+    Revision revisionFromStat(const struct stat& state) {
+      return {
+          state.st_dev,
+          state.st_ino,
+          state.st_nlink,
+          state.st_mode,
+          state.st_size,
+          {state.st_mtim.tv_sec, state.st_mtim.tv_nsec},
+          {state.st_ctim.tv_sec, state.st_ctim.tv_nsec}
+      };
+    }
+
+    struct TransferVerification {
+      struct Snapshot {
+        std::string source;
+        std::string destination;
+        Revision revision;
+      };
+
+      std::optional<hashes::Algorithm> algorithm;
+      std::vector<VerificationResult>& results;
+      std::vector<Snapshot> snapshots;
+      struct StagedSnapshot {
+        std::string path;
+        std::string source;
+        std::string destination;
+        Revision revision;
+      };
+      std::vector<StagedSnapshot> stagedFiles;
+
+      bool fail(VerificationResult entry, GError** error) const {
+        if (error && *error && g_error_matches(*error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+          entry.outcome = VerificationOutcome::Cancelled;
+        if (error && *error)
+          entry.detail = (*error)->message;
+        if (entry.detail.empty())
+          entry.detail = verificationOutcomeText(entry.outcome);
+        if (!error || !*error)
+          g_set_error_literal(
+              error, G_IO_ERROR,
+              entry.outcome == VerificationOutcome::Cancelled ? G_IO_ERROR_CANCELLED : G_IO_ERROR_FAILED,
+              entry.detail.c_str()
+          );
+        results.push_back(std::move(entry));
+        return false;
+      }
+
+      bool checkSources(GError** error) const {
+        for (const auto& entry : snapshots) {
+          if (revision(entry.source) != entry.revision)
+            return fail({VerificationOutcome::SourceModified, entry.source, entry.destination}, error);
+        }
+        return true;
+      }
+
+      bool checkStagedFiles(GError** error) const {
+        for (const auto& entry : stagedFiles) {
+          if (revision(entry.path) != entry.revision)
+            return fail(
+                {.outcome = VerificationOutcome::Error,
+                 .source = entry.source,
+                 .destination = entry.destination,
+                 .detail = "Staged file changed after verification."},
+                error
+            );
+        }
+        return true;
+      }
+
+      bool removeSources(GCancellable* cancellable, GError** error, bool& mutated) const {
+        // Only remove entries observed during staging. A file added while cleanup
+        // is in flight leaves its directory nonempty and remains at the source.
+        std::map<FileIdentity, Revision> remainingLinks;
+        for (auto it = snapshots.rbegin(); it != snapshots.rend(); ++it) {
+          const auto& entry = *it;
+          if (g_cancellable_set_error_if_cancelled(cancellable, error))
+            return false;
+          if (const int injected = fs_compat::invokeRemoveEntryHook(entry.source.c_str()); injected != 0) {
+            g_set_error_literal(error, G_IO_ERROR, g_io_error_from_errno(injected), g_strerror(injected));
+            return false;
+          }
+          const FileIdentity identity{entry.revision.device, entry.revision.inode};
+          const auto current = revision(entry.source);
+          const bool directory = S_ISDIR(entry.revision.mode);
+          const auto updated = remainingLinks.find(identity);
+          const auto& expected = updated == remainingLinks.end() ? entry.revision : updated->second;
+          const bool matches = directory ? current
+                  && current->device == expected.device
+                  && current->inode == expected.inode
+                  && current->mode == expected.mode
+                                         : current == expected;
+          if (!matches)
+            return fail({VerificationOutcome::SourceModified, entry.source, entry.destination}, error);
+          const ScopedFd hardlink(
+              !directory && expected.links > 1 ? open(entry.source.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC) : -1
+          );
+          struct stat linked{};
+          if (!directory
+              && expected.links > 1
+              && (hardlink.fd < 0 || fstat(hardlink.fd, &linked) != 0 || revisionFromStat(linked) != expected))
+            return fail({VerificationOutcome::SourceModified, entry.source, entry.destination}, error);
+          g_autoptr(GFile) source = g_file_new_for_path(entry.source.c_str());
+          if (!g_file_delete(source, cancellable, error))
+            return false;
+          mutated = true;
+          if (hardlink.fd >= 0 && fstat(hardlink.fd, &linked) == 0) {
+            const auto changed = revisionFromStat(linked);
+            auto afterUnlink = expected;
+            --afterUnlink.links;
+            afterUnlink.changed = changed.changed;
+            if (changed == afterUnlink)
+              remainingLinks.insert_or_assign(identity, changed);
+          }
+        }
+        return true;
+      }
+    };
+
+    bool copyChecksummed(
+        GFile* source, GFile* staged, const std::string& destination, const Revision& before, GCancellable* cancellable,
+        GError** error, TransferProgress* progress, TransferVerification& verification
+    ) {
+      g_autofree char* sourcePath = g_file_get_path(source);
+      g_autofree char* stagePath = g_file_get_path(staged);
+      VerificationResult entry{VerificationOutcome::Error, sourcePath, destination};
+      const auto fail = [&] {
+        if (revision(sourcePath) != before)
+          entry.outcome = VerificationOutcome::SourceModified;
+        return verification.fail(std::move(entry), error);
+      };
+
+      const auto copyProgress = [&](std::uint64_t bytes, std::uint64_t) {
+        if (transferCheckpoint(progress, bytes))
+          publishProgress(*progress, bytes);
+      };
+      struct stat allocation{};
+      const bool useOptimisedCopy = lstat(sourcePath, &allocation) == 0
+          && allocation.st_size > 0
+          && allocation.st_blocks < (allocation.st_size - 1) / 512 + 1;
+      if (useOptimisedCopy) {
+        auto onCopy = copyProgress;
+        using ProgressCallback = decltype(onCopy);
+        if (!g_file_copy(
+                source, staged, G_FILE_COPY_NOFOLLOW_SYMLINKS, cancellable,
+                [](goffset done, goffset total, gpointer data) {
+                  (*static_cast<ProgressCallback*>(data))(
+                      static_cast<std::uint64_t>(std::max<goffset>(0, done)),
+                      static_cast<std::uint64_t>(std::max<goffset>(0, total))
+                  );
+                },
+                &onCopy, error
+            ))
+          return fail();
+      } else {
+        g_autoptr(GFileOutputStream) output = g_file_create(staged, G_FILE_CREATE_PRIVATE, cancellable, error);
+        if (!output)
+          return fail();
+        hashes::Hasher sourceHash(*verification.algorithm);
+        if (!hashes::readRegular(
+                sourcePath, cancellable, error, copyProgress,
+                [&](std::string_view chunk) {
+                  if (!g_output_stream_write_all(
+                          G_OUTPUT_STREAM(output), chunk.data(), chunk.size(), nullptr, cancellable, error
+                      ))
+                    return false;
+                  sourceHash.update(chunk);
+                  return true;
+                }
+            )
+            || !g_output_stream_close(G_OUTPUT_STREAM(output), cancellable, error))
+          return fail();
+        entry.expected = sourceHash.finish();
+      }
+      if (revision(sourcePath) != before)
+        return fail();
+
+      const auto& report = progress->callbacks.verificationProgress;
+      const auto total = static_cast<std::uint64_t>(before.size);
+      const auto verificationTotal = useOptimisedCopy ? total * 2 : total;
+      auto lastReport = std::chrono::steady_clock::time_point{};
+      const auto verifyProgress = [&](std::uint64_t bytes, std::uint64_t) {
+        const auto now = std::chrono::steady_clock::now();
+        if (report
+            && (bytes == 0 || bytes == verificationTotal || now - lastReport >= std::chrono::milliseconds(100))) {
+          report(true, bytes, verificationTotal);
+          lastReport = now;
+        }
+        (void)transferCheckpoint(progress, total);
+      };
+      verifyProgress(0, total);
+      const auto stagedRevision = revision(stagePath);
+      if (!stagedRevision || !S_ISREG(stagedRevision->mode)) {
+        if (report)
+          report(false, 0, 0);
+        return fail();
+      }
+      if (stagedRevision->size != before.size) {
+        if (report)
+          report(false, 0, 0);
+        entry.outcome = VerificationOutcome::SizeMismatch;
+        return fail();
+      }
+      hashes::Result expected, actual;
+      const bool sourceHashed = !useOptimisedCopy
+          || hashes::calculate(sourcePath, *verification.algorithm, cancellable, expected, error, verifyProgress);
+      if (useOptimisedCopy && sourceHashed)
+        entry.expected = std::move(expected.hash);
+      const bool calculated = sourceHashed
+          && hashes::calculate(stagePath, *verification.algorithm, cancellable, actual, error,
+                               [&](auto bytes, auto size) {
+                                 verifyProgress(bytes + (useOptimisedCopy ? total : 0), size);
+                               });
+      if (report)
+        report(false, 0, 0);
+      if (!calculated || revision(sourcePath) != before)
+        return fail();
+      entry.actual = std::move(actual.hash);
+      if (actual.bytes != total) {
+        entry.outcome = VerificationOutcome::SizeMismatch;
+        return fail();
+      }
+      if (!hashes::matches(entry.expected, entry.actual)) {
+        entry.outcome = VerificationOutcome::ChecksumMismatch;
+        return fail();
+      }
+      if (!useOptimisedCopy) {
+        g_autofree char* attributes =
+            g_file_build_attribute_list_for_copy(staged, G_FILE_COPY_NONE, cancellable, error);
+        if (!attributes)
+          return fail();
+        g_autoptr(GFileInfo) info =
+            g_file_query_info(source, attributes, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, error);
+        if (!info)
+          return fail();
+        // GIO includes standard::size in the copy attributes on some versions.
+        // The staged payload already has its verified size. The other copy
+        // attributes use the same best-effort behaviour as g_file_copy.
+        g_file_info_remove_attribute(info, G_FILE_ATTRIBUTE_STANDARD_SIZE);
+        (void)g_file_set_attributes_from_info(staged, info, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, nullptr);
+        if (g_cancellable_set_error_if_cancelled(cancellable, error))
+          return fail();
+      }
+      entry.outcome = VerificationOutcome::Verified;
+      verification.results.push_back(std::move(entry));
+      return true;
+    }
+
+    bool copyTreeImpl(
+        GFile* source, GFile* destination, GCancellable* cancellable, GError** error, TransferProgress* progress,
+        CopyMetadata metadata, TransferVerification* verification, const std::string& publishedPath
+    );
+  } // namespace
+
   bool copyTree(
       GFile* source, GFile* destination, GCancellable* cancellable, GError** error, TransferProgress* progress,
       CopyMetadata metadata
   ) {
-    if (!transferCheckpoint(progress) || (cancellable != nullptr && g_cancellable_is_cancelled(cancellable))) {
-      g_cancellable_set_error_if_cancelled(cancellable, error);
-      return false;
+    return copyTreeImpl(source, destination, cancellable, error, progress, metadata, nullptr, {});
+  }
+
+  namespace {
+    std::string transferDisplayFilename(GFile* file) {
+      if (file == nullptr)
+        return {};
+      g_autofree char* path = g_file_get_path(file);
+      if (path != nullptr) {
+        const auto name = std::filesystem::path(path).filename().string();
+        if (!name.empty())
+          return name;
+      }
+      g_autofree char* base = g_file_get_basename(file);
+      return base != nullptr ? std::string(base) : std::string{};
     }
-    g_autoptr(GFileInfo) info = g_file_query_info(
-        source,
-        metadata == CopyMetadata::Move ? "standard::type,unix::uid,unix::gid,unix::mode"
-                                       : G_FILE_ATTRIBUTE_STANDARD_TYPE,
-        G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, error
-    );
-    if (info == nullptr)
-      return false;
-    const auto type = g_file_info_get_file_type(info);
-    if (metadata == CopyMetadata::Move
-        && (!g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_UID)
-            || !g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_GID)
-            || !g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_MODE)))
-      return reject(error, "Could not read the ownership or permissions of the item to move.");
-    if (type != G_FILE_TYPE_DIRECTORY) {
-      if (progress != nullptr)
-        progress->baseBytes = progress->progressedBytes;
-      const bool copied = g_file_copy(source, destination, G_FILE_COPY_NOFOLLOW_SYMLINKS, cancellable,
+
+    void reportCurrentTransferItem(TransferProgress* progress, GFile* file) {
+      if (progress == nullptr || !progress->callbacks.currentItem)
+        return;
+      std::string item = transferDisplayFilename(file);
+      if (item.empty() || item == progress->currentItem)
+        return;
+      progress->currentItem = item;
+      progress->callbacks.currentItem(std::move(item));
+    }
+
+    bool copyTreeImpl(
+        GFile* source, GFile* destination, GCancellable* cancellable, GError** error, TransferProgress* progress,
+        CopyMetadata metadata, TransferVerification* verification, const std::string& publishedPath
+    ) {
+      if (!transferCheckpoint(progress) || (cancellable != nullptr && g_cancellable_is_cancelled(cancellable))) {
+        g_cancellable_set_error_if_cancelled(cancellable, error);
+        return false;
+      }
+      g_autoptr(GFileInfo) info = g_file_query_info(
+          source,
+          metadata == CopyMetadata::Move ? "standard::type,unix::uid,unix::gid,unix::mode"
+                                         : G_FILE_ATTRIBUTE_STANDARD_TYPE,
+          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, error
+      );
+      if (info == nullptr)
+        return false;
+      const auto type = g_file_info_get_file_type(info);
+      g_autofree char* sourcePath = g_file_get_path(source);
+      const auto before = sourcePath ? revision(sourcePath) : std::nullopt;
+      if (verification) {
+        if (!before)
+          return verification->fail({VerificationOutcome::SourceModified, sourcePath, publishedPath}, error);
+        verification->snapshots.push_back({sourcePath, publishedPath, *before});
+      }
+      if (metadata == CopyMetadata::Move
+          && (!g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_UID)
+              || !g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_GID)
+              || !g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_MODE)))
+        return reject(error, "Could not read the ownership or permissions of the item to move.");
+      if (type != G_FILE_TYPE_DIRECTORY) {
+        reportCurrentTransferItem(progress, source);
+        if (progress != nullptr)
+          progress->baseBytes = progress->progressedBytes;
+        const bool checksummed = type == G_FILE_TYPE_REGULAR && verification && verification->algorithm;
+        const bool copied = checksummed
+          ? copyChecksummed(source, destination, publishedPath, *before, cancellable, error, progress, *verification)
+          : g_file_copy(source, destination, G_FILE_COPY_NOFOLLOW_SYMLINKS, cancellable,
           progress == nullptr ? nullptr : [](goffset current, goffset, gpointer data) {
             auto* context = static_cast<TransferProgress*>(data);
             const auto bytes = static_cast<std::uint64_t>(std::max<goffset>(0, current));
             if (transferCheckpoint(context, bytes)) publishProgress(*context, bytes);
           }, progress, error);
-      return copied
-          && (metadata == CopyMetadata::DirectoryModeAndTimes
-              || applyTransferMetadata(destination, info, metadata, error));
-    }
-    if (!g_file_make_directory(destination, cancellable, error))
-      return false;
-    GFileEnumerator* entries = g_file_enumerate_children(
-        source, G_FILE_ATTRIBUTE_STANDARD_NAME "," G_FILE_ATTRIBUTE_STANDARD_TYPE, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
-        cancellable, error
-    );
-    if (entries == nullptr)
-      return false;
-    while (GFileInfo* child = g_file_enumerator_next_file(entries, cancellable, error)) {
-      const char* name = g_file_info_get_name(child);
-      GFile* from = g_file_get_child(source, name);
-      GFile* to = g_file_get_child(destination, name);
-      const bool ok = copyTree(from, to, cancellable, error, progress, metadata);
-      g_object_unref(from);
-      g_object_unref(to);
-      g_object_unref(child);
-      if (!ok) {
+        if (!copied) {
+          if (!checksummed && verification && revision(sourcePath) != before)
+            return verification->fail({VerificationOutcome::SourceModified, sourcePath, publishedPath}, error);
+          return false;
+        }
+        g_autofree char* stagedPath = type == G_FILE_TYPE_REGULAR ? g_file_get_path(destination) : nullptr;
+        if (!checksummed && type == G_FILE_TYPE_REGULAR) {
+          const auto staged = stagedPath ? revision(stagedPath) : std::nullopt;
+          if (!before || !staged || !S_ISREG(staged->mode)) {
+            if (verification)
+              return verification->fail({VerificationOutcome::Error, sourcePath, publishedPath}, error);
+            return reject(error, "Could not verify the size of the staged file.");
+          }
+          if (staged->size != before->size) {
+            if (verification)
+              return verification->fail(
+                  {.outcome = VerificationOutcome::SizeMismatch,
+                   .source = sourcePath,
+                   .destination = publishedPath,
+                   .detail = "Copied size does not match source size. Expected "
+                       + std::to_string(before->size)
+                       + " bytes, found "
+                       + std::to_string(staged->size)
+                       + "."},
+                  error
+              );
+            return reject(error, "Copied size does not match source size.");
+          }
+        }
+        if (metadata != CopyMetadata::DirectoryModeAndTimes
+            && !applyTransferMetadata(destination, info, metadata, error))
+          return false;
+        if (verification && stagedPath) {
+          const auto staged = revision(stagedPath);
+          if (!staged || !S_ISREG(staged->mode) || staged->size != before->size)
+            return verification->fail({VerificationOutcome::Error, sourcePath, publishedPath}, error);
+          verification->stagedFiles.push_back({stagedPath, sourcePath, publishedPath, *staged});
+        }
+        return true;
+      }
+      if (!g_file_make_directory(destination, cancellable, error))
+        return false;
+      GFileEnumerator* entries = g_file_enumerate_children(
+          source, G_FILE_ATTRIBUTE_STANDARD_NAME "," G_FILE_ATTRIBUTE_STANDARD_TYPE,
+          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, error
+      );
+      if (entries == nullptr)
+        return false;
+      while (GFileInfo* child = g_file_enumerator_next_file(entries, cancellable, error)) {
+        const char* name = g_file_info_get_name(child);
+        GFile* from = g_file_get_child(source, name);
+        GFile* to = g_file_get_child(destination, name);
+        const bool ok = copyTreeImpl(
+            from, to, cancellable, error, progress, metadata, verification,
+            verification ? (std::filesystem::path(publishedPath) / name).string() : std::string{}
+        );
+        g_object_unref(from);
+        g_object_unref(to);
+        g_object_unref(child);
+        if (!ok) {
+          g_object_unref(entries);
+          return false;
+        }
+      }
+      if (error != nullptr && *error != nullptr) {
         g_object_unref(entries);
         return false;
       }
-    }
-    if (error != nullptr && *error != nullptr) {
       g_object_unref(entries);
-      return false;
+      if (metadata != CopyMetadata::Copy) {
+        // Finalise after children are written, so restrictive directory modes and
+        // ownership cannot interfere with traversal.
+        g_autoptr(GFileInfo) attributes = g_file_query_info(
+            source,
+            metadata == CopyMetadata::Move
+                ? "time::modified,time::modified-usec,time::access,time::access-usec"
+                : "unix::mode,time::modified,time::modified-usec,time::access,time::access-usec",
+            G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, error
+        );
+        if (attributes == nullptr)
+          return false;
+        return g_file_set_attributes_from_info(
+                   destination, attributes, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, error
+               )
+            && (metadata == CopyMetadata::DirectoryModeAndTimes
+                || applyTransferMetadata(destination, info, metadata, error));
+      }
+      return true;
     }
-    g_object_unref(entries);
-    if (metadata != CopyMetadata::Copy) {
-      // Finalise after children are written, so restrictive directory modes and
-      // ownership cannot interfere with traversal.
-      g_autoptr(GFileInfo) attributes = g_file_query_info(
-          source,
-          metadata == CopyMetadata::Move
-              ? "time::modified,time::modified-usec,time::access,time::access-usec"
-              : "unix::mode,time::modified,time::modified-usec,time::access,time::access-usec",
-          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, error
-      );
-      if (attributes == nullptr)
-        return false;
-      return g_file_set_attributes_from_info(
-                 destination, attributes, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, error
-             )
-          && (metadata == CopyMetadata::DirectoryModeAndTimes
-              || applyTransferMetadata(destination, info, metadata, error));
-    }
-    return true;
-  }
+
+  } // namespace
 
   FileIdentity parentIdentity(const std::string& path) {
     const auto parent = std::filesystem::path(path).parent_path();
@@ -512,15 +861,7 @@ namespace filemanager::file_operation_engine {
     struct stat state{};
     if (lstat(path.c_str(), &state) != 0)
       return std::nullopt;
-    return Revision{
-        state.st_dev,
-        state.st_ino,
-        state.st_nlink,
-        state.st_mode,
-        state.st_size,
-        {state.st_mtim.tv_sec, state.st_mtim.tv_nsec},
-        {state.st_ctim.tv_sec, state.st_ctim.tv_nsec}
-    };
+    return revisionFromStat(state);
   }
 
   bool createItem(
@@ -628,18 +969,13 @@ namespace filemanager::file_operation_engine {
       }
       const auto parent = parentIdentity(request.destination);
       const auto source = request.keepBoth && std::filesystem::path(link).is_absolute() ? revision(link) : std::nullopt;
-      const auto nameError = symlink ? filemanager::invalidFileNameReason(destination.filename().string())
-                                     : std::string_view{};
+      const auto nameError =
+          symlink ? filemanager::invalidFileNameReason(destination.filename().string()) : std::string_view{};
       if (templateReadFailed) {
         // Preserve GError set by readBoundedTemplateFile.
       } else if (!nameError.empty()) {
         reject(&error, nameError.data());
-      } else if (
-          symlink
-          && (parent == FileIdentity{}
-              || link.empty()
-              || link.find('\0') != std::string::npos)
-      ) {
+      } else if (symlink && (parent == FileIdentity{} || link.empty() || link.find('\0') != std::string::npos)) {
         reject(&error, "Enter a valid name and target path.");
       } else if (symlink && request.keepBoth && (!source || (!S_ISREG(source->mode) && !S_ISDIR(source->mode)))) {
         reject(&error, "The selected file or folder is no longer available.");
@@ -900,6 +1236,7 @@ namespace filemanager::file_operation_engine {
         result.cancelled = error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
         g_clear_error(&error);
       };
+      std::string verificationFailure;
       auto count = request.sources.size();
       std::vector<std::size_t> reportRoots(count);
       for (std::size_t i = 0; i < count; ++i)
@@ -910,6 +1247,10 @@ namespace filemanager::file_operation_engine {
       std::vector<bool> reportFailed(count, false);
       std::vector<std::optional<CompletedEntry>> reportEntries(count);
       std::vector<std::string> destinationParents(count, request.destination);
+      if (!request.retryTargets.empty() && (request.retryTargets.size() != count || !isTransfer(request.kind))) {
+        result.message = "Invalid retry destinations";
+        return result;
+      }
       std::vector<std::string> mergedMoveDirectories;
       std::vector<std::size_t> mergedMoveRoots;
       std::optional<ConflictAction> applyConflictToAll;
@@ -952,14 +1293,19 @@ namespace filemanager::file_operation_engine {
           break;
         }
         const std::size_t reportRoot = reportRoots[i];
-        const auto& sourcePath = request.sources[i];
+        const auto sourcePath = request.sources[i];
         const auto sourceBefore =
             isTransfer(request.kind) || request.kind == Kind::Rename ? revision(sourcePath) : std::nullopt;
         const auto sourceParent = sourceBefore ? parentIdentity(sourcePath) : FileIdentity{};
         GFile* source = g_file_new_for_path(request.sources[i].c_str());
         GFile* target = nullptr;
-        if (isTransfer(request.kind)) {
-          GFile* parent = g_file_new_for_path(destinationParents[i].c_str());
+        if (i < request.retryTargets.size() && request.kind != Kind::Duplicate) {
+          target = g_file_new_for_path(request.retryTargets[i].c_str());
+        } else if (isTransfer(request.kind)) {
+          const auto parentPath = i < request.retryTargets.size()
+              ? std::filesystem::path(request.retryTargets[i]).parent_path().string()
+              : destinationParents[i];
+          GFile* parent = g_file_new_for_path(parentPath.c_str());
           target = g_file_get_child(parent, std::filesystem::path(request.sources[i]).filename().string().c_str());
           g_object_unref(parent);
         } else if (request.kind == Kind::Rename)
@@ -1204,8 +1550,10 @@ namespace filemanager::file_operation_engine {
           const auto destinationParent = plannedPath ? parentIdentity(plannedPath) : FileIdentity{};
           const bool sourceIsDir = sourceBefore && S_ISDIR(sourceBefore->mode);
           const bool sourceIsSymlink = sourceBefore && S_ISLNK(sourceBefore->mode);
+          const auto firstVerificationResult = result.verification.size();
           bool needStagedTransfer = true;
           if (request.kind == Kind::Move) {
+            reportCurrentTransferItem(&progress, source);
             progress.baseBytes = completedBytes;
             progress.progressedBytes = completedBytes;
             progress.completedItems = completedItems;
@@ -1352,10 +1700,20 @@ namespace filemanager::file_operation_engine {
               progress.baseBytes = completedBytes;
               progress.progressedBytes = completedBytes;
               progress.completedItems = completedItems;
+              std::string verificationDestination = plannedPath ? plannedPath : "";
+              if (request.kind == Kind::Duplicate) {
+                for (unsigned suffix = 1; suffix < 10000; ++suffix) {
+                  verificationDestination = duplicatePath(plannedPath, sourceIsDir, suffix);
+                  if (!revision(verificationDestination))
+                    break;
+                }
+              }
+              TransferVerification verification{request.verificationAlgorithm, result.verification};
               if (stagedWasAbsent)
-                result.ok = copyTree(
+                result.ok = copyTreeImpl(
                     source, staged, cancellable, &error, &progress,
-                    request.kind == Kind::Move ? CopyMetadata::Move : CopyMetadata::Copy
+                    request.kind == Kind::Move ? CopyMetadata::Move : CopyMetadata::Copy, &verification,
+                    verificationDestination
                 );
               else {
                 g_set_error_literal(
@@ -1370,6 +1728,12 @@ namespace filemanager::file_operation_engine {
                   g_set_error_literal(&error, G_IO_ERROR, G_IO_ERROR_CANCELLED, "Operation cancelled");
                 result.ok = false;
               }
+              if (result.ok)
+                result.ok = verification.checkSources(&error);
+              if (result.ok && revision(sourcePath) != sourceBefore)
+                result.ok = verification.fail(
+                    {VerificationOutcome::SourceModified, sourcePath, verificationDestination}, &error
+                );
               g_autofree char* stagePath = g_file_get_path(staged);
               const auto stagedRevision = result.ok && stagePath ? revision(stagePath) : std::nullopt;
               std::optional<fs_compat::ReplacementBackup> backup;
@@ -1377,18 +1741,16 @@ namespace filemanager::file_operation_engine {
                 result.ok = allocateReplacementBackup(target, existingTargetBefore, backup, result.message, &error);
                 result.mutated |= result.ok || !result.message.empty();
               }
+              if (result.ok)
+                result.ok =
+                    verification.checkStagedFiles(&error) && (!replaceExisting || verification.checkSources(&error));
               bool publishSplitState = false;
               bool publishMetadataFailed = false;
               std::string publishSplitMessage;
               if (result.ok && request.kind == Kind::Duplicate) {
-                const auto name = std::filesystem::path(sourcePath).filename();
-                const bool directory = sourceBefore && S_ISDIR(sourceBefore->mode);
-                const auto stem = directory ? name.string() : name.stem().string();
-                const auto extension = directory ? std::string{} : name.extension().string();
-                const auto parent = std::filesystem::path(plannedPath).parent_path();
                 result.ok = false;
                 for (unsigned suffix = 1; suffix < 10000; ++suffix) {
-                  const auto candidate = (parent / numberedName(stem, extension, suffix, true)).string();
+                  const auto candidate = duplicatePath(plannedPath, sourceIsDir, suffix);
                   if (!transferCheckpoint(&progress)) {
                     g_cancellable_set_error_if_cancelled(cancellable, &error);
                     if (error == nullptr)
@@ -1436,6 +1798,14 @@ namespace filemanager::file_operation_engine {
                   setErrorFromPublishOutcome(outcome, &error);
                 }
               }
+              if (request.kind == Kind::Duplicate
+                  && (result.ok || publishSplitState)
+                  && reportPaths[reportRoot] != verificationDestination) {
+                for (std::size_t row = firstVerificationResult; row < result.verification.size(); ++row) {
+                  auto& path = result.verification[row].destination;
+                  path.replace(0, verificationDestination.size(), reportPaths[reportRoot]);
+                }
+              }
               const bool destinationCommitted = result.ok || publishSplitState;
               result.mutated |= destinationCommitted;
               if (publishSplitState && stagedWasAbsent && entryExistsNoFollow(staged)) {
@@ -1462,7 +1832,8 @@ namespace filemanager::file_operation_engine {
                   result.ok = false;
                   result.cancelled = true;
                 } else {
-                  result.ok = removeTree(source, cancellable, &error, &result.mutated);
+                  result.ok = verification.checkSources(&error)
+                      && verification.removeSources(cancellable, &error, result.mutated);
                   result.cancelled = error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
                 }
                 if (!result.ok) {
@@ -1514,6 +1885,21 @@ namespace filemanager::file_operation_engine {
                 progress.progressedBytes = completedBytes;
                 progress.completedItems = completedItems;
                 publishProgress(progress, 0, true);
+              }
+              if (!result.ok
+                  && !destinationCommitted
+                  && result.verification.size() > firstVerificationResult
+                  && result.verification.back().outcome != VerificationOutcome::Verified
+                  && result.verification.back().outcome != VerificationOutcome::Cancelled) {
+                result.failedTransfers.push_back({sourcePath, verificationDestination});
+                if (verificationFailure.empty())
+                  verificationFailure = result.verification.back().detail;
+                g_clear_error(&error);
+                reportFailed[reportRoot] = true;
+                g_object_unref(staged);
+                g_object_unref(target);
+                g_object_unref(source);
+                continue;
               }
               g_object_unref(staged);
             }
@@ -1605,8 +1991,9 @@ namespace filemanager::file_operation_engine {
             result.completedEntries.push_back(entry);
         }
       }
-      if (result.message.empty())
-        result.ok = true;
+      if (!verificationFailure.empty() && result.message.empty())
+        result.message = std::move(verificationFailure);
+      result.ok = result.message.empty();
       return result;
     }
   } // namespace

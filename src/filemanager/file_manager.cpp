@@ -1482,6 +1482,12 @@ int FileManager::run() {
   );
   m_settings.setReloadCallback([this](const toml::table& previous) { applyFilesPreferences(previous); });
   applyThumbnailLimits();
+  m_operations.setTransferVerification(
+      m_settings.verifyTransferChecksums() ? std::optional(m_settings.transferChecksumAlgorithm()) : std::nullopt
+  );
+  m_operations.setTransferReportAction([this](const auto& operation, auto action) {
+    handleTransferReportAction(operation, action);
+  });
   m_operations.setUndoRedoEnabled(m_settings.undoRedoEnabled());
   m_operations.setUndoHistoryLimit(static_cast<std::size_t>(m_settings.undoHistoryLimit()));
   syncRelativeTimeRefreshTimer();
@@ -2398,6 +2404,10 @@ void FileManager::applyFilesPreferences(const toml::table& previous) {
   }
   if (changed("wastebin_auto_cleanup_enabled") || changed("wastebin_auto_cleanup_days"))
     m_wastebinMaintenance.sync(m_settings.wastebinAutoCleanupEnabled(), true);
+  if (changed("verify_transfer_checksums") || changed("transfer_checksum_algorithm"))
+    m_operations.setTransferVerification(
+        m_settings.verifyTransferChecksums() ? std::optional(m_settings.transferChecksumAlgorithm()) : std::nullopt
+    );
   if (changed("undo_redo_enabled"))
     m_operations.setUndoRedoEnabled(m_settings.undoRedoEnabled());
   if (changed("undo_history_limit"))

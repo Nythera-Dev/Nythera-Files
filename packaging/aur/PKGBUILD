@@ -2,12 +2,12 @@
 _pkgname=nythera-files
 pkgname=${_pkgname}-git
 pkgver=0.1.0.r23.gd3f8a4a12531
-pkgrel=4
+pkgrel=5
 pkgdesc='Nythera Files native Wayland file manager'
 arch=(x86_64)
 url='https://github.com/Nythera-Dev/Nythera-Files'
 license=(MIT)
-depends=('nythera-lib-git>=0.1.0' 'nythera-lib-git<0.2.0' libnythera_lib.so
+depends=(libblake3 xxhash 'nythera-lib-git>=0.1.0' 'nythera-lib-git<0.2.0' libnythera_lib.so
          desktop-file-utils gdk-pixbuf2 glib2 glibc jemalloc 'libarchive>=3.4.0' libgcc libstdc++
          libxkbcommon polkit shared-mime-info tomlplusplus wayland xz zlib
          gvfs gvfs-afc gvfs-dnssd gvfs-gphoto2 gvfs-smb gvfs-mtp gvfs-nfs

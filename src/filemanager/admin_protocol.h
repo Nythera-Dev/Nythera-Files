@@ -14,7 +14,8 @@ namespace filemanager {
   using AdminRequestId = std::uint64_t;
   inline constexpr AdminRequestId kInvalidAdminRequestId = 0;
 
-  inline constexpr std::uint32_t kAdminProtocolVersion = 9;
+  inline constexpr std::uint32_t kAdminProtocolVersion = 10;
+  inline constexpr std::uint32_t kAdminLegacyProtocolVersion = 9;
   inline constexpr std::size_t kAdminMaxFrameBytes = 65536;
   inline constexpr std::size_t kAdminMaxMessageBytes = 4096;
   inline constexpr std::size_t kAdminMaxNonceBytes = 128;
@@ -91,6 +92,8 @@ namespace filemanager {
     AdminStatDetail statDetail = AdminStatDetail::Basic;
     std::optional<PropertyRequest> properties;
     std::string contentRevision;
+    std::optional<nythera::util::checksum::Algorithm> verificationAlgorithm;
+    std::string retryTarget;
   };
 
   struct AdminDirEntryRecord {
@@ -158,6 +161,9 @@ namespace filemanager {
     CountResult,
     OpConflict,
     OpProgress,
+    OpVerificationProgress,
+    OpVerificationResult,
+    OpFailedTransfer,
     OpPaused,
     OpCompletedEntry,
     OpMovedSource,
@@ -200,6 +206,9 @@ namespace filemanager {
     // Client-side only. The request was submitted but no authoritative terminal frame arrived.
     bool outcomeUncertain = false;
     std::optional<PropertyResult> properties;
+    bool verifying = false;
+    VerificationResult verification{};
+    FailedTransfer failedTransfer;
   };
 
   enum class AdminParseStatus : std::uint8_t {

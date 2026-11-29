@@ -295,6 +295,14 @@ Polkit execution checks require root ownership and non-writable ancestors down t
 
 The optional [native archive backend](docs/FILE-MANAGER-ARCHIVES.md) is built with the standalone file manager. Use the Compress and Extract submenus in the context and Tools menus. Password-protected 7z operations use the optional 7-Zip executable.
 
+### Transfer verification
+
+Files checks the size of copied regular files before publishing them. In **Settings → Advanced → Transfer Verification**, enable checksum verification to compare staged content with the source as well. SHA-256 is the default algorithm. SHA-384, SHA-512, BLAKE3 and the non-cryptographic XXH3-128 are also available. The manual checksum dialogue additionally supports legacy MD5 and SHA-1. For a digest that could belong to two algorithms, choose the one used to create it or use a manifest with a recognised algorithm extension.
+
+Same-filesystem moves use the existing rename path. A staged move checks source revisions before publication and again before source removal, including entries inside directories. A failed verification leaves the affected staging unit unpublished. A directory published as one unit is retried as one unit. During a merge, **Retry failed** targets the failed entries and their individual destinations.
+
+Administrator Mode transfer verification requires the matching protocol-10 helper. The new helper still accepts protocol-9 clients without the new wire features. Files uses JobView for progress when available and the desktop notification service for completion actions.
+
 There is no stable packaged release yet.
 
 ## Credits

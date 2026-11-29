@@ -589,6 +589,17 @@
           "type": "bool",
           "category": "shortcuts"
         },
+        "verify_transfer_checksums": {
+          "type": "bool",
+          "default": false,
+          "category": "advanced"
+        },
+        "transfer_checksum_algorithm": {
+          "type": "enum",
+          "values": ["SHA-256", "SHA-384", "SHA-512", "BLAKE3", "XXH3-128"],
+          "default": "SHA-256",
+          "category": "advanced"
+        },
         "admin_mode_enabled": {
           "type": "bool",
           "default": true,

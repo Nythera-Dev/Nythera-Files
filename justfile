@@ -63,6 +63,19 @@ build m=mode: (_ensure-configured m)
         export PKG_CONFIG_PATH="$resolved_pkg_config_path"
     fi
     meson compile -C "build-{{m}}" nythera-file-manager nythera-properties-helper nythera-admin-helper
+    built_schema="build-{{m}}/config-schemas/files.json"
+    built_bin="build-{{m}}/nythera-file-manager"
+    if [[ -f "$built_schema" && -x "$built_bin" ]]; then
+        resolved_schema="$(realpath "$built_schema")"
+        resolved_bin="$(realpath "$built_bin")"
+        local_bin="$HOME/.local/bin/nythera-file-manager"
+        user_schema_dir="${XDG_DATA_HOME:-$HOME/.local/share}/nythera/config-schemas"
+        user_schema="$user_schema_dir/files.json"
+        if [[ ( -L "$local_bin" && "$(realpath -m "$local_bin")" == "$resolved_bin" ) || -e "$user_schema" || -L "$user_schema" ]]; then
+            mkdir -p "$user_schema_dir"
+            ln -sfn "$resolved_schema" "$user_schema"
+        fi
+    fi
 
 _ensure-configured m=mode: (_validate-mode m)
     #!/usr/bin/env bash

@@ -1,5 +1,7 @@
 #include "filemanager/admin_protocol.h"
 
+#include "filemanager/checksum.h"
+
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -135,32 +137,56 @@ namespace filemanager {
 
     bool validOperationBegin(const AdminClientRequest& request) {
       using Kind = file_operation_engine::Kind;
+      if (request.verificationAlgorithm
+          && (!checksum::automaticAlgorithm(*request.verificationAlgorithm)
+              || !request.contentRevision.empty()
+              || (request.operationKind != Kind::Copy
+                  && request.operationKind != Kind::Move
+                  && request.operationKind != Kind::Duplicate)))
+        return false;
       if (request.operationKind == Kind::ExportProtectedFile || request.operationKind == Kind::SaveProtectedFile)
-        return !request.properties && !request.keepBoth && !request.expectedDevice && !request.expectedInode
-            && request.sourceCount == 1 && request.path != "/" && validAbsoluteRequestPath(request.path)
+        return !request.properties
+            && !request.keepBoth
+            && !request.expectedDevice
+            && !request.expectedInode
+            && request.sourceCount == 1
+            && request.path != "/"
+            && validAbsoluteRequestPath(request.path)
             && request.contentRevision.size() <= 256
             && (request.operationKind == Kind::ExportProtectedFile
                     ? (request.contentRevision.empty() || request.contentRevision == "thumbnail")
                     : (!request.contentRevision.empty() && request.contentRevision != "thumbnail"));
       if (request.operationKind == Kind::ProtectedChecksum || request.operationKind == Kind::ProtectedFolderSize) {
-        if (request.properties || request.keepBoth || request.sourceCount != 0 || !validAbsoluteRequestPath(request.path))
+        if (request.properties
+            || request.keepBoth
+            || request.sourceCount != 0
+            || !validAbsoluteRequestPath(request.path))
           return false;
         if (request.operationKind == Kind::ProtectedChecksum)
-          return !request.expectedDevice && !request.expectedInode
-              && (request.contentRevision == "0" || request.contentRevision == "1" || request.contentRevision == "2");
+          return !request.expectedDevice
+              && !request.expectedInode
+              && request.contentRevision.size() == 1
+              && request.contentRevision.front() >= '0'
+              && request.contentRevision.front() <= '6';
         return request.expectedInode != 0 && request.contentRevision.empty();
       }
       if (!request.contentRevision.empty())
         return false;
       if (request.operationKind == Kind::ModifyProperties)
-        return request.properties && request.sourceCount == 0 && !request.keepBoth
-            && !request.expectedDevice && !request.expectedInode
-            && request.properties->path == request.path && validatePropertyRequest(*request.properties).empty();
+        return request.properties
+            && request.sourceCount == 0
+            && !request.keepBoth
+            && !request.expectedDevice
+            && !request.expectedInode
+            && request.properties->path == request.path
+            && validatePropertyRequest(*request.properties).empty();
       if (request.properties)
         return false;
       if (request.sourceCount > kAdminMaxOperationSources
-          || (request.keepBoth && request.operationKind != Kind::CreateSymlink
-              && request.operationKind != Kind::CreateFile && request.operationKind != Kind::CreateFolder)
+          || (request.keepBoth
+              && request.operationKind != Kind::CreateSymlink
+              && request.operationKind != Kind::CreateFile
+              && request.operationKind != Kind::CreateFolder)
           || ((request.expectedDevice != 0 || request.expectedInode != 0)
               && (request.operationKind != Kind::Rename || request.expectedInode == 0)))
         return false;
@@ -479,7 +505,8 @@ namespace filemanager {
           + (request.userInitiated ? "1 " : "0 ")
           + encodeBase64OrDash(request.path)
           + (request.statDetail != AdminStatDetail::Basic
-                 ? " " + std::to_string(static_cast<unsigned>(request.statDetail)) : "");
+                 ? " " + std::to_string(static_cast<unsigned>(request.statDetail))
+                 : "");
       break;
     case AdminClientCommand::StatVfs:
       if (!validAbsoluteRequestPath(request.path))
@@ -509,11 +536,25 @@ namespace filemanager {
           + encodeBase64OrDash(request.path);
       if (const auto& properties = request.properties) {
         const auto args = propertyArguments(*properties);
-        line += " " + args[1] + " " + args[2] + " " + args[3] + " " + args[4]
-            + " " + encodeBase64OrDash(args[5]) + " " + encodeBase64OrDash(args[6]) + " " + args[7];
+        line += " "
+            + args[1]
+            + " "
+            + args[2]
+            + " "
+            + args[3]
+            + " "
+            + args[4]
+            + " "
+            + encodeBase64OrDash(args[5])
+            + " "
+            + encodeBase64OrDash(args[6])
+            + " "
+            + args[7];
       }
       if (!request.contentRevision.empty())
         line += " " + encodeBase64OrDash(request.contentRevision);
+      if (request.verificationAlgorithm)
+        line += " " + encodeBase64OrDash(std::string("checksum:") + checksum::name(*request.verificationAlgorithm));
       break;
     case AdminClientCommand::OpSource:
       if (request.path.empty()
@@ -521,6 +562,11 @@ namespace filemanager {
           || request.path.find('\0') != std::string::npos)
         return std::nullopt;
       line = "OP_SOURCE " + std::to_string(request.requestId) + " " + encodeBase64OrDash(request.path);
+      if (!request.retryTarget.empty()) {
+        if (!validAbsoluteRequestPath(request.retryTarget))
+          return std::nullopt;
+        line += " " + encodeBase64OrDash(request.retryTarget);
+      }
       break;
     case AdminClientCommand::OpExec:
       line = "OP_EXEC " + std::to_string(request.requestId);
@@ -717,10 +763,25 @@ namespace filemanager {
           out.operationKind = static_cast<file_operation_engine::Kind>(kind);
           if (tokens.size() == 9 && !decodeBase64OrDash(tokens[8], 256, out.contentRevision))
             return std::nullopt;
+          if (out.contentRevision.starts_with("checksum:")) {
+            for (const auto algorithm : checksum::automaticAlgorithms) {
+              if (std::string_view(out.contentRevision).substr(9) == checksum::name(algorithm))
+                out.verificationAlgorithm = algorithm;
+            }
+            if (!out.verificationAlgorithm)
+              return std::nullopt;
+            out.contentRevision.clear();
+          }
           if (tokens.size() == 15) {
             std::vector<std::string> args{
-                std::string(tokens[7]), std::string(tokens[8]), std::string(tokens[9]), std::string(tokens[10]),
-                std::string(tokens[11]), {}, {}, std::string(tokens[14])
+                std::string(tokens[7]),
+                std::string(tokens[8]),
+                std::string(tokens[9]),
+                std::string(tokens[10]),
+                std::string(tokens[11]),
+                {},
+                {},
+                std::string(tokens[14])
             };
             PropertyRequest properties;
             if (!decodeBase64OrDash(tokens[12], 1024, args[5])
@@ -733,7 +794,10 @@ namespace filemanager {
             return Command::OpBegin;
         } else if (
             cmd == "OP_SOURCE"
-            && tokens.size() == 3
+            && (tokens.size() == 3
+                || (tokens.size() == 4
+                    && decodeBase64OrDash(tokens[3], kAdminMaxPathBytes, out.retryTarget)
+                    && validAbsoluteRequestPath(out.retryTarget)))
             && decodeBase64OrDash(tokens[2], kAdminMaxPathBytes, out.path)
             && !out.path.empty()
         ) {
@@ -965,6 +1029,45 @@ namespace filemanager {
           + " "
           + std::to_string(frame.speed);
       break;
+    case AdminServerFrameKind::OpVerificationProgress:
+      line = "OP_VERIFY_PROGRESS "
+          + std::to_string(frame.requestId)
+          + (frame.verifying ? " 1 " : " 0 ")
+          + std::to_string(frame.completedBytes)
+          + " "
+          + std::to_string(frame.totalBytes);
+      break;
+    case AdminServerFrameKind::OpVerificationResult: {
+      const auto& entry = frame.verification;
+      if (!validAbsoluteRequestPath(entry.source) || !validAbsoluteRequestPath(entry.destination))
+        return std::nullopt;
+      line = "OP_VERIFY_RESULT "
+          + std::to_string(frame.requestId)
+          + " "
+          + std::to_string(static_cast<unsigned>(entry.outcome))
+          + " "
+          + encodeBase64OrDash(entry.source)
+          + " "
+          + encodeBase64OrDash(entry.destination)
+          + " "
+          + encodeBase64OrDash(entry.expected)
+          + " "
+          + encodeBase64OrDash(entry.actual)
+          + " "
+          + encodeBase64OrDash(entry.detail);
+      break;
+    }
+    case AdminServerFrameKind::OpFailedTransfer:
+      if (!validAbsoluteRequestPath(frame.failedTransfer.source)
+          || !validAbsoluteRequestPath(frame.failedTransfer.destination))
+        return std::nullopt;
+      line = "OP_FAILED_TRANSFER "
+          + std::to_string(frame.requestId)
+          + " "
+          + encodeBase64OrDash(frame.failedTransfer.source)
+          + " "
+          + encodeBase64OrDash(frame.failedTransfer.destination);
+      break;
     case AdminServerFrameKind::OpPaused:
       line = "OP_PAUSED " + std::to_string(frame.requestId) + (frame.paused ? " 1" : " 0");
       break;
@@ -1008,9 +1111,12 @@ namespace filemanager {
           + " "
           + encodeBase64OrDash(frame.customDescription.substr(0, kAdminMaxMessageBytes));
       if (const auto& properties = frame.properties) {
-        line += " " + std::to_string(properties->succeeded)
-            + " " + std::to_string(properties->failed)
-            + " " + std::to_string(properties->skipped)
+        line += " "
+            + std::to_string(properties->succeeded)
+            + " "
+            + std::to_string(properties->failed)
+            + " "
+            + std::to_string(properties->skipped)
             + (properties->ownershipEffects ? " 1 " : " 0 ")
             + encodeBase64OrDash(properties->error.substr(0, kAdminMaxMessageBytes));
       }
@@ -1140,8 +1246,9 @@ namespace filemanager {
     if (kind == "STAT_RESULT") {
       if ((tokens.size() < 19 || tokens.size() > 21)
           || (tokens.size() >= 20 && !decodeBase64OrDash(tokens[19], kAdminMaxFrameBytes / 2, out.statInfo.properties))
-          || (tokens.size() == 21 && (!decodeBase64OrDash(tokens[20], kAdminMaxPathBytes, out.statInfo.resolvedPath)
-                                     || !validAbsoluteRequestPath(out.statInfo.resolvedPath)))
+          || (tokens.size() == 21
+              && (!decodeBase64OrDash(tokens[20], kAdminMaxPathBytes, out.statInfo.resolvedPath)
+                  || !validAbsoluteRequestPath(out.statInfo.resolvedPath)))
           || !parseBoolFlag(tokens[2], out.statInfo.exists)
           || !parseBoolFlag(tokens[3], out.statInfo.isDir)
           || !parseBoolFlag(tokens[4], out.statInfo.isSymlink)
@@ -1215,6 +1322,35 @@ namespace filemanager {
             && parseUnsigned(tokens[5], out.totalBytes)
             && parseUnsigned(tokens[6], out.speed))
           return Kind::OpProgress;
+        if (kind == "OP_VERIFY_PROGRESS"
+            && tokens.size() == 5
+            && parseBoolFlag(tokens[2], out.verifying)
+            && parseUnsigned(tokens[3], out.completedBytes)
+            && parseUnsigned(tokens[4], out.totalBytes)
+            && out.completedBytes <= out.totalBytes)
+          return Kind::OpVerificationProgress;
+        unsigned verificationOutcome = 0;
+        if (kind == "OP_VERIFY_RESULT"
+            && tokens.size() == 8
+            && parseUnsigned(tokens[2], verificationOutcome)
+            && verificationOutcome <= static_cast<unsigned>(VerificationOutcome::Cancelled)
+            && decodeBase64OrDash(tokens[3], kAdminMaxPathBytes, out.verification.source)
+            && validAbsoluteRequestPath(out.verification.source)
+            && decodeBase64OrDash(tokens[4], kAdminMaxPathBytes, out.verification.destination)
+            && validAbsoluteRequestPath(out.verification.destination)
+            && decodeBase64OrDash(tokens[5], 128, out.verification.expected)
+            && decodeBase64OrDash(tokens[6], 128, out.verification.actual)
+            && decodeBase64OrDash(tokens[7], kAdminMaxMessageBytes, out.verification.detail)) {
+          out.verification.outcome = static_cast<VerificationOutcome>(verificationOutcome);
+          return Kind::OpVerificationResult;
+        }
+        if (kind == "OP_FAILED_TRANSFER"
+            && tokens.size() == 4
+            && decodeBase64OrDash(tokens[2], kAdminMaxPathBytes, out.failedTransfer.source)
+            && validAbsoluteRequestPath(out.failedTransfer.source)
+            && decodeBase64OrDash(tokens[3], kAdminMaxPathBytes, out.failedTransfer.destination)
+            && validAbsoluteRequestPath(out.failedTransfer.destination))
+          return Kind::OpFailedTransfer;
         if (kind == "OP_PAUSED" && tokens.size() == 3 && parseBoolFlag(tokens[2], out.paused))
           return Kind::OpPaused;
         if (kind == "OP_COMPLETED_ENTRY"

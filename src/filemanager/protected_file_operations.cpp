@@ -89,7 +89,9 @@ namespace filemanager::file_operation_engine {
   ) {
     Result result;
     if (request.kind == Kind::ProtectedChecksum) {
-      if (request.contentRevision != "0" && request.contentRevision != "1" && request.contentRevision != "2") {
+      if (request.contentRevision.size() != 1
+          || request.contentRevision.front() < '0'
+          || request.contentRevision.front() > '6') {
         result.message = "Invalid checksum algorithm.";
         return result;
       }

@@ -72,9 +72,7 @@ namespace filemanager {
       ScopedDir& operator=(const ScopedDir&) = delete;
     };
 
-    int openAt2NoMagiclinks(
-        int dirFd, const char* path, std::uint64_t flags, std::uint64_t extraResolve = 0
-    ) noexcept {
+    int openAt2NoMagiclinks(int dirFd, const char* path, std::uint64_t flags, std::uint64_t extraResolve = 0) noexcept {
       open_how how{};
       how.flags = flags | O_CLOEXEC;
       how.resolve = RESOLVE_NO_MAGICLINKS | extraResolve;
@@ -213,8 +211,8 @@ namespace filemanager {
         return true;
       }
 
-      void start(engine::Request request, const AdminHelperSessionConfig& config) {
-        m_worker = std::thread([this, request = std::move(request), &config]() mutable {
+      void start(engine::Request request, const AdminHelperSessionConfig& config, bool reportVerification) {
+        m_worker = std::thread([this, request = std::move(request), &config, reportVerification]() mutable {
           const auto postResult = [&](AdminServerFrame frame) {
             post(std::move(frame));
             if (config.operationResultQueuedForTesting)
@@ -224,7 +222,8 @@ namespace filemanager {
             using Kind = engine::Kind;
             if (((request.kind == Kind::Delete || request.kind == Kind::Move || request.kind == Kind::Rename)
                  && !std::ranges::all_of(request.sources, allowedMutationPath))
-                || (request.kind == Kind::Rename && !allowedMutationPath(request.destination))) {
+                || (request.kind == Kind::Rename && !allowedMutationPath(request.destination))
+                || !std::ranges::all_of(request.retryTargets, allowedMutationPath)) {
               postResult(
                   {.kind = AdminServerFrameKind::OpResult,
                    .status = AdminStatusCode::BadRequest,
@@ -252,6 +251,19 @@ namespace filemanager {
                    .speed = speed}
               );
             };
+            if (reportVerification) {
+              callbacks.transfer.verificationProgress = [this, &config](bool active, auto bytes, auto total) {
+                std::lock_guard lock(m_mutex);
+                if (active && bytes > 0)
+                  m_lastProgress = sessionNow(config);
+                postLocked(
+                    {.kind = AdminServerFrameKind::OpVerificationProgress,
+                     .completedBytes = bytes,
+                     .totalBytes = total,
+                     .verifying = active}
+                );
+              };
+            }
             callbacks.transfer.acknowledgePause = [this](bool paused) {
               post({.kind = AdminServerFrameKind::OpPaused, .paused = paused});
             };
@@ -282,7 +294,9 @@ namespace filemanager {
             };
             engine::Result execution;
             {
-              ScopedCreationUmask umaskGuard(engine::isProtectedRead(request.kind) ? std::nullopt : config.creationUmask);
+              ScopedCreationUmask umaskGuard(
+                  engine::isProtectedRead(request.kind) ? std::nullopt : config.creationUmask
+              );
               execution = engine::executeLocalOperation(request, m_cancel.get(), &m_pause, callbacks);
             }
             // Some clients use the existing result description without parsing the progress frames.
@@ -290,6 +304,12 @@ namespace filemanager {
               if (!execution.customDescription.empty())
                 execution.customDescription += " · ";
               execution.customDescription += std::to_string(execution.skippedTransferEntries) + " skipped";
+            }
+            if (reportVerification) {
+              for (auto& entry : execution.verification)
+                post({.kind = AdminServerFrameKind::OpVerificationResult, .verification = std::move(entry)});
+              for (auto& entry : execution.failedTransfers)
+                post({.kind = AdminServerFrameKind::OpFailedTransfer, .failedTransfer = std::move(entry)});
             }
             for (auto& entry : execution.completedEntries)
               post({.kind = AdminServerFrameKind::OpCompletedEntry, .completedEntry = std::move(entry)});
@@ -402,8 +422,8 @@ namespace filemanager {
       out = {};
       struct statx stx{};
       if (statx(
-              dirFd, name, AT_SYMLINK_NOFOLLOW | AT_STATX_SYNC_AS_STAT | extraFlags,
-              STATX_BASIC_STATS | STATX_BTIME, &stx
+              dirFd, name, AT_SYMLINK_NOFOLLOW | AT_STATX_SYNC_AS_STAT | extraFlags, STATX_BASIC_STATS | STATX_BTIME,
+              &stx
           )
           == 0) {
         out.mode = stx.stx_mode;
@@ -474,14 +494,11 @@ namespace filemanager {
         const std::optional<int>& configOverrideMs, std::uint32_t clientRequestedMs
     ) noexcept {
       if (configOverrideMs.has_value()) {
-        return std::clamp(
-            *configOverrideMs, kMinAdminHelperInactivityTimeoutMs, kMaxAdminHelperInactivityTimeoutMs
-        );
+        return std::clamp(*configOverrideMs, kMinAdminHelperInactivityTimeoutMs, kMaxAdminHelperInactivityTimeoutMs);
       }
       if (clientRequestedMs > 0) {
         const auto clamped = std::clamp<std::uint64_t>(
-            clientRequestedMs,
-            static_cast<std::uint64_t>(kMinAdminInactivityTimeoutSeconds * 1000),
+            clientRequestedMs, static_cast<std::uint64_t>(kMinAdminInactivityTimeoutSeconds * 1000),
             static_cast<std::uint64_t>(kMaxAdminHelperInactivityTimeoutMs)
         );
         return static_cast<int>(clamped);
@@ -564,12 +581,11 @@ namespace filemanager {
       }
     }
 
-    const std::uint32_t helperPid =
-        config.helperPid != 0 ? config.helperPid : static_cast<std::uint32_t>(getpid());
+    const std::uint32_t helperPid = config.helperPid != 0 ? config.helperPid : static_cast<std::uint32_t>(getpid());
     const auto sessionStart = sessionNow(config);
     auto lastActivity = sessionStart;
-    int activeInactivityTimeoutMs =
-        clampNegotiatedInactivityTimeoutMs(config.inactivityTimeoutMs, 0);
+    std::uint32_t protocolVersion = kAdminProtocolVersion;
+    int activeInactivityTimeoutMs = clampNegotiatedInactivityTimeoutMs(config.inactivityTimeoutMs, 0);
     result.negotiatedInactivityTimeoutMs = activeInactivityTimeoutMs;
 
     AdminLineBuffer lineBuffer(config.maxFrameBytes);
@@ -577,7 +593,9 @@ namespace filemanager {
     std::optional<OperationUpload> upload;
     std::array<std::unique_ptr<SharedOperation>, admin_operation_concurrency::kOperationSlots> operations;
     auto& sharedOperation = operations[0];
-    const auto hasOperation = [&] { return std::ranges::any_of(operations, [](const auto& op) { return op != nullptr; }); };
+    const auto hasOperation = [&] {
+      return std::ranges::any_of(operations, [](const auto& op) { return op != nullptr; });
+    };
     const auto findOperation = [&](AdminRequestId id) -> SharedOperation* {
       for (const auto& operation : operations)
         if (operation && operation->id() == id)
@@ -603,9 +621,7 @@ namespace filemanager {
         if (operation)
           lastActivity = std::max(lastActivity, operation->lastProgress());
       const auto from = result.handshakeCompleted ? lastActivity : sessionStart;
-      const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-          now - from
-      ).count();
+      const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - from).count();
       if (elapsed < timeout)
         return static_cast<int>(timeout - std::max<std::int64_t>(0, elapsed));
       result.reason = result.handshakeCompleted ? AdminHelperSessionExitReason::InactivityTimeout
@@ -616,10 +632,8 @@ namespace filemanager {
     };
 
     constexpr auto sharedWriteTimeout = std::chrono::seconds(5);
-    auto sendServerFrame = [&](
-                               int fd, const AdminServerFrame& frame,
-                               std::optional<SessionClock::time_point> writeDeadline = {}
-                           ) {
+    auto sendServerFrame = [&](int fd, const AdminServerFrame& frame,
+                               std::optional<SessionClock::time_point> writeDeadline = {}) {
       const auto encoded = encodeAdminServerFrame(frame);
       if (!encoded)
         return false;
@@ -629,11 +643,13 @@ namespace filemanager {
         writeDeadline = SessionClock::now() + sharedWriteTimeout;
       std::string_view remaining(*encoded);
       while (!remaining.empty()) {
-        const int timeout = writeDeadline ? static_cast<int>(std::max(
-                                 std::chrono::milliseconds::zero(),
-                                 std::chrono::ceil<std::chrono::milliseconds>(*writeDeadline - SessionClock::now())
-                             ).count())
-                                          : remainingTimeMs();
+        const int timeout = writeDeadline
+            ? static_cast<int>(std::max(
+                                   std::chrono::milliseconds::zero(),
+                                   std::chrono::ceil<std::chrono::milliseconds>(*writeDeadline - SessionClock::now())
+              )
+                                   .count())
+            : remainingTimeMs();
         if (timeout == 0)
           return false;
         const ssize_t n = ::write(fd, remaining.data(), remaining.size());
@@ -661,10 +677,15 @@ namespace filemanager {
     auto sendResponseFrame = [&](int fd, AdminRequestId requestId, AdminStatusCode status, std::string_view detail) {
       if (requestId == kInvalidAdminRequestId)
         return true;
-      return sendServerFrame(fd, {
-          .kind = AdminServerFrameKind::Response, .requestId = requestId, .status = status,
-          .detail = std::string(detail),
-      });
+      return sendServerFrame(
+          fd,
+          {
+              .kind = AdminServerFrameKind::Response,
+              .requestId = requestId,
+              .status = status,
+              .detail = std::string(detail),
+          }
+      );
     };
 
     auto flushShared = [&](bool expiring = false) {
@@ -766,8 +787,7 @@ namespace filemanager {
             shouldExit = true;
             return true;
           }
-          if (incoming.command == AdminClientCommand::Cancel
-              && findOperation(incoming.targetRequestId)) {
+          if (incoming.command == AdminClientCommand::Cancel && findOperation(incoming.targetRequestId)) {
             cancelShared(incoming.targetRequestId);
             result.lastCancelledTargetId = incoming.targetRequestId;
             ++result.requestsHandled;
@@ -841,12 +861,15 @@ namespace filemanager {
         if (std::strcmp(child->d_name, ".") == 0 || std::strcmp(child->d_name, "..") == 0)
           continue;
         if (scannedEntries >= kAdminMaxDirectoryEntries)
-          return sendResponseFrame(outFd, request.requestId, AdminStatusCode::InternalError, "Directory entry limit exceeded.");
+          return sendResponseFrame(
+              outFd, request.requestId, AdminStatusCode::InternalError, "Directory entry limit exceeded."
+          );
         if ((scannedEntries++ % batchLimit) == 0U) {
           if (checkStreamingCancelled(request.requestId, shouldExit)) {
-            return !shouldExit && sendResponseFrame(
-                outFd, request.requestId, AdminStatusCode::Cancelled, "Directory enumeration cancelled."
-            );
+            return !shouldExit
+                && sendResponseFrame(
+                    outFd, request.requestId, AdminStatusCode::Cancelled, "Directory enumeration cancelled."
+                );
           }
         }
 
@@ -872,9 +895,8 @@ namespace filemanager {
           if (targetFd.fd >= 0 && ::fstat(targetFd.fd, &targetSt) == 0) {
             rec.brokenSymlink = false;
             rec.isDir = S_ISDIR(targetSt.st_mode);
-            rec.size = S_ISREG(targetSt.st_mode) && targetSt.st_size >= 0
-                ? static_cast<std::uint64_t>(targetSt.st_size)
-                : meta.size;
+            rec.size = S_ISREG(targetSt.st_mode) && targetSt.st_size >= 0 ? static_cast<std::uint64_t>(targetSt.st_size)
+                                                                          : meta.size;
             rec.contentType = specialModeContentType(targetSt.st_mode);
           } else {
             rec.brokenSymlink = true;
@@ -946,8 +968,8 @@ namespace filemanager {
         }
         const auto leaf = targetPath.filename();
         struct stat state{};
-        const int statResult = target ? fstat(directoryFd.fd, &state)
-            : fstatat(directoryFd.fd, leaf.c_str(), &state, AT_SYMLINK_NOFOLLOW);
+        const int statResult =
+            target ? fstat(directoryFd.fd, &state) : fstatat(directoryFd.fd, leaf.c_str(), &state, AT_SYMLINK_NOFOLLOW);
         if (statResult != 0) {
           const int err = errno;
           return sendResponseFrame(outFd, request.requestId, statusCodeFromErrno(err), std::strerror(err));
@@ -956,7 +978,9 @@ namespace filemanager {
         std::array<char, PATH_MAX> resolved{};
         const auto length = readlink(procPath.c_str(), resolved.data(), resolved.size());
         if (length <= 0 || static_cast<std::size_t>(length) == resolved.size())
-          return sendResponseFrame(outFd, request.requestId, AdminStatusCode::BadRequest, "Could not resolve drop path.");
+          return sendResponseFrame(
+              outFd, request.requestId, AdminStatusCode::BadRequest, "Could not resolve drop path."
+          );
         auto resolvedPath = std::filesystem::path(std::string_view(resolved.data(), static_cast<std::size_t>(length)));
         if (!target)
           resolvedPath /= leaf;
@@ -981,20 +1005,21 @@ namespace filemanager {
           const int err = errno;
           return sendResponseFrame(outFd, request.requestId, statusCodeFromErrno(err), std::strerror(err));
         }
-        const auto pinnedPath = root ? request.path
-            : "/proc/self/fd/" + std::to_string(parentFd.fd) + "/" + targetPath.filename().string();
+        const auto pinnedPath =
+            root ? request.path : "/proc/self/fd/" + std::to_string(parentFd.fd) + "/" + targetPath.filename().string();
         g_autoptr(GFile) file = g_file_new_for_path(pinnedPath.c_str());
         g_autoptr(GError) error = nullptr;
-        g_autoptr(GFileInfo) info = g_file_query_info(
-            file, kPropertyInfoAttributes, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, nullptr, &error
-        );
+        g_autoptr(GFileInfo) info =
+            g_file_query_info(file, kPropertyInfoAttributes, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, nullptr, &error);
         if (!info)
           return sendResponseFrame(outFd, request.requestId, AdminStatusCode::InternalError, error->message);
         if (root)
           g_file_info_set_display_name(info, "/");
         frame.statInfo.properties = encodePropertyInfo(info);
         if (frame.statInfo.properties.size() > kAdminMaxFrameBytes / 2)
-          return sendResponseFrame(outFd, request.requestId, AdminStatusCode::BadRequest, "Properties data is too large.");
+          return sendResponseFrame(
+              outFd, request.requestId, AdminStatusCode::BadRequest, "Properties data is too large."
+          );
         frame.statInfo.exists = true;
         return sendServerFrame(outFd, frame);
       }
@@ -1027,9 +1052,12 @@ namespace filemanager {
       const std::filesystem::path parentDir = targetPath.parent_path();
       const std::string leaf = targetPath.filename().string();
       ScopedFd parentFd(openAt2NoMagiclinks(AT_FDCWD, parentDir.c_str(), O_PATH | O_DIRECTORY));
-      const ScopedFd leafFd(parentFd.fd < 0 ? -1 : openAt2NoMagiclinks(
-          parentFd.fd, leaf.c_str(), O_PATH | O_NOFOLLOW, RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS
-      ));
+      const ScopedFd leafFd(
+          parentFd.fd < 0 ? -1
+                          : openAt2NoMagiclinks(
+                                parentFd.fd, leaf.c_str(), O_PATH | O_NOFOLLOW, RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS
+                            )
+      );
       EntryMetadata meta;
       if (leafFd.fd < 0 || !queryEntryMetadataAt(leafFd.fd, "", AT_EMPTY_PATH, meta)) {
         frame.statInfo.exists = false;
@@ -1089,8 +1117,8 @@ namespace filemanager {
         const int err = errno != 0 ? errno : EIO;
         return sendResponseFrame(outFd, request.requestId, statusCodeFromErrno(err), std::strerror(err));
       }
-      const std::uint64_t unit = vfs.f_frsize != 0 ? static_cast<std::uint64_t>(vfs.f_frsize)
-                                                   : static_cast<std::uint64_t>(vfs.f_bsize);
+      const std::uint64_t unit =
+          vfs.f_frsize != 0 ? static_cast<std::uint64_t>(vfs.f_frsize) : static_cast<std::uint64_t>(vfs.f_bsize);
       AdminServerFrame frame;
       frame.kind = AdminServerFrameKind::StatVfsResult;
       frame.requestId = request.requestId;
@@ -1129,12 +1157,15 @@ namespace filemanager {
         if (std::strcmp(child->d_name, ".") == 0 || std::strcmp(child->d_name, "..") == 0)
           continue;
         if (++count > kAdminMaxDirectoryEntries)
-          return sendResponseFrame(outFd, request.requestId, AdminStatusCode::InternalError, "Directory entry limit exceeded.");
+          return sendResponseFrame(
+              outFd, request.requestId, AdminStatusCode::InternalError, "Directory entry limit exceeded."
+          );
         if ((count % 512ULL) == 0ULL) {
           if (checkStreamingCancelled(request.requestId, shouldExit)) {
-            return !shouldExit && sendResponseFrame(
-                outFd, request.requestId, AdminStatusCode::Cancelled, "Directory item count cancelled."
-            );
+            return !shouldExit
+                && sendResponseFrame(
+                    outFd, request.requestId, AdminStatusCode::Cancelled, "Directory item count cancelled."
+                );
           }
         }
       }
@@ -1176,7 +1207,8 @@ namespace filemanager {
           shouldExit = true;
           return false;
         }
-        if (request.protocolVersion != kAdminProtocolVersion) {
+        if (request.protocolVersion != kAdminProtocolVersion
+            && request.protocolVersion != kAdminLegacyProtocolVersion) {
           (void)sendResponseFrame(
               outFd, request.requestId, AdminStatusCode::VersionMismatch, "Incompatible Administrator helper protocol."
           );
@@ -1196,7 +1228,8 @@ namespace filemanager {
         AdminServerFrame readyFrame;
         readyFrame.kind = AdminServerFrameKind::Ready;
         readyFrame.requestId = request.requestId;
-        readyFrame.protocolVersion = kAdminProtocolVersion;
+        protocolVersion = request.protocolVersion;
+        readyFrame.protocolVersion = protocolVersion;
         readyFrame.helperPid = helperPid;
         readyFrame.invokingUid = config.invokingUid;
         readyFrame.nonce = request.nonce;
@@ -1246,7 +1279,7 @@ namespace filemanager {
         AdminServerFrame statusFrame;
         statusFrame.kind = AdminServerFrameKind::Status;
         statusFrame.requestId = request.requestId;
-        statusFrame.protocolVersion = kAdminProtocolVersion;
+        statusFrame.protocolVersion = protocolVersion;
         statusFrame.helperPid = helperPid;
         statusFrame.invokingUid = config.invokingUid;
         statusFrame.uptimeMs = elapsedMs > 0 ? static_cast<std::uint64_t>(elapsedMs) : 0ULL;
@@ -1297,9 +1330,7 @@ namespace filemanager {
 
       case AdminClientCommand::Shutdown:
         drainOperations();
-        (void)sendResponseFrame(
-            outFd, request.requestId, AdminStatusCode::ShuttingDown, "Helper session terminated."
-        );
+        (void)sendResponseFrame(outFd, request.requestId, AdminStatusCode::ShuttingDown, "Helper session terminated.");
         result.reason = AdminHelperSessionExitReason::CleanShutdown;
         result.detail = "Clean shutdown requested.";
         shouldExit = true;
@@ -1342,6 +1373,10 @@ namespace filemanager {
         return !shouldExit;
 
       case Command::OpBegin:
+        if (protocolVersion == kAdminLegacyProtocolVersion
+            && (request.verificationAlgorithm
+                || (request.operationKind == engine::Kind::ProtectedChecksum && request.contentRevision.front() > '2')))
+          return respond(AdminStatusCode::BadRequest, "The request requires a newer Administrator helper.");
         if (upload
             || operations[admin_operation_concurrency::operationSlot(request.operationKind, request.contentRevision)])
           return respond(AdminStatusCode::BadRequest, "Another Administrator operation is active.");
@@ -1350,9 +1385,13 @@ namespace filemanager {
                 .id = request.requestId,
                 .count = request.sourceCount,
                 .request = {
-                    .kind = request.operationKind, .destination = std::move(request.path), .keepBoth = request.keepBoth,
-                    .properties = std::move(request.properties), .contentRevision = std::move(request.contentRevision),
-                    .invokingUid = config.invokingUid
+                    .kind = request.operationKind,
+                    .destination = std::move(request.path),
+                    .keepBoth = request.keepBoth,
+                    .properties = std::move(request.properties),
+                    .contentRevision = std::move(request.contentRevision),
+                    .invokingUid = config.invokingUid,
+                    .verificationAlgorithm = request.verificationAlgorithm
                 }
             }
         );
@@ -1368,6 +1407,21 @@ namespace filemanager {
           upload.reset();
           return respond(AdminStatusCode::BadRequest, "Invalid source for the shared operation.");
         }
+        if (!request.retryTarget.empty()) {
+          using Kind = engine::Kind;
+          const auto kind = upload->request.kind;
+          if (protocolVersion == kAdminLegacyProtocolVersion
+              || (kind != Kind::Copy && kind != Kind::Duplicate && kind != Kind::Move)
+              || upload->request.retryTargets.size() != upload->request.sources.size()
+              || !validOperationSource(Kind::Rename, request.retryTarget)) {
+            upload.reset();
+            return respond(AdminStatusCode::BadRequest, "Invalid retry destination.");
+          }
+          upload->request.retryTargets.push_back(std::move(request.retryTarget));
+        } else if (!upload->request.retryTargets.empty()) {
+          upload.reset();
+          return respond(AdminStatusCode::BadRequest, "Missing retry destination.");
+        }
         upload->request.sources.push_back(std::move(request.path));
         return true;
       case Command::OpExec: {
@@ -1382,9 +1436,11 @@ namespace filemanager {
           auto worker = std::make_unique<SharedOperation>(request.requestId);
           if (worker->fd() < 0)
             return respond(AdminStatusCode::InternalError, "Could not create operation wakeup descriptor.");
-          auto& slot = operations[admin_operation_concurrency::operationSlot(operation->request.kind, operation->request.contentRevision)];
+          auto& slot = operations[admin_operation_concurrency::operationSlot(
+              operation->request.kind, operation->request.contentRevision
+          )];
           const bool renew = operation->request.contentRevision != "thumbnail";
-          worker->start(std::move(operation->request), config);
+          worker->start(std::move(operation->request), config, protocolVersion == kAdminProtocolVersion);
           slot = std::move(worker);
           if (renew)
             lastActivity = sessionNow(config);
@@ -1402,7 +1458,6 @@ namespace filemanager {
         result.detail = "Failed to write shared operation control response.";
         shouldExit = true;
         return false;
-
       }
       return true;
     };
@@ -1456,8 +1511,8 @@ namespace filemanager {
       }
       if (sawEof) {
         const bool truncated = lineBuffer.hasBufferedBytes();
-        result.reason = truncated ? AdminHelperSessionExitReason::ProtocolViolation
-                                  : AdminHelperSessionExitReason::ClientEof;
+        result.reason =
+            truncated ? AdminHelperSessionExitReason::ProtocolViolation : AdminHelperSessionExitReason::ClientEof;
         result.detail = truncated ? "Truncated partial frame at EOF." : "Client closed stdin channel.";
         return result;
       }

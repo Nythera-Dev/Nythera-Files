@@ -16,6 +16,7 @@
 #include "filemanager/search_scope.h"
 #include "filemanager/tab_presentation.h"
 #include "filemanager/view_columns.h"
+#include "util/checksum_engine.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -188,6 +189,11 @@ namespace filemanager {
 
     [[nodiscard]] bool openTabsInBackground() const;
     [[nodiscard]] bool setOpenTabsInBackground(bool background);
+
+    [[nodiscard]] bool verifyTransferChecksums() const;
+    [[nodiscard]] bool setVerifyTransferChecksums(bool enabled);
+    [[nodiscard]] nythera::util::checksum::Algorithm transferChecksumAlgorithm() const;
+    [[nodiscard]] bool setTransferChecksumAlgorithm(nythera::util::checksum::Algorithm algorithm);
 
     [[nodiscard]] bool adminModeEnabled() const;
     [[nodiscard]] bool setAdminModeEnabled(bool enabled);

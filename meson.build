@@ -84,7 +84,7 @@ wayland_client_dep  = dependency('wayland-client')
 xkbcommon_dep       = dependency('xkbcommon')
 glib_dep            = dependency('glib-2.0')
 gobject_dep         = dependency('gobject-2.0')
-gio_dep             = dependency('gio-2.0')
+gio_dep             = dependency('gio-2.0', version: '>=2.68')
 preview_pixbuf_dep  = dependency('gdk-pixbuf-2.0', required: false)
 gio_unix_dep        = dependency('gio-unix-2.0')
 polkit_gobject_dep  = dependency('polkit-gobject-1')
@@ -108,6 +108,7 @@ _nythera_files_sources = files(
   'src/filemanager/file_manager.cpp',
   'src/filemanager/file_manager_preview.cpp',
   'src/filemanager/file_manager_archive.cpp',
+  'src/filemanager/file_manager_transfer_report.cpp',
   'src/filemanager/file_manager_preferences.cpp',
   'src/filemanager/file_manager_preview_pane.cpp',
   'src/filemanager/file_manager_quick_look.cpp',
@@ -248,7 +249,10 @@ _nythera_cpp_args = [
   '-Wall', '-Wextra', '-Wno-missing-field-initializers', '-Wpedantic', '-Wconversion', '-Wshadow',
 ] + _nythera_compile_definitions
 
-file_operation_engine_deps = [gio_dep, dependency('threads')]
+checksum_dep = dependency('nythera-checksum', method: 'pkg-config', allow_fallback: false)
+file_operation_engine_deps = [
+  gio_dep, dependency('threads'), checksum_dep.partial_dependency(compile_args: true, includes: true),
+]
 file_operation_engine_lib = static_library('nythera_file_operation_engine',
   sources: files(
     'src/filemanager/file_operation_engine.cpp',
@@ -354,7 +358,7 @@ executable('nythera-admin-helper',
     'src/filemanager/admin_helper_session.cpp',
     'src/filemanager/admin_protocol.cpp',
   ),
-  dependencies: file_operation_engine_dep, include_directories: include_directories('src'),
+  dependencies: [file_operation_engine_dep, checksum_dep], include_directories: include_directories('src'),
   cpp_args: _nythera_cpp_args,
   install: true, install_dir: get_option('libexecdir'), install_tag: 'admin-helper')
 
@@ -388,7 +392,7 @@ if build_tests
     archive_test_syscall_suffix = is_glibc ? '64' : ''
     archive_backend_test_exe = executable('archive_backend_test',
       sources: files('tests/archive_backend_test.cpp'),
-      dependencies: archive_files_deps,
+      dependencies: archive_files_deps + [nythera_lib_dep],
       include_directories: include_directories('src'),
       link_args: [
         '-Wl,--wrap=pread' + archive_test_syscall_suffix,
@@ -458,9 +462,15 @@ if build_tests
 
   checksum_test_exe = executable('checksum_test',
     sources: files('tests/checksum_test.cpp', 'src/filemanager/checksum.cpp'),
-    dependencies: gio_dep, include_directories: include_directories('src'),
+    dependencies: checksum_dep, include_directories: include_directories('src'),
     override_options: ['b_ndebug=false'])
   test('checksum', checksum_test_exe, timeout: 15)
+
+  transfer_verification_test_exe = executable('transfer_verification_test',
+    sources: files('tests/transfer_verification_test.cpp'),
+    dependencies: [file_operation_engine_dep, checksum_dep], include_directories: include_directories('src'),
+    override_options: ['b_ndebug=false'])
+  test('transfer_verification', transfer_verification_test_exe, timeout: 15)
 
   directory_metadata_test_exe = executable('directory_metadata_test',
     sources: files('tests/directory_metadata_test.cpp'), dependencies: [nythera_lib_dep, gio_dep],

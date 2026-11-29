@@ -616,6 +616,19 @@ list_column_widths = "0,110,150,144,152,152"
         {"files", "thumbnail_cache_mib"}, &FileManagerSettings::setThumbnailCacheMiB,
         &FileManagerSettings::thumbnailCacheMiB, 512
     );
+    using Checksum = nythera::util::checksum::Algorithm;
+    TEST_CHECK(!settings.verifyTransferChecksums());
+    TEST_CHECK(settings.transferChecksumAlgorithm() == Checksum::Sha256);
+    boolean(
+        "verify_transfer_checksums", &FileManagerSettings::setVerifyTransferChecksums,
+        &FileManagerSettings::verifyTransferChecksums
+    );
+    roundTrip(
+        {"files", "transfer_checksum_algorithm"}, &FileManagerSettings::setTransferChecksumAlgorithm,
+        &FileManagerSettings::transferChecksumAlgorithm, Checksum::Blake3
+    );
+    TEST_CHECK(!settings.setTransferChecksumAlgorithm(Checksum::Md5));
+    TEST_CHECK(!settings.setTransferChecksumAlgorithm(Checksum::Sha1));
     TEST_CHECK(settings.adminModeEnabled());
     boolean("admin_mode_enabled", &FileManagerSettings::setAdminModeEnabled, &FileManagerSettings::adminModeEnabled);
     TEST_CHECK(settings.adminInactivityTimeoutSeconds() == 600);

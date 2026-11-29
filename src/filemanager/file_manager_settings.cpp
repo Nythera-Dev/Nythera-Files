@@ -6,6 +6,7 @@
 #include "config/schema/declarative_schema.h"
 #include "config/toml_persistence.h"
 #include "core/log.h"
+#include "filemanager/checksum.h"
 #include "filemanager/file_column_serialization.h"
 #include "render/core/color.h"
 #include "ui/palette.h"
@@ -1067,6 +1068,27 @@ namespace filemanager {
 
   bool FileManagerSettings::setOpenTabsInBackground(bool background) {
     return save({{{"files", "open_tabs_in_background"}, literal(background)}});
+  }
+
+  bool FileManagerSettings::verifyTransferChecksums() const {
+    return m_preferences["files"]["verify_transfer_checksums"].value_or(false);
+  }
+
+  bool FileManagerSettings::setVerifyTransferChecksums(bool enabled) {
+    return save({{{"files", "verify_transfer_checksums"}, literal(enabled)}});
+  }
+
+  checksum::Algorithm FileManagerSettings::transferChecksumAlgorithm() const {
+    const auto value = m_preferences["files"]["transfer_checksum_algorithm"].value_exact<std::string_view>();
+    for (const auto algorithm : checksum::automaticAlgorithms)
+      if (value == checksum::name(algorithm))
+        return algorithm;
+    return checksum::Algorithm::Sha256;
+  }
+
+  bool FileManagerSettings::setTransferChecksumAlgorithm(checksum::Algorithm algorithm) {
+    return checksum::automaticAlgorithm(algorithm)
+        && save({{{"files", "transfer_checksum_algorithm"}, literal(std::string(checksum::name(algorithm)))}});
   }
 
   bool FileManagerSettings::adminModeEnabled() const {

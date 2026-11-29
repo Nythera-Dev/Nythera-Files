@@ -2,6 +2,7 @@
 
 #include "filemanager/fs_compat.h"
 #include "filemanager/property_operations.h"
+#include "filemanager/transfer_verification.h"
 
 #include <chrono>
 #include <condition_variable>
@@ -18,8 +19,19 @@
 namespace filemanager::file_operation_engine {
 
   enum class Kind {
-    Copy, Duplicate, Move, Rename, CreateFolder, CreateFile, CreateSymlink, Delete, ModifyProperties,
-    ExportProtectedFile, SaveProtectedFile, ProtectedChecksum, ProtectedFolderSize
+    Copy,
+    Duplicate,
+    Move,
+    Rename,
+    CreateFolder,
+    CreateFile,
+    CreateSymlink,
+    Delete,
+    ModifyProperties,
+    ExportProtectedFile,
+    SaveProtectedFile,
+    ProtectedChecksum,
+    ProtectedFolderSize
   };
   inline constexpr bool isProtectedRead(Kind kind) {
     return kind == Kind::ExportProtectedFile || kind == Kind::ProtectedChecksum || kind == Kind::ProtectedFolderSize;
@@ -96,6 +108,8 @@ namespace filemanager::file_operation_engine {
         report;
     std::function<void(bool)> acknowledgePause;
     std::function<void(std::uint64_t)> boundary;
+    std::function<void(bool active, std::uint64_t bytes, std::uint64_t total)> verificationProgress;
+    std::function<void(std::string)> currentItem;
   };
 
   using ConflictResolver = std::function<ConflictDecision(
@@ -131,6 +145,8 @@ namespace filemanager::file_operation_engine {
     std::string contentRevision;
     // Supplied by the authenticated helper, never taken from a wire request.
     std::optional<std::uint32_t> invokingUid;
+    std::optional<nythera::util::checksum::Algorithm> verificationAlgorithm;
+    std::vector<std::string> retryTargets;
   };
 
   struct Result {
@@ -144,6 +160,8 @@ namespace filemanager::file_operation_engine {
     TransferMeasure totalMeasure;
     TransferMeasure completedMeasure;
     std::size_t skippedTransferEntries = 0;
+    std::vector<VerificationResult> verification;
+    std::vector<FailedTransfer> failedTransfers;
     std::optional<PropertyResult> properties;
   };
 
@@ -166,6 +184,7 @@ namespace filemanager::file_operation_engine {
     std::chrono::steady_clock::time_point lastReport = std::chrono::steady_clock::now();
     std::uint64_t lastBytes = 0;
     std::chrono::steady_clock::duration reportedPause{};
+    std::string currentItem;
   };
 
   struct PrivateStaging {

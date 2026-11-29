@@ -1,5 +1,6 @@
 #include "filemanager/archive/archive_backend.h"
 #include "filemanager/file_operation_manager.h"
+#include "filemanager/job_view_reporter.h"
 #include "test_isolation.h"
 
 #include <algorithm>
@@ -276,6 +277,7 @@ namespace {
     FileOperationManager manager;
     const auto nestedCopyId = manager.copy({(from / "nested").string()}, to.string());
     TEST_CHECK(waitFor(manager, nestedCopyId));
+
     TEST_CHECK(std::filesystem::exists(to / "nested" / "payload.txt"));
     const auto copied = std::ranges::find(manager.operations(), nestedCopyId, &FileOperationManager::Operation::id);
     TEST_CHECK(copied != manager.operations().end());
@@ -636,6 +638,44 @@ namespace {
       std::ifstream file(path);
       return std::string(std::istreambuf_iterator<char>(file), {});
     };
+    {
+      const auto retryFrom = root / "verification-from";
+      const auto retryTo = root / "verification-to";
+      std::filesystem::create_directory(retryFrom);
+      std::filesystem::create_directory(retryTo);
+      const auto bad = retryFrom / "bad";
+      const auto good = retryFrom / "good";
+      write(bad, "original");
+      write(good, "second");
+      FileOperationManager verified;
+      verified.setTransferVerification(nythera::util::checksum::Algorithm::Sha256);
+      bool corrupted = false;
+      FileOperationManagerTestAccess::boundary(verified, [&](std::uint64_t, std::uint64_t bytes) {
+        if (bytes != 8 || corrupted)
+          return;
+        for (const auto& entry : std::filesystem::directory_iterator(retryTo)) {
+          if (entry.path().filename().string().starts_with(".nythera-partial-")) {
+            write(entry.path() / ".nythera-partial-item", "modified");
+            corrupted = true;
+          }
+        }
+      });
+      const auto id = verified.copy({bad, good}, retryTo);
+      TEST_CHECK(!waitFor(verified, id));
+      const auto& failure = verified.operations().back();
+      TEST_CHECK(failure.resultTitle == "Transfer completed with errors");
+      TEST_CHECK(failure.resultDescription.find("Checksum mismatch") != std::string::npos);
+      TEST_CHECK(failure.failedTransfers.size() == 1 && failure.failedTransfers.front().source == bad);
+      const auto goodRevision = filemanager::file_operation_engine::revision(retryTo / "good");
+      TEST_CHECK(goodRevision && !std::filesystem::exists(retryTo / "bad"));
+      const auto retryId = verified.retryFailed(id);
+      TEST_CHECK(waitFor(verified, retryId));
+      const auto& completed = verified.operations().back();
+      TEST_CHECK(completed.requestedItemCount == 1 && completed.resultTitle == "Transfer complete");
+      TEST_CHECK(completed.resultDescription.find("\nChecksums verified (1/1)") != std::string::npos);
+      TEST_CHECK(read(retryTo / "bad") == "original");
+      TEST_CHECK(filemanager::file_operation_engine::revision(retryTo / "good") == goodRevision);
+    }
     {
       const auto source = root / "notification-source";
       const auto games =
@@ -2951,6 +2991,35 @@ namespace {
       TEST_CHECK(waitFor(nfsMgr, nfsMgr.removePermanently({nfs1.string(), nfs2.string()})));
       TEST_CHECK(!std::filesystem::exists(nfs1));
       TEST_CHECK(!std::filesystem::exists(nfs2));
+    }
+
+    // 8. JobViewReporter 1 Hz progress throttle and immediate phase/state flushes.
+    {
+      filemanager::JobViewReporter::PublishThrottleState state;
+      FileOperationManager::Operation op{
+          .id = 1,
+          .kind = FileOperationManager::Kind::Copy,
+      };
+      const auto t0 = std::chrono::steady_clock::now();
+      TEST_CHECK(filemanager::JobViewReporter::shouldPublishUpdate(state, op, t0));
+      TEST_CHECK(!filemanager::JobViewReporter::shouldPublishUpdate(state, op, t0 + std::chrono::milliseconds(100)));
+      TEST_CHECK(!filemanager::JobViewReporter::shouldPublishUpdate(state, op, t0 + std::chrono::milliseconds(900)));
+      TEST_CHECK(filemanager::JobViewReporter::shouldPublishUpdate(state, op, t0 + std::chrono::seconds(1)));
+
+      // Immediate flush on verification phase transition, pause, cancellation, and completion.
+      const auto t1 = t0 + std::chrono::seconds(1);
+      op.verifying = true;
+      TEST_CHECK(filemanager::JobViewReporter::shouldPublishUpdate(state, op, t1 + std::chrono::milliseconds(50)));
+      TEST_CHECK(!filemanager::JobViewReporter::shouldPublishUpdate(state, op, t1 + std::chrono::milliseconds(200)));
+      TEST_CHECK(filemanager::JobViewReporter::shouldPublishUpdate(state, op, t1 + std::chrono::milliseconds(1100)));
+
+      op.paused = true;
+      TEST_CHECK(filemanager::JobViewReporter::shouldPublishUpdate(state, op, t1 + std::chrono::milliseconds(1150)));
+      op.cancelled = true;
+      TEST_CHECK(filemanager::JobViewReporter::shouldPublishUpdate(state, op, t1 + std::chrono::milliseconds(1200)));
+      op.cancelled = false;
+      op.finished = true;
+      TEST_CHECK(filemanager::JobViewReporter::shouldPublishUpdate(state, op, t1 + std::chrono::milliseconds(1250)));
     }
   }
 } // namespace

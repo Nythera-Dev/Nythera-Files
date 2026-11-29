@@ -26,9 +26,7 @@ namespace filemanager {
     constexpr int kRunChecksum = 1;
     constexpr int kCopyChecksum = 2;
     constexpr int kCloseChecksum = 3;
-    constexpr std::array kChecksumAlgorithms{
-        checksum::Algorithm::Sha256, checksum::Algorithm::Sha512, checksum::Algorithm::Md5
-    };
+    constexpr auto kChecksumAlgorithms = std::to_array(checksum::manualAlgorithms);
   } // namespace
 
   struct ChecksumDialogController::ChecksumJob {
@@ -59,7 +57,9 @@ namespace filemanager {
     };
   }
 
-  void ChecksumDialogController::show(const std::filesystem::path& target, bool verify, ProtectedChecksum protectedChecksum) {
+  void ChecksumDialogController::show(
+      const std::filesystem::path& target, bool verify, ProtectedChecksum protectedChecksum
+  ) {
     if (m_dialogHost.isOpen())
       return;
     m_dialog = std::make_unique<DialogState>();
@@ -81,10 +81,9 @@ namespace filemanager {
                 m_dialog->close = button;
             },
         .afterBuild = [this] { updateControls(); },
-        .initialFocus =
-            [this]() -> InputArea* {
-              return m_dialog && m_dialog->expectedInput ? m_dialog->expectedInput->inputArea() : nullptr;
-            },
+        .initialFocus = [this]() -> InputArea* {
+          return m_dialog && m_dialog->expectedInput ? m_dialog->expectedInput->inputArea() : nullptr;
+        },
         .onThemeUpdated =
             [this] {
               if (m_dialog && m_dialog->status) {
@@ -173,19 +172,27 @@ namespace filemanager {
     };
     addLabel("Algorithm");
     auto algorithms = std::make_unique<Flex>();
-    algorithms->setAlign(FlexAlign::Center);
+    algorithms->setDirection(FlexDirection::Vertical);
+    algorithms->setAlign(FlexAlign::Start);
     algorithms->setGap(8.0F);
+    Flex* algorithmRow = nullptr;
     for (std::size_t i = 0; i < kChecksumAlgorithms.size(); ++i) {
+      if (i == 0 || i == 3 || i == 5) {
+        auto buttons = std::make_unique<Flex>();
+        buttons->setGap(8.0F);
+        algorithmRow = buttons.get();
+        algorithms->addChild(std::move(buttons));
+      }
       const auto algorithm = kChecksumAlgorithms[i];
       auto button = std::make_unique<Button>();
-      button->setText(checksum::name(algorithm));
+      button->setText(checksum::label(algorithm));
       button->setOnClick([this, algorithm] {
         m_dialog->algorithm = algorithm;
         resetResult();
         updateControls();
       });
       dialog.algorithms[i] = button.get();
-      algorithms->addChild(std::move(button));
+      algorithmRow->addChild(std::move(button));
     }
     root.addChild(std::move(algorithms));
     dialog.warning = addLabel(" ", true);
@@ -311,7 +318,8 @@ namespace filemanager {
 
   void ChecksumDialogController::pasteExpected() {
     const auto revision = ++m_inputRevision;
-    m_transfer.readTextSelection([this, alive = std::weak_ptr<bool>(m_alive), revision](std::optional<std::string> text) {
+    m_transfer.readTextSelection([this, alive = std::weak_ptr<bool>(m_alive),
+                                  revision](std::optional<std::string> text) {
       const auto locked = alive.lock();
       if (!locked || !*locked || !m_dialog || m_dialogHost.closeQueued() || revision != m_inputRevision)
         return;
@@ -364,9 +372,14 @@ namespace filemanager {
       );
       dialog.algorithms[i]->setEnabled(!busy);
     }
-    dialog.warning->setText(
-        dialog.algorithm == checksum::Algorithm::Md5 ? "MD5 is not secure against deliberate tampering." : " "
-    );
+    const auto inputHash =
+        dialog.expectedInput ? checksum::normalizeHash(dialog.expectedInput->value()) : std::string{};
+    const char* warning = " ";
+    if (checksum::validHash(inputHash, checksum::Algorithm::Sha256))
+      warning = "This digest could be SHA-256 or BLAKE3. Check the selected algorithm.";
+    else if (checksum::validHash(inputHash, checksum::Algorithm::Md5))
+      warning = "This digest could be MD5 or XXH3-128. Check the selected algorithm.";
+    dialog.warning->setText(warning);
     if (dialog.expectedInput)
       dialog.expectedInput->setEnabled(!busy);
     if (dialog.browse)
@@ -471,9 +484,7 @@ namespace filemanager {
             owner->setStatus(DialogState::StatusTone::Neutral, "Cancelled.");
           } else {
             state.progress->setProgress(0.0F);
-            owner->setStatus(
-                DialogState::StatusTone::Error, error ? error->message : "Checksum operation failed."
-            );
+            owner->setStatus(DialogState::StatusTone::Error, error ? error->message : "Checksum operation failed.");
           }
           owner->updateControls();
         },
@@ -508,8 +519,9 @@ namespace filemanager {
                 g_task_return_boolean(worker, true);
               } else {
                 g_task_return_new_error(
-                    worker, G_IO_ERROR, frame.status == AdminStatusCode::Cancelled ? G_IO_ERROR_CANCELLED : G_IO_ERROR_FAILED,
-                    "%s", frame.detail.empty() ? "Protected checksum failed." : frame.detail.c_str()
+                    worker, G_IO_ERROR,
+                    frame.status == AdminStatusCode::Cancelled ? G_IO_ERROR_CANCELLED : G_IO_ERROR_FAILED, "%s",
+                    frame.detail.empty() ? "Protected checksum failed." : frame.detail.c_str()
                 );
               }
               return;

@@ -33,7 +33,18 @@ int main() {
               "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
               "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
           },
-          std::pair{Algorithm::Md5, md5}}) {
+          std::pair{
+              Algorithm::Sha384,
+              "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded163"
+              "1a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7"
+          },
+          std::pair{Algorithm::Sha1, "a9993e364706816aba3e25717850c26c9cd0d89d"},
+          std::pair{Algorithm::Blake3, "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85"},
+          std::pair{Algorithm::Xxh3_128, "06b05ab6733a618578af5f94892f3950"}, std::pair{Algorithm::Md5, md5}}) {
+      nythera::util::checksum::Hasher incremental(algorithm);
+      incremental.update("a");
+      incremental.update("bc");
+      TEST_CHECK(incremental.finish() == expected);
       Result result;
       GError* error = nullptr;
       TEST_CHECK(calculate(file, algorithm, nullptr, result, &error));
@@ -42,14 +53,21 @@ int main() {
       TEST_CHECK(compare(result.hash, std::string(result.hash.size(), '0')) == Comparison::Mismatch);
     }
     TEST_CHECK(compare(md5, " 900150983CD24FB0D6963F7D28E17F72\r\n") == Comparison::Match);
-    TEST_CHECK(fromHash(std::string(32, 'a')) == Algorithm::Md5);
-    TEST_CHECK(fromHash(std::string(64, 'a')) == Algorithm::Sha256);
+    TEST_CHECK(!fromHash(std::string(32, 'a')));
+    TEST_CHECK(!fromHash(std::string(64, 'a')));
+    TEST_CHECK(fromHash(std::string(40, 'a')) == Algorithm::Sha1);
+    TEST_CHECK(fromHash(std::string(96, 'a')) == Algorithm::Sha384);
     TEST_CHECK(fromHash(std::string(128, 'a')) == Algorithm::Sha512);
     TEST_CHECK(!fromHash("abc"));
     TEST_CHECK(fromManifestName("FILE.SHA256") == Algorithm::Sha256);
     TEST_CHECK(fromManifestName("FILE.sha512") == Algorithm::Sha512);
     TEST_CHECK(fromManifestName("FILE.md5") == Algorithm::Md5);
+    TEST_CHECK(fromManifestName("FILE.sha384") == Algorithm::Sha384);
+    TEST_CHECK(fromManifestName("FILE.SHA1") == Algorithm::Sha1);
+    TEST_CHECK(fromManifestName("FILE.blake3") == Algorithm::Blake3);
+    TEST_CHECK(fromManifestName("FILE.XXH128") == Algorithm::Xxh3_128);
     TEST_CHECK(!fromManifestName("SUMS"));
+    TEST_CHECK(!automaticAlgorithm(Algorithm::Md5) && !automaticAlgorithm(Algorithm::Sha1));
     TEST_CHECK(validHash(md5, Algorithm::Md5));
     TEST_CHECK(!validHash(std::string(32, 'z'), Algorithm::Md5));
     TEST_CHECK(!validHash(md5, Algorithm::Sha256));

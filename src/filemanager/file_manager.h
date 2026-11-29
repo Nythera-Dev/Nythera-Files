@@ -213,6 +213,7 @@ private:
   [[nodiscard]] bool canChangeSelection() const;
   void changeSelection(SelectionChange change) { m_selection.changeSelection(change); }
   void activateSelected();
+  void handleTransferReportAction(const FileOperationManager::Operation& operation, std::string_view action);
   void openProperties(const std::filesystem::path& path);
   filemanager::SettingsWindow& settingsWindow();
   void openPreferences();

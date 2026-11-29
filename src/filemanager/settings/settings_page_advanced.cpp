@@ -1,3 +1,4 @@
+#include "filemanager/checksum.h"
 #include "filemanager/settings/preference_rows.h"
 #include "filemanager/settings/settings_presentation.h"
 #include "ui/builders.h"
@@ -44,6 +45,22 @@ namespace filemanager {
               });
             },
         }
+    );
+
+    auto* transferCard = addPreferenceCard(parent, "Transfer Verification", "shield-check", ctx.scale, ctx.cards);
+    togglePreference(
+        *transferCard, ctx, "Verify transfer checksums", "Compare file contents before publishing copied files.",
+        {"files", "verify_transfer_checksums"}, ctx.settings.verifyTransferChecksums(),
+        &FileManagerSettings::setVerifyTransferChecksums
+    );
+    const std::vector algorithms(std::begin(checksum::automaticAlgorithms), std::end(checksum::automaticAlgorithms));
+    std::vector<std::string> labels;
+    for (const auto algorithm : algorithms)
+      labels.emplace_back(checksum::label(algorithm));
+    choicePreference(
+        *transferCard, ctx, "Checksum algorithm", "XXH3-128 is non-cryptographic.",
+        {"files", "transfer_checksum_algorithm"}, std::move(labels), algorithms,
+        ctx.settings.transferChecksumAlgorithm(), &FileManagerSettings::setTransferChecksumAlgorithm
     );
 
     auto* cacheCard = addPreferenceCard(parent, "Shared Thumbnail Cache", "photo", ctx.scale, ctx.cards);
