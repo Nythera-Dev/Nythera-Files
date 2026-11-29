@@ -1,6 +1,7 @@
 #include "filemanager/wastebin_fallback.h"
 
 #include "filemanager/byte_size_format.h"
+#include "filemanager/fs_compat.h"
 
 #include <array>
 #include <cerrno>
@@ -591,20 +592,7 @@ namespace filemanager::wastebin_fallback {
   std::optional<std::uint64_t> queryAvailableBytes(const std::filesystem::path& path) {
     if (g_availableSpaceTestHook)
       return g_availableSpaceTestHook(path.c_str());
-
-    std::filesystem::path probe = path;
-    while (!probe.empty()) {
-      struct statvfs vfs{};
-      if (statvfs(probe.c_str(), &vfs) == 0) {
-        const std::uint64_t blockSize = vfs.f_frsize != 0 ? vfs.f_frsize : vfs.f_bsize;
-        return static_cast<std::uint64_t>(vfs.f_bavail) * blockSize;
-      }
-      const auto parent = probe.parent_path();
-      if (parent == probe)
-        break;
-      probe = parent;
-    }
-    return std::nullopt;
+    return fs_compat::queryAvailableBytes(path);
   }
 
   std::string formatByteSize(std::uint64_t bytes) { return filemanager::formatAdaptiveBinaryByteSize(bytes); }

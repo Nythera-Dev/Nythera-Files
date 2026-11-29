@@ -204,7 +204,12 @@ namespace filemanager {
     bool destinationCommitted = false;
     if (copying) {
       GFile* source = g_file_new_for_path(sourcePath.c_str());
-      ok = copyTree(source, target, cancellable, error, nullptr);
+      engine::TransferMeasure measure{};
+      ok = engine::measureTree(source, cancellable, measure, error)
+          && fs_compat::checkDestinationFreeSpace(
+               std::filesystem::path(destinationPath).parent_path(), measure.bytes, error
+          )
+          && copyTree(source, target, cancellable, error, nullptr);
       g_object_unref(source);
       if (ok && !expectedAt(sourcePath, *entry.sourceRevision))
         ok = changedEntry(error, "The source changed during copying.");

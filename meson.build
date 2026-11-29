@@ -673,6 +673,29 @@ if build_tests
     )
   endif
 
+  destination_free_space_test_exe = executable('destination_free_space_test',
+    sources: files('tests/destination_free_space_test.cpp'),
+    dependencies: nythera_files_test_dep,
+    override_options: ['b_ndebug=false'],
+  )
+  if dbus_run_session.found()
+    test('destination_free_space', dbus_run_session,
+      args: ['--', destination_free_space_test_exe.full_path()],
+      depends: destination_free_space_test_exe,
+      timeout: 60,
+    )
+  else
+    test('destination_free_space', destination_free_space_test_exe,
+      env: {
+        'DBUS_SESSION_BUS_ADDRESS': 'unix:path=/nonexistent/nythera-disabled-dbus',
+        'GIO_USE_VFS': 'local',
+        'GVFS_DISABLE_FUSE': '1',
+        'NYTHERA_TEST_FORBID_PRODUCTION_WASTEBIN': '1',
+      },
+      timeout: 60,
+    )
+  endif
+
   file_transfer_pause_test_exe = executable('file_transfer_pause_test',
     sources: files('tests/file_transfer_pause_test.cpp'),
     dependencies: nythera_files_test_dep,

@@ -3,15 +3,21 @@
 #include "filemanager/file_interaction.h"
 
 #include <array>
+#include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <fcntl.h>
+#include <iomanip>
 #include <limits.h>
+#include <limits>
 #include <linux/fs.h>
 #include <mutex>
+#include <sstream>
 #include <sys/stat.h>
 #include <sys/statfs.h>
+#include <sys/statvfs.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 #include <utility>
@@ -24,6 +30,11 @@ namespace {
   std::function<int(const char*, const char*)> g_linkAtTestHook;
   std::function<int(const char*, const char*)> g_symlinkAtTestHook;
   std::function<int(const char*, const char*)> g_directoryRenameTestHook;
+  std::mutex g_availableSpaceHookMutex;
+  std::function<std::optional<std::uint64_t>(const char*)> g_availableSpaceTestHook;
+  std::mutex g_copyWriteHookMutex;
+  std::atomic<bool> g_copyWriteHookActive{false};
+  std::function<int(const char*, const char*)> g_copyWriteTestHook;
 
   struct CapabilityCacheKey {
     std::uint64_t device = 0;
@@ -390,6 +401,97 @@ namespace filemanager::fs_compat {
     return false;
   }
 
+  std::optional<std::uint64_t> queryAvailableBytes(const std::filesystem::path& path) {
+    std::function<std::optional<std::uint64_t>(const char*)> hook;
+    {
+      std::lock_guard lock(g_availableSpaceHookMutex);
+      hook = g_availableSpaceTestHook;
+    }
+    if (hook)
+      return hook(path.c_str());
+
+    std::filesystem::path probe = path;
+    while (!probe.empty()) {
+      struct statvfs vfs{};
+      if (::statvfs(probe.c_str(), &vfs) == 0) {
+        const std::uint64_t blockSize = vfs.f_frsize != 0 ? vfs.f_frsize : vfs.f_bsize;
+        if (blockSize == 0)
+          return std::nullopt;
+        constexpr auto kMaxBytes = std::numeric_limits<std::uint64_t>::max();
+        const auto availBlocks = static_cast<std::uint64_t>(vfs.f_bavail);
+        return availBlocks > kMaxBytes / blockSize ? kMaxBytes : availBlocks * blockSize;
+      }
+      const auto parent = probe.parent_path();
+      if (parent == probe)
+        break;
+      probe = parent;
+    }
+    return std::nullopt;
+  }
+
+  std::string formatCapacityBytes(std::uint64_t bytes) {
+    constexpr std::array<std::string_view, 6> kBinaryUnits{"B", "KiB", "MiB", "GiB", "TiB", "PiB"};
+    double value = static_cast<double>(bytes);
+    std::size_t index = 0;
+    while (value >= 1024.0 && index + 1 < kBinaryUnits.size()) {
+      value /= 1024.0;
+      ++index;
+    }
+    std::ostringstream out;
+    if (index == 0 || value >= 10.0)
+      out << static_cast<std::uint64_t>(std::llround(value)) << ' ' << kBinaryUnits[index];
+    else
+      out << std::fixed << std::setprecision(1) << value << ' ' << kBinaryUnits[index];
+    return out.str();
+  }
+
+  std::string formatInsufficientSpaceMessage(
+      std::uint64_t requiredBytes, std::optional<std::uint64_t> availableBytes, std::string_view locationLabel
+  ) {
+    std::string message = "Insufficient free space ";
+    message += locationLabel;
+    message += " (";
+    message += formatCapacityBytes(requiredBytes);
+    message += " required";
+    if (availableBytes.has_value()) {
+      message += ", ";
+      message += formatCapacityBytes(*availableBytes);
+      message += " available";
+    }
+    message += ").";
+    return message;
+  }
+
+  bool checkDestinationFreeSpace(
+      const std::filesystem::path& destinationDirectory, std::uint64_t requiredBytes, GError** error,
+      std::string_view locationLabel
+  ) {
+    if (requiredBytes == 0)
+      return true;
+    const auto available = queryAvailableBytes(destinationDirectory);
+    if (available.has_value() && *available < requiredBytes) {
+      g_set_error_literal(
+          error, G_IO_ERROR, G_IO_ERROR_NO_SPACE,
+          formatInsufficientSpaceMessage(requiredBytes, available, locationLabel).c_str()
+      );
+      return false;
+    }
+    return true;
+  }
+
+  bool copyWriteHookActive() noexcept { return g_copyWriteHookActive.load(std::memory_order_acquire); }
+
+  int invokeCopyWriteHook(const char* sourcePath, const char* stagedPath) noexcept {
+    std::function<int(const char*, const char*)> hook;
+    {
+      std::lock_guard lock(g_copyWriteHookMutex);
+      hook = g_copyWriteTestHook;
+    }
+    if (!hook)
+      return 0;
+    return hook(sourcePath, stagedPath);
+  }
+
   bool renameNoReplaceRaw(const char* sourcePath, const char* destinationPath, int& savedErrno, GError** error) {
     savedErrno = 0;
     if (sourcePath == nullptr || destinationPath == nullptr) {
@@ -641,15 +743,19 @@ namespace filemanager::fs_compat {
           std::string destinationTarget;
           if (fstat(linkFd, &destinationLink) != 0) {
             metadataErr = errno;
-          } else if (!S_ISLNK(destinationLink.st_mode)
-                     || !readSymlinkAtPath(linkFd, "", destinationTarget, metadataErr)
-                     || destinationTarget != linkTarget) {
+          } else if (
+              !S_ISLNK(destinationLink.st_mode)
+              || !readSymlinkAtPath(linkFd, "", destinationTarget, metadataErr)
+              || destinationTarget != linkTarget
+          ) {
             metadataErr = EAGAIN;
           } else if (destinationLink.st_uid != sourceLink.st_uid || destinationLink.st_gid != sourceLink.st_gid) {
             if (!createdLink || destinationLink.st_uid != geteuid())
               metadataErr = EAGAIN;
-            else if (fchownat(linkFd, "", sourceLink.st_uid, sourceLink.st_gid, AT_EMPTY_PATH | AT_SYMLINK_NOFOLLOW) != 0
-                     || fstat(linkFd, &destinationLink) != 0)
+            else if (
+                fchownat(linkFd, "", sourceLink.st_uid, sourceLink.st_gid, AT_EMPTY_PATH | AT_SYMLINK_NOFOLLOW) != 0
+                || fstat(linkFd, &destinationLink) != 0
+            )
               metadataErr = errno;
             else if (destinationLink.st_uid != sourceLink.st_uid || destinationLink.st_gid != sourceLink.st_gid)
               metadataErr = EOPNOTSUPP;
@@ -662,7 +768,9 @@ namespace filemanager::fs_compat {
           out.metadataFailed = true;
           out.savedErrno = metadataErr;
           out.message = std::string("Recreated symbolic link, but could not preserve its owner or group: ")
-              + g_strerror(metadataErr) + "; source remains at " + src->fullPath();
+              + g_strerror(metadataErr)
+              + "; source remains at "
+              + src->fullPath();
           return out;
         }
       } else if (isHardLinkUnsupportedErrno(linkErr)) {
@@ -1050,6 +1158,8 @@ void setFileOperationRemoveEntryHookForTesting(std::function<int(const char*)> h
 void setFileOperationLinkAtHookForTesting(std::function<int(const char*, const char*)> hook);
 void setFileOperationSymlinkAtHookForTesting(std::function<int(const char*, const char*)> hook);
 void setFileOperationDirectoryRenameHookForTesting(std::function<int(const char*, const char*)> hook);
+void setFileOperationAvailableSpaceHookForTesting(std::function<std::optional<std::uint64_t>(const char*)> hook);
+void setFileOperationCopyWriteHookForTesting(std::function<int(const char*, const char*)> hook);
 
 void setFileOperationRenameNoReplaceHookForTesting(std::function<int(const char*, const char*)> hook) {
   g_renameNoReplaceTestHook = std::move(hook);
@@ -1077,4 +1187,15 @@ void setFileOperationSymlinkAtHookForTesting(std::function<int(const char*, cons
 void setFileOperationDirectoryRenameHookForTesting(std::function<int(const char*, const char*)> hook) {
   g_directoryRenameTestHook = std::move(hook);
   filemanager::fs_compat::invalidateCapabilityCache();
+}
+
+void setFileOperationAvailableSpaceHookForTesting(std::function<std::optional<std::uint64_t>(const char*)> hook) {
+  std::lock_guard lock(g_availableSpaceHookMutex);
+  g_availableSpaceTestHook = std::move(hook);
+}
+
+void setFileOperationCopyWriteHookForTesting(std::function<int(const char*, const char*)> hook) {
+  std::lock_guard lock(g_copyWriteHookMutex);
+  g_copyWriteTestHook = std::move(hook);
+  g_copyWriteHookActive.store(static_cast<bool>(g_copyWriteTestHook), std::memory_order_release);
 }

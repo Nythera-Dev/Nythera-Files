@@ -7,6 +7,7 @@
 #include <gio/gio.h>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <sys/types.h>
 
 namespace filemanager::fs_compat {
@@ -90,6 +91,19 @@ namespace filemanager::fs_compat {
       const std::filesystem::path& destinationDirectory, bool isDirectory, bool isSymlink, bool replaceExisting,
       GError** error
   );
+
+  [[nodiscard]] std::optional<std::uint64_t> queryAvailableBytes(const std::filesystem::path& path);
+  [[nodiscard]] std::string formatCapacityBytes(std::uint64_t bytes);
+  [[nodiscard]] std::string formatInsufficientSpaceMessage(
+      std::uint64_t requiredBytes, std::optional<std::uint64_t> availableBytes,
+      std::string_view locationLabel = "at destination"
+  );
+  bool checkDestinationFreeSpace(
+      const std::filesystem::path& destinationDirectory, std::uint64_t requiredBytes, GError** error,
+      std::string_view locationLabel = "at destination"
+  );
+  [[nodiscard]] bool copyWriteHookActive() noexcept;
+  [[nodiscard]] int invokeCopyWriteHook(const char* sourcePath, const char* stagedPath) noexcept;
 
   bool renameNoReplaceRaw(const char* sourcePath, const char* destinationPath, int& savedErrno, GError** error);
 

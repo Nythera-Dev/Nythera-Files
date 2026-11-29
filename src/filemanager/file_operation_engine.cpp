@@ -12,6 +12,7 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <glib/gstdio.h>
+#include <limits>
 #include <map>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -39,6 +40,56 @@ namespace filemanager::file_operation_engine {
 
     bool isCopy(Kind kind) { return kind == Kind::Copy || kind == Kind::Duplicate; }
     bool isTransfer(Kind kind) { return isCopy(kind) || kind == Kind::Move; }
+
+    std::uint64_t saturatingAdd(std::uint64_t a, std::uint64_t b) noexcept {
+      constexpr auto kMax = std::numeric_limits<std::uint64_t>::max();
+      return a > kMax - b ? kMax : a + b;
+    }
+
+    std::uint64_t requiredDestinationBytes(
+        const Request& request, std::size_t currentIndex, const std::vector<TransferMeasure>& measures,
+        const std::vector<std::string>& destinationParents, const std::filesystem::path& targetDir, bool replaceExisting
+    ) {
+      std::uint64_t required = currentIndex < measures.size() ? measures[currentIndex].bytes : 0;
+      if (replaceExisting)
+        return required;
+      struct stat targetDirStat{};
+      if (::stat(targetDir.c_str(), &targetDirStat) != 0)
+        return required;
+
+      const std::size_t limit = std::min(request.sources.size(), measures.size());
+      for (std::size_t j = currentIndex + 1; j < limit; ++j) {
+        std::filesystem::path planned;
+        std::filesystem::path parent;
+        if (j < request.retryTargets.size() && request.kind != Kind::Duplicate) {
+          planned = request.retryTargets[j];
+          parent = planned.parent_path();
+        } else {
+          parent = j < request.retryTargets.size() ? std::filesystem::path(request.retryTargets[j]).parent_path()
+                                                   : std::filesystem::path(destinationParents[j]);
+          planned = parent / std::filesystem::path(request.sources[j]).filename();
+        }
+        struct stat parentStat{};
+        if (::stat(parent.c_str(), &parentStat) != 0 || parentStat.st_dev != targetDirStat.st_dev)
+          continue;
+
+        if (request.kind == Kind::Duplicate) {
+          required = saturatingAdd(required, measures[j].bytes);
+          continue;
+        }
+        struct stat dstStat{};
+        if (::lstat(planned.c_str(), &dstStat) == 0 || errno != ENOENT)
+          continue;
+        if (request.kind == Kind::Copy) {
+          required = saturatingAdd(required, measures[j].bytes);
+        } else if (request.kind == Kind::Move) {
+          struct stat srcStat{};
+          if (::lstat(request.sources[j].c_str(), &srcStat) == 0 && srcStat.st_dev != targetDirStat.st_dev)
+            required = saturatingAdd(required, measures[j].bytes);
+        }
+      }
+      return required;
+    }
 
     std::string numberedName(const std::string& stem, const std::string& extension, unsigned suffix, bool copyStyle) {
       if (!copyStyle)
@@ -761,6 +812,15 @@ namespace filemanager::file_operation_engine {
           if (!checksummed && verification && revision(sourcePath) != before)
             return verification->fail({VerificationOutcome::SourceModified, sourcePath, publishedPath}, error);
           return false;
+        }
+        if (fs_compat::copyWriteHookActive()) {
+          g_autofree char* dstPath = g_file_get_path(destination);
+          if (const int injected = fs_compat::invokeCopyWriteHook(sourcePath, dstPath); injected != 0) {
+            g_set_error_literal(error, G_IO_ERROR, g_io_error_from_errno(injected), g_strerror(injected));
+            if (verification)
+              return verification->fail({VerificationOutcome::Error, sourcePath, publishedPath}, error);
+            return false;
+          }
         }
         g_autofree char* stagedPath = type == G_FILE_TYPE_REGULAR ? g_file_get_path(destination) : nullptr;
         if (!checksummed && type == G_FILE_TYPE_REGULAR) {
@@ -1673,12 +1733,16 @@ namespace filemanager::file_operation_engine {
             }
           }
           if (needStagedTransfer) {
-            // Preflight destination capabilities before transferring potentially large data.
+            // Preflight destination capacity and capabilities before transferring potentially large data.
             const auto targetDir = plannedPath != nullptr ? std::filesystem::path(plannedPath).parent_path()
                                                           : std::filesystem::path(request.destination);
-            if (!fs_compat::preflightTransferDestination(
-                    targetDir, sourceIsDir, sourceIsSymlink, replaceExisting, &error
-                )) {
+            const std::uint64_t requiredBytes =
+                requiredDestinationBytes(request, i, measures, destinationParents, targetDir, replaceExisting);
+            if (!fs_compat::checkDestinationFreeSpace(targetDir, requiredBytes, &error)) {
+              result.ok = false;
+            } else if (!fs_compat::preflightTransferDestination(
+                           targetDir, sourceIsDir, sourceIsSymlink, replaceExisting, &error
+                       )) {
               result.ok = false;
             } else {
               // Keep a staged copy private while it may still carry source mode bits,
@@ -1861,6 +1925,17 @@ namespace filemanager::file_operation_engine {
               }
               if (!destinationCommitted && stagedWasAbsent && entryExistsNoFollow(staged)) {
                 cleanupStagedTree(staged);
+              }
+              if (!result.ok
+                  && !destinationCommitted
+                  && error != nullptr
+                  && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NO_SPACE)) {
+                const auto available = fs_compat::queryAvailableBytes(targetDir);
+                const auto msg = fs_compat::formatInsufficientSpaceMessage(measures[i].bytes, available);
+                g_clear_error(&error);
+                g_set_error_literal(&error, G_IO_ERROR, G_IO_ERROR_NO_SPACE, msg.c_str());
+                if (result.verification.size() > firstVerificationResult)
+                  result.verification.back().detail = msg;
               }
               if (result.ok) {
                 if (!replaceExisting && isCopy(request.kind) && i == reportRoot && stagedRevision) {

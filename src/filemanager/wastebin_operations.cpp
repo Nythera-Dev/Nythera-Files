@@ -165,11 +165,22 @@ namespace filemanager::wastebin_operations {
       g_autofree char* targetPath = g_file_get_path(target);
       const bool isDirectory = incomingType == G_FILE_TYPE_DIRECTORY;
       const bool isSymlink = incomingType == G_FILE_TYPE_SYMBOLIC_LINK;
+      TransferMeasure copyMeasure{};
+      bool hasCopyMeasure = false;
 
       if (sourcePath == nullptr && targetPath != nullptr) {
-        ok = fs_compat::preflightTransferDestination(
-            std::filesystem::path(targetPath).parent_path(), isDirectory, isSymlink, replace, &error
-        );
+        ok = measureTree(source, cancellable, copyMeasure, &error);
+        hasCopyMeasure = ok;
+        if (ok) {
+          ok = fs_compat::checkDestinationFreeSpace(
+              std::filesystem::path(targetPath).parent_path(), copyMeasure.bytes, &error
+          );
+        }
+        if (ok) {
+          ok = fs_compat::preflightTransferDestination(
+              std::filesystem::path(targetPath).parent_path(), isDirectory, isSymlink, replace, &error
+          );
+        }
       }
       if (ok && replace) {
         ok = fs_compat::allocateReplacementBackup(targetPath, expectedTarget, backup, message, &error);
@@ -204,8 +215,16 @@ namespace filemanager::wastebin_operations {
             );
           } else {
             g_autofree char* parentPath = g_file_get_path(parent);
-            const bool preflightOk = parentPath != nullptr
-                && fs_compat::preflightTransferDestination(parentPath, isDirectory, isSymlink, replace, &error);
+            std::string parentDir = parentPath != nullptr ? parentPath : std::string{};
+            bool preflightOk = parentPath != nullptr;
+            if (preflightOk && !hasCopyMeasure) {
+              preflightOk = measureTree(source, cancellable, copyMeasure, &error);
+              hasCopyMeasure = preflightOk;
+            }
+            if (preflightOk)
+              preflightOk = fs_compat::checkDestinationFreeSpace(parentDir, copyMeasure.bytes, &error);
+            if (preflightOk)
+              preflightOk = fs_compat::preflightTransferDestination(parentDir, isDirectory, isSymlink, replace, &error);
             if (!preflightOk) {
               g_object_unref(parent);
             } else {
@@ -262,6 +281,15 @@ namespace filemanager::wastebin_operations {
               }
               if (!destinationCommitted && absent && g_file_query_exists(staged, nullptr)) {
                 cleanupStagedTree(staged);
+              }
+              if (!ok
+                  && !destinationCommitted
+                  && error != nullptr
+                  && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NO_SPACE)) {
+                const auto available = fs_compat::queryAvailableBytes(parentDir);
+                const auto formatted = fs_compat::formatInsufficientSpaceMessage(copyMeasure.bytes, available);
+                g_clear_error(&error);
+                g_set_error_literal(&error, G_IO_ERROR, G_IO_ERROR_NO_SPACE, formatted.c_str());
               }
               g_object_unref(staged);
             }
@@ -565,11 +593,8 @@ namespace filemanager::wastebin_operations {
         if (const auto available = wastebin_fallback::queryAvailableBytes(filesDir);
             available.has_value() && *available < result.totalMeasure.bytes) {
           result.ok = false;
-          result.message = "Insufficient free space in Home Wastebin ("
-              + wastebin_fallback::formatByteSize(result.totalMeasure.bytes)
-              + " required, "
-              + wastebin_fallback::formatByteSize(*available)
-              + " available).";
+          result.message =
+              fs_compat::formatInsufficientSpaceMessage(result.totalMeasure.bytes, available, "in Home Wastebin");
           result.customDescription = result.message;
         }
       }
@@ -643,6 +668,17 @@ namespace filemanager::wastebin_operations {
         }
 
         if (!committedToHomeTrash && result.message.empty()) {
+          if (const auto available = wastebin_fallback::queryAvailableBytes(filesDir);
+              available.has_value() && *available < measures[i].bytes) {
+            result.ok = false;
+            result.message =
+                fs_compat::formatInsufficientSpaceMessage(measures[i].bytes, available, "in Home Wastebin");
+            result.customDescription = result.message;
+            unlink(reserved.infoPath.c_str());
+          }
+        }
+
+        if (!committedToHomeTrash && result.message.empty()) {
           char* uuid = g_uuid_string_random();
           char* leaf = g_strdup_printf(".nythera-trash-partial-%s-%zu", uuid, i);
           g_free(uuid);
@@ -704,6 +740,13 @@ namespace filemanager::wastebin_operations {
             if (stagedWasAbsent && entryExistsNoFollow(staged))
               cleanupStagedTree(staged);
             unlink(reserved.infoPath.c_str());
+            if (!result.ok && error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NO_SPACE)) {
+              const auto available = wastebin_fallback::queryAvailableBytes(filesDir);
+              result.message =
+                  fs_compat::formatInsufficientSpaceMessage(measures[i].bytes, available, "in Home Wastebin");
+              result.customDescription = result.message;
+              g_clear_error(&error);
+            }
           }
           g_object_unref(staged);
           g_object_unref(source);
