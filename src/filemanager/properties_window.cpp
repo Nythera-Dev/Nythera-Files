@@ -2725,7 +2725,7 @@ void PropertiesWindow::requestExtendedMetadata() {
   }
   auto roles = filemanager::propertyMetadataRoles(*m_metadataEntry);
   std::erase_if(roles, [](auto role) { return !filemanager::columnNeedsExtraction(role); });
-  m_extendedMetadataService = filemanager::applicationMetadata();
+  m_extendedMetadataService = filemanager::applicationMetadata(m_settings.metadataCacheMiB());
   m_extendedMetadataClient = m_extendedMetadataService->addClient();
   m_extendedMetadataService->submit(
       m_extendedMetadataClient,

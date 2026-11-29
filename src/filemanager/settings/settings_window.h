@@ -43,9 +43,8 @@ namespace filemanager {
       std::function<void(const SearchSettings& previous)> onSearchSettingsChanged;
       std::function<void()> onManageCustomSearches;
       std::function<void(std::optional<CustomSearch>)> onEditCustomSearch;
-      std::function<void(std::function<void(std::string)>)> onInspectThumbnailCache;
-      std::function<void()> onClearThumbnailCache;
-      std::function<void()> onClearMetadataCache;
+      std::function<void(FilesCache, bool, std::function<void(std::string)>)> onManageCache;
+      std::function<void(const OptionalDependencyStatus&)> onDependenciesRefreshed;
       std::function<bool(const std::filesystem::path&, std::string&)> onExportTheme;
       std::function<void(std::string, Color, std::function<void(Color)>)> onPickColor;
       std::function<bool()> onClearRecentHistory;
@@ -67,6 +66,7 @@ namespace filemanager {
     ~SettingsWindow();
 
     bool open(ToplevelSurface* parent = nullptr);
+    void showOptionalDependencies();
     void close();
 
     [[nodiscard]] bool isOpen() const noexcept { return m_surface != nullptr && m_surface->isRunning(); }
@@ -144,7 +144,14 @@ namespace filemanager {
     bool m_confirmingGlobalReset = false;
     bool m_contentDirty = true;
     bool m_suppressExternalReload = false;
-    std::string m_thumbnailCacheUsage;
+    CacheMessages m_cacheMessages;
+    std::size_t m_pendingCacheRequests = 0;
+    void manageCaches(std::optional<FilesCache> cache, bool clear);
+    void refreshDependencies();
+    std::optional<OptionalDependencyStatus> m_dependencyStatus;
+    bool m_dependencyRefreshPending = false;
+    bool m_scrollToDependencies = false;
+    Flex* m_optionalDependenciesSection = nullptr;
     std::uint64_t m_openGeneration = 0;
     std::string m_statusMessage;
     bool m_statusIsError = false;

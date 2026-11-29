@@ -66,11 +66,13 @@ namespace filemanager::preview {
       );
     }
 
+    char* videoFilmstripProgram() { return g_find_program_in_path("ffmpegthumbnailer"); }
+
     DecodedRasterImage videoFilmstrip(
         DecodedRasterImage frame, int side, const std::function<bool()>& cancel, const std::filesystem::path& directory,
         std::chrono::steady_clock::time_point deadline
     ) {
-      g_autofree char* helper = g_find_program_in_path("ffmpegthumbnailer");
+      g_autofree char* helper = videoFilmstripProgram();
       if (!helper || cancel()) {
         return frame;
       }
@@ -223,6 +225,11 @@ namespace filemanager::preview {
 
   bool mediaThumbnail(std::string_view mime) {
     return mime.starts_with("audio/") || mime.starts_with("video/") || mime == "application/pdf";
+  }
+
+  bool hasVideoFilmstripProvider() {
+    g_autofree char* helper = videoFilmstripProgram();
+    return helper != nullptr;
   }
 
   bool imageThumbnail(std::string_view mime) { return mime.starts_with("image/"); }

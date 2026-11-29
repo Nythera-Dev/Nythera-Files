@@ -131,6 +131,15 @@ int main() {
       const auto frame = provideThumbnail(videoFd, video.string(), videoSize, 1, 128, false, neverCanceled);
       TEST_CHECK(frame && frame->width == 128 && frame->height < frame->width);
       TEST_CHECK(frame->pixels[0] > frame->pixels[1] + 100);
+      {
+        const auto bin = env.work() / "video-tools";
+        TEST_CHECK(fs::create_directory(bin));
+        fs::create_symlink(ffmpeg, bin / "ffmpeg");
+        const nythera::test::ScopedEnvVar noFilmstrip("PATH", bin.native());
+        TEST_CHECK(!hasVideoFilmstripProvider());
+        const auto browsingFrame = provideThumbnail(videoFd, video.string(), videoSize, 1, 128, true, neverCanceled);
+        TEST_CHECK(browsingFrame && browsingFrame->pixels == frame->pixels);
+      }
       g_autofree char* ffprobe = g_find_program_in_path("ffprobe");
       if (ffprobe)
         TEST_CHECK(

@@ -21,7 +21,14 @@ namespace filemanager {
   };
 
   [[nodiscard]] ContentBackends findContentBackends();
+  [[nodiscard]] bool hasContentSearchTool(const char* name);
   [[nodiscard]] std::filesystem::path searchExtractionCache();
+
+  struct ExtractionCacheInfo {
+    std::uintmax_t bytes = 0;
+    std::string error;
+  };
+  [[nodiscard]] ExtractionCacheInfo inspectExtractionCache(bool clear);
 
   enum class ContentLane { Plain, LargePlain, Extraction };
 

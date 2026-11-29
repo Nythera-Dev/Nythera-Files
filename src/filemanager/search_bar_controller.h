@@ -33,6 +33,8 @@ class ToplevelSurface;
 namespace filemanager {
 
   /// Coordinates the search bar, filter panel, scope/mode dropdowns, and search status strip.
+  class InlineSettingsHint;
+
   class SearchBarController {
   public:
     struct Callbacks {
@@ -46,6 +48,7 @@ namespace filemanager {
       std::function<void(SearchSelection)> selectSearchScope;
       std::function<void(bool SearchOptions::*)> toggleSearchOption;
       std::function<std::string(std::size_t)> formatCount;
+      std::function<void()> openOptionalDependencies;
     };
 
     SearchBarController(
@@ -104,6 +107,8 @@ namespace filemanager {
       Flex* separator = nullptr;
       Flex* content = nullptr;
       Flex* options = nullptr;
+      InlineSettingsHint* dependencyHint = nullptr;
+      bool pandocAvailable = false;
       std::array<Button*, 6> choices{};
       std::array<Input*, 4> values{};
       std::array<Button*, 2> dates{};
@@ -136,6 +141,7 @@ namespace filemanager {
     Button* m_searchButton = nullptr;
     Button* m_searchHistoryButton = nullptr;
     Button* m_searchModeButton = nullptr;
+    InlineSettingsHint* m_filenameDependencyHint = nullptr;
     Button* m_searchScopeButton = nullptr;
     std::vector<std::string> m_historyItems;
     std::optional<std::size_t> m_historyIndex;

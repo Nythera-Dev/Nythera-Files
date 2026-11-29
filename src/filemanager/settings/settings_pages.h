@@ -1,8 +1,10 @@
 #pragma once
 
 #include "filemanager/file_manager_settings.h"
+#include "filemanager/settings/optional_dependencies.h"
 #include "ui/dialogs/file_dialog.h"
 
+#include <array>
 #include <functional>
 #include <optional>
 #include <set>
@@ -29,6 +31,9 @@ namespace filemanager {
     std::optional<std::pair<shortcuts::Slot, KeyChord>> pending;
   };
 
+  enum class FilesCache : std::size_t { Thumbnails, Metadata, Extraction, Count };
+  using CacheMessages = std::array<std::string, static_cast<std::size_t>(FilesCache::Count)>;
+
   struct SettingsPageContext {
     FileManagerSettings& settings;
     float scale = 1.0F;
@@ -42,10 +47,13 @@ namespace filemanager {
     std::function<bool(std::function<bool(FileManagerSettings&)>)> mutateSearch;
     std::function<void()> manageCustomSearches;
     std::function<void(std::optional<CustomSearch>)> editCustomSearch;
-    std::function<void()> inspectThumbnailCache;
-    std::string_view thumbnailCacheUsage;
-    std::function<void()> clearThumbnailCache;
-    std::function<void()> clearMetadataCache;
+    std::function<void(std::optional<FilesCache>, bool)> manageCaches;
+    const CacheMessages* cacheMessages = nullptr;
+    bool cacheBusy = false;
+    const OptionalDependencyStatus* dependencyStatus = nullptr;
+    bool dependencyRefreshPending = false;
+    std::function<void()> refreshDependencies;
+    Flex** optionalDependenciesSection = nullptr;
     std::function<void(FileDialogOptions, std::function<void(const std::filesystem::path&)>)> chooseFile;
     std::function<bool(const std::filesystem::path&, std::string&)> exportTheme;
     std::function<void(std::string, Color, std::function<void(Color)>)> pickColor;

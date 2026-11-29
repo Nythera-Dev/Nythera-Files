@@ -6,8 +6,10 @@
 #include <chrono>
 #include <fcntl.h>
 #include <fstream>
+#include <future>
 #include <iostream>
 #include <set>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <thread>
 #include <unistd.h>
@@ -278,23 +280,24 @@ namespace {
     ContentSearch noRga({"Needle"}, {backends.rg, {}});
     TEST_CHECK(noRga.match(candidates, cancel).entries.size() == 1 && !noRga.notice().empty());
 
-    if (!backends.rga.empty()) {
-      const auto mockRga = root / "list-adapters";
-      write(
-          mockRga,
-          "#!/bin/sh\nprintf '%s\\n' 'Adapters:' ' - **sample**' "
-          "'     Runs: nythera-nonexistent-extractor-365b' '     Extensions: .sample' "
-          "'The following adapters are disabled by default'\n"
-      );
-      TEST_CHECK(chmod(mockRga.c_str(), 0700) == 0);
-      const auto document = root / "file.sample";
-      write(document, "Needle\n");
-      std::vector<ContentCandidate> documents;
-      documents.emplace_back(FileEntry{.absPath = document}, open(document.c_str(), O_PATH | O_CLOEXEC));
-      ContentSearch missing({"Needle", ContentMode::All}, {backends.rg, mockRga});
-      TEST_CHECK(missing.match(documents, cancel).issues.extractionFailed == 1);
-      TEST_CHECK(missing.notice().contains("sample (requires nythera-nonexistent-extractor-365b)"));
-    }
+    const nythera::test::ScopedEnvVar noPandoc("PATH", (root / "no-pandoc").native());
+    const auto mockRga = root / "list-adapters";
+    write(
+        mockRga,
+        "#!/bin/sh\nprintf '%s\n' 'Adapters:' ' - **pandoc**' "
+        "'     Runs: pandoc --to=plain' '     Extensions: .docx' "
+        "'The following adapters are disabled by default'\n"
+    );
+    TEST_CHECK(chmod(mockRga.c_str(), 0700) == 0);
+    const auto document = root / "document.docx";
+    write(document, "Needle\n");
+    candidates.clear(); // A matching candidate is moved into the result.
+    candidates.emplace_back(FileEntry{.name = "optional.txt", .absPath = file}, open(file.c_str(), O_PATH | O_CLOEXEC));
+    candidates.emplace_back(FileEntry{.absPath = document}, open(document.c_str(), O_PATH | O_CLOEXEC));
+    ContentSearch missing({"Needle", ContentMode::All}, {backends.rg, mockRga});
+    const auto degraded = missing.match(candidates, cancel);
+    TEST_CHECK(degraded.issues.extractionFailed == 1 && degraded.entries.size() == 1);
+    TEST_CHECK(degraded.entries.front().absPath == file && missing.notice().contains("pandoc (requires pandoc)"));
   }
 
   void separatedExtraction(const fs::path& root) {
@@ -319,11 +322,15 @@ namespace {
     write(
         bin / "rga-preproc",
         R"sh(#!/bin/sh
-for input; do :; done
+for input; do
+  case "$input" in --rga-cache-path=*) cache=${input#*=};; esac
+done
 printf 'metadata: format.filename="%s"\n' "$input"
 case "$(cat "$input")" in
   tagged) printf 'metadata: format.tags.title="Nythera"\n';;
   slow)
+    mkdir -p "$cache/subdir"
+    printf 'adapter output' > "$cache/subdir/extracted"
     touch "$NYTHERA_TEST_GATE.started"
     while ! [ -e "$NYTHERA_TEST_GATE" ]; do sleep 0.01; done;;
   timeout) kill -XCPU "$$";;
@@ -340,6 +347,7 @@ esac
     g_content_type_set_mime_dirs(mimeDirs);
     auto restoreMimeDirs = nythera::test::makeScopeExit([&] { g_content_type_set_mime_dirs(savedMimeDirs); });
 
+    TEST_CHECK(inspectExtractionCache(true).error.empty());
     write(files / "plain.txt", "Nythera\n");
     write(files / "alias-only.mp4", "untagged");
     write(files / "tagged.mp4", "tagged");
@@ -353,7 +361,35 @@ esac
           && std::ranges::find(session.entries(), "plain.txt", &FileEntry::name) != session.entries().end();
     });
     TEST_CHECK(session.status() == FileSearchSession::Status::Searching);
+    const auto cache = searchExtractionCache();
+    const auto outside = root / "unrelated";
+    write(outside, "keep");
+    fs::create_symlink(outside, cache / "unrelated");
+    const auto usage = inspectExtractionCache(false);
+    TEST_CHECK(usage.error.empty() && usage.bytes == 14);
+    auto clear = std::async(std::launch::async, [] { return inspectExtractionCache(true); });
+    const bool waitedForExtraction = clear.wait_for(150ms) == std::future_status::timeout;
+    const bool cacheStillPresent = fs::exists(cache / "subdir" / "extracted");
     write(gate, "");
+    TEST_CHECK(waitedForExtraction && cacheStillPresent);
+    const auto cleared = clear.get();
+    TEST_CHECK(cleared.error.empty() && cleared.bytes == 0 && !fs::exists(cache) && fs::exists(outside));
+    // An older Files instance holds only the input-shard lock.
+    fs::create_directory(cache);
+    write(cache / "legacy", "cached");
+    const auto shard = cache.parent_path() / "inputs-v2" / "00";
+    const int legacyLease = open(shard.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    TEST_CHECK(legacyLease >= 0 && flock(legacyLease, LOCK_EX) == 0);
+    auto legacyClear = std::async(std::launch::async, [] { return inspectExtractionCache(true); });
+    const bool waitedForLegacy = legacyClear.wait_for(150ms) == std::future_status::timeout;
+    const bool legacyCachePresent = fs::exists(cache / "legacy");
+    close(legacyLease);
+    TEST_CHECK(waitedForLegacy && legacyCachePresent);
+    TEST_CHECK(legacyClear.get().error.empty() && !fs::exists(cache));
+
+    fs::create_symlink(root, cache);
+    TEST_CHECK(!inspectExtractionCache(true).error.empty() && fs::is_symlink(cache) && fs::exists(outside));
+    fs::remove(cache);
     TEST_CHECK((results(session) == std::set{std::string("plain.txt"), std::string("tagged.mp4")}));
     const auto video = std::ranges::find(session.entries(), "tagged.mp4", &FileEntry::name);
     TEST_CHECK(

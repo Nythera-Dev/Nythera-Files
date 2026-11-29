@@ -98,7 +98,11 @@ namespace {
     );
     TEST_CHECK(settings.previewMode() == filemanager::PreviewMode::Full);
     TEST_CHECK(settings.thumbnailPolicy() == filemanager::ThumbnailPolicy::Local);
-    TEST_CHECK(settings.thumbnailMaxFileMiB() == 64 && settings.thumbnailCacheMiB() == 1024);
+    TEST_CHECK(settings.thumbnailMaxFileMiB() == 64 && settings.thumbnailCacheMiB() == 256);
+    TEST_CHECK(settings.metadataCacheMiB() == 100);
+    TEST_CHECK(!settings.setMetadataCacheMiB(0));
+    TEST_CHECK(settings.setMetadataCacheMiB(64) && settings.metadataCacheMiB() == 64);
+    TEST_CHECK(settings.reset({"files", "metadata_cache_mib"}) && settings.metadataCacheMiB() == 100);
     TEST_CHECK(settings.setPreviewMode(filemanager::PreviewMode::Information));
     TEST_CHECK(settings.setThumbnailPolicy(filemanager::ThumbnailPolicy::Never));
     TEST_CHECK(runtimeState.savePreviewWidth(355));
@@ -615,6 +619,10 @@ list_column_widths = "0,110,150,144,152,152"
     roundTrip(
         {"files", "thumbnail_cache_mib"}, &FileManagerSettings::setThumbnailCacheMiB,
         &FileManagerSettings::thumbnailCacheMiB, 512
+    );
+    roundTrip(
+        {"files", "metadata_cache_mib"}, &FileManagerSettings::setMetadataCacheMiB,
+        &FileManagerSettings::metadataCacheMiB, 128
     );
     using Checksum = nythera::util::checksum::Algorithm;
     TEST_CHECK(!settings.verifyTransferChecksums());

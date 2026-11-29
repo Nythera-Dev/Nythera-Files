@@ -3,6 +3,8 @@
 #include "core/input/key_symbols.h"
 #include "filemanager/dialogs/search_date_picker.h"
 #include "filemanager/menu_ids.h"
+#include "filemanager/settings/inline_settings_hint.h"
+#include "filemanager/settings/optional_dependencies.h"
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
 #include "ui/controls/button.h"
@@ -91,6 +93,7 @@ namespace filemanager {
     m_searchButton = nullptr;
     m_searchHistoryButton = nullptr;
     m_searchModeButton = nullptr;
+    m_filenameDependencyHint = nullptr;
     m_searchScopeButton = nullptr;
     m_historyIndex.reset();
     m_historyItems.clear();
@@ -117,7 +120,10 @@ namespace filemanager {
     });
   }
 
-  void SearchBarController::refreshContentBackends() { m_searchFilterUi.backends = findContentBackends(); }
+  void SearchBarController::refreshContentBackends() {
+    m_searchFilterUi.backends = findContentBackends();
+    m_searchFilterUi.pandocAvailable = hasOptionalDependency(OptionalDependency::Pandoc);
+  }
 
   void SearchBarController::focusInput() {
     if (m_searchInput) {
@@ -143,6 +149,11 @@ namespace filemanager {
     bar->setAlign(FlexAlign::Center);
     bar->setGap(Style::spaceSm);
     m_searchBar = static_cast<Flex*>(m_searchTools->addChild(std::move(bar)));
+    m_filenameDependencyHint =
+        static_cast<InlineSettingsHint*>(m_searchTools->addChild(std::make_unique<InlineSettingsHint>([this] {
+          if (m_callbacks.openOptionalDependencies)
+            m_callbacks.openOptionalDependencies();
+        })));
 
     auto input = std::make_unique<Input>();
     m_searchInput = input.get();
@@ -414,6 +425,12 @@ namespace filemanager {
     ui.submit = submit.get();
     options.addChild(std::move(submit));
 
+    ui.dependencyHint =
+        static_cast<InlineSettingsHint*>(ui.panel->addChild(std::make_unique<InlineSettingsHint>([this] {
+          if (m_callbacks.openOptionalDependencies)
+            m_callbacks.openOptionalDependencies();
+        })));
+
     show(*ui.panel, false);
   }
 
@@ -461,6 +478,10 @@ namespace filemanager {
     );
 
     const bool fzf = session.fzfSearchActive();
+    m_filenameDependencyHint->setMessage(
+        !fzf && m_settings.fzfSearchEnabled() && m_callbacks.openOptionalDependencies ? "fzf fuzzy search unavailable —"
+                                                                                      : ""
+    );
     m_searchModeButton->setVisible(fzf);
     m_searchModeButton->setParticipatesInLayout(fzf);
     if (fzf)
@@ -468,6 +489,8 @@ namespace filemanager {
   }
 
   void SearchBarController::syncFilters() {
+    if (!m_searchFilterUi.panel)
+      return;
     auto& ui = m_searchFilterUi;
     auto& session = m_tabs.activeTab().session;
     const auto& draft = session.searchFilters();
@@ -534,6 +557,16 @@ namespace filemanager {
 
     const bool rg = ui.backends.supports(ContentMode::Plain);
     const bool rga = ui.backends.supports(ContentMode::Extracted);
+    std::string_view hint;
+    if (m_callbacks.openOptionalDependencies) {
+      if (!rg)
+        hint = "File content search unavailable —";
+      else if (!rga)
+        hint = "Extracted content search unavailable —";
+      else if (!ui.pandocAvailable && draft.content.mode != ContentMode::Plain)
+        hint = "Extended document search unavailable —";
+    }
+    ui.dependencyHint->setMessage(hint);
     ui.checks[CaseSensitive]->setEnabled(rg);
     ui.checks[Regex]->setEnabled(rg);
     ui.choices[TextMode]->setEnabled(rg);

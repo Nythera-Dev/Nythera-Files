@@ -103,7 +103,7 @@ fzf_search = false
 search_default_mode = "contiguous"
 ```
 
-The default-mode values are `contiguous`, `fuzzy`, `starts_with`, `ends_with`, `exclude`, `exact` and `none`. If fzf cannot start or fails during search, Files runs the query again using conventional substring matching. Search results have their own saved list or grid view, column layout, and sort order. The default list shows Name, Location, Size, Modified and Type. The Location column and grid subtitles show the absolute containing-directory path. Hover over a result to see the full path. Files counts immediate items in visible matching folders when the Size column is shown.
+The default-mode values are `contiguous`, `fuzzy`, `starts_with`, `ends_with`, `exclude`, `exact` and `none`. Files uses conventional substring matching when fzf is unavailable or disabled. If fzf fails during search, Files reruns the query with substring matching. Search results have their own saved list or grid view, column layout, and sort order. The default list shows Name, Location, Size, Modified and Type. The Location column and grid subtitles show the absolute containing-directory path. Hover over a result to see the full path. Files counts immediate items in visible matching folders when the Size column is shown.
 
 In either list view, drag a column's right divider to resize it, or double-click the divider to fit its displayed contents. Drag a heading to reorder columns. Right-click the header for visibility and sizing options. When columns extend beyond the viewport, scroll horizontally with the scrollbar, a touchpad, or Shift+wheel. Browsing and search remember their own column widths and order.
 
@@ -127,7 +127,7 @@ Use **Go to Link Target** in a symbolic link’s context menu to go to its targe
 
 List, grid, and search results generate thumbnails for visible items according to **View → Thumbnails**. The default is **Local Locations**. Video stills and audio artwork use FFmpeg. PDF previews use Poppler utilities. Optional GdkPixbuf loaders extend the image formats supported by NytheraLib, and `ffmpegthumbnailer` can add filmstrip borders to browsing thumbnails.
 
-The freedesktop PNG cache lives at `$XDG_CACHE_HOME/thumbnails` or `~/.cache/thumbnails`. **Inspect Cache** shows shared usage. **Clear Files Thumbnails** removes entries written by Nythera Files. Quick Look and protected thumbnails remain memory-only. In `[files]`, the `thumbnail_max_file_mib` setting accepts 1–64 MiB for image and PDF source files, and `thumbnail_cache_mib` accepts 16–8192 MiB for the shared cache. The defaults are 64 MiB and 1024 MiB.
+The Freedesktop PNG cache lives at `$XDG_CACHE_HOME/thumbnails` or `~/.cache/thumbnails`. **Settings → Advanced → Cache Management** reports Files-owned usage and total shared usage. Files clears and evicts only thumbnails it generated, removing the oldest first when its budget is exceeded. Quick Look and protected thumbnails remain memory-only. In `[files]`, `thumbnail_max_file_mib` accepts 1–64 MiB for image and PDF source files, and `thumbnail_cache_mib` accepts 16–8192 MiB for Files-owned thumbnails. The defaults are 64 MiB and 256 MiB.
 
 Thumbnail providers and preview behaviour are adapted from [Luciole](https://github.com/noctalia-dev/luciole) under the [MIT licence](src/filemanager/preview/LICENSE.luciole).
 
@@ -141,9 +141,13 @@ Document counts come from embedded properties where present, or are counted dire
 The Properties header uses the file thumbnail when allowed by the thumbnail preferences.
 
 In **Settings → Files & Folders → Metadata**, choose Local Filesystems Only (default), All Filesystems
-or Never. The persistent cache and prefetch are enabled by default. Clear the SQLite cache from the
-same page. The cache lives at `$XDG_CACHE_HOME/nythera-files/metadata-v1.sqlite3` (under `~/.cache`
-when unset). It uses a 100 MiB target and evicts entries unused for 90 days. Archive-member and
+or Never. The persistent cache and prefetch are enabled by default. The cache lives at
+`$XDG_CACHE_HOME/nythera-files/metadata-v1.sqlite3` (under `~/.cache` when unset). The default 100 MiB
+budget applies to cached data. Files evicts least recently used entries at the budget and expires entries
+after 90 days of inactivity. **Settings → Advanced → Cache Management** applies budget changes live,
+reports database and sidecar usage, and clears cached entries. **Clear All** covers Files thumbnails,
+metadata and the dedicated ripgrep-all extraction cache. Ripgrep-all manages its own cache automatically.
+Archive-member and
 Administrator Mode listings do not extract extended metadata. GIO-only remote files may need a
 temporary local copy for content extraction, limited to 64 MiB. Native paths, including mounted
 network shares, are read directly when All Filesystems is selected.
@@ -269,7 +273,7 @@ On Arch Linux and CachyOS, see the [AUR installation and update guide](https://g
 
 ### Runtime requirements
 
-Arch packages require `gvfs`, `gvfs-afc`, `gvfs-dnssd`, `gvfs-gphoto2`, `gvfs-smb`, `gvfs-mtp`, `gvfs-nfs`, `udisks2`, `ffmpeg`, `poppler`, `fzf`, `ripgrep` and `ripgrep-all` in addition to the core application dependencies. For manual installations, install the equivalent runtime tools and services. `7zip` and `ffmpegthumbnailer` remain optional.
+Arch packages require `gvfs`, `gvfs-afc`, `gvfs-dnssd`, `gvfs-gphoto2`, `gvfs-smb`, `gvfs-mtp`, `gvfs-nfs`, `udisks2`, `ffmpeg` and `poppler` in addition to the core application dependencies. For manual installations, install the equivalent runtime tools and services. **Settings → Advanced → Optional Dependencies** checks for `fzf`, `ripgrep`, `ripgrep-all`, `pandoc`, `7zip` and `ffmpegthumbnailer`.
 
 Privileged operations require Polkit and an active authentication agent supplied by the desktop environment or configured by the user. No specific agent is required.
 

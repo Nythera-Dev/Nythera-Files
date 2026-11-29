@@ -3,6 +3,7 @@
 #include "config/config_service.h"
 #include "core/ui_phase.h"
 #include "cursor-shape-v1-client-protocol.h"
+#include "filemanager/settings/settings_async.h"
 #include "render/core/renderer.h"
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
@@ -88,6 +89,8 @@ namespace filemanager {
       }
       m_modifiedOnly = false;
       m_shortcutEditor = {};
+      if (m_selectedCategory == SettingsCategory::Advanced)
+        refreshDependencies();
     }
     m_expandedColumnCategories.clear();
     m_expandedSearchColumnCategories.clear();
@@ -190,7 +193,12 @@ namespace filemanager {
   void SettingsWindow::close() {
     ++m_openGeneration;
     m_folderWindow.reset();
-    m_thumbnailCacheUsage.clear();
+    m_cacheMessages = {};
+    m_pendingCacheRequests = 0;
+    m_dependencyStatus.reset();
+    m_dependencyRefreshPending = false;
+    m_scrollToDependencies = false;
+    m_optionalDependenciesSection = nullptr;
     if (!m_folder && m_surface && m_surface->width() >= 640 && m_surface->height() >= 420)
       (void)m_runtimeState.saveSettingsWindowSize(m_surface->width(), m_surface->height());
     if (m_dropdown)
@@ -226,6 +234,10 @@ namespace filemanager {
       return;
     m_shortcutEditor.pending.reset();
     m_selectedCategory = category;
+    if (category != SettingsCategory::Advanced)
+      m_scrollToDependencies = false;
+    else if (m_surface && !m_dependencyStatus)
+      refreshDependencies();
     m_contentScrollState.offset = 0.0F;
     m_confirmingPageReset = false;
     requestRebuild();
@@ -356,6 +368,58 @@ namespace filemanager {
       m_surface->requestLayout();
   }
 
+  void SettingsWindow::showOptionalDependencies() {
+    m_modifiedOnly = false;
+    m_scrollToDependencies = true;
+    selectCategory(SettingsCategory::Advanced);
+    if (!m_dependencyStatus)
+      refreshDependencies();
+    requestRebuild();
+  }
+
+  void SettingsWindow::refreshDependencies() {
+    if (m_dependencyRefreshPending)
+      return;
+    m_dependencyRefreshPending = true;
+    runSettingsWork(
+        findOptionalDependencies,
+        [this, alive = std::weak_ptr<bool>(m_alive), generation = m_openGeneration](auto status) {
+          const auto life = alive.lock();
+          if (!life || !*life || generation != m_openGeneration)
+            return;
+          m_dependencyStatus = std::move(status);
+          m_dependencyRefreshPending = false;
+          if (m_callbacks.onDependenciesRefreshed)
+            m_callbacks.onDependenciesRefreshed(*m_dependencyStatus);
+          requestRebuild();
+        }
+    );
+    requestRebuild();
+  }
+
+  void SettingsWindow::manageCaches(std::optional<FilesCache> cache, bool clear) {
+    if (!m_callbacks.onManageCache || m_pendingCacheRequests)
+      return;
+    const auto first = cache ? static_cast<std::size_t>(*cache) : 0;
+    const auto end = cache ? first + 1 : m_cacheMessages.size();
+    m_pendingCacheRequests = end - first;
+    for (auto i = first; i < end; ++i) {
+      m_cacheMessages[i] = clear ? "Clearing…" : "Checking usage…";
+      m_callbacks.onManageCache(
+          static_cast<FilesCache>(i), clear,
+          [this, alive = std::weak_ptr<bool>(m_alive), generation = m_openGeneration, i](std::string message) {
+            const auto life = alive.lock();
+            if (!life || !*life || generation != m_openGeneration)
+              return;
+            m_cacheMessages[i] = std::move(message);
+            --m_pendingCacheRequests;
+            requestRebuild();
+          }
+      );
+    }
+    requestRebuild();
+  }
+
   SettingsPageContext SettingsWindow::makePageContext() {
     const auto saveFromDialog = [this, alive = std::weak_ptr<bool>(m_alive)](const auto& fn) {
       const auto life = alive.lock();
@@ -369,22 +433,13 @@ namespace filemanager {
         .mutateSearch = [this](std::function<bool(FileManagerSettings&)> fn) { return mutateSearchPreferences(fn); },
         .manageCustomSearches = m_callbacks.onManageCustomSearches,
         .editCustomSearch = m_callbacks.onEditCustomSearch,
-        .inspectThumbnailCache =
-            [this] {
-              if (!m_callbacks.onInspectThumbnailCache)
-                return;
-              m_callbacks.onInspectThumbnailCache([this, alive = std::weak_ptr<bool>(m_alive),
-                                                   generation = m_openGeneration](std::string message) {
-                const auto life = alive.lock();
-                if (!life || !*life || generation != m_openGeneration || !isOpen())
-                  return;
-                m_thumbnailCacheUsage = std::move(message);
-                requestRebuild();
-              });
-            },
-        .thumbnailCacheUsage = m_thumbnailCacheUsage,
-        .clearThumbnailCache = m_callbacks.onClearThumbnailCache,
-        .clearMetadataCache = m_callbacks.onClearMetadataCache,
+        .manageCaches = [this](auto cache, bool clear) { manageCaches(cache, clear); },
+        .cacheMessages = &m_cacheMessages,
+        .cacheBusy = m_pendingCacheRequests != 0,
+        .dependencyStatus = m_dependencyStatus ? &*m_dependencyStatus : nullptr,
+        .dependencyRefreshPending = m_dependencyRefreshPending,
+        .refreshDependencies = [this] { refreshDependencies(); },
+        .optionalDependenciesSection = &m_optionalDependenciesSection,
         .chooseFile =
             [this](FileDialogOptions options, auto callback) {
               const std::weak_ptr<bool> alive = m_alive;
@@ -750,6 +805,7 @@ namespace filemanager {
     pageBody->setGap(Style::spaceMd * scale);
 
     std::vector<std::pair<Flex*, Flex*>> cards;
+    m_optionalDependenciesSection = nullptr;
     auto ctx = makePageContext();
     ctx.cards = &cards;
     ctx.shortcutEditor = &m_shortcutEditor;
@@ -818,6 +874,10 @@ namespace filemanager {
 
   void SettingsWindow::layoutScene(Flex& root, Renderer& renderer, float width, float height) {
     root.arrange(renderer, {0.0F, 0.0F, width, height});
+    if (m_scrollToDependencies && m_optionalDependenciesSection) {
+      m_scrollToDependencies = false;
+      scrollNodeIntoScrollView(*m_contentScroll, &m_contentScrollState, *m_optionalDependenciesSection, 0.0F);
+    }
     if (m_moveHandle && m_headerRow) {
       m_moveHandle->setPosition(0.0F, 0.0F);
       m_moveHandle->setSize(m_modifiedFilter->x(), m_headerRow->height());

@@ -1359,8 +1359,20 @@ namespace filemanager {
     return save({{{"files", "thumbnail_max_file_mib"}, literal(static_cast<std::int64_t>(mib))}});
   }
 
+  int FileManagerSettings::metadataCacheMiB() const {
+    return m_preferences["files"]["metadata_cache_mib"].value_or(100);
+  }
+
+  bool FileManagerSettings::setMetadataCacheMiB(int mib) {
+    if (mib < 1 || mib > 8192) {
+      m_lastSaveError = "Metadata cache budget must be between 1 and 8192 MiB";
+      return false;
+    }
+    return save({{{"files", "metadata_cache_mib"}, literal(static_cast<std::int64_t>(mib))}});
+  }
+
   int FileManagerSettings::thumbnailCacheMiB() const {
-    return m_preferences["files"]["thumbnail_cache_mib"].value_or(1024);
+    return m_preferences["files"]["thumbnail_cache_mib"].value_or(256);
   }
 
   bool FileManagerSettings::setThumbnailCacheMiB(int mib) {

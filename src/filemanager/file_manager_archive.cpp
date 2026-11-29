@@ -3,6 +3,7 @@
 #include "filemanager/file_interaction.h"
 #include "filemanager/file_manager.h"
 #include "filemanager/file_transfer_payload.h"
+#include "filemanager/settings/inline_settings_hint.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/input.h"
@@ -346,6 +347,7 @@ void FileManager::showCompressDialog(std::vector<std::string> sources, const std
     Flex *methods = nullptr, *levels = nullptr, *passwords = nullptr;
     ScrollView* scroll = nullptr;
     Button *settingsToggle = nullptr, *passwordToggle = nullptr;
+    filemanager::InlineSettingsHint* dependencyHint = nullptr;
     Select* methodSelect = nullptr;
     std::vector<Method> methodOptions;
     std::vector<std::pair<Level, Button*>> levelButtons;
@@ -423,6 +425,9 @@ void FileManager::showCompressDialog(std::vector<std::string> sources, const std
     }
     const bool encryption = encryptionAvailable(form->format);
     form->passwordToggle->setEnabled(encryption);
+    form->dependencyHint->setMessage(
+        form->format == Format::SevenZip && !encryption ? "Encrypted 7z unavailable —" : ""
+    );
     setShown(form->passwords, encryption && form->passwordsOpen);
     form->settingsToggle->setGlyph(form->settingsOpen ? "chevron-down" : "chevron-right");
     form->passwordToggle->setGlyph(form->passwordsOpen ? "chevron-down" : "chevron-right");
@@ -567,6 +572,9 @@ void FileManager::showCompressDialog(std::vector<std::string> sources, const std
                   sync();
                 });
                 form->passwordToggle->setContentAlign(ButtonContentAlign::Start);
+                form->dependencyHint = static_cast<filemanager::InlineSettingsHint*>(content.addChild(
+                    std::make_unique<filemanager::InlineSettingsHint>([this] { openOptionalDependencies(); })
+                ));
                 auto passwords = std::make_unique<Flex>();
                 passwords->setDirection(FlexDirection::Vertical);
                 passwords->setAlign(FlexAlign::Stretch);

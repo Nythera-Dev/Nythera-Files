@@ -1,6 +1,13 @@
+#include "filemanager/file_archive_actions.h"
 #include "filemanager/file_interaction.h"
 #include "filemanager/file_manager.h"
 #include "filemanager/preview/preview_options.h"
+#include "filemanager/preview/thumbnail_provider.h"
+#include "filemanager/search_content.h"
+#include "filemanager/settings/inline_settings_hint.h"
+#include "filemanager/settings/optional_dependencies.h"
+#include "filemanager/settings/settings_async.h"
+#include "filemanager/settings/settings_pages.h"
 #include "ui/controls/virtual_grid_view.h"
 
 #include <algorithm>
@@ -21,6 +28,28 @@ const FileEntry* FileManager::selectedPreviewEntry() {
   }
   const auto found = std::ranges::find(entries, selected, &FileEntry::absPath);
   return found == entries.end() ? nullptr : &*found;
+}
+
+void FileManager::syncSelectionDependencyHint() {
+  if (!m_selectionDependencyHint)
+    return;
+  using filemanager::OptionalDependency;
+  std::string_view message;
+  if (const auto* entry = selectedPreviewEntry(); entry && !entry->isDir) {
+#ifdef NYTHERA_FILES_ARCHIVES
+    if (filemanager::canRouteArchive(activeTab(), *entry)
+        && filemanager::archive_backend::formatFromName(entry->name) == filemanager::archive_backend::Format::SevenZip
+        && !filemanager::hasOptionalDependency(OptionalDependency::SevenZip))
+      message = "Encrypted 7z unavailable —";
+#endif
+    if (message.empty()
+        && m_settings.thumbnailPolicy() != filemanager::ThumbnailPolicy::Never
+        && entry->type.starts_with("video/")
+        && !filemanager::hasOptionalDependency(OptionalDependency::VideoFilmstrip))
+      message = "Video filmstrips unavailable —";
+  }
+  if (m_selectionDependencyHint->setMessage(message) && m_surface)
+    m_surface->requestLayout();
 }
 
 void FileManager::setPreviewMode(filemanager::PreviewMode mode) {
@@ -103,28 +132,67 @@ void FileManager::setThumbnailPolicy(filemanager::ThumbnailPolicy policy) {
     m_grid->notifyDataChanged();
 }
 
-void FileManager::inspectThumbnailCache(bool clear, std::function<void(std::string)> onResult) {
-  const auto report = [this, alive = std::weak_ptr<bool>(m_alive),
-                       onResult = std::move(onResult)](ThumbnailService::DiskCacheInfo info) {
-    const auto lifetime = alive.lock();
-    if (!lifetime || !*lifetime)
-      return;
-    g_autofree char* bytes = g_format_size(info.bytes);
-    auto message = std::format("Shared thumbnail cache: {} thumbnails · {}", info.thumbnails, bytes);
-    if (onResult)
-      onResult(std::move(message));
-    else
-      setStatus(std::move(message));
+void FileManager::inspectThumbnailCache(bool clear) {
+  const auto run = [this, clear] {
+    manageCache(filemanager::FilesCache::Thumbnails, clear, [this, alive = std::weak_ptr<bool>(m_alive)](auto message) {
+      const auto life = alive.lock();
+      if (life && *life)
+        setStatus(std::move(message));
+    });
   };
-  if (!clear) {
-    m_pickerThumbnails.requestFreedesktopCacheInfo(false, report);
-    return;
+  if (clear)
+    showDialog(
+        "Clear Thumbnail Cache", "Remove thumbnails saved by Nythera Files from the shared cache?",
+        {{"Cancel", 0, filemanager::DialogChoiceStyle::Cancel}, {"Clear", 1}}, [run](int response) {
+          if (response == 1)
+            run();
+        }
+    );
+  else
+    run();
+}
+
+void FileManager::manageCache(filemanager::FilesCache cache, bool clear, std::function<void(std::string)> onResult) {
+  using enum filemanager::FilesCache;
+  const auto size = [](std::uintmax_t bytes) {
+    g_autofree char* text = g_format_size_full(bytes, G_FORMAT_SIZE_IEC_UNITS);
+    return std::string(text);
+  };
+  switch (cache) {
+  case Thumbnails:
+    m_pickerThumbnails.requestFreedesktopCacheDetails(clear, [clear, reply = std::move(onResult), size](auto info) {
+      const auto result = std::format(
+          "{} Files thumbnails · {} owned · {} shared", info.owned.thumbnails, size(info.owned.bytes),
+          size(info.shared.bytes)
+      );
+      reply(
+          (info.failures ? (clear ? "Clear incomplete. " : "Usage incomplete. ")
+               : clear   ? "Cleared. "
+                         : "")
+          + result
+      );
+    });
+    break;
+  case Metadata:
+    m_columnMetadata.requestCacheInfo(clear, [clear, reply = std::move(onResult), size](auto info) mutable {
+      filemanager::postSettingsResult([clear, reply = std::move(reply), size, info] {
+        const auto prefix = !info.complete ? (clear ? "Clear incomplete. " : "Usage incomplete. ")
+            : clear                        ? "Cleared. "
+                                           : "";
+        reply(prefix + size(info.bytes) + " on disk");
+      });
+    });
+    break;
+  case Extraction:
+    filemanager::runSettingsWork(
+        [clear] { return filemanager::inspectExtractionCache(clear); },
+        [clear, reply = std::move(onResult), size](auto info) {
+          const auto prefix = info.error.empty() ? (clear ? "Cleared. " : "") : info.error + ". ";
+          reply(prefix + size(info.bytes) + " on disk");
+        }
+    );
+    break;
+  case Count:
+    break;
   }
-  showDialog(
-      "Clear Thumbnail Cache", "Remove thumbnails saved by Nythera Files from the shared cache?",
-      {{"Cancel", 0, filemanager::DialogChoiceStyle::Cancel}, {"Clear", 1}}, [this, report](int response) {
-        if (response == 1)
-          m_pickerThumbnails.requestFreedesktopCacheInfo(true, report);
-      }
-  );
 }

@@ -671,9 +671,6 @@ namespace filemanager {
                       .label = "All Locations",
                       .radio = true,
                       .toggleState = thumbnailPolicy == ThumbnailPolicy::All ? 1 : 0},
-                     {.separator = true},
-                     {.id = menu_id::kInspectThumbnailCache, .label = "Inspect Cache"},
-                     {.id = menu_id::kClearThumbnailCache, .label = "Clear Files Thumbnails…"},
                  }},
             {.separator = true},
             {.id = menu_id::kZoomIn,
@@ -719,10 +716,9 @@ namespace filemanager {
            .actionGlyph = "file-zip"}
       };
     }
-    const auto selection = archiveSelection(
-        m_tabs.activeTab(),
-        m_callbacks.selectedPathsOrdered ? m_callbacks.selectedPathsOrdered() : std::vector<std::string>{}
-    );
+    const auto paths =
+        m_callbacks.selectedPathsOrdered ? m_callbacks.selectedPathsOrdered() : std::vector<std::string>{};
+    const auto selection = archiveSelection(m_tabs.activeTab(), paths);
     std::vector<ContextMenuControlEntry> entries;
     if (selection.canCompress) {
       const auto quick = [&](int id, std::string_view suffix) {
@@ -747,18 +743,21 @@ namespace filemanager {
            .attachSubmenuContent = true}
       );
     }
-    if (selection.canExtract)
-      entries.push_back(
-          {.id = kArchiveExtract,
-           .label = "Extract",
-           .hasSubmenu = true,
-           .submenuEntries =
-               {{.id = kExtractHere, .label = "Extract Here", .enabled = selection.canWriteHere},
-                {.id = kExtractFolder, .label = "Extract to Folder", .enabled = selection.canWriteHere},
-                {.id = kExtractTo, .label = "Extract To…"}},
-           .actionGlyph = "folder-open",
-           .attachSubmenuContent = true}
-      );
+    if (selection.canExtract) {
+      std::vector<ContextMenuControlEntry> children{
+          {.id = kExtractHere, .label = "Extract Here", .enabled = selection.canWriteHere},
+          {.id = kExtractFolder, .label = "Extract to Folder", .enabled = selection.canWriteHere},
+          {.id = kExtractTo, .label = "Extract To…"},
+      };
+      entries.push_back({
+          .id = kArchiveExtract,
+          .label = "Extract",
+          .hasSubmenu = true,
+          .submenuEntries = std::move(children),
+          .actionGlyph = "folder-open",
+          .attachSubmenuContent = true,
+      });
+    }
     return entries;
   }
 

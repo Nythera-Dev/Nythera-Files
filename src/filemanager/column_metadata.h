@@ -13,7 +13,7 @@ namespace filemanager {
   using MetadataRole = nythera::metadata::Role;
   using MetadataValue = nythera::metadata::Value;
 
-  [[nodiscard]] std::shared_ptr<nythera::metadata::Service> applicationMetadata();
+  [[nodiscard]] std::shared_ptr<nythera::metadata::Service> applicationMetadata(int budgetMiB);
   [[nodiscard]] bool metadataRoleApplies(const FileEntry& entry, MetadataRole role);
 
   inline std::vector<MetadataRole> propertyMetadataRoles(const FileEntry& entry) {

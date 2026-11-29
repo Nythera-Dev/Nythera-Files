@@ -7,6 +7,7 @@
 #include "filemanager/file_sort.h"
 #include "filemanager/file_view_menu.h"
 #include "filemanager/search_dropdown.h"
+#include "filemanager/settings/inline_settings_hint.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
 #include "test_isolation.h"
@@ -1119,6 +1120,53 @@ class FileManagerTestAccess {
     };
     click(ui.toggle);
     TEST_CHECK(ui.panel->visible());
+    auto& search = manager.m_searchBarController;
+    const auto backends = ui.backends;
+    const auto pandocAvailable = ui.pandocAvailable;
+
+    session.configureSearchBackend({}, filemanager::SearchMode::Contiguous);
+    search.syncUi();
+    TEST_CHECK(!search.m_searchModeButton->visible());
+    TEST_CHECK(!search.m_filenameDependencyHint->visible()); // The fixture explicitly disables fzf.
+    TEST_CHECK(manager.m_settings.setFzfSearchEnabled(true));
+    search.syncUi();
+    TEST_CHECK(search.m_filenameDependencyHint->visible());
+    TEST_CHECK(search.m_filenameDependencyHint->message().text() == "fzf fuzzy search unavailable —");
+    TEST_CHECK(manager.m_settings.setFzfSearchEnabled(false));
+    manager.configureSearchBackend(session);
+    search.syncUi();
+
+    ui.backends = {};
+    search.syncFilters();
+    TEST_CHECK(ui.dependencyHint->message().text() == "File content search unavailable —");
+    TEST_CHECK(!ui.values.back()->enabled());
+    ui.backends = {"", "/fixture/rga"};
+    search.syncFilters();
+    TEST_CHECK(ui.dependencyHint->message().text() == "File content search unavailable —");
+    ui.backends = {"/fixture/rg", ""};
+    search.syncFilters();
+    TEST_CHECK(ui.dependencyHint->message().text() == "Extracted content search unavailable —");
+    TEST_CHECK(ui.values.back()->enabled());
+    ui.backends = {"/fixture/rg", "/fixture/rga"};
+    ui.pandocAvailable = false;
+    search.syncFilters();
+    TEST_CHECK(ui.dependencyHint->visible());
+    TEST_CHECK(ui.dependencyHint->message().text() == "Extended document search unavailable —");
+    auto& preferences = manager.settingsWindow();
+    const auto openSettings =
+        std::exchange(search.m_callbacks.openOptionalDependencies, [&] { preferences.showOptionalDependencies(); });
+    auto& link = ui.dependencyHint->settingsLink();
+    TEST_CHECK(link.text() == "see Settings" && link.hitTestVisible() && link.focusable());
+    manager.m_dispatcher.setFocus(&link);
+    key(manager, XKB_KEY_Return);
+    TEST_CHECK(preferences.selectedCategory() == filemanager::SettingsCategory::Advanced);
+    search.m_callbacks.openOptionalDependencies = openSettings;
+    ui.pandocAvailable = true;
+    search.syncFilters();
+    TEST_CHECK(!ui.dependencyHint->visible());
+    ui.backends = backends;
+    ui.pandocAvailable = pandocAvailable;
+    search.syncFilters();
     auto* scene = static_cast<Flex*>(manager.m_searchBarController.m_searchTools->parent());
     TestRenderer renderer;
     const auto layout = [&](float width) {

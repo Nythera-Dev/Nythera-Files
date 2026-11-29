@@ -13,7 +13,7 @@ namespace metadata = nythera::metadata;
 using filemanager::ColumnMetadataController;
 
 namespace filemanager {
-  std::shared_ptr<metadata::Service> applicationMetadata() {
+  std::shared_ptr<metadata::Service> applicationMetadata(int budgetMiB) {
     static std::weak_ptr<metadata::Service> existing;
     if (auto service = existing.lock())
       return service;
@@ -21,6 +21,8 @@ namespace filemanager {
         std::filesystem::path(g_get_user_cache_dir()) / "nythera-files" / "metadata-v1.sqlite3",
         filemanager::applicationWorkScheduler()
     );
+    if (budgetMiB != 100)
+      service->setCacheBudget(static_cast<std::int64_t>(budgetMiB) * 1024 * 1024);
     existing = service;
     return service;
   }
@@ -73,10 +75,19 @@ void ColumnMetadataController::reset() {
   m_rowsDirty = false;
 }
 
-void ColumnMetadataController::clearCache() {
+void ColumnMetadataController::applyCacheBudget() {
   if (!m_service)
-    m_service = applicationMetadata();
-  m_service->clearCache();
+    m_service = applicationMetadata(m_settings.metadataCacheMiB());
+  m_service->setCacheBudget(static_cast<std::int64_t>(m_settings.metadataCacheMiB()) * 1024 * 1024);
+}
+
+void ColumnMetadataController::requestCacheInfo(
+    bool clear, std::function<void(metadata::Service::CacheInfo)> callback
+) {
+  if (!m_service) {
+    m_service = applicationMetadata(m_settings.metadataCacheMiB());
+  }
+  m_service->requestCacheInfo(clear, std::move(callback));
 }
 
 void ColumnMetadataController::update(
@@ -191,8 +202,9 @@ void ColumnMetadataController::request() {
 
   if (!m_service && requests.empty())
     return;
-  if (!m_service)
-    m_service = applicationMetadata();
+  if (!m_service) {
+    m_service = applicationMetadata(m_settings.metadataCacheMiB());
+  }
   if (!m_client)
     m_client = m_service->addClient();
   m_service->submit(

@@ -24,6 +24,7 @@
 #include "filemanager/path_autocomplete.h"
 #include "filemanager/permanent_delete_prompt.h"
 #include "filemanager/property_operations.h"
+#include "filemanager/settings/inline_settings_hint.h"
 #include "filemanager/startup_path.h"
 #include "filemanager/view_columns.h"
 #include "filemanager/wastebin_fallback.h"
@@ -1633,6 +1634,7 @@ int FileManager::run() {
           self->m_statusLabel = nullptr;
           self->m_statusDetailLabel = nullptr;
           self->m_statusSummary = nullptr;
+          self->m_selectionDependencyHint = nullptr;
           self->m_transferStatusRow = nullptr;
           self->m_transferStatusIcon = nullptr;
           self->m_transferStatusOpLabel = nullptr;
@@ -2152,9 +2154,16 @@ filemanager::SettingsWindow& FileManager::settingsWindow() {
             .onEditCustomSearch = [this](
                                       std::optional<filemanager::CustomSearch> profile
                                   ) { m_customSearches.editCustomSearch(std::move(profile)); },
-            .onInspectThumbnailCache = [this](auto onResult) { inspectThumbnailCache(false, std::move(onResult)); },
-            .onClearThumbnailCache = [this] { inspectThumbnailCache(true); },
-            .onClearMetadataCache = [this] { m_columnMetadata.clearCache(); },
+            .onManageCache =
+                [this](auto cache, bool clear, auto reply) { manageCache(cache, clear, std::move(reply)); },
+            .onDependenciesRefreshed =
+                [this](const auto&) {
+                  m_searchBarController.refreshContentBackends();
+                  for (const auto& tab : m_tabs.tabs())
+                    configureSearchBackend(tab->session);
+                  m_searchBarController.syncUi();
+                  syncSelectionDependencyHint();
+                },
             .onExportTheme =
                 [this](const auto& path, std::string& error) { return m_appearance.exportTheme(path, error); },
             .onPickColor = [this](
@@ -2205,6 +2214,14 @@ filemanager::SettingsWindow& FileManager::settingsWindow() {
 
 void FileManager::openPreferences() {
   if (!settingsWindow().open(m_surface.get()))
+    setStatus("Could not open Preferences window");
+}
+
+void FileManager::openOptionalDependencies() {
+  auto& window = settingsWindow();
+  if (window.open(m_surface.get()))
+    window.showOptionalDependencies();
+  else
     setStatus("Could not open Preferences window");
 }
 
@@ -2377,6 +2394,8 @@ void FileManager::applyFilesPreferences(const toml::table& previous) {
     if (m_surface)
       m_surface->requestLayout();
   }
+  if (changed("metadata_cache_mib"))
+    m_columnMetadata.applyCacheBudget();
   if (changed("thumbnail_max_file_mib") || changed("thumbnail_cache_mib"))
     applyThumbnailLimits();
   if (changed("preview_mode") || changed("thumbnail_policy") || changed("thumbnail_max_file_mib")) {
@@ -2797,6 +2816,7 @@ std::string FileManager::formatCount(std::size_t count) {
 void FileManager::updateStatusBar() {
   if (!m_statusLabel)
     return;
+  syncSelectionDependencyHint();
   using Kind = FileOperationManager::Kind;
   std::vector<const FileOperationManager::Operation*> activeTransfers;
   for (const auto& op : m_operations.operations()) {
@@ -4012,6 +4032,9 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     fileViewRow->addChild(std::move(fileView));
     attachPreviewPane(*fileViewRow, kSidebarDividerWidth, colorSpecFromRole(ColorRole::Surface, kFilesGridOpacity));
     mainPane->addChild(std::move(fileViewRow));
+    m_selectionDependencyHint = static_cast<filemanager::InlineSettingsHint*>(
+        mainPane->addChild(std::make_unique<filemanager::InlineSettingsHint>([this] { openOptionalDependencies(); }))
+    );
 
     const float statusFontSize =
         12.0F + (m_statusHeight - kStatusMinHeight) * (10.0F / (kStatusMaxHeight - kStatusMinHeight));

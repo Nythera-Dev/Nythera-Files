@@ -27,6 +27,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -36,6 +37,7 @@
 #include <poll.h>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
@@ -1054,6 +1056,154 @@ public:
     check(folder, folderId);
   }
 
+  static void runCacheManagementTest() {
+    const nythera::test::ScopedTestEnv env({.prefix = "files-stage6c-cache"});
+    ConfigService config(ConfigService::SettingsAccess::InheritanceOnly);
+    FileManagerSettings settings(config);
+    FilesRuntimeState runtimeState;
+    WaylandConnection wayland;
+    RenderContext renderContext;
+    StubRenderer renderer;
+    std::array<int, 3> clearCounts{};
+    int usageChecks = 0;
+    std::vector<std::function<void()>> pending;
+    SettingsWindow window(
+        wayland, renderContext, config, settings, runtimeState,
+        {
+            .onManageCache = [&](FilesCache cache, bool clear, auto reply) {
+              auto index = static_cast<std::size_t>(cache);
+              if (clear)
+                ++clearCounts[index];
+              else
+                ++usageChecks;
+              pending.push_back([reply = std::move(reply), clear, cache] {
+                reply(clear ? (cache == FilesCache::Metadata ? "Clear incomplete." : "Cleared.") : "17 bytes");
+              });
+            },
+        }
+    );
+    window.selectCategory(SettingsCategory::Advanced);
+    const auto click = [&](std::string_view name, std::size_t index = 0) {
+      window.buildSceneForTesting(renderer, 860, 620);
+      std::vector<const Button*> buttons;
+      collectNodes(window.m_contentScroll, buttons);
+      std::erase_if(buttons, [&](const auto* button) { return !button->label() || button->label()->text() != name; });
+      TEST_CHECK(index < buttons.size());
+      const_cast<Button*>(buttons[index])->inputArea()->dispatchKey(XKB_KEY_space, ' ', 0, true);
+    };
+    click("Check Usage", 2);
+    TEST_CHECK(usageChecks == 1 && pending.size() == 1 && window.m_pendingCacheRequests == 1);
+    pending.back()();
+    pending.clear();
+    TEST_CHECK(window.m_cacheMessages[2] == "17 bytes" && window.m_pendingCacheRequests == 0);
+    for (std::size_t i = 0; i < clearCounts.size(); ++i) {
+      click("Clear", i);
+      TEST_CHECK(pending.size() == 1);
+      pending.back()();
+      pending.clear();
+    }
+    TEST_CHECK((clearCounts == std::array{1, 1, 1}));
+    click("Clear All");
+    TEST_CHECK((clearCounts == std::array{2, 2, 2}) && pending.size() == 3);
+    pending[1]();
+    pending[0]();
+    TEST_CHECK(window.m_pendingCacheRequests == 1);
+    pending[2]();
+    TEST_CHECK((window.m_cacheMessages == CacheMessages{"Cleared.", "Clear incomplete.", "Cleared."}));
+    TEST_CHECK(window.m_pendingCacheRequests == 0);
+  }
+
+  static void runOptionalDependenciesTest() {
+    using namespace std::chrono_literals;
+    const nythera::test::ScopedTestEnv env({.prefix = "files-stage6c-dependencies"});
+    const auto bin = env.work() / "bin";
+    TEST_CHECK(fs::create_directory(bin));
+    const nythera::test::ScopedEnvVar path("PATH", bin.native());
+    ConfigService config(ConfigService::SettingsAccess::InheritanceOnly);
+    FileManagerSettings settings(config);
+    FilesRuntimeState runtimeState;
+    WaylandConnection wayland;
+    RenderContext renderContext;
+    StubRenderer renderer;
+    int refreshed = 0;
+    SettingsWindow window(
+        wayland, renderContext, config, settings, runtimeState,
+        {
+            .onDependenciesRefreshed = [&](const auto&) { ++refreshed; },
+        }
+    );
+
+    window.m_modifiedOnly = true;
+    window.showOptionalDependencies();
+    TEST_CHECK(window.selectedCategory() == SettingsCategory::Advanced && !window.m_modifiedOnly);
+    window.buildSceneForTesting(renderer, 860, 520);
+    TEST_CHECK(window.m_optionalDependenciesSection && window.m_contentScrollState.offset > 0);
+    TEST_CHECK(window.m_dependencyRefreshPending);
+    const auto checkDescriptions = [&](bool missing, std::string_view status) {
+      std::vector<const Label*> labels;
+      collectNodes(window.m_optionalDependenciesSection, labels);
+      const auto has = [&](std::string_view value) {
+        return std::ranges::any_of(labels, [&](const Label* label) { return label->text() == value; });
+      };
+      for (const auto& [feature, package] : std::array{
+#ifdef NYTHERA_FILES_ARCHIVES
+               std::pair{"Open, extract, and create password-protected 7z archives.", "7zip"},
+#endif
+               std::pair{"Filmstrip borders on video thumbnails.", "ffmpegthumbnailer"},
+               std::pair{"Fuzzy matching and advanced filename search modes.", "fzf"},
+               std::pair{"Search plain-text file contents.", "ripgrep"},
+               std::pair{"Search extracted text from supported files and archives. Uses Ripgrep.", "ripgrep-all"},
+               std::pair{"Search text in additional document formats such as DOCX and EPUB.", "pandoc"},
+           }) {
+        TEST_CHECK(has(feature));
+        TEST_CHECK(has(std::string("Requires: ") + package) == missing);
+      }
+      const auto state = std::ranges::find_if(labels, [&](const Label* label) { return label->text() == status; });
+      TEST_CHECK(state != labels.end());
+      if (status == "Missing")
+        TEST_CHECK((*state)->color() == resolveColorSpec(colorSpecFromRole(ColorRole::Error)));
+      if (status == "Available")
+        TEST_CHECK((*state)->color() == hex(isResolvedLightTheme() ? "#16803C" : "#4ADE80"));
+    };
+    checkDescriptions(false, "Checking…");
+    const auto awaitRefresh = [&] {
+      const auto deadline = std::chrono::steady_clock::now() + 4s;
+      while (window.m_dependencyRefreshPending && std::chrono::steady_clock::now() < deadline) {
+        if (!g_main_context_iteration(nullptr, false))
+          std::this_thread::sleep_for(1ms);
+      }
+      TEST_CHECK(!window.m_dependencyRefreshPending && window.m_dependencyStatus);
+      window.buildSceneForTesting(renderer, 860, 520);
+    };
+    awaitRefresh();
+    TEST_CHECK(refreshed == 1 && *window.m_dependencyStatus == OptionalDependencyStatus{});
+    checkDescriptions(true, "Missing");
+
+    for (const auto* name : {"7zz", "ffmpegthumbnailer", "fzf", "rg", "rga", "rga-preproc", "pandoc"}) {
+      writeText(bin / name, "#!/bin/sh\nexit 0\n");
+      fs::permissions(bin / name, fs::perms::owner_exec, fs::perm_options::add);
+    }
+    std::vector<const Button*> buttons;
+    collectNodes(window.m_contentScroll, buttons);
+    const auto refresh = std::ranges::find_if(buttons, [](const auto* button) {
+      return button->label() && button->label()->text() == "Refresh";
+    });
+    TEST_CHECK(refresh != buttons.end());
+    const_cast<Button*>(*refresh)->inputArea()->dispatchKey(XKB_KEY_space, ' ', 0, true);
+    TEST_CHECK(window.m_dependencyRefreshPending && refreshed == 1);
+    awaitRefresh();
+    TEST_CHECK(refreshed == 2);
+    checkDescriptions(false, "Available");
+    TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::VideoFilmstrip)]);
+    TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::Fzf)]);
+    TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::Ripgrep)]);
+    TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::RipgrepAll)]);
+    TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::Pandoc)]);
+#ifdef NYTHERA_FILES_ARCHIVES
+    TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::SevenZip)]);
+#endif
+  }
+
   static void runHelpMenuRetentionTest() {
     const auto helpEntries = HelpDialogController::menuEntries();
     TEST_CHECK(helpEntries.size() == 6);
@@ -1064,7 +1214,18 @@ public:
   }
 };
 
-int main() {
+int main(int argc, char** argv) {
+  if (argc == 2) {
+    return nythera::test::runTest([&] {
+      const std::string_view part(argv[1]);
+      if (part == "--caches")
+        FileManagerTestAccess::runCacheManagementTest();
+      else if (part == "--dependencies")
+        FileManagerTestAccess::runOptionalDependenciesTest();
+      else
+        TEST_CHECK(false);
+    });
+  }
   FileManagerTestAccess::runWindowAndCategoryTests();
   FileManagerTestAccess::runResetWithIncludesAndSymlinksTest();
   FileManagerTestAccess::runColourEditorTests();

@@ -727,7 +727,11 @@ int main() {
     fs::create_directory(spool);
     const nythera::test::ScopedEnvVar temp("TMPDIR", spool.native());
     const backend::detail::ArchiveLocale locale;
-    testRoundTrips(root);
+    {
+      const nythera::test::ScopedEnvVar noOptionalTools("PATH", (root / "no-optional-tools").native());
+      TEST_CHECK(!backend::sevenZipProgram());
+      testRoundTrips(root);
+    }
     testGzip(root);
     testProviders(root);
     testHostile(root);

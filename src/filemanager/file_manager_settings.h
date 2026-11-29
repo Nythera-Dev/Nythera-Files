@@ -242,6 +242,8 @@ namespace filemanager {
     [[nodiscard]] bool setThumbnailPolicy(ThumbnailPolicy policy);
     [[nodiscard]] int thumbnailMaxFileMiB() const;
     [[nodiscard]] bool setThumbnailMaxFileMiB(int mib);
+    [[nodiscard]] int metadataCacheMiB() const;
+    bool setMetadataCacheMiB(int mib);
     [[nodiscard]] int thumbnailCacheMiB() const;
     [[nodiscard]] bool setThumbnailCacheMiB(int mib);
 

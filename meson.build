@@ -167,6 +167,7 @@ _nythera_files_sources = files(
   'src/filemanager/file_transfer_payload.cpp',
   'src/filemanager/properties_window.cpp',
   'src/filemanager/settings/settings_page_advanced.cpp',
+  'src/filemanager/settings/optional_dependencies.cpp',
   'src/filemanager/settings/settings_page_appearance.cpp',
   'src/filemanager/settings/settings_page_files_folders.cpp',
   'src/filemanager/settings/configure_view.cpp',
@@ -541,10 +542,13 @@ if build_tests
 
   file_manager_settings_window_test_exe = executable('file_manager_settings_window_test',
     sources: files('tests/file_manager_settings_window_test.cpp'), dependencies: nythera_files_test_dep,
+    cpp_args: build_archives ? ['-DNYTHERA_FILES_ARCHIVES'] : [],
     link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
   test('file_manager_settings_window', file_manager_settings_window_test_exe, timeout: 15)
+  test('stage6c_cache_settings', file_manager_settings_window_test_exe, args: ['--caches'], timeout: 15)
+  test('stage6c_optional_dependencies', file_manager_settings_window_test_exe, args: ['--dependencies'], timeout: 15)
 
   stage2_settings_behaviour_test_exe = executable('stage2_settings_behaviour_test',
     sources: files('tests/stage2_settings_behaviour_test.cpp'), dependencies: nythera_files_test_dep,

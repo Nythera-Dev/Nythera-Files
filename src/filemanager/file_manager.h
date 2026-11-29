@@ -218,6 +218,7 @@ private:
   void openProperties(const std::filesystem::path& path);
   filemanager::SettingsWindow& settingsWindow();
   void openPreferences();
+  void openOptionalDependencies();
   void showPreferenceColorPicker(std::string title, Color initial, std::function<void(Color)> apply);
   void goToLinkTarget(const std::filesystem::path& link);
   void activatePath(const std::filesystem::path& path);
@@ -308,7 +309,9 @@ private:
   void togglePreviewPane();
   void applyThumbnailLimits();
   void syncRelativeTimeRefreshTimer();
-  void inspectThumbnailCache(bool clear, std::function<void(std::string)> onResult = {});
+  void syncSelectionDependencyHint();
+  void inspectThumbnailCache(bool clear);
+  void manageCache(filemanager::FilesCache cache, bool clear, std::function<void(std::string)> onResult);
   void setThumbnailPolicy(filemanager::ThumbnailPolicy policy);
   [[nodiscard]] bool openQuickLook();
   void attachPreviewPane(Flex& host, float dividerWidth, const ColorSpec& fill);
@@ -763,6 +766,7 @@ private:
   Label* m_statusLabel = nullptr;
   Label* m_statusDetailLabel = nullptr;
   Flex* m_statusSummary = nullptr;
+  filemanager::InlineSettingsHint* m_selectionDependencyHint = nullptr;
   Flex* m_transferStatusRow = nullptr;
   Glyph* m_transferStatusIcon = nullptr;
   Label* m_transferStatusOpLabel = nullptr;
@@ -892,6 +896,7 @@ private:
               [this](filemanager::SearchSelection selection) { selectSearchScope(std::move(selection)); },
           .toggleSearchOption = [this](bool filemanager::SearchOptions::* option) { toggleSearchOption(option); },
           .formatCount = [](std::size_t count) { return formatCount(count); },
+          .openOptionalDependencies = [this] { openOptionalDependencies(); },
       },
   };
   filemanager::TabBarController m_tabBar;

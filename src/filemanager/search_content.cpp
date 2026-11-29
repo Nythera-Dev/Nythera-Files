@@ -70,7 +70,7 @@ namespace {
   // leader unreaped until the whole process group has been signalled.
   ProcessResult
   run(const std::vector<std::string>& arguments, GCancellable* cancel, bool rga = false,
-      const std::function<bool(std::string_view)>& consume = {}) {
+      const std::function<bool(std::string_view)>& consume = {}, int cacheLease = -1) {
     ProcessResult result;
     if (g_cancellable_is_cancelled(cancel))
       return result;
@@ -131,7 +131,10 @@ namespace {
         _exit(126);
       // Avoid retaining unrelated descriptors across exec even if another
       // subsystem acquired one without CLOEXEC.
-      syscall(SYS_close_range, 3U, ~0U, 0U);
+      // Keep the lease in the extracting process if Files exits unexpectedly.
+      if (cacheLease >= 0 && (dup2(cacheLease, 3) < 0 || fcntl(3, F_SETFD, 0) < 0))
+        _exit(126);
+      syscall(SYS_close_range, cacheLease >= 0 ? 4U : 3U, ~0U, 0U);
       execve(argv[0], argv.data(), env);
       _exit(127);
     }
@@ -239,6 +242,28 @@ namespace {
 
   std::string fdPath(int fd) { return "/proc/" + std::to_string(getpid()) + "/fd/" + std::to_string(fd); }
 
+  bool openPrivateDirectory(Fd& directory, const fs::path& path) {
+    if (g_mkdir_with_parents(path.c_str(), 0700) != 0)
+      return false;
+    directory.value = ::open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    struct stat info{};
+    return directory.value >= 0
+        && fstat(directory.value, &info) == 0
+        && info.st_uid == geteuid()
+        && (info.st_mode & 0077) == 0;
+  }
+
+  bool acquireLease(int fd, int type, GCancellable* cancel, std::chrono::steady_clock::time_point deadline) {
+    while (!g_cancellable_is_cancelled(cancel)) {
+      if (flock(fd, type | LOCK_NB) == 0)
+        return true;
+      if ((errno != EWOULDBLOCK && errno != EINTR) || std::chrono::steady_clock::now() >= deadline)
+        return false;
+      g_usleep(10'000);
+    }
+    return false;
+  }
+
   struct AliasDirectory {
     fs::path path;
     Fd lock;
@@ -253,20 +278,8 @@ namespace {
       // Shard by source file so different inputs can extract concurrently.
       // The lease also coordinates multiple Files instances using the same alias.
       path = cache.parent_path() / "inputs-v2" / digest(source.native()).substr(0, 2);
-      if (g_mkdir_with_parents(path.c_str(), 0700) != 0)
-        return false;
-      lock.value = ::open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-      struct stat info{};
-      if (lock.value < 0 || fstat(lock.value, &info) != 0 || info.st_uid != geteuid() || (info.st_mode & 0077) != 0)
-        return false;
-      while (!g_cancellable_is_cancelled(cancel)) {
-        if (flock(lock.value, LOCK_EX | LOCK_NB) == 0)
-          return true;
-        if (errno != EWOULDBLOCK && errno != EINTR)
-          break;
-        g_usleep(10'000);
-      }
-      return false;
+      return openPrivateDirectory(lock, path)
+          && acquireLease(lock.value, LOCK_EX, cancel, std::chrono::steady_clock::time_point::max());
     }
 
     std::string
@@ -471,6 +484,8 @@ namespace filemanager {
     return !rg.empty() && (mode != ContentMode::Extracted || !rga.empty());
   }
 
+  bool hasContentSearchTool(const char* name) { return !executable(name).empty(); }
+
   ContentBackends findContentBackends() {
     ContentBackends backends{executable("rg"), executable("rga")};
     if (!backends.rga.empty()) {
@@ -484,6 +499,70 @@ namespace filemanager {
 
   fs::path searchExtractionCache() {
     return fs::path(g_get_user_cache_dir()) / "nythera-files" / "search-content" / "ripgrep-all-v2";
+  }
+
+  ExtractionCacheInfo inspectExtractionCache(bool clear) {
+    const auto cache = searchExtractionCache();
+    ExtractionCacheInfo result;
+    std::error_code error;
+    const auto cacheExists = [&] {
+      const auto status = fs::symlink_status(cache, error);
+      if (error == std::errc::no_such_file_or_directory)
+        return false;
+      if (error || !fs::is_directory(status)) {
+        if (result.error.empty())
+          result.error = "Could not open the extraction cache";
+        return false;
+      }
+      return true;
+    };
+    if (!cacheExists())
+      return result;
+
+    Fd lease;
+    // Older Files processes lease input shards but do not lease the cache root.
+    // Freeze all shard names during a clear so they can continue using this path.
+    std::array<Fd, 256> shards;
+    const auto deadline = std::chrono::steady_clock::now() + kDeadline + 2s;
+    if (clear) {
+      if (!openPrivateDirectory(lease, cache.parent_path()))
+        result.error = "Could not open the extraction cache directory";
+      else if (!acquireLease(lease.value, LOCK_EX, nullptr, deadline))
+        result.error = "Extraction cache is in use";
+      if (result.error.empty()) {
+        for (std::size_t index = 0; index < shards.size(); ++index) {
+          constexpr std::string_view hex = "0123456789abcdef";
+          const std::string name{hex[index / 16], hex[index % 16]};
+          if (!openPrivateDirectory(shards[index], cache.parent_path() / "inputs-v2" / name)) {
+            result.error = "Could not open an extraction input directory";
+            break;
+          }
+          if (!acquireLease(shards[index].value, LOCK_EX, nullptr, deadline)) {
+            result.error = "Extraction cache is in use";
+            break;
+          }
+        }
+      }
+    }
+
+    if (clear && !cacheExists())
+      return result;
+    if (clear && result.error.empty()) {
+      fs::remove_all(cache, error);
+      if (!error)
+        return result;
+      result.error = "Could not clear the extraction cache: " + error.message();
+    }
+    for (fs::recursive_directory_iterator iter(cache, error), end; !error && iter != end; iter.increment(error)) {
+      if (fs::is_regular_file(iter->symlink_status(error)) && !error) {
+        const auto bytes = iter->file_size(error);
+        if (!error)
+          result.bytes += bytes;
+      }
+    }
+    if (error && result.error.empty())
+      result.error = "Could not read all extraction cache usage: " + error.message();
+    return result;
   }
 
   ContentCandidate::ContentCandidate(FileEntry result, int descriptor) : entry(std::move(result)), fd(descriptor) {}
@@ -575,7 +654,7 @@ namespace filemanager {
       } else if (field.starts_with("Runs: ") && enabled) {
         const auto invocation = field.substr(6);
         const std::string command(invocation.substr(0, invocation.find(' ')));
-        if (executable(command.c_str()).empty()) {
+        if (!hasContentSearchTool(command.c_str())) {
           available = false;
           m_missing.emplace_back(name, command);
         }
@@ -715,6 +794,12 @@ namespace filemanager {
         ++issues.inaccessible;
         return;
       }
+      Fd cacheLease;
+      if (!openPrivateDirectory(cacheLease, m_cache.parent_path())
+          || !acquireLease(cacheLease.value, LOCK_SH, cancel, std::chrono::steady_clock::time_point::max())) {
+        ++issues.extractionFailed;
+        return;
+      }
       AliasDirectory aliases;
       if (!aliases.open(m_cache, candidate.entry.absPath, cancel)) {
         ++issues.extractionFailed;
@@ -745,7 +830,8 @@ namespace filemanager {
         args.push_back(std::move(disabled));
       }
       args.push_back(path);
-      const auto process = run(args, cancel, true, [&](std::string_view chunk) { return text.append(chunk); });
+      const auto process =
+          run(args, cancel, true, [&](std::string_view chunk) { return text.append(chunk); }, cacheLease.value);
       if (g_cancellable_is_cancelled(cancel))
         return;
       if (process.timedOut) {

@@ -10,6 +10,8 @@
 #include <string_view>
 
 namespace filemanager::preview {
+  [[nodiscard]] bool hasVideoFilmstripProvider();
+
   [[nodiscard]] bool mediaThumbnail(std::string_view mime);
   [[nodiscard]] bool imageThumbnail(std::string_view mime);
   [[nodiscard]] std::optional<DecodedRasterImage> provideThumbnail(

@@ -3,6 +3,7 @@
 #include "core/input/key_modifiers.h"
 #include "filemanager/file_archive_actions.h"
 #include "filemanager/file_manager.h"
+#include "filemanager/settings/inline_settings_hint.h"
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
 #include "render/scene/rect_node.h"
@@ -199,6 +200,25 @@ public:
     session.m_directoryWritable = true;
     tab.m_selectedPaths = {zip.native(), tgz.native()};
     tab.m_selectedPath = zip;
+    {
+      const auto sevenZip = directory / "private.7z";
+      session.m_entries.push_back({.name = "private.7z", .absPath = sevenZip});
+      tab.m_selectedPaths = {sevenZip.native()};
+      tab.m_selectedPath = sevenZip;
+      const nythera::test::ScopedEnvVar missingTools("PATH", (directory / "no-optional-tools").native());
+      int opened = 0;
+      filemanager::InlineSettingsHint hint([&] { ++opened; });
+      manager.m_selectionDependencyHint = &hint;
+      manager.syncSelectionDependencyHint();
+      TEST_CHECK(hint.visible() && hint.message().text() == "Encrypted 7z unavailable —");
+      TEST_CHECK(!hint.message().hitTestVisible() && hint.settingsLink().text() == "see Settings");
+      hint.settingsLink().dispatchKey(XKB_KEY_Return, 0, 0, true);
+      TEST_CHECK(opened == 1);
+      manager.m_selectionDependencyHint = nullptr;
+      tab.m_selectedPaths = {zip.native(), tgz.native()};
+      tab.m_selectedPath = zip;
+      session.m_entries.pop_back();
+    }
     auto archiveMenu = manager.m_menus.archiveMenuEntries();
     TEST_CHECK(
         archiveMenu.size() == 2 && archiveMenu[0].id == kArchiveCompress && archiveMenu[1].id == kArchiveExtract
@@ -365,8 +385,13 @@ public:
     selectFormat("TAR");
     TEST_CHECK(!methods->parent()->visible() && !normal->enabled());
     if (containsText(formatOptions, "7z")) {
+      const nythera::test::ScopedEnvVar missingTools("PATH", (directory / "no-optional-tools").native());
       selectFormat("7z");
       layout();
+      labels.clear();
+      collectLabelTexts(modal.m_root.get(), labels);
+      TEST_CHECK(containsText(labels, "Encrypted 7z unavailable —") && containsText(labels, "see Settings"));
+      TEST_CHECK(!password->enabled());
       const auto sevenZipMethods = options(*methods);
       TEST_CHECK(sevenZipMethods == (std::vector<std::string>{"Copy", "Deflate", "LZMA", "LZMA2"}));
       TEST_CHECK(methods->selectedText() == "LZMA2" && normal->enabled());
@@ -399,6 +424,26 @@ public:
 #ifdef NYTHERA_FILES_ARCHIVES
     validateArchiveUi(manager, browseDir);
 #endif
+
+    {
+      const nythera::test::ScopedEnvVar missingTools("PATH", (browseDir / "no-optional-tools").native());
+      auto& tab = manager.activeTab();
+      const auto video = browseDir / "sample.mp4";
+      tab.session.m_entries = {{.name = "sample.mp4", .absPath = video, .type = "video/mp4"}};
+      tab.m_selectedPaths = {video.native()};
+      tab.m_selectedPath = video;
+      int opened = 0;
+      filemanager::InlineSettingsHint hint([&] { ++opened; });
+      manager.m_selectionDependencyHint = &hint;
+      manager.syncSelectionDependencyHint();
+      TEST_CHECK(hint.visible() && hint.message().text() == "Video filmstrips unavailable —");
+      TEST_CHECK(!hint.message().hitTestVisible() && hint.settingsLink().text() == "see Settings");
+      hint.settingsLink().dispatchKey(XKB_KEY_Return, 0, 0, true);
+      TEST_CHECK(opened == 1);
+      manager.m_selectionDependencyHint = nullptr;
+      tab.clearSelection();
+      tab.session.m_entries.clear();
+    }
 
     // 1. Help entries in both normal and Wastebin browsing states.
     verifyHelpEntries(manager.helpMenuEntries());

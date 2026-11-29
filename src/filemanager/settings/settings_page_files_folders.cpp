@@ -310,15 +310,6 @@ namespace filemanager {
           card, ctx, "Prefetch metadata", "Read metadata for one additional viewport as you browse.",
           {"files", "metadata_prefetch"}, ctx.settings.metadataPrefetch(), &FileManagerSettings::setMetadataPrefetch
       );
-      if (!ctx.modifiedOnly && ctx.clearMetadataCache)
-        addPreferenceRow(
-            card, ctx,
-            {
-                .title = "Clear metadata cache",
-                .control = viewButton(ctx, "Clear Cache", ctx.clearMetadataCache),
-                .scale = ctx.scale,
-            }
-        );
     }
 
     const bool showSizeDateCard = !ctx.modifiedOnly
