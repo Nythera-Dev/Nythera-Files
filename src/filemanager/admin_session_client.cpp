@@ -204,6 +204,7 @@ namespace filemanager {
 
     std::mutex mutex;
     std::deque<OutgoingItem> outgoingQueue;
+    std::unordered_map<AdminRequestId, OutgoingItem> deferredOperations;
     std::array<AdminRequestId, admin_operation_concurrency::kOperationSlots> activeOperations{};
     bool stopRequested = false;
     bool stopAfterOperations = false;
@@ -701,6 +702,13 @@ namespace filemanager {
             pushQueued(std::move(worker->outgoingQueue.front()));
             worker->outgoingQueue.pop_front();
           }
+          for (auto& [deferredId, item] : worker->deferredOperations) {
+            for (auto& active : worker->activeOperations)
+              if (active == deferredId)
+                active = kInvalidAdminRequestId;
+            pushQueued(std::move(item));
+          }
+          worker->deferredOperations.clear();
         }
         if (callbacks.empty())
           return;
@@ -1396,7 +1404,7 @@ namespace filemanager {
 
   AdminSessionClient::OperationTransport AdminSessionClient::runOperation(
       const file_operation_engine::Request& request, std::uint64_t expectedGeneration, GCancellable* conflictLifetime,
-      OperationComplete onComplete
+      OperationComplete onComplete, bool deferStart
   ) {
     auto mailbox = std::make_shared<OperationMailbox>(conflictLifetime, std::move(onComplete));
     OperationTransport operation;
@@ -1447,16 +1455,21 @@ namespace filemanager {
         *encoded += *chunk;
       }
       *encoded += *encodeAdminClientRequest({.command = AdminClientCommand::OpExec, .requestId = id});
-      worker->outgoingQueue.push_back({
+      WorkerContext::OutgoingItem item{
           .requestId = id,
           .command = AdminClientCommand::OpExec,
           .encodedFrame = std::move(*encoded),
           .operation = mailbox,
           .operationSources = request.sources.size(),
-      });
+      };
       worker->activeOperations[slot] = operation.requestId = id;
+      if (deferStart)
+        worker->deferredOperations.emplace(id, std::move(item));
+      else
+        worker->outgoingQueue.push_back(std::move(item));
     }
-    worker->signalWakeup();
+    if (!deferStart)
+      worker->signalWakeup();
 
     const auto send = [weak = std::weak_ptr(worker), id = operation.requestId, slot](AdminClientRequest control) {
       const auto session = weak.lock();
@@ -1464,7 +1477,7 @@ namespace filemanager {
         return false;
       {
         std::lock_guard lock(session->mutex);
-        if (session->stopRequested || session->activeOperations[slot] != id)
+        if (session->stopRequested || session->activeOperations[slot] != id || session->deferredOperations.contains(id))
           return false;
         control.requestId = session->nextRequestId++;
         control.targetRequestId = id;
@@ -1478,6 +1491,42 @@ namespace filemanager {
       session->signalWakeup();
       return true;
     };
+    if (deferStart) {
+      operation.start = [weak = std::weak_ptr(worker), id = operation.requestId, slot] {
+        const auto session = weak.lock();
+        if (!session)
+          return false;
+        std::optional<WorkerContext::OutgoingItem> item;
+        bool stopped = false;
+        {
+          std::lock_guard lock(session->mutex);
+          const auto found = session->deferredOperations.find(id);
+          if (found == session->deferredOperations.end())
+            return false;
+          item.emplace(std::move(found->second));
+          session->deferredOperations.erase(found);
+          if (session->stopRequested) {
+            stopped = true;
+            if (session->activeOperations[slot] == id)
+              session->activeOperations[slot] = kInvalidAdminRequestId;
+          } else {
+            session->outgoingQueue.push_back(std::move(*item));
+          }
+        }
+        if (stopped) {
+          if (item->operation)
+            item->operation->push(
+                {.kind = AdminServerFrameKind::OpResult,
+                 .requestId = id,
+                 .status = AdminStatusCode::Cancelled,
+                 .detail = "Administrator session stopped."}
+            );
+          return false;
+        }
+        session->signalWakeup();
+        return true;
+      };
+    }
     operation.sendConflictReply = [send](std::uint64_t conflict, const auto& decision) {
       return send(
           {.command = AdminClientCommand::OpConflictReply,
@@ -1490,7 +1539,35 @@ namespace filemanager {
     operation.setPaused = [send](bool paused) {
       return send({.command = paused ? AdminClientCommand::OpPause : AdminClientCommand::OpResume});
     };
-    operation.cancel = [send] { return send({.command = AdminClientCommand::Cancel}); };
+    operation.cancel = [weak = std::weak_ptr(worker), id = operation.requestId, slot, send] {
+      if (const auto session = weak.lock()) {
+        std::optional<WorkerContext::OutgoingItem> deferred;
+        bool drained = false;
+        {
+          std::lock_guard lock(session->mutex);
+          if (const auto found = session->deferredOperations.find(id); found != session->deferredOperations.end()) {
+            deferred.emplace(std::move(found->second));
+            session->deferredOperations.erase(found);
+            if (session->activeOperations[slot] == id)
+              session->activeOperations[slot] = kInvalidAdminRequestId;
+            drained = session->operationsDrained();
+          }
+        }
+        if (deferred) {
+          if (deferred->operation)
+            deferred->operation->push(
+                {.kind = AdminServerFrameKind::OpResult,
+                 .requestId = id,
+                 .status = AdminStatusCode::Cancelled,
+                 .detail = "Operation cancelled"}
+            );
+          if (drained)
+            session->signalWakeup();
+          return true;
+        }
+      }
+      return send({.command = AdminClientCommand::Cancel});
+    };
     operation.stop = [weak = std::weak_ptr(worker)] {
       if (const auto session = weak.lock())
         session->requestStop(true, false);

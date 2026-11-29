@@ -503,7 +503,8 @@ private:
     Label status;
     apply.setText("Apply");
     PropertiesWindow window(
-        manager.m_wayland, manager.m_renderContext, manager.m_settings, manager.m_runtimeState, manager.m_operations, {}
+        manager.m_wayland, manager.m_renderContext, manager.m_settings, manager.m_runtimeState, manager.m_operations,
+        manager.m_pickerThumbnails, {}
     );
     window.m_closeButton = &close;
     window.m_applyButton = &apply;
@@ -719,7 +720,7 @@ private:
 
     TEST_CHECK(manager.activateTab(adminId));
     pumpUntil([&] { return !manager.activeSession().loading() && manager.activeTab().capabilities().canMutate; });
-    TEST_CHECK(operations.back().succeeded && operations.back().adminOrigin && operations.back().undoUnavailable);
+    TEST_CHECK(operations.back().succeeded && operations.back().adminOrigin && !operations.back().undoUnavailable);
     TEST_CHECK(operations.back().processedBytes == 14 && operations.back().processedFiles == 1);
     TEST_CHECK(!manager.m_operations.canUndo() && readFile(target / source.filename()) == "paste contents");
     TEST_CHECK(manager.activeTab().m_selectedPath == target / source.filename());

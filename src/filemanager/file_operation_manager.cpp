@@ -172,6 +172,16 @@ struct FileOperationManager::WorkerDrain {
   std::size_t active = 0;
 };
 
+struct FileOperationManager::LeaseSlot {
+  std::mutex mutex;
+  nythera::files::WorkScheduler::Lease lease;
+  std::shared_ptr<nythera::files::WorkScheduler> scheduler;
+  nythera::files::WorkPriority priority = nythera::files::WorkPriority::Interactive;
+  std::vector<std::string> drives;
+  bool finished = false;
+  bool pendingPause = false;
+};
+
 struct FileOperationManager::Result : engine::Result {
   bool historyBlocked = false;
   bool adminSkipSelected = false;
@@ -209,6 +219,8 @@ struct FileOperationManager::Task {
   std::optional<nythera::util::checksum::Algorithm> verificationAlgorithm;
   std::vector<std::string> retryTargets;
   std::function<std::vector<filemanager::AdminServerFrame>()> waitForAdminFrames;
+  std::function<bool()> startAdminOperation;
+  std::function<bool(bool)> pauseAdminOperation;
   std::function<bool(std::uint64_t, const ConflictDecision&)> replyToAdminConflict;
   std::optional<HistoryEntry> replayEntry;
   std::optional<ArchiveOptions> archiveOptions;
@@ -220,6 +232,7 @@ struct FileOperationManager::Task {
   nythera::files::WorkPriority priority = nythera::files::WorkPriority::Interactive;
   std::vector<std::string> drives;
   nythera::files::WorkScheduler::Lease lease;
+  std::shared_ptr<LeaseSlot> leaseSlot;
 };
 
 FileOperationManager::FileOperationManager(
@@ -258,6 +271,18 @@ void FileOperationManager::shutdown() noexcept {
     g_source_remove(m_rateTimer);
     m_rateTimer = 0;
   }
+  for (auto& [id, wait] : m_adminResumeWaits) {
+    if (const auto slot = m_adminLeaseSlots.find(id); slot != m_adminLeaseSlots.end()) {
+      std::lock_guard lock(slot->second->mutex);
+      if (wait.cancelled)
+        wait.cancelled->store(true);
+    } else if (wait.cancelled) {
+      wait.cancelled->store(true);
+    }
+    if (m_scheduler)
+      (void)m_scheduler->cancel(wait.token);
+  }
+  m_adminResumeWaits.clear();
   for (auto& [id, queued] : m_queuedTasks) {
     (void)id;
     if (m_scheduler && m_scheduler->cancel(queued.token)) {
@@ -303,6 +328,7 @@ void FileOperationManager::shutdown() noexcept {
   }
   m_cancellables.clear();
   m_adminControls.clear();
+  m_adminLeaseSlots.clear();
   m_pauseStates.clear();
   m_activePaths.clear();
 }
@@ -421,6 +447,18 @@ void FileOperationManager::updateProgress(
   }
 }
 void FileOperationManager::cancel(std::uint64_t id) {
+  if (const auto wait = m_adminResumeWaits.find(id); wait != m_adminResumeWaits.end()) {
+    if (const auto slot = m_adminLeaseSlots.find(id); slot != m_adminLeaseSlots.end()) {
+      std::lock_guard lock(slot->second->mutex);
+      if (wait->second.cancelled)
+        wait->second.cancelled->store(true);
+    } else if (wait->second.cancelled) {
+      wait->second.cancelled->store(true);
+    }
+    if (m_scheduler)
+      (void)m_scheduler->cancel(wait->second.token);
+    m_adminResumeWaits.erase(wait);
+  }
   if (const auto queued = m_queuedTasks.find(id); queued != m_queuedTasks.end()) {
     if (m_scheduler && m_scheduler->cancel(queued->second.token)) {
       if (queued->second.launched)
@@ -451,14 +489,104 @@ void FileOperationManager::cancel(std::uint64_t id) {
     m_scheduler->notifyWaiters();
 }
 void FileOperationManager::pause(std::uint64_t id) {
+  if (m_queuedTasks.contains(id)) {
+    if (const auto slot = m_adminLeaseSlots.find(id); slot != m_adminLeaseSlots.end()) {
+      std::lock_guard lock(slot->second->mutex);
+      slot->second->pendingPause = true;
+    }
+    return;
+  }
+  if (const auto wait = m_adminResumeWaits.find(id); wait != m_adminResumeWaits.end()) {
+    bool alreadyDispatched = false;
+    if (const auto slot = m_adminLeaseSlots.find(id); slot != m_adminLeaseSlots.end()) {
+      std::lock_guard lock(slot->second->mutex);
+      if (wait->second.cancelled)
+        wait->second.cancelled->store(true);
+      alreadyDispatched = wait->second.dispatched && wait->second.dispatched->load();
+    } else {
+      if (wait->second.cancelled)
+        wait->second.cancelled->store(true);
+      alreadyDispatched = wait->second.dispatched && wait->second.dispatched->load();
+    }
+    if (m_scheduler)
+      (void)m_scheduler->cancel(wait->second.token);
+    m_adminResumeWaits.erase(wait);
+    if (!alreadyDispatched)
+      return;
+  }
   if (const auto control = m_adminControls.find(id); control != m_adminControls.end() && control->second.setPaused)
     (void)control->second.setPaused(true);
   if (const auto state = m_pauseStates.find(id); state != m_pauseStates.end())
     state->second->pause();
 }
 void FileOperationManager::resume(std::uint64_t id) {
-  if (const auto control = m_adminControls.find(id); control != m_adminControls.end() && control->second.setPaused)
+  if (m_queuedTasks.contains(id)) {
+    if (const auto slot = m_adminLeaseSlots.find(id); slot != m_adminLeaseSlots.end()) {
+      std::lock_guard lock(slot->second->mutex);
+      slot->second->pendingPause = false;
+    }
+    return;
+  }
+  if (const auto control = m_adminControls.find(id); control != m_adminControls.end() && control->second.setPaused) {
+    if (const auto slotIt = m_adminLeaseSlots.find(id); slotIt != m_adminLeaseSlots.end()) {
+      if (const auto existing = m_adminResumeWaits.find(id); existing != m_adminResumeWaits.end()) {
+        if (!existing->second.dispatched || !existing->second.dispatched->load())
+          return;
+        m_adminResumeWaits.erase(existing);
+      }
+      auto slot = slotIt->second;
+      bool hasLease = false;
+      bool finished = false;
+      {
+        std::lock_guard lock(slot->mutex);
+        hasLease = slot->lease.active();
+        finished = slot->finished;
+      }
+      if (finished)
+        return;
+      if (hasLease) {
+        (void)control->second.setPaused(false);
+        return;
+      }
+      if (!slot->scheduler) {
+        (void)control->second.setPaused(false);
+        return;
+      }
+      auto cancelled = std::make_shared<std::atomic_bool>(false);
+      auto dispatched = std::make_shared<std::atomic_bool>(false);
+      auto setPaused = control->second.setPaused;
+      const auto token = slot->scheduler->acquireAsync(
+          slot->priority, slot->drives,
+          [slot, setPaused = std::move(setPaused), cancelled, dispatched](nythera::files::WorkScheduler::Lease lease) {
+            {
+              std::lock_guard lock(slot->mutex);
+              if (cancelled->load() || slot->finished) {
+                // Release outside slot->mutex below.
+              } else {
+                dispatched->store(true);
+                slot->lease = std::move(lease);
+              }
+            }
+            if (!dispatched->load()) {
+              lease.release();
+              return;
+            }
+            if (!setPaused(false)) {
+              nythera::files::WorkScheduler::Lease released;
+              {
+                std::lock_guard lock(slot->mutex);
+                released = std::move(slot->lease);
+              }
+              released.release();
+            }
+          }
+      );
+      if (token != 0 && !dispatched->load())
+        m_adminResumeWaits.emplace(id, AdminResumeWait{token, std::move(cancelled), std::move(dispatched)});
+      return;
+    }
     (void)control->second.setPaused(false);
+  }
   if (const auto state = m_pauseStates.find(id); state != m_pauseStates.end())
     state->second->resume();
 }
@@ -848,6 +976,8 @@ std::uint64_t FileOperationManager::start(
     std::lock_guard lock(m_workerDrain->mutex);
     ++m_workerDrain->active;
   }
+  const bool scheduleTransfer = m_scheduler && filemanager::usesScheduledTransferPool(kind);
+  bool adminDeferredReady = false;
   if (admin) {
     const auto request = propertyEdit
         ? engine::Request{.kind = engine::Kind::ModifyProperties, .destination = taskData->metadata->path.string(),
@@ -855,8 +985,21 @@ std::uint64_t FileOperationManager::start(
         : engine::Request{.kind = *filemanager::localOperationKind(kind), .sources = taskData->sources,
                           .destination = taskData->destination, .renameIdentity = renameIdentity, .keepBoth = keepBoth,
                           .verificationAlgorithm = taskData->verificationAlgorithm, .retryTargets = taskData->retryTargets};
-    auto transport = admin->session.runOperation(request, operation.adminOrigin->sessionGeneration, cancellable);
+    filemanager::AdminSessionClient::OperationComplete onAdminComplete;
+    if (scheduleTransfer) {
+      onAdminComplete = [this, weakAlive = std::weak_ptr<bool>(m_alive), id](filemanager::AdminServerFrame frame) {
+        const auto locked = weakAlive.lock();
+        if (!locked || !*locked)
+          return;
+        completeQueuedAdminFromSession(id, frame);
+      };
+    }
+    auto transport = admin->session.runOperation(
+        request, operation.adminOrigin->sessionGeneration, cancellable, std::move(onAdminComplete), scheduleTransfer
+    );
     taskData->waitForAdminFrames = std::move(transport.waitForFrames);
+    taskData->startAdminOperation = std::move(transport.start);
+    taskData->pauseAdminOperation = transport.setPaused;
     taskData->replyToAdminConflict = [reply = std::move(transport.sendConflictReply),
                                       cancel = transport.cancel](auto conflict, const auto& decision) {
       if (reply(conflict, decision))
@@ -864,13 +1007,22 @@ std::uint64_t FileOperationManager::start(
       (void)cancel();
       return false;
     };
+    adminDeferredReady = scheduleTransfer && transport.requestId != filemanager::kInvalidAdminRequestId;
     m_adminControls.emplace(id, std::move(transport));
   }
-  if (!admin && m_scheduler && filemanager::usesScheduledTransferPool(kind)) {
+  if (scheduleTransfer && (!admin || adminDeferredReady)) {
     taskData->scheduler = m_scheduler;
     taskData->priority = filemanager::operationPriority(kind);
     taskData->drives =
         filemanager::resolveOperationDrives(kind, taskData->sources, taskData->destination, m_storageDriveResolver);
+    if (admin) {
+      auto slot = std::make_shared<LeaseSlot>();
+      slot->scheduler = m_scheduler;
+      slot->priority = taskData->priority;
+      slot->drives = taskData->drives;
+      taskData->leaseSlot = slot;
+      m_adminLeaseSlots.emplace(id, std::move(slot));
+    }
     std::shared_ptr<GTask> scheduledTask(G_TASK(g_object_ref(task)), g_object_unref);
     auto launched = std::make_shared<std::atomic_bool>(false);
     const auto token = m_scheduler->acquireAsync(
@@ -878,7 +1030,21 @@ std::uint64_t FileOperationManager::start(
         [scheduledTask, taskData, launched](nythera::files::WorkScheduler::Lease lease) {
           if (launched->exchange(true))
             return;
-          taskData->lease = std::move(lease);
+          if (taskData->leaseSlot) {
+            bool finished = false;
+            {
+              std::lock_guard lock(taskData->leaseSlot->mutex);
+              finished = taskData->leaseSlot->finished;
+              if (!finished)
+                taskData->leaseSlot->lease = std::move(lease);
+            }
+            if (finished) {
+              lease.release();
+              return;
+            }
+          } else {
+            taskData->lease = std::move(lease);
+          }
           g_task_run_in_thread(scheduledTask.get(), worker);
         }
     );
@@ -892,6 +1058,41 @@ std::uint64_t FileOperationManager::start(
   g_object_unref(task);
   g_object_unref(cancellable);
   return id;
+}
+
+void FileOperationManager::completeQueuedAdminFromSession(
+    std::uint64_t id, const filemanager::AdminServerFrame& frame
+) {
+  const auto queued = m_queuedTasks.find(id);
+  if (queued == m_queuedTasks.end())
+    return;
+  if (!m_scheduler || !m_scheduler->cancel(queued->second.token))
+    return;
+  if (queued->second.launched)
+    queued->second.launched->store(true);
+  if (m_workerDrain) {
+    std::lock_guard lock(m_workerDrain->mutex);
+    if (m_workerDrain->active > 0 && --m_workerDrain->active == 0)
+      m_workerDrain->cv.notify_all();
+  }
+  auto* sessionResult = new Result{};
+  sessionResult->ok = frame.status == filemanager::AdminStatusCode::Ok;
+  sessionResult->cancelled = frame.status == filemanager::AdminStatusCode::Cancelled;
+  sessionResult->mutated = frame.mutated;
+  sessionResult->message = frame.detail;
+  sessionResult->customDescription = frame.customDescription;
+  sessionResult->outcomeUncertain = frame.outcomeUncertain;
+  if (frame.outcomeUncertain) {
+    const auto* operation = find(id);
+    const auto kind = operation ? operation->kind : Kind::Copy;
+    sessionResult->customTitle = std::string(operationName(kind)) + " outcome uncertain";
+    sessionResult->customDescription = sessionResult->message;
+  }
+  g_task_return_pointer(queued->second.task.get(), sessionResult, [](gpointer value) {
+    delete static_cast<Result*>(value);
+  });
+  m_queuedTasks.erase(queued);
+  m_scheduler->notifyWaiters();
 }
 
 void FileOperationManager::registerJob(const Operation& operation) {
@@ -923,8 +1124,18 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
   struct LeaseGuard {
     Task* taskData;
     ~LeaseGuard() {
-      if (taskData)
-        taskData->lease.release();
+      if (!taskData)
+        return;
+      taskData->lease.release();
+      if (taskData->leaseSlot) {
+        nythera::files::WorkScheduler::Lease released;
+        {
+          std::lock_guard lock(taskData->leaseSlot->mutex);
+          taskData->leaseSlot->finished = true;
+          released = std::move(taskData->leaseSlot->lease);
+        }
+        released.release();
+      }
     }
   } leaseGuard{data};
   auto* result = new Result{};
@@ -1047,6 +1258,15 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
 
   if (data->waitForAdminFrames) {
     using namespace filemanager;
+    if (data->startAdminOperation) {
+      bool pendingPause = false;
+      if (data->leaseSlot) {
+        std::lock_guard lock(data->leaseSlot->mutex);
+        pendingPause = data->leaseSlot->pendingPause;
+      }
+      if (data->startAdminOperation() && pendingPause && data->pauseAdminOperation)
+        (void)data->pauseAdminOperation(true);
+    }
     for (;;) {
       auto frames = data->waitForAdminFrames();
       for (auto& frame : frames) {
@@ -1068,7 +1288,51 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
           result->failedTransfers.push_back(std::move(frame.failedTransfer));
           break;
         case AdminServerFrameKind::OpPaused:
-          transferCallbacks.acknowledgePause(frame.paused);
+          if (data->leaseSlot) {
+            if (frame.paused) {
+              nythera::files::WorkScheduler::Lease released;
+              {
+                std::lock_guard lock(data->leaseSlot->mutex);
+                released = std::move(data->leaseSlot->lease);
+              }
+              released.release();
+            } else {
+              bool hasLease = false;
+              bool finished = false;
+              {
+                std::lock_guard lock(data->leaseSlot->mutex);
+                hasLease = data->leaseSlot->lease.active();
+                finished = data->leaseSlot->finished;
+              }
+              if (!hasLease && !finished && data->scheduler && !g_cancellable_is_cancelled(cancellable)) {
+                auto lease = data->scheduler->acquireBlocking(data->priority, data->drives, [cancellable] {
+                  return g_cancellable_is_cancelled(cancellable) != FALSE;
+                });
+                bool discard = false;
+                {
+                  std::lock_guard lock(data->leaseSlot->mutex);
+                  if (data->leaseSlot->finished)
+                    discard = true;
+                  else
+                    data->leaseSlot->lease = std::move(lease);
+                }
+                if (discard)
+                  lease.release();
+              }
+            }
+            using Ack = std::tuple<FileOperationManager*, std::uint64_t, std::weak_ptr<bool>, bool>;
+            g_idle_add(
+                [](gpointer value) -> gboolean {
+                  std::unique_ptr<Ack> ack(static_cast<Ack*>(value));
+                  if (const auto locked = std::get<2>(*ack).lock(); locked && *locked)
+                    std::get<0>(*ack)->updatePaused(std::get<1>(*ack), std::get<3>(*ack));
+                  return G_SOURCE_REMOVE;
+                },
+                new Ack{data->owner, data->id, data->alive, frame.paused}
+            );
+          } else {
+            transferCallbacks.acknowledgePause(frame.paused);
+          }
           break;
         case AdminServerFrameKind::OpConflict:
           if (!g_cancellable_is_cancelled(cancellable)) {
@@ -1324,6 +1588,19 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
   const auto alive = data != nullptr ? data->alive : std::shared_ptr<bool>{};
   if (data != nullptr && alive && *alive) {
     self->m_queuedTasks.erase(data->id);
+    if (const auto wait = self->m_adminResumeWaits.find(data->id); wait != self->m_adminResumeWaits.end()) {
+      if (const auto slot = self->m_adminLeaseSlots.find(data->id); slot != self->m_adminLeaseSlots.end()) {
+        std::lock_guard lock(slot->second->mutex);
+        if (wait->second.cancelled)
+          wait->second.cancelled->store(true);
+      } else if (wait->second.cancelled) {
+        wait->second.cancelled->store(true);
+      }
+      if (self->m_scheduler)
+        (void)self->m_scheduler->cancel(wait->second.token);
+      self->m_adminResumeWaits.erase(wait);
+    }
+    self->m_adminLeaseSlots.erase(data->id);
     auto* operation = self->find(data->id);
     if (operation != nullptr) {
       const bool clearArchiveSuspension = isArchive(data->kind) && operation->paused;

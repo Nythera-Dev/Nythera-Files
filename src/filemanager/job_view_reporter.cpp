@@ -8,6 +8,9 @@ namespace filemanager {
     constexpr auto notifications = "org.freedesktop.Notifications";
     constexpr auto notificationPath = "/org/freedesktop/Notifications";
     bool isTransfer(Kind kind) { return kind == Kind::Copy || kind == Kind::Move || kind == Kind::Duplicate; }
+    bool isAdminTransfer(const FileOperationManager::Operation& operation) {
+      return operation.adminOrigin.has_value() && isTransfer(operation.kind);
+    }
     bool isArchive(Kind kind) { return kind == Kind::Compress || kind == Kind::Extract; }
     std::string quotedBasename(const std::string& path) {
       const std::string name = std::filesystem::path(path).filename().string();
@@ -97,6 +100,10 @@ namespace filemanager {
     GVariantBuilder hints;
     g_variant_builder_init(&hints, G_VARIANT_TYPE("a{sv}"));
     g_variant_builder_add(&hints, "{sv}", "title", g_variant_new_string("File operation"));
+    if (isAdminTransfer(operation)) {
+      g_variant_builder_add(&hints, "{sv}", "x-nythera-title-glyph", g_variant_new_string("shield"));
+      g_variant_builder_add(&hints, "{sv}", "x-nythera-title-glyph-tone", g_variant_new_string("error"));
+    }
     GError* error = nullptr;
     GVariant* response = g_dbus_connection_call_sync(
         m_bus, "org.kde.JobViewServer", "/JobViewServer", "org.kde.JobViewServerV2", "requestView",
@@ -191,6 +198,10 @@ namespace filemanager {
               )
           : std::string(title);
       g_variant_builder_add(&properties, "{sv}", "title", g_variant_new_string(namedTitle.c_str()));
+      if (isAdminTransfer(operation)) {
+        g_variant_builder_add(&properties, "{sv}", "x-nythera-title-glyph", g_variant_new_string("shield"));
+        g_variant_builder_add(&properties, "{sv}", "x-nythera-title-glyph-tone", g_variant_new_string("error"));
+      }
       auto rawInfo = operation.verifying ? "Verifying checksums · "
               + std::to_string(operation.verificationBytes)
               + " / "
@@ -306,6 +317,10 @@ namespace filemanager {
     g_variant_builder_init(&hints, G_VARIANT_TYPE("a{sv}"));
     g_variant_builder_add(&hints, "{sv}", "desktop-entry", g_variant_new_string("dev.nythera.FileManager"));
     g_variant_builder_add(&hints, "{sv}", "resident", g_variant_new_boolean(!operation.succeeded));
+    if (isAdminTransfer(operation)) {
+      g_variant_builder_add(&hints, "{sv}", "x-nythera-title-glyph", g_variant_new_string("shield"));
+      g_variant_builder_add(&hints, "{sv}", "x-nythera-title-glyph-tone", g_variant_new_string("error"));
+    }
     if (operation.succeeded) {
       g_variant_builder_add(&hints, "{sv}", "x-nythera-icon-tone", g_variant_new_string("success"));
       g_variant_builder_add(&hints, "{sv}", "x-nythera-status-line-glyph", g_variant_new_string("check"));

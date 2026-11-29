@@ -211,10 +211,16 @@ private:
   struct WorkerDrain;
   struct Task;
   struct Result;
+  struct LeaseSlot;
   struct QueuedTask {
     nythera::files::WorkScheduler::Token token = 0;
     std::shared_ptr<GTask> task;
     std::shared_ptr<std::atomic_bool> launched;
+  };
+  struct AdminResumeWait {
+    nythera::files::WorkScheduler::Token token = 0;
+    std::shared_ptr<std::atomic_bool> cancelled;
+    std::shared_ptr<std::atomic_bool> dispatched;
   };
   struct ArchiveOptions {
     filemanager::archive_backend::Format format = filemanager::archive_backend::Format::TarGzip;
@@ -245,6 +251,7 @@ private:
   void update(std::uint64_t id, double fraction, std::string status);
   void updateCurrentItem(std::uint64_t id, std::string item);
   void updateVerification(std::uint64_t id, bool active, std::uint64_t bytes, std::uint64_t total);
+  void completeQueuedAdminFromSession(std::uint64_t id, const filemanager::AdminServerFrame& frame);
   Operation* find(std::uint64_t id);
 
   std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
@@ -275,4 +282,6 @@ private:
   std::shared_ptr<nythera::files::WorkScheduler> m_scheduler;
   filemanager::StorageDriveResolver m_storageDriveResolver;
   std::unordered_map<std::uint64_t, QueuedTask> m_queuedTasks;
+  std::unordered_map<std::uint64_t, std::shared_ptr<LeaseSlot>> m_adminLeaseSlots;
+  std::unordered_map<std::uint64_t, AdminResumeWait> m_adminResumeWaits;
 };

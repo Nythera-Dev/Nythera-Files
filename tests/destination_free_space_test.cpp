@@ -3,6 +3,7 @@
 #include "filemanager/file_operation_engine.h"
 #include "filemanager/file_operation_manager.h"
 #include "filemanager/fs_compat.h"
+#include "filemanager/job_view_reporter.h"
 #include "filemanager/wastebin_fallback.h"
 #include "test_isolation.h"
 
@@ -981,6 +982,245 @@ namespace {
     g_dbus_node_info_unref(serverNode);
     g_object_unref(bus);
   }
+
+  void testAdminJobViewTitleGlyphHints(const fs::path& root) {
+    GTestDBus* testBus = g_test_dbus_new(G_TEST_DBUS_NONE);
+    g_test_dbus_up(testBus);
+    const auto busGuard = nythera::test::makeScopeExit([testBus] {
+      g_test_dbus_down(testBus);
+      g_object_unref(testBus);
+    });
+    const gchar* address = g_test_dbus_get_bus_address(testBus);
+    TEST_CHECK(address != nullptr && *address != '\0');
+
+    struct Capture {
+      std::mutex mutex;
+      int requestCount = 0;
+      std::string requestTitleGlyph;
+      std::string requestTitleGlyphTone;
+      bool updateSawTitleGlyph = false;
+      std::string updateTitleGlyph;
+      std::string updateTitleGlyphTone;
+      bool terminated = false;
+      std::atomic<bool> serverReady{false};
+    } capture;
+
+    static constexpr auto serverXml = R"(
+      <node>
+        <interface name='org.kde.JobViewServerV2'>
+          <method name='requestView'>
+            <arg type='s' name='appName' direction='in'/>
+            <arg type='i' name='capabilities' direction='in'/>
+            <arg type='a{sv}' name='hints' direction='in'/>
+            <arg type='o' name='objectPath' direction='out'/>
+          </method>
+        </interface>
+      </node>)";
+    static constexpr auto viewXml = R"(
+      <node>
+        <interface name='org.kde.JobViewV3'>
+          <method name='update'>
+            <arg type='a{sv}' name='properties' direction='in'/>
+          </method>
+          <method name='terminate'>
+            <arg type='u' name='errorCode' direction='in'/>
+            <arg type='s' name='errorMessage' direction='in'/>
+            <arg type='a{sv}' name='hints' direction='in'/>
+          </method>
+        </interface>
+      </node>)";
+
+    GMainContext* serverCtx = g_main_context_new();
+    GMainLoop* serverLoop = g_main_loop_new(serverCtx, FALSE);
+    std::thread serverThread([&] {
+      g_main_context_push_thread_default(serverCtx);
+      GError* busError = nullptr;
+      GDBusConnection* bus = g_dbus_connection_new_for_address_sync(
+          address,
+          static_cast<GDBusConnectionFlags>(
+              G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT | G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION
+          ),
+          nullptr, nullptr, &busError
+      );
+      g_clear_error(&busError);
+      TEST_CHECK(bus != nullptr);
+
+      GDBusNodeInfo* serverNode = g_dbus_node_info_new_for_xml(serverXml, nullptr);
+      GDBusNodeInfo* viewNode = g_dbus_node_info_new_for_xml(viewXml, nullptr);
+
+      const GDBusInterfaceVTable serverVTable{
+          [](GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar* method, GVariant* params,
+             GDBusMethodInvocation* invocation, gpointer userData) {
+            auto* state = static_cast<Capture*>(userData);
+            if (g_str_equal(method, "requestView")) {
+              const gchar* app = nullptr;
+              gint32 caps = 0;
+              GVariantIter* iter = nullptr;
+              g_variant_get(params, "(&sia{sv})", &app, &caps, &iter);
+              const gchar* key = nullptr;
+              GVariant* val = nullptr;
+              std::string glyph;
+              std::string tone;
+              while (g_variant_iter_loop(iter, "{&sv}", &key, &val)) {
+                if (g_str_equal(key, "x-nythera-title-glyph") && g_variant_is_of_type(val, G_VARIANT_TYPE_STRING))
+                  glyph = g_variant_get_string(val, nullptr);
+                else if (
+                    g_str_equal(key, "x-nythera-title-glyph-tone") && g_variant_is_of_type(val, G_VARIANT_TYPE_STRING)
+                )
+                  tone = g_variant_get_string(val, nullptr);
+              }
+              g_variant_iter_free(iter);
+              int id = 0;
+              {
+                std::lock_guard lock(state->mutex);
+                id = ++state->requestCount;
+                state->requestTitleGlyph = glyph;
+                state->requestTitleGlyphTone = tone;
+              }
+              const std::string path = "/JobView/" + std::to_string(id);
+              g_dbus_method_invocation_return_value(invocation, g_variant_new("(o)", path.c_str()));
+            }
+          },
+          nullptr,
+          nullptr,
+          {nullptr}
+      };
+      const GDBusInterfaceVTable viewVTable{
+          [](GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar* method, GVariant* params,
+             GDBusMethodInvocation* invocation, gpointer userData) {
+            auto* state = static_cast<Capture*>(userData);
+            if (g_str_equal(method, "update")) {
+              GVariantIter* iter = nullptr;
+              g_variant_get(params, "(a{sv})", &iter);
+              const gchar* key = nullptr;
+              GVariant* val = nullptr;
+              while (g_variant_iter_loop(iter, "{&sv}", &key, &val)) {
+                if (g_str_equal(key, "x-nythera-title-glyph") && g_variant_is_of_type(val, G_VARIANT_TYPE_STRING)) {
+                  std::lock_guard lock(state->mutex);
+                  state->updateSawTitleGlyph = true;
+                  state->updateTitleGlyph = g_variant_get_string(val, nullptr);
+                } else if (
+                    g_str_equal(key, "x-nythera-title-glyph-tone") && g_variant_is_of_type(val, G_VARIANT_TYPE_STRING)
+                ) {
+                  std::lock_guard lock(state->mutex);
+                  state->updateTitleGlyphTone = g_variant_get_string(val, nullptr);
+                }
+              }
+              g_variant_iter_free(iter);
+              g_dbus_method_invocation_return_value(invocation, nullptr);
+            } else if (g_str_equal(method, "terminate")) {
+              std::lock_guard lock(state->mutex);
+              state->terminated = true;
+              g_dbus_method_invocation_return_value(invocation, nullptr);
+            }
+          },
+          nullptr,
+          nullptr,
+          {nullptr}
+      };
+
+      const guint serverRegId = g_dbus_connection_register_object(
+          bus, "/JobViewServer", serverNode->interfaces[0], &serverVTable, &capture, nullptr, nullptr
+      );
+      const guint viewRegId1 = g_dbus_connection_register_object(
+          bus, "/JobView/1", viewNode->interfaces[0], &viewVTable, &capture, nullptr, nullptr
+      );
+      const guint viewRegId2 = g_dbus_connection_register_object(
+          bus, "/JobView/2", viewNode->interfaces[0], &viewVTable, &capture, nullptr, nullptr
+      );
+      const guint nameOwnerId = g_bus_own_name_on_connection(
+          bus, "org.kde.JobViewServer", G_BUS_NAME_OWNER_FLAGS_NONE,
+          [](GDBusConnection*, const gchar*, gpointer data) { static_cast<Capture*>(data)->serverReady.store(true); },
+          nullptr, &capture, nullptr
+      );
+
+      g_main_loop_run(serverLoop);
+
+      g_bus_unown_name(nameOwnerId);
+      g_dbus_connection_unregister_object(bus, viewRegId2);
+      g_dbus_connection_unregister_object(bus, viewRegId1);
+      g_dbus_connection_unregister_object(bus, serverRegId);
+      g_dbus_node_info_unref(viewNode);
+      g_dbus_node_info_unref(serverNode);
+      g_object_unref(bus);
+      g_main_context_pop_thread_default(serverCtx);
+    });
+    const auto stopServer = nythera::test::makeScopeExit([&] {
+      g_main_loop_quit(serverLoop);
+      if (serverThread.joinable())
+        serverThread.join();
+      g_main_loop_unref(serverLoop);
+      g_main_context_unref(serverCtx);
+    });
+    pumpUntil([&] { return capture.serverReady.load(); });
+
+    {
+      bool serviceAvailable = false;
+      filemanager::JobViewReporter reporter(
+          [&](bool available) { serviceAvailable = available; }, [](std::uint64_t) {}, [](std::uint64_t) {},
+          [](std::uint64_t) {}, [](std::uint64_t, std::string_view) {}
+      );
+      pumpUntil([&] { return serviceAvailable && reporter.available(); });
+
+      // 1. Normal transfer must not emit title glyph hints.
+      FileOperationManager::Operation normalOp{
+          .id = 1,
+          .kind = FileOperationManager::Kind::Copy,
+          .source = (root / "normal.bin").string(),
+          .destination = root.string(),
+          .status = "Queued",
+      };
+      reporter.registerJob(normalOp, true, true);
+      reporter.publishJob(normalOp, true);
+      pumpUntil([&] {
+        std::lock_guard lock(capture.mutex);
+        return capture.requestCount == 1;
+      });
+      {
+        std::lock_guard lock(capture.mutex);
+        TEST_CHECK(capture.requestTitleGlyph.empty());
+        TEST_CHECK(capture.requestTitleGlyphTone.empty());
+        TEST_CHECK(!capture.updateSawTitleGlyph);
+      }
+      normalOp.finished = true;
+      normalOp.succeeded = true;
+      normalOp.resultTitle = "Copy completed";
+      reporter.finishJob(normalOp);
+
+      // 2. Administrator Mode transfer must emit shield + error tone on register and update.
+      FileOperationManager::Operation adminOp{
+          .id = 2,
+          .kind = FileOperationManager::Kind::Copy,
+          .source = (root / "admin.bin").string(),
+          .destination = root.string(),
+          .status = "Preparing Administrator operation…",
+          .adminOrigin = FileOperationManager::AdminOperationOrigin{
+              .tabId = TabId{1}, .sessionGeneration = 1, .navigation = 1, .directory = root
+          },
+      };
+      reporter.registerJob(adminOp, true, true);
+      reporter.publishJob(adminOp, true);
+      pumpUntil([&] {
+        std::lock_guard lock(capture.mutex);
+        return capture.requestCount == 2 && capture.updateSawTitleGlyph;
+      });
+      {
+        std::lock_guard lock(capture.mutex);
+        TEST_CHECK(capture.requestTitleGlyph == "shield");
+        TEST_CHECK(capture.requestTitleGlyphTone == "error");
+        TEST_CHECK(capture.updateTitleGlyph == "shield");
+        TEST_CHECK(capture.updateTitleGlyphTone == "error");
+      }
+      adminOp.finished = true;
+      adminOp.succeeded = true;
+      adminOp.resultTitle = "Copy completed";
+      reporter.finishJob(adminOp);
+      pumpUntil([&] {
+        std::lock_guard lock(capture.mutex);
+        return capture.terminated;
+      });
+    }
+  }
 } // namespace
 
 int main() {
@@ -995,5 +1235,6 @@ int main() {
     testAdministratorMode(root);
     testWastebinCopyPaths(root);
     testJobViewReporting(root);
+    testAdminJobViewTitleGlyphHints(root);
   });
 }

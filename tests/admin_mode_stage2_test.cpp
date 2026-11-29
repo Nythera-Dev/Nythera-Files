@@ -1029,8 +1029,8 @@ private:
     manager.pasteClipboard();
     manager.openProperties(regFile);
     TEST_CHECK(!manager.m_propertiesWindow || !manager.m_propertiesWindow->isOpen());
-    manager.activateContextMenuEntry(ContextMenuControlEntry{.id = 5});   // Move to Wastebin
-    manager.activateContextMenuEntry(ContextMenuControlEntry{.id = 59});  // Copy Location
+    manager.activateContextMenuEntry(ContextMenuControlEntry{.id = 5});  // Move to Wastebin
+    manager.activateContextMenuEntry(ContextMenuControlEntry{.id = 59}); // Copy Location
     manager.navigate("trash:/");
     TEST_CHECK(manager.activeSession().path() == dir);
     for (const auto& shortcut : {
@@ -1100,12 +1100,15 @@ private:
       StubRenderer renderer;
       ActivationAdapter adapter(manager);
       VirtualGridView grid;
-      grid.setAdapter(&adapter);
-      grid.setColumns(gridMode ? 0 : 1);
-      grid.setSquareCells(false);
-      grid.setMinCellWidth(190.0F);
-      grid.setCellHeight(gridMode ? 100.0F : 32.0F);
-      grid.setSize(480.0F, 320.0F);
+      const auto configureGrid = [&] {
+        grid.setAdapter(&adapter);
+        grid.setColumns(gridMode ? 0 : 1);
+        grid.setSquareCells(false);
+        grid.setMinCellWidth(190.0F);
+        grid.setCellHeight(gridMode ? 100.0F : 32.0F);
+        grid.setSize(480.0F, 320.0F);
+      };
+      configureGrid();
       manager.m_grid = &grid;
       manager.m_dispatcher.setSceneRoot(&grid);
       // Use the real Files pointer routing with a disconnected surface.
@@ -1133,6 +1136,7 @@ private:
       const auto showParent = [&] {
         manager.navigate(tmp.path);
         pumpUntil([&] { return !manager.activeSession().loading(); });
+        configureGrid();
         grid.layout(renderer);
         TEST_CHECK(grid.layoutColumnCount() == (gridMode ? 2 : 1));
         TEST_CHECK(manager.activeSession().entries().size() == 2);
