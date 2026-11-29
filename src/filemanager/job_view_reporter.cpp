@@ -132,7 +132,7 @@ namespace filemanager {
         || suspensionAcknowledgement
         || operation.paused != state.paused
         || operation.verifying != state.verifying
-        || now - state.lastPublished >= std::chrono::seconds(1);
+        || now - state.lastPublished >= kDisplayUpdateInterval;
     if (!immediate)
       return false;
     state.hasPublished = true;

@@ -188,6 +188,7 @@ _nythera_files_sources = files(
   'src/filemanager/wastebin_fallback.cpp',
   'src/filemanager/dialogs/trash_fallback_dialog.cpp',
   'src/filemanager/file_operation_manager.cpp',
+  'src/filemanager/performance_policy.cpp',
   'src/filemanager/job_view_reporter.cpp',
   'src/filemanager/operation_history.cpp',
   'src/filemanager/wastebin_operations.cpp',
@@ -628,6 +629,21 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   test('mount_backends', mount_backends_test_exe, timeout: 30)
+
+  performance_management_test_exe = executable('performance_management_test',
+    sources: files('tests/performance_management_test.cpp'),
+    dependencies: nythera_files_test_dep,
+    override_options: ['b_ndebug=false'],
+  )
+  test('performance_management', performance_management_test_exe,
+    env: {
+      'DBUS_SESSION_BUS_ADDRESS': 'unix:path=/nonexistent/nythera-disabled-dbus',
+      'GIO_USE_VFS': 'local',
+      'GVFS_DISABLE_FUSE': '1',
+      'NYTHERA_TEST_FORBID_PRODUCTION_WASTEBIN': '1',
+    },
+    timeout: 30,
+  )
 
   file_operation_manager_test_exe = executable('file_operation_manager_test',
     sources: files('tests/file_operation_manager_test.cpp'),

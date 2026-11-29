@@ -20,6 +20,7 @@
 #include "filemanager/file_transfer_payload.h"
 #include "filemanager/file_view_menu.h"
 #include "filemanager/folder_size.h"
+#include "filemanager/job_view_reporter.h"
 #include "filemanager/path_autocomplete.h"
 #include "filemanager/permanent_delete_prompt.h"
 #include "filemanager/property_operations.h"
@@ -841,7 +842,18 @@ FileManager::FileManager(StartupOptions options)
           if (!m_operations.active() && m_quitting)
             m_running = false;
         } else {
-          setStatus(operation.status);
+          using Kind = FileOperationManager::Kind;
+          const bool transferProgressKind = operation.kind == Kind::Copy
+              || operation.kind == Kind::Duplicate
+              || operation.kind == Kind::Move
+              || operation.kind == Kind::Compress
+              || operation.kind == Kind::Extract
+              || operation.kind == Kind::TrashToHome;
+          if (transferProgressKind) {
+            updateStatusBar();
+          } else {
+            setStatus(operation.status);
+          }
         }
         syncProgressWindow();
       }),
@@ -1620,6 +1632,15 @@ int FileManager::run() {
           self->m_searchBarController.detachUi();
           self->m_statusLabel = nullptr;
           self->m_statusDetailLabel = nullptr;
+          self->m_statusSummary = nullptr;
+          self->m_transferStatusRow = nullptr;
+          self->m_transferStatusIcon = nullptr;
+          self->m_transferStatusOpLabel = nullptr;
+          self->m_transferStatusProgress = nullptr;
+          self->m_transferStatusPercentLabel = nullptr;
+          self->m_transferStatusBytesLabel = nullptr;
+          self->m_transferStatusSpeedLabel = nullptr;
+          self->m_transferStatusThrottle = {};
           if (!self->m_operations.active() && self->m_clipboard.pendingClipboardReads() == 0)
             self->m_running = false;
           return G_SOURCE_REMOVE;
@@ -2776,6 +2797,173 @@ std::string FileManager::formatCount(std::size_t count) {
 void FileManager::updateStatusBar() {
   if (!m_statusLabel)
     return;
+  using Kind = FileOperationManager::Kind;
+  std::vector<const FileOperationManager::Operation*> activeTransfers;
+  for (const auto& op : m_operations.operations()) {
+    if (op.finished)
+      continue;
+    if (op.kind == Kind::Copy
+        || op.kind == Kind::Duplicate
+        || op.kind == Kind::Move
+        || op.kind == Kind::Compress
+        || op.kind == Kind::Extract
+        || op.kind == Kind::TrashToHome) {
+      activeTransfers.push_back(&op);
+    }
+  }
+  const bool showTransfer = !activeTransfers.empty() && m_transferStatusRow != nullptr;
+  if (m_statusSummary) {
+    m_statusSummary->setVisible(!showTransfer);
+    m_statusSummary->setParticipatesInLayout(!showTransfer);
+  }
+  if (m_transferStatusRow) {
+    m_transferStatusRow->setVisible(showTransfer);
+    m_transferStatusRow->setParticipatesInLayout(showTransfer);
+  }
+  if (!showTransfer)
+    m_transferStatusThrottle = {};
+  if (showTransfer) {
+    const auto formatBytes = [this](std::uint64_t bytes) {
+      const auto formatted = compactSize(bytes, m_settings.sizeFormat());
+      std::ostringstream out;
+      out << std::fixed << std::setprecision(formatted.value == std::round(formatted.value) ? 0 : 1) << formatted.value;
+      return out.str() + " " + formatted.unit;
+    };
+    const bool anyVerifying = std::ranges::any_of(activeTransfers, [](const auto* op) { return op->verifying; });
+    const Kind firstKind = activeTransfers.front()->kind;
+    const bool sameKind =
+        std::ranges::all_of(activeTransfers, [firstKind](const auto* op) { return op->kind == firstKind; });
+    std::string glyph = "copy";
+    std::string opLabel = "Transferring";
+    if (anyVerifying) {
+      glyph = "shield-check";
+      opLabel = "Verifying";
+    } else if (!sameKind) {
+      glyph = "copy";
+      opLabel = std::to_string(activeTransfers.size()) + " transfers";
+    } else {
+      switch (firstKind) {
+      case Kind::Copy:
+        glyph = "copy";
+        opLabel = "Copying";
+        break;
+      case Kind::Duplicate:
+        glyph = "files";
+        opLabel = "Duplicating";
+        break;
+      case Kind::Move:
+        glyph = "arrows-move";
+        opLabel = "Moving";
+        break;
+      case Kind::Compress:
+      case Kind::Extract:
+        glyph = "archive";
+        opLabel = firstKind == Kind::Compress ? "Compressing" : "Extracting";
+        break;
+      case Kind::TrashToHome:
+        glyph = "trash";
+        opLabel = "Moving to Wastebin";
+        break;
+      default:
+        break;
+      }
+      if (activeTransfers.size() > 1)
+        opLabel += " (" + std::to_string(activeTransfers.size()) + ")";
+    }
+
+    std::uint64_t processedBytes = 0;
+    std::uint64_t totalBytes = 0;
+    std::uint64_t speed = 0;
+    double fractionSum = 0.0;
+    std::size_t pausedCount = 0;
+    std::size_t queuedCount = 0;
+    for (const auto* op : activeTransfers) {
+      if (op->paused)
+        ++pausedCount;
+      if (op->status == "Queued")
+        ++queuedCount;
+      if (op->verifying) {
+        processedBytes += op->verificationBytes;
+        totalBytes += op->verificationTotal;
+        fractionSum += op->verificationTotal > 0
+            ? std::clamp(
+                  static_cast<double>(op->verificationBytes) / static_cast<double>(op->verificationTotal), 0.0, 1.0
+              )
+            : 0.0;
+      } else {
+        processedBytes += op->processedBytes;
+        totalBytes += op->totalBytes;
+        speed += op->displaySpeedBytesPerSecond > 0 ? op->displaySpeedBytesPerSecond : op->speedBytesPerSecond;
+        fractionSum += op->totalBytes > 0
+            ? std::clamp(static_cast<double>(op->processedBytes) / static_cast<double>(op->totalBytes), 0.0, 1.0)
+            : std::clamp(op->fraction, 0.0, 1.0);
+      }
+    }
+    const auto now = std::chrono::steady_clock::now();
+    const bool immediate = !m_transferStatusThrottle.active
+        || m_transferStatusThrottle.count != activeTransfers.size()
+        || m_transferStatusThrottle.anyVerifying != anyVerifying
+        || m_transferStatusThrottle.pausedCount != pausedCount
+        || m_transferStatusThrottle.queuedCount != queuedCount
+        || m_transferStatusThrottle.opLabel != opLabel
+        || now - m_transferStatusThrottle.lastUpdated >= filemanager::JobViewReporter::kDisplayUpdateInterval;
+    if (!immediate)
+      return;
+    m_transferStatusThrottle = {
+        .active = true,
+        .count = activeTransfers.size(),
+        .anyVerifying = anyVerifying,
+        .pausedCount = pausedCount,
+        .queuedCount = queuedCount,
+        .opLabel = opLabel,
+        .lastUpdated = now,
+    };
+    const bool allPaused = pausedCount == activeTransfers.size();
+    const bool allQueued = queuedCount == activeTransfers.size();
+    const double fraction = totalBytes > 0
+        ? std::clamp(static_cast<double>(processedBytes) / static_cast<double>(totalBytes), 0.0, 1.0)
+        : std::clamp(fractionSum / static_cast<double>(activeTransfers.size()), 0.0, 1.0);
+
+    if (m_transferStatusIcon)
+      m_transferStatusIcon->setGlyph(glyph);
+    if (m_transferStatusOpLabel)
+      m_transferStatusOpLabel->setText(opLabel);
+    if (m_transferStatusProgress)
+      m_transferStatusProgress->setProgress(static_cast<float>(fraction));
+    if (m_transferStatusPercentLabel) {
+      m_transferStatusPercentLabel->setText(std::to_string(static_cast<unsigned>(std::lround(fraction * 100.0))) + "%");
+    }
+    if (m_transferStatusBytesLabel) {
+      std::string bytesText;
+      if (totalBytes > 0)
+        bytesText = formatBytes(processedBytes) + " / " + formatBytes(totalBytes);
+      else if (processedBytes > 0)
+        bytesText = formatBytes(processedBytes);
+      m_transferStatusBytesLabel->setText(bytesText);
+      const bool showBytes = !bytesText.empty();
+      m_transferStatusBytesLabel->setVisible(showBytes);
+      m_transferStatusBytesLabel->setParticipatesInLayout(showBytes);
+    }
+    if (m_transferStatusSpeedLabel) {
+      std::string speedText;
+      if (speed > 0)
+        speedText = formatBytes(speed) + "/s";
+      else if (allPaused)
+        speedText = "Paused";
+      else if (allQueued)
+        speedText = "Queued";
+      m_transferStatusSpeedLabel->setText(speedText);
+      const bool showSpeed = !speedText.empty();
+      m_transferStatusSpeedLabel->setVisible(showSpeed);
+      m_transferStatusSpeedLabel->setParticipatesInLayout(showSpeed);
+    }
+    if (m_statusLabel->hasTooltip())
+      m_statusLabel->clearTooltip();
+    if (m_surface)
+      m_surface->requestLayout();
+    return;
+  }
+
   auto& tab = activeTab();
   const auto& session = tab.session;
   std::string primary;
@@ -3564,7 +3752,56 @@ std::unique_ptr<Flex> FileManager::buildStatusRow(float fontSize) {
   detail->setFlexGrow(1.0F);
   detail->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
   m_statusDetailLabel = static_cast<Label*>(summary->addChild(std::move(detail)));
-  statusRow->addChild(std::move(summary));
+  m_statusSummary = static_cast<Flex*>(statusRow->addChild(std::move(summary)));
+
+  auto transferRow = std::make_unique<Flex>();
+  transferRow->setDirection(FlexDirection::Horizontal);
+  transferRow->setAlign(FlexAlign::Center);
+  transferRow->setMirrorInRtl(false);
+  transferRow->setGap(Style::spaceSm);
+  transferRow->setFlexGrow(1.0F);
+  transferRow->setClipChildren(true);
+  transferRow->setVisible(false);
+  transferRow->setParticipatesInLayout(false);
+
+  auto opIcon = std::make_unique<Glyph>();
+  opIcon->setGlyph("copy");
+  opIcon->setGlyphSize(fontSize);
+  opIcon->setColor(colorSpecFromRole(ColorRole::Primary));
+  m_transferStatusIcon = static_cast<Glyph*>(transferRow->addChild(std::move(opIcon)));
+
+  auto opLabel = std::make_unique<Label>();
+  opLabel->setFontSize(fontSize);
+  opLabel->setMaxLines(1);
+  opLabel->setColor(colorSpecFromRole(ColorRole::OnSurface));
+  m_transferStatusOpLabel = static_cast<Label*>(transferRow->addChild(std::move(opLabel)));
+
+  auto progress = std::make_unique<ProgressBar>();
+  progress->setSize(108.0F, 5.0F);
+  progress->setFillColor(colorSpecFromRole(ColorRole::Primary));
+  progress->setTrackColor(colorSpecFromRole(ColorRole::SurfaceContainerHighest));
+  m_transferStatusProgress = static_cast<ProgressBar*>(transferRow->addChild(std::move(progress)));
+
+  auto percentLabel = std::make_unique<Label>();
+  percentLabel->setFontSize(fontSize);
+  percentLabel->setMaxLines(1);
+  percentLabel->setColor(colorSpecFromRole(ColorRole::OnSurface));
+  m_transferStatusPercentLabel = static_cast<Label*>(transferRow->addChild(std::move(percentLabel)));
+
+  auto bytesLabel = std::make_unique<Label>();
+  bytesLabel->setFontSize(fontSize);
+  bytesLabel->setMaxLines(1);
+  bytesLabel->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
+  m_transferStatusBytesLabel = static_cast<Label*>(transferRow->addChild(std::move(bytesLabel)));
+
+  auto speedLabel = std::make_unique<Label>();
+  speedLabel->setFontSize(fontSize);
+  speedLabel->setMaxLines(1);
+  speedLabel->setEllipsize(TextEllipsize::End);
+  speedLabel->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
+  m_transferStatusSpeedLabel = static_cast<Label*>(transferRow->addChild(std::move(speedLabel)));
+
+  m_transferStatusRow = static_cast<Flex*>(statusRow->addChild(std::move(transferRow)));
 
   m_searchBarController.attachStatusArea(*statusRow, fontSize);
 
@@ -3854,6 +4091,10 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     m_statusLabel->setMaxWidth(
         std::max(1.0F, m_statusDetailLabel->text().empty() ? summaryWidth : summaryWidth * 0.6F)
     );
+    if (m_transferStatusProgress) {
+      const float barWidth = std::clamp(summaryWidth * 0.18F, 64.0F, 120.0F);
+      m_transferStatusProgress->setSize(barWidth, 5.0F);
+    }
     m_root->setSize(static_cast<float>(m_surface->width()), static_cast<float>(m_surface->height()));
     m_root->layout(renderer);
     layoutWindowDragAreas(renderer, m_root->width(), m_root->height());
@@ -4163,6 +4404,16 @@ void FileManager::dispatchPointer(const PointerEvent& event) {
       m_statusStrip->setPadding(std::clamp((m_statusHeight - fontSize) * 0.5F, 2.0F, 7.0F), 10.0F);
       m_statusLabel->setFontSize(fontSize);
       m_statusDetailLabel->setFontSize(fontSize);
+      if (m_transferStatusIcon)
+        m_transferStatusIcon->setGlyphSize(fontSize);
+      if (m_transferStatusOpLabel)
+        m_transferStatusOpLabel->setFontSize(fontSize);
+      if (m_transferStatusPercentLabel)
+        m_transferStatusPercentLabel->setFontSize(fontSize);
+      if (m_transferStatusBytesLabel)
+        m_transferStatusBytesLabel->setFontSize(fontSize);
+      if (m_transferStatusSpeedLabel)
+        m_transferStatusSpeedLabel->setFontSize(fontSize);
       m_searchBarController.setStatusFontSize(fontSize);
       m_surface->requestLayout();
       return;

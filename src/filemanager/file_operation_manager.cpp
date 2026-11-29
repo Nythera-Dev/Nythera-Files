@@ -216,11 +216,18 @@ struct FileOperationManager::Task {
   std::filesystem::path wastebinLockPath;
   std::function<std::optional<std::string>(const std::string&, bool, GCancellable*)> archivePassword;
   TransferMeasure archiveProgress;
+  std::shared_ptr<nythera::files::WorkScheduler> scheduler;
+  nythera::files::WorkPriority priority = nythera::files::WorkPriority::Interactive;
+  std::vector<std::string> drives;
+  nythera::files::WorkScheduler::Lease lease;
 };
 
-FileOperationManager::FileOperationManager(Changed changed, WastebinBackend wastebinBackend)
+FileOperationManager::FileOperationManager(
+    Changed changed, WastebinBackend wastebinBackend, std::shared_ptr<nythera::files::WorkScheduler> scheduler
+)
     : m_workerDrain(std::make_shared<WorkerDrain>()), m_changed(std::move(changed)),
-      m_wastebinBackend(std::move(wastebinBackend)) {
+      m_wastebinBackend(std::move(wastebinBackend)),
+      m_scheduler(scheduler ? std::move(scheduler) : filemanager::applicationWorkScheduler()) {
   m_jobReporter = std::make_unique<filemanager::JobViewReporter>(
       [this](bool available) {
         for (const auto& operation : m_operations) {
@@ -251,6 +258,19 @@ void FileOperationManager::shutdown() noexcept {
     g_source_remove(m_rateTimer);
     m_rateTimer = 0;
   }
+  for (auto& [id, queued] : m_queuedTasks) {
+    (void)id;
+    if (m_scheduler && m_scheduler->cancel(queued.token)) {
+      if (queued.launched)
+        queued.launched->store(true);
+      if (m_workerDrain) {
+        std::lock_guard lock(m_workerDrain->mutex);
+        if (m_workerDrain->active > 0)
+          --m_workerDrain->active;
+      }
+    }
+  }
+  m_queuedTasks.clear();
   for (const auto& [id, cancellable] : m_cancellables) {
     (void)id;
     g_cancellable_cancel(cancellable);
@@ -264,6 +284,8 @@ void FileOperationManager::shutdown() noexcept {
     (void)id;
     pause->cancel();
   }
+  if (m_scheduler)
+    m_scheduler->notifyWaiters();
   for (const auto& [id, timer] : m_jobRevealTimers) {
     (void)id;
     g_source_remove(timer);
@@ -399,6 +421,25 @@ void FileOperationManager::updateProgress(
   }
 }
 void FileOperationManager::cancel(std::uint64_t id) {
+  if (const auto queued = m_queuedTasks.find(id); queued != m_queuedTasks.end()) {
+    if (m_scheduler && m_scheduler->cancel(queued->second.token)) {
+      if (queued->second.launched)
+        queued->second.launched->store(true);
+      if (m_workerDrain) {
+        std::lock_guard lock(m_workerDrain->mutex);
+        if (m_workerDrain->active > 0 && --m_workerDrain->active == 0)
+          m_workerDrain->cv.notify_all();
+      }
+      auto* cancelledResult = new Result{};
+      cancelledResult->ok = false;
+      cancelledResult->cancelled = true;
+      cancelledResult->message = "Operation cancelled";
+      g_task_return_pointer(queued->second.task.get(), cancelledResult, [](gpointer value) {
+        delete static_cast<Result*>(value);
+      });
+      m_queuedTasks.erase(queued);
+    }
+  }
   if (const auto control = m_adminControls.find(id); control != m_adminControls.end() && control->second.cancel)
     (void)control->second.cancel();
   auto it = std::ranges::find(m_cancellables, id, &std::pair<std::uint64_t, GCancellable*>::first);
@@ -406,6 +447,8 @@ void FileOperationManager::cancel(std::uint64_t id) {
     g_cancellable_cancel(it->second);
   if (const auto state = m_pauseStates.find(id); state != m_pauseStates.end())
     state->second->cancel();
+  if (m_scheduler)
+    m_scheduler->notifyWaiters();
 }
 void FileOperationManager::pause(std::uint64_t id) {
   if (const auto control = m_adminControls.find(id); control != m_adminControls.end() && control->second.setPaused)
@@ -823,7 +866,27 @@ std::uint64_t FileOperationManager::start(
     };
     m_adminControls.emplace(id, std::move(transport));
   }
-  g_task_run_in_thread(task, worker);
+  if (!admin && m_scheduler && filemanager::usesScheduledTransferPool(kind)) {
+    taskData->scheduler = m_scheduler;
+    taskData->priority = filemanager::operationPriority(kind);
+    taskData->drives =
+        filemanager::resolveOperationDrives(kind, taskData->sources, taskData->destination, m_storageDriveResolver);
+    std::shared_ptr<GTask> scheduledTask(G_TASK(g_object_ref(task)), g_object_unref);
+    auto launched = std::make_shared<std::atomic_bool>(false);
+    const auto token = m_scheduler->acquireAsync(
+        taskData->priority, taskData->drives,
+        [scheduledTask, taskData, launched](nythera::files::WorkScheduler::Lease lease) {
+          if (launched->exchange(true))
+            return;
+          taskData->lease = std::move(lease);
+          g_task_run_in_thread(scheduledTask.get(), worker);
+        }
+    );
+    if (token != 0 && !launched->load())
+      m_queuedTasks.emplace(id, QueuedTask{token, std::move(scheduledTask), std::move(launched)});
+  } else {
+    g_task_run_in_thread(task, worker);
+  }
   if (admin && m_changed)
     m_changed(m_operations.back());
   g_object_unref(task);
@@ -857,6 +920,13 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
         drain->cv.notify_all();
     }
   } drainGuard{data->drain};
+  struct LeaseGuard {
+    Task* taskData;
+    ~LeaseGuard() {
+      if (taskData)
+        taskData->lease.release();
+    }
+  } leaseGuard{data};
   auto* result = new Result{};
   if (data->kind == Kind::Properties && data->metadata && !data->waitForAdminFrames) {
     auto last = std::chrono::steady_clock::now();
@@ -954,8 +1024,15 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
   };
   if (data->boundary)
     transferCallbacks.boundary = [data](std::uint64_t bytes) { data->boundary(data->id, bytes); };
-  transferCallbacks.acknowledgePause = [owner = data->owner, id = data->id,
+  transferCallbacks.acknowledgePause = [data, cancellable, owner = data->owner, id = data->id,
                                         alive = std::weak_ptr<bool>(data->alive)](bool paused) {
+    if (paused) {
+      data->lease.release();
+    } else if (data->scheduler && !g_cancellable_is_cancelled(cancellable)) {
+      data->lease = data->scheduler->acquireBlocking(data->priority, data->drives, [cancellable] {
+        return g_cancellable_is_cancelled(cancellable) != FALSE;
+      });
+    }
     using Ack = std::tuple<FileOperationManager*, std::uint64_t, std::weak_ptr<bool>, bool>;
     g_idle_add(
         [](gpointer value) -> gboolean {
@@ -1246,6 +1323,7 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
   auto* data = static_cast<Task*>(g_task_get_task_data(G_TASK(asyncResult)));
   const auto alive = data != nullptr ? data->alive : std::shared_ptr<bool>{};
   if (data != nullptr && alive && *alive) {
+    self->m_queuedTasks.erase(data->id);
     auto* operation = self->find(data->id);
     if (operation != nullptr) {
       const bool clearArchiveSuspension = isArchive(data->kind) && operation->paused;

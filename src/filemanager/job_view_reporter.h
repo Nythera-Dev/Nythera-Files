@@ -11,6 +11,7 @@ namespace filemanager {
     using Operation = FileOperationManager::Operation;
     using Control = std::function<void(std::uint64_t)>;
     using ReportAction = std::function<void(std::uint64_t, std::string_view)>;
+    static constexpr auto kDisplayUpdateInterval = std::chrono::seconds(1);
     struct PublishThrottleState {
       bool hasPublished = false;
       bool verifying = false;

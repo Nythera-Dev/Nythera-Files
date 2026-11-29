@@ -2,6 +2,7 @@
 
 #include "filemanager/browser_tab.h"
 #include "filemanager/file_manager_settings.h"
+#include "filemanager/performance_policy.h"
 #include "ui/controls/virtual_grid_view.h"
 
 #include <algorithm>
@@ -17,7 +18,8 @@ namespace filemanager {
     if (auto service = existing.lock())
       return service;
     auto service = std::make_shared<metadata::Service>(
-        std::filesystem::path(g_get_user_cache_dir()) / "nythera-files" / "metadata-v1.sqlite3"
+        std::filesystem::path(g_get_user_cache_dir()) / "nythera-files" / "metadata-v1.sqlite3",
+        filemanager::applicationWorkScheduler()
     );
     existing = service;
     return service;

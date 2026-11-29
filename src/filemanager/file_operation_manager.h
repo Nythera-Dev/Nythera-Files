@@ -1,14 +1,17 @@
 #pragma once
 
+#include "core/files/work_scheduler.h"
 #include "filemanager/admin_session_client.h"
 #include "filemanager/archive/archive_backend.h"
 #include "filemanager/file_operation_engine.h"
 #include "filemanager/operation_history.h"
+#include "filemanager/performance_policy.h"
 #include "filemanager/property_operations.h"
 #include "filemanager/tab_presentation.h"
 #include "filemanager/transfer_rates.h"
 #include "filemanager/wastebin_operations.h"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -99,7 +102,10 @@ public:
   };
   using Changed = std::function<void(const Operation&)>;
   using ConflictResolver = filemanager::file_operation_engine::ConflictResolver;
-  explicit FileOperationManager(Changed changed = {}, WastebinBackend wastebinBackend = {});
+  explicit FileOperationManager(
+      Changed changed = {}, WastebinBackend wastebinBackend = {},
+      std::shared_ptr<nythera::files::WorkScheduler> scheduler = {}
+  );
   ~FileOperationManager();
   void shutdown() noexcept;
   FileOperationManager(const FileOperationManager&) = delete;
@@ -205,6 +211,11 @@ private:
   struct WorkerDrain;
   struct Task;
   struct Result;
+  struct QueuedTask {
+    nythera::files::WorkScheduler::Token token = 0;
+    std::shared_ptr<GTask> task;
+    std::shared_ptr<std::atomic_bool> launched;
+  };
   struct ArchiveOptions {
     filemanager::archive_backend::Format format = filemanager::archive_backend::Format::TarGzip;
     filemanager::archive_backend::Level level = filemanager::archive_backend::Level::Balanced;
@@ -261,4 +272,7 @@ private:
   std::unordered_map<std::uint64_t, std::pair<std::uint64_t, std::uint64_t>> m_metadataTargets;
   std::unordered_map<std::uint64_t, guint> m_jobRevealTimers;
   std::unique_ptr<filemanager::JobViewReporter> m_jobReporter;
+  std::shared_ptr<nythera::files::WorkScheduler> m_scheduler;
+  filemanager::StorageDriveResolver m_storageDriveResolver;
+  std::unordered_map<std::uint64_t, QueuedTask> m_queuedTasks;
 };
