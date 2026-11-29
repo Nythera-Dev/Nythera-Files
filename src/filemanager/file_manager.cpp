@@ -2310,6 +2310,20 @@ void FileManager::applyFilesPreferences(const toml::table& previous) {
     if (m_surface)
       m_surface->requestLayout();
   }
+  if (changed("admin_mode_enabled") && !m_settings.adminModeEnabled()) {
+    m_menus.closeAll();
+    for (const auto& tab : m_tabs.tabs()) {
+      if (tab->administratorBrowsing || tab->hasActiveAdminSession()) {
+        finishAdministratorMode(tab->id, "Administrator Mode is disabled in Settings.", /*modeDisabled=*/true);
+      } else if (tab->adminSession.cancelAuthentication()) {
+        constexpr auto message = "Administrator Mode is disabled in Settings.";
+        if (tab->active)
+          setStatus(message);
+        else
+          tab->lastStatusMessage = message;
+      }
+    }
+  }
   if (changed("admin_inactivity_timeout_seconds")) {
     const int timeoutSeconds = m_settings.adminInactivityTimeoutSeconds();
     for (const auto& tab : m_tabs.tabs()) {
@@ -2759,6 +2773,8 @@ void FileManager::updateStatusBar() {
   std::string freeSpace;
   if (!m_statusMessage.empty() && std::chrono::steady_clock::now() < m_statusMessageUntil) {
     primary = m_statusMessage;
+  } else if (session.administratorAccessDenied()) {
+    primary = filemanager::DirectorySession::kAdministratorAccessDeniedMessage;
   } else if (tab.selectionCount() == 1) {
     const std::filesystem::path path(*tab.selectedPaths().begin());
     const auto entry = std::ranges::find(session.entries(), path, &FileEntry::absPath);
@@ -3068,6 +3084,11 @@ bool FileManager::enterAdministratorMode(
   auto* tab = m_tabs.findTab(tabId);
   if (tab == nullptr)
     return false;
+  if (!m_settings.adminModeEnabled()) {
+    if (tab->active)
+      setStatus("Administrator Mode is disabled in Settings.");
+    return false;
+  }
   if (tab->session.browsingArchive()) {
     setStatus("Administrator Mode is unavailable inside archives");
     return false;
@@ -3164,13 +3185,13 @@ bool FileManager::enterAdministratorMode(
   return started;
 }
 
-void FileManager::finishAdministratorMode(filemanager::TabId tabId, std::string statusMessage) {
+void FileManager::finishAdministratorMode(filemanager::TabId tabId, std::string statusMessage, bool modeDisabled) {
   auto* tab = m_tabs.findTab(tabId);
   if (tab == nullptr)
     return;
   m_protectedFiles.clearThumbnailsForTab(tabId);
   if (m_propertiesWindow && m_propertiesWindow->usesAdministratorTab(*tab))
-    m_propertiesWindow->close();
+    m_propertiesWindow->close(/*finishOperation=*/modeDisabled);
   if (tabId == m_tabs.activeTabId()) {
     if (m_quickLookOpen)
       m_modalDialog.closeDialog(0);
@@ -3185,8 +3206,33 @@ void FileManager::finishAdministratorMode(filemanager::TabId tabId, std::string 
     if (m_grid)
       m_grid->resetTransientStateForDataSwap();
   }
-  tab->leaveAdministratorMode();
+  tab->leaveAdministratorMode(/*modeDisabled=*/modeDisabled);
   tab->needsRefresh = false;
+  if (modeDisabled) {
+    tab->operationResultAfterRefresh.reset();
+    tab->session.enumerate(tab->session.path());
+  }
+  m_tabBar.markDirty();
+  if (tabId == m_tabs.activeTabId()) {
+    if (m_grid)
+      m_grid->notifyDataChanged();
+    rebuildBreadcrumbs();
+    if (m_locationInput != nullptr)
+      m_locationInput->setValue(tab->session.path().string());
+    updateNavigationControls();
+    updateWindowTitle();
+    updateAdminHeaderUi();
+    updateStatusBar();
+    if (!statusMessage.empty())
+      setStatus(statusMessage);
+  } else if (!statusMessage.empty()) {
+    tab->lastStatusMessage = statusMessage;
+  }
+  if (m_surface)
+    m_surface->requestLayout();
+  if (modeDisabled)
+    return;
+
   struct Recovery {
     FileManager* manager;
     std::weak_ptr<bool> alive;
@@ -3258,24 +3304,6 @@ void FileManager::finishAdministratorMode(filemanager::TabId tabId, std::string 
     });
   });
   g_object_unref(task);
-  m_tabBar.markDirty();
-  if (tabId == m_tabs.activeTabId()) {
-    if (m_grid)
-      m_grid->notifyDataChanged();
-    rebuildBreadcrumbs();
-    if (m_locationInput != nullptr)
-      m_locationInput->setValue(tab->session.path().string());
-    updateNavigationControls();
-    updateWindowTitle();
-    updateAdminHeaderUi();
-    updateStatusBar();
-    if (!statusMessage.empty())
-      setStatus(std::move(statusMessage));
-  } else if (!statusMessage.empty()) {
-    tab->lastStatusMessage = std::move(statusMessage);
-  }
-  if (m_surface)
-    m_surface->requestLayout();
 }
 
 void FileManager::recordAdminTabUserActivity(filemanager::BrowserTab& tab) {

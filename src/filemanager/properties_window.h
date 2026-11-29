@@ -66,7 +66,7 @@ public:
   );
   [[nodiscard]] bool usesAdministratorTab(const filemanager::BrowserTab& tab) const;
   bool openVolume(const filemanager::Place& place, ToplevelSurface* parent);
-  void close();
+  void close(bool finishOperation = false);
   void prepareFrame(bool update, bool layout);
   void handleKeyboard(const KeyboardEvent& event);
   void handlePointer(const PointerEvent& event);

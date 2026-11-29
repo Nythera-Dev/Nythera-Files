@@ -1069,6 +1069,14 @@ namespace filemanager {
     return save({{{"files", "open_tabs_in_background"}, literal(background)}});
   }
 
+  bool FileManagerSettings::adminModeEnabled() const {
+    return m_preferences["files"]["admin_mode_enabled"].value_or(true);
+  }
+
+  bool FileManagerSettings::setAdminModeEnabled(bool enabled) {
+    return save({{{"files", "admin_mode_enabled"}, literal(enabled)}});
+  }
+
   int FileManagerSettings::adminInactivityTimeoutSeconds() const {
     return static_cast<int>(m_preferences["files"]["admin_inactivity_timeout_seconds"].value_or(std::int64_t{600}));
   }

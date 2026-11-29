@@ -616,6 +616,16 @@ list_column_widths = "0,110,150,144,152,152"
         {"files", "thumbnail_cache_mib"}, &FileManagerSettings::setThumbnailCacheMiB,
         &FileManagerSettings::thumbnailCacheMiB, 512
     );
+    TEST_CHECK(settings.adminModeEnabled());
+    boolean("admin_mode_enabled", &FileManagerSettings::setAdminModeEnabled, &FileManagerSettings::adminModeEnabled);
+    TEST_CHECK(settings.adminInactivityTimeoutSeconds() == 600);
+    TEST_CHECK(!settings.setAdminInactivityTimeoutSeconds(59));
+    TEST_CHECK(!settings.setAdminInactivityTimeoutSeconds(3601));
+    TEST_CHECK(settings.setAdminInactivityTimeoutSeconds(60));
+    TEST_CHECK(settings.adminInactivityTimeoutSeconds() == 60);
+    TEST_CHECK(settings.setAdminInactivityTimeoutSeconds(3600));
+    TEST_CHECK(settings.adminInactivityTimeoutSeconds() == 3600);
+    TEST_CHECK(settings.reset({"files", "admin_inactivity_timeout_seconds"}));
     roundTrip(
         {"files", "admin_inactivity_timeout_seconds"}, &FileManagerSettings::setAdminInactivityTimeoutSeconds,
         &FileManagerSettings::adminInactivityTimeoutSeconds, 1200

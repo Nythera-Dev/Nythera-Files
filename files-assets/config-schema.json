@@ -589,6 +589,11 @@
           "type": "bool",
           "category": "shortcuts"
         },
+        "admin_mode_enabled": {
+          "type": "bool",
+          "default": true,
+          "category": "advanced"
+        },
         "admin_inactivity_timeout_seconds": {
           "type": "int",
           "min": 60,

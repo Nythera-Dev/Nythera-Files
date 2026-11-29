@@ -859,7 +859,8 @@ namespace filemanager {
     rows.push_back({
         .id = menu_id::kActAsAdministrator,
         .label = "Act as Administrator",
-        .enabled = !tab.session.browsingArchive()
+        .enabled = m_settings.adminModeEnabled()
+            && !tab.session.browsingArchive()
             && !tab.session.browsingTrash()
             && !tab.hasActiveAdminSession()
             && !tab.adminSession.isAuthenticating(),
@@ -1145,7 +1146,8 @@ namespace filemanager {
         entries.push_back(
             {.id = menu_id::kOpenFolderAsAdministrator,
              .label = "Open as Administrator",
-             .enabled = !tab.hasActiveAdminSession() && !tab.adminSession.isAuthenticating(),
+             .enabled =
+                 m_settings.adminModeEnabled() && !tab.hasActiveAdminSession() && !tab.adminSession.isAuthenticating(),
              .actionIconNames = {"security-high-symbolic", "dialog-password-symbolic"},
              .actionGlyph = "shield"}
         );

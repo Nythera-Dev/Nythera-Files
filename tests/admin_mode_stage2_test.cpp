@@ -403,6 +403,8 @@ public:
     testFinishRecoveryAndInaccessibleFallback();
   }
 
+  static void runSettingsTest() { testDisablingAdministratorMode(); }
+
 private:
   static void testProtocolStage2ValidationAndMalformedRequests() {
     // 1. Round-trip encoding/decoding of Stage 2 commands and server frames.
@@ -1270,6 +1272,110 @@ private:
       t->adminSession.waitForSettled();
   }
 
+  static void testDisablingAdministratorMode() {
+    namespace engine = file_operation_engine;
+    TempDir tmp("nythera-stage6a-disable");
+    const auto accessible = tmp.path / "public";
+    const auto restricted = tmp.path / "restricted";
+    const auto source = tmp.path / "source" / "item";
+    const auto destination = accessible / "item";
+    writeFile(source, "replacement");
+    writeFile(destination, "original");
+    writeFile(restricted / "protected-item", "protected");
+
+    InProcessHelperFixture fixture;
+    FileManager manager(accessible.string());
+    auto& first = manager.activeTab();
+    auto& second = *manager.m_tabs.findTab(manager.openFolderInNewTab(restricted, false));
+    auto& pending = *manager.m_tabs.findTab(manager.openFolderInNewTab(accessible, false));
+    manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher());
+    pending.adminSession.setTransportLauncher(fixture.makeLauncher({}, 500));
+    TEST_CHECK(manager.enterAdministratorMode(first.id));
+    TEST_CHECK(manager.enterAdministratorMode(second.id));
+    pumpUntil([&] {
+      return first.hasActiveAdminSession()
+          && second.hasActiveAdminSession()
+          && !first.session.loading()
+          && !second.session.loading();
+    });
+    TEST_CHECK(second.session.entries().size() == 1);
+    TEST_CHECK(manager.enterAdministratorMode(pending.id));
+    TEST_CHECK(pending.adminSession.isAuthenticating());
+
+    const auto generation = first.adminSession.sessionGeneration();
+    auto copy = first.adminSession.runOperation(
+        {.kind = engine::Kind::Copy, .sources = {source.string()}, .destination = accessible.string()}, generation
+    );
+    std::uint64_t conflictId = 0;
+    pumpUntil([&] {
+      for (const auto& frame : copy.takeFrames())
+        if (frame.kind == AdminServerFrameKind::OpConflict)
+          conflictId = frame.conflictId;
+      return conflictId != 0;
+    });
+
+    // The in-process helper runs with the same UID. Restrict the directory after
+    // the elevated listing has arrived to exercise the real GIO permission error.
+    struct RestorePermissions {
+      const std::filesystem::path& path;
+      ~RestorePermissions() { (void)::chmod(path.c_str(), 0700); }
+    } restore{restricted};
+    TEST_CHECK(::chmod(restricted.c_str(), 0300) == 0);
+
+    const auto previous = manager.m_settings.preferences();
+    TEST_CHECK(manager.m_settings.setAdminModeEnabled(false));
+    manager.applyFilesPreferences(previous);
+
+    TEST_CHECK(!first.hasActiveAdminSession() && !first.administratorBrowsing);
+    TEST_CHECK(!second.hasActiveAdminSession() && !second.administratorBrowsing);
+    TEST_CHECK(!pending.adminSession.isAuthenticating());
+    TEST_CHECK(second.session.entries().empty());
+    TEST_CHECK(first.session.path() == accessible && second.session.path() == restricted);
+    const auto tools = manager.toolsMenuEntries();
+    const auto* actAsAdministrator = findEntryById(tools, kActAsAdministrator);
+    TEST_CHECK(actAsAdministrator && !actAsAdministrator->enabled);
+    TEST_CHECK(!manager.enterAdministratorMode(first.id));
+    auto blocked = first.adminSession.runOperation(
+        {.kind = engine::Kind::CreateFolder, .destination = (accessible / "blocked").string()}, generation
+    );
+    TEST_CHECK(blocked.requestId == kInvalidAdminRequestId);
+    TEST_CHECK(blocked.takeFrames().front().status == AdminStatusCode::Unauthorized);
+    TEST_CHECK(copy.sendConflictReply(conflictId, {.action = engine::ConflictAction::Replace}));
+
+    bool copyFinished = false;
+    pumpUntil([&] {
+      for (const auto& frame : copy.takeFrames()) {
+        if (frame.kind == AdminServerFrameKind::OpResult) {
+          TEST_CHECK(frame.status == AdminStatusCode::Ok && frame.mutated);
+          copyFinished = true;
+        }
+      }
+      return copyFinished && !first.session.loading() && !second.session.loading() && fixture.activeHelpers == 0;
+    });
+    TEST_CHECK(second.session.path() == restricted);
+    if (::geteuid() != 0) {
+      TEST_CHECK(second.session.entries().empty());
+      TEST_CHECK(second.lastStatusMessage.contains("requires elevated permissions"));
+      TEST_CHECK(second.session.administratorAccessDenied());
+    }
+    std::ifstream copied(destination);
+    std::string payload;
+    copied >> payload;
+    TEST_CHECK(payload == "replacement");
+    TEST_CHECK(!std::filesystem::exists(accessible / "blocked"));
+
+    const auto disabled = manager.m_settings.preferences();
+    TEST_CHECK(manager.m_settings.reset({"files", "admin_mode_enabled"}));
+    manager.applyFilesPreferences(disabled);
+    TEST_CHECK(manager.m_settings.adminModeEnabled());
+    TEST_CHECK(!first.hasActiveAdminSession() && !second.hasActiveAdminSession());
+    TEST_CHECK(manager.enterAdministratorMode(first.id));
+    pumpUntil([&] { return first.hasActiveAdminSession() && !first.session.loading(); });
+    manager.m_tabs.shutdownAll();
+    for (const auto& tab : manager.m_tabs.tabs())
+      tab->adminSession.waitForSettled();
+  }
+
   static void testFinishRecoveryAndInaccessibleFallback() {
     TempDir tmp("nythera-stage2-recovery");
     const auto accessibleDir = tmp.path / "public_dir";
@@ -1333,9 +1439,12 @@ private:
   }
 };
 
-int main() {
-  return nythera::test::runTest([] {
+int main(int argc, char** argv) {
+  return nythera::test::runTest([&] {
     nythera::test::ScopedTestEnv env({.prefix = "nythera-stage2-env"});
-    FileManagerTestAccess::runAll();
+    if (argc == 2 && std::string_view(argv[1]) == "--settings")
+      FileManagerTestAccess::runSettingsTest();
+    else
+      FileManagerTestAccess::runAll();
   });
 }

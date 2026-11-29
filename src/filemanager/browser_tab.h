@@ -65,7 +65,7 @@ namespace filemanager {
     [[nodiscard]] TabCapabilities capabilities() const noexcept;
     [[nodiscard]] bool hasActiveAdminSession() const noexcept { return adminSession.isActive(); }
     [[nodiscard]] AdminSessionState adminSessionState() const noexcept { return adminSession.state(); }
-    void leaveAdministratorMode();
+    void leaveAdministratorMode(bool modeDisabled = false);
     [[nodiscard]] std::vector<std::string> selectedPathsOrdered() const;
     [[nodiscard]] std::optional<std::pair<std::filesystem::path, bool>> symlinkSelection() const;
 

@@ -206,6 +206,7 @@ namespace filemanager {
     std::deque<OutgoingItem> outgoingQueue;
     std::array<AdminRequestId, admin_operation_concurrency::kOperationSlots> activeOperations{};
     bool stopRequested = false;
+    bool stopAfterOperations = false;
     bool gracefulStop = false;
     bool cancelledAuth = false;
     AdminRequestId nextRequestId = 2; // 1 is reserved for HELLO.
@@ -243,6 +244,12 @@ namespace filemanager {
         while (::read(wakeupFd, &value, sizeof(value)) > 0) {
         }
       }
+    }
+
+    // Call with mutex held.
+    bool operationsDrained() const {
+      return stopAfterOperations
+          && std::ranges::all_of(activeOperations, [](AdminRequestId id) { return id == kInvalidAdminRequestId; });
     }
 
     void requestStop(bool graceful, bool isCancelAuth) {
@@ -748,7 +755,11 @@ namespace filemanager {
         bool graceful = false;
         {
           std::lock_guard lock(worker->mutex);
-          if (!outgoing && !worker->outgoingQueue.empty()) {
+          if (written == 0 && worker->operationsDrained()) {
+            worker->stopRequested = true;
+            worker->gracefulStop = true;
+          }
+          if (!outgoing && !worker->stopRequested && !worker->outgoingQueue.empty()) {
             outgoing.emplace(std::move(worker->outgoingQueue.front()));
             worker->outgoingQueue.pop_front();
           }
@@ -1012,6 +1023,8 @@ namespace filemanager {
         bool hasOutgoing = outgoing.has_value();
         {
           std::lock_guard lock(worker->mutex);
+          if (!writeClosed && written == 0 && worker->operationsDrained())
+            continue;
           hasOutgoing = hasOutgoing || !worker->outgoingQueue.empty();
         }
         std::array<pollfd, 3> pfds{{
@@ -1532,14 +1545,22 @@ namespace filemanager {
     return true;
   }
 
-  void AdminSessionClient::stopSession(bool graceful) {
+  void AdminSessionClient::stopSession(bool graceful, bool finishOperations) {
     if (m_shutDown)
       return;
     const bool wasActiveOrAuth = m_state == AdminSessionState::Active || m_state == AdminSessionState::Authenticating;
     const bool wasAuth = m_state == AdminSessionState::Authenticating;
     ++m_sessionGeneration;
     if (m_activeWorker) {
-      m_activeWorker->requestStop(graceful && !wasAuth, wasAuth);
+      if (finishOperations && m_state == AdminSessionState::Active) {
+        {
+          std::lock_guard lock(m_activeWorker->mutex);
+          m_activeWorker->stopAfterOperations = true;
+        }
+        m_activeWorker->signalWakeup();
+      } else {
+        m_activeWorker->requestStop(graceful && !wasAuth, wasAuth);
+      }
       m_activeWorker.reset();
     }
     if (wasActiveOrAuth || m_state != AdminSessionState::Inactive) {
@@ -1557,6 +1578,13 @@ namespace filemanager {
     if (m_activeWorker) {
       m_activeWorker->requestStop(false, m_state == AdminSessionState::Authenticating);
       m_activeWorker.reset();
+    }
+    {
+      std::lock_guard lock(m_workersMutex);
+      for (const auto& worker : m_allWorkers) {
+        if (worker->stopAfterOperations && !worker->finished.load(std::memory_order_acquire))
+          worker->requestStop(false, false);
+      }
     }
     m_state = AdminSessionState::Inactive;
     m_failureReason = AdminSessionFailureReason::None;

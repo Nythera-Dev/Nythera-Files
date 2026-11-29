@@ -80,12 +80,12 @@ namespace filemanager {
     adminSession.shutdown();
   }
 
-  void BrowserTab::leaveAdministratorMode() {
+  void BrowserTab::leaveAdministratorMode(bool modeDisabled) {
     administratorBrowsing = false;
-    session.discardPrivilegedListing();
+    session.discardPrivilegedListing(modeDisabled);
     cancelSelectionInfoQuery();
     cancelStatusFreeSpaceQuery();
-    adminSession.stopSession(true);
+    adminSession.stopSession(true, /*finishOperations=*/modeDisabled);
     clearSelection();
     pendingPasteSelection.reset();
     identityCheckedPaths.clear();

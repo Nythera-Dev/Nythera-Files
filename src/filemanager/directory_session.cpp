@@ -144,6 +144,7 @@ namespace filemanager {
       m_forwardHistory.clear();
     }
     if (pathChanged) {
+      m_listingAfterAdministratorDisabled = false;
       ++m_navigationGeneration;
       m_chooseFirstAfterLoad = true;
       m_entries.clear();
@@ -523,7 +524,8 @@ namespace filemanager {
     }
   }
 
-  void DirectorySession::discardPrivilegedListing() {
+  void DirectorySession::discardPrivilegedListing(bool administratorModeDisabled) {
+    m_listingAfterAdministratorDisabled = administratorModeDisabled;
     cancelEnumeration();
     ++m_enumerationGeneration;
     clearFolderCounts();
@@ -662,6 +664,8 @@ namespace filemanager {
       setSearchQuery(m_search.query());
     closeMonitor();
     cancelEnumeration();
+    if (path != m_path || isPrivilegedBackendActive())
+      m_listingAfterAdministratorDisabled = false;
     m_path = path;
     const bool userInitiated = std::exchange(m_nextEnumerateUserInitiated, false);
     const bool privileged = isPrivilegedBackendActive() && static_cast<bool>(m_privilegedBackend.enumerateDirectory);
@@ -677,6 +681,7 @@ namespace filemanager {
     m_enumerationCancellable = g_cancellable_new();
     clearColumnMetadata();
     const auto generation = ++m_enumerationGeneration;
+    m_administratorAccessDenied = false;
     m_pendingMonitorQueries = 0;
     m_loading = true;
     m_loadingEntries.clear();
@@ -826,7 +831,7 @@ namespace filemanager {
           if (enumerator == nullptr) {
             self->m_loading = false;
             self->m_loadingEntries.clear();
-            const std::string detail = error == nullptr ? "Unable to open this folder" : error->message;
+            const std::string detail = self->unprivilegedEnumerationError(error);
             g_clear_error(&error);
             if (self->m_callbacks.onEnumerateFailed)
               self->m_callbacks.onEnumerateFailed(detail);
@@ -840,6 +845,14 @@ namespace filemanager {
         new EnumerateRequest{this, m_alive, generation}
     );
     g_object_unref(file);
+  }
+
+  std::string DirectorySession::unprivilegedEnumerationError(const GError* error) {
+    m_administratorAccessDenied =
+        m_listingAfterAdministratorDisabled && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED);
+    if (m_administratorAccessDenied)
+      return std::string(kAdministratorAccessDeniedMessage);
+    return error ? error->message : "Unable to open this folder";
   }
 
   void DirectorySession::fetchNext(GFileEnumerator* enumerator, std::uint64_t generation) {
@@ -868,7 +881,7 @@ namespace filemanager {
           if (error != nullptr) {
             self->m_loading = false;
             self->m_loadingEntries.clear();
-            const std::string detail = error->message;
+            const std::string detail = self->unprivilegedEnumerationError(error);
             g_clear_error(&error);
             g_list_free_full(infos, g_object_unref);
             g_object_unref(activeEnumerator);

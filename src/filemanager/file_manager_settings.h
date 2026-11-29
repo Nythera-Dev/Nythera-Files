@@ -189,6 +189,8 @@ namespace filemanager {
     [[nodiscard]] bool openTabsInBackground() const;
     [[nodiscard]] bool setOpenTabsInBackground(bool background);
 
+    [[nodiscard]] bool adminModeEnabled() const;
+    [[nodiscard]] bool setAdminModeEnabled(bool enabled);
     [[nodiscard]] int adminInactivityTimeoutSeconds() const;
     [[nodiscard]] bool setAdminInactivityTimeoutSeconds(int seconds);
 

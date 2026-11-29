@@ -1,4 +1,4 @@
-#include "filemanager/settings/settings_pages.h"
+#include "filemanager/settings/preference_rows.h"
 #include "filemanager/settings/settings_presentation.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
@@ -12,6 +12,11 @@ namespace filemanager {
 
   void buildAdvancedSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
     auto* adminCard = addPreferenceCard(parent, "Administrator Mode", "shield", ctx.scale, ctx.cards);
+
+    togglePreference(
+        *adminCard, ctx, "Enable Administrator Mode", "Allow Administrator Mode for supported file operations.",
+        {"files", "admin_mode_enabled"}, ctx.settings.adminModeEnabled(), &FileManagerSettings::setAdminModeEnabled
+    );
 
     const int timeoutMinutes = std::clamp(ctx.settings.adminInactivityTimeoutSeconds() / 60, 1, 60);
     auto timeoutStepper = std::make_unique<Stepper>();
@@ -29,8 +34,7 @@ namespace filemanager {
         *adminCard, ctx,
         {
             .title = "Inactivity timeout",
-            .subtitle = "Automatically end an elevated Administrator Mode session after this period of inactivity (1 "
-                        "– 60 minutes).",
+            .subtitle = "End an elevated session after this period of inactivity. Applies to new sessions.",
             .control = std::move(timeoutStepper),
             .scale = ctx.scale,
             .showReset = ctx.settings.hasPreferenceKey({"files", "admin_inactivity_timeout_seconds"}),

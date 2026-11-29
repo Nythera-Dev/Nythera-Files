@@ -182,7 +182,7 @@ private:
   void updateAdminHeaderUi(int surfaceWidth = 0);
   bool
   enterAdministratorMode(filemanager::TabId tabId, std::optional<std::filesystem::path> targetDirectory = std::nullopt);
-  void finishAdministratorMode(filemanager::TabId tabId, std::string statusMessage = {});
+  void finishAdministratorMode(filemanager::TabId tabId, std::string statusMessage = {}, bool modeDisabled = false);
   void recordAdminTabUserActivity(filemanager::BrowserTab& tab);
   [[nodiscard]] filemanager::TabManager::Callbacks makeTabManagerCallbacks();
   [[nodiscard]] static std::filesystem::path defaultTabPath();

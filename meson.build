@@ -788,6 +788,7 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   test('admin_mode_stage2', admin_mode_stage2_test_exe, timeout: 25)
+  test('admin_mode_settings', admin_mode_stage2_test_exe, args: ['--settings'], timeout: 15)
 
   admin_mode_stage3_test_exe = executable('admin_mode_stage3_test',
     sources: files('tests/admin_mode_stage3_test.cpp'),

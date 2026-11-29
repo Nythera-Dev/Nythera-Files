@@ -116,7 +116,10 @@ namespace filemanager {
     void reloadArchive();
     void cancelEnumeration();
     [[nodiscard]] AdminRequestId privilegedListingId() const noexcept { return m_privilegedListingId; }
-    void discardPrivilegedListing();
+    void discardPrivilegedListing(bool administratorModeDisabled);
+    [[nodiscard]] bool administratorAccessDenied() const noexcept { return m_administratorAccessDenied; }
+    static constexpr std::string_view kAdministratorAccessDeniedMessage =
+        "This folder requires elevated permissions. Administrator Mode was disabled.";
     void bumpEnumerationGeneration() { ++m_enumerationGeneration; }
     void setActive(bool active);
     [[nodiscard]] bool active() const noexcept { return m_active; }
@@ -227,6 +230,7 @@ namespace filemanager {
 
     [[nodiscard]] FileSearchSession::Order fileOrder(bool search = false) const;
     void sortFileEntries(std::vector<FileEntry>& entries);
+    std::string unprivilegedEnumerationError(const GError* error);
     void fetchNext(GFileEnumerator* enumerator, std::uint64_t generation);
     void enqueueFolderCount(const std::string& path);
     void startNextFolderCount();
@@ -292,6 +296,8 @@ namespace filemanager {
     std::uint64_t m_navigationGeneration = 0;
     GCancellable* m_enumerationCancellable = nullptr;
     std::uint64_t m_enumerationGeneration = 0;
+    bool m_listingAfterAdministratorDisabled = false;
+    bool m_administratorAccessDenied = false;
     AdminRequestId m_privilegedListingId = kInvalidAdminRequestId;
     AdminRequestId m_activePrivilegedEnumRequestId = kInvalidAdminRequestId;
     AdminRequestId m_activePrivilegedFolderCountRequestId = kInvalidAdminRequestId;

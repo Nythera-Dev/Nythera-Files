@@ -186,7 +186,8 @@ namespace filemanager {
     bool sendRawFrameForTesting(std::string rawBytes);
 
     // Terminates an active or authenticating session without blocking the UI thread.
-    void stopSession(bool graceful = true);
+    // With finishOperations, detach immediately and keep the transport alive for admitted operations.
+    void stopSession(bool graceful = true, bool finishOperations = false);
 
     // Permanently shuts down this client when its owning BrowserTab closes.
     void shutdown();

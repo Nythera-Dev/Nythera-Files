@@ -1925,7 +1925,7 @@ void PropertiesWindow::applyDefaultApplication() {
   g_object_unref(task);
 }
 
-void PropertiesWindow::close() {
+void PropertiesWindow::close(bool finishOperation) {
   m_metadataEntry.reset();
   refreshExtendedMetadata();
   m_propertyThumbnail.clear();
@@ -1942,8 +1942,8 @@ void PropertiesWindow::close() {
     TooltipManager::instance().forceDestroy();
   m_tooltipOwned = false;
   m_continueAfterRename = false;
-  if (m_operation)
-    m_operations.cancel(m_operation);
+  if (const auto operation = std::exchange(m_operation, 0); operation && !finishOperation)
+    m_operations.cancel(operation);
   if (m_dropdown)
     m_dropdown->closeSelectDropdown();
   if (m_copyMenu)
