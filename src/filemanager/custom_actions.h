@@ -27,7 +27,7 @@ namespace filemanager {
   };
 
   namespace custom_actions {
-    enum class Placement { Context, Tools };
+    enum class Placement { Context, Tools, Shortcut };
 
     // Argument substitution occurs only after command parsing, and never invokes a shell.
     std::string validationError(const CustomAction& action);

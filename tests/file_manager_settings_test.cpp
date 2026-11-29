@@ -17,7 +17,9 @@
 #include <fstream>
 #include <iterator>
 #include <poll.h>
+#include <set>
 #include <thread>
+#include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace {
   namespace fs = std::filesystem;
@@ -234,6 +236,129 @@ namespace {
     write(rootTarget, "[files]\nopen_tabs_in_background = false\n");
     TEST_CHECK(dispatch(settings));
     TEST_CHECK(reloads == 5 && !settings.openTabsInBackground());
+  }
+
+  void shortcutProfiles() {
+    using namespace filemanager;
+    namespace keys = shortcuts;
+    const nythera::test::ScopedTestEnv env({.prefix = "files-shortcut-profiles", .setXdgDirs = true});
+    const auto root = env.config() / "nythera/files";
+    TEST_CHECK(fs::create_directories(root));
+    const auto path = root / "config.toml";
+    const auto included = env.work() / "shortcuts.toml";
+    write(path, std::format("[include]\nfiles = ['{}']\n[files]\nreadline_shortcuts = true\n", included.string()));
+    write(included, "# Keep shortcut notes\n[files.shortcuts]\nredo = ['F7', 'Ctrl+y']\n");
+    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    FileManagerSettings settings(shell);
+    FileManagerSettings second(shell);
+    const auto resolve = [](const FileManagerSettings& prefs, std::string_view spec) -> std::string {
+      const auto key = keys::parseChord(spec);
+      TEST_CHECK(key);
+      const auto* action = keys::resolve(prefs.shortcutActions(), prefs.shortcutOverrides(), *key);
+      return action ? action->id : "";
+    };
+    const auto key = [](std::string_view spec) { return keys::parseChord(spec).value(); };
+
+    std::set<std::string> ids;
+    for (const auto& action : keys::builtins()) {
+      TEST_CHECK(ids.insert(action.id).second);
+      for (const auto& binding : action.defaults) {
+        if (binding) {
+          const auto* resolved = keys::resolve(keys::builtins(), {}, *binding);
+          TEST_CHECK(resolved && resolved->id == action.id);
+        }
+      }
+    }
+    TEST_CHECK(resolve(settings, "Ctrl+Comma") == "preferences");
+    TEST_CHECK(resolve(settings, "Ctrl+ISO_Left_Tab") == "previous-tab");
+    TEST_CHECK(resolve(settings, "Ctrl+KP_Page_Down") == "next-tab");
+    TEST_CHECK(resolve(settings, "Ctrl+equal") == "zoom-in");
+    TEST_CHECK(resolve(settings, "Ctrl+Shift+plus") == "zoom-in");
+    TEST_CHECK(resolve(settings, "Alt+KP_Enter") == "properties");
+    TEST_CHECK(resolve(settings, "Shift+KP_Delete") == "delete");
+    TEST_CHECK(resolve(settings, "F7") == "redo");
+    TEST_CHECK(resolve(settings, "Ctrl+y") == "redo");
+
+    const keys::Slot alternate{"redo", 1};
+    TEST_CHECK(!settings.setShortcut(alternate, key("Ctrl+z")));
+    TEST_CHECK(resolve(settings, "Ctrl+z") == "undo");
+    TEST_CHECK(settings.setShortcut(alternate, key("Ctrl+z"), true));
+    TEST_CHECK(resolve(settings, "Ctrl+z") == "redo");
+    TEST_CHECK(resolve(settings, "Ctrl+y").empty());
+    TEST_CHECK(read(included).contains("# Keep shortcut notes"));
+    TEST_CHECK(!toml::parse_file(path.string())["files"]["shortcuts"]);
+    TEST_CHECK(
+        toml::parse_file(included.string())["files"]["shortcuts"]["undo"][0].value_exact<std::string>() == std::string{}
+    );
+
+    drain(second);
+    TEST_CHECK(resolve(second, "Ctrl+z") == "redo");
+    TEST_CHECK(settings.setShortcut(alternate, std::nullopt));
+    TEST_CHECK(settings.resetShortcuts({}, "undo"));
+    TEST_CHECK(resolve(settings, "Ctrl+z") == "undo");
+    TEST_CHECK(settings.resetShortcuts("Edit & Selection"));
+    TEST_CHECK(resolve(settings, "Ctrl+y") == "redo");
+    TEST_CHECK(!settings.hasPreferenceKey({"files", "shortcuts"}));
+    TEST_CHECK(read(included).contains("# Keep shortcut notes"));
+    TEST_CHECK(settings.readlineShortcuts());
+
+    const std::string id = keys::customId("a-stage4b-id");
+    TEST_CHECK(settings.setCustomAction({
+        .id = "a-stage4b-id",
+        .name = "Mark Selection",
+        .command = "/usr/bin/true",
+        .contextMenu = false,
+        .toolsMenu = false,
+    }));
+    TEST_CHECK(settings.setShortcut({id, 0}, key("F7")));
+    TEST_CHECK(settings.setShortcut({"new-folder", 1}, key("F6")));
+    TEST_CHECK(settings.setShortcut({"find", 0}, std::nullopt));
+    TEST_CHECK(resolve(settings, "F7") == id && resolve(settings, "F6") == "new-folder");
+    auto renamed = settings.customAction("a-stage4b-id").value();
+    renamed.name = "Renamed Action";
+    TEST_CHECK(settings.setCustomAction(renamed));
+    TEST_CHECK(resolve(settings, "F7") == id);
+    TEST_CHECK(settings.removeCustomAction("a-stage4b-id"));
+    TEST_CHECK(settings.shortcutOverrides().contains(id));
+
+    const auto exported = env.work() / "profile.toml";
+    std::string error;
+    TEST_CHECK(settings.exportShortcuts(exported, error));
+    TEST_CHECK(!read(exported).contains("command"));
+    const auto saved = settings.shortcutOverrides();
+    TEST_CHECK(settings.resetShortcuts({}));
+    TEST_CHECK(settings.shortcutOverrides().empty() && resolve(settings, "Ctrl+f") == "find");
+    TEST_CHECK(settings.importShortcuts(exported));
+    TEST_CHECK(settings.shortcutOverrides() == saved);
+    TEST_CHECK(settings.setCustomAction(renamed));
+    TEST_CHECK(resolve(settings, "F7") == id);
+
+    const auto malformed = env.work() / "invalid-profile.toml";
+    write(malformed, "version = 1\n[shortcuts]\nredo = ['Ctrl+z', '']\n");
+    TEST_CHECK(!settings.importShortcuts(malformed));
+    TEST_CHECK(settings.shortcutOverrides() == saved);
+    write(included, "[files.shortcuts]\nredo = ['Ctrl+z', '']\n");
+    drain(settings);
+    TEST_CHECK(settings.shortcutOverrides() == saved);
+    TEST_CHECK(resolve(settings, "Ctrl+z") == "undo");
+    write(included, "[files.shortcuts]\nredo = ['F3', '']\n");
+    drain(settings);
+    TEST_CHECK(resolve(settings, "F3") == "redo");
+    TEST_CHECK(settings.resetKeys(categoryResettableKeys(SettingsCategory::Shortcuts)));
+    TEST_CHECK(!settings.readlineShortcuts() && settings.shortcutOverrides().empty());
+
+    // Concurrent edits to the same action must leave the newer slot untouched.
+    drain(second);
+    TEST_CHECK(settings.setShortcut({"redo", 0}, key("F7")));
+    TEST_CHECK(!second.setShortcut({"redo", 1}, key("F6")));
+    TEST_CHECK(resolve(second, "F7") == "redo" && resolve(second, "F6").empty());
+    TEST_CHECK(second.setShortcut({"redo", 1}, key("F6")));
+    TEST_CHECK(resolve(second, "F6") == "redo");
+    const auto noBindings = env.work() / "defaults.toml";
+    TEST_CHECK(settings.resetShortcuts({}));
+    TEST_CHECK(settings.exportShortcuts(noBindings, error));
+    TEST_CHECK(second.reload() && second.importShortcuts(noBindings));
+    TEST_CHECK(second.shortcutOverrides().empty());
   }
 
   void validatesWholeCandidate() {
@@ -644,6 +769,21 @@ namespace {
     checkReset({"files", "custom_actions"});
     TEST_CHECK(!reopened.customAction(action.id));
 
+    for (const auto& menu : context_menus::menuInfos) {
+      auto layout = context_menus::defaults(menu.menu, {});
+      layout.front().shown = false;
+      TEST_CHECK(settings.saveContextMenuLayout(menu.menu, layout));
+      TEST_CHECK(reopened.reload() && reopened.contextMenuLayout(menu.menu) == layout);
+      checkReset({"files", menu.key});
+      TEST_CHECK(reopened.contextMenuLayout(menu.menu).empty());
+    }
+
+    const auto refreshChord = shortcuts::parseChord("F7");
+    TEST_CHECK(settings.setShortcut({"refresh", 0}, refreshChord));
+    TEST_CHECK(reopened.reload() && reopened.shortcutOverrides().at("refresh")[0] == refreshChord);
+    checkReset({"files", "shortcuts"});
+    TEST_CHECK(reopened.shortcutOverrides().empty());
+
     for (const auto& path : allResettablePreferenceKeys())
       TEST_CHECK(std::ranges::contains(tested, path));
 
@@ -931,6 +1071,7 @@ int main() {
   return nythera::test::runTest([] {
     separationAndInheritance();
     includesAndLiveUpdates();
+    shortcutProfiles();
     validatesWholeCandidate();
     stage2PreferenceRoundTrips();
     shellObservesValidatedPreferenceWrites();

@@ -809,6 +809,148 @@ public:
     TEST_CHECK(settings.undoHistoryLimit() == kDefaultUndoHistoryLimit);
   }
 
+  static void runShortcutEditorTest() {
+    const nythera::test::ScopedTestEnv env({.prefix = "files-shortcut-editor", .setXdgDirs = true});
+    constexpr std::array actions{KeybindAction::Validate, KeybindAction::TabNext, KeybindAction::TabPrevious};
+    for (auto action : actions)
+      KeybindMatcher::setMatcher(action, [](std::uint32_t, std::uint32_t) { return false; });
+    const auto resetMatchers = nythera::test::makeScopeExit([&] {
+      for (auto action : actions)
+        KeybindMatcher::setMatcher(action, {});
+    });
+    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    FileManagerSettings settings(shell);
+    FilesRuntimeState runtimeState;
+    WaylandConnection wayland;
+    RenderContext renderContext;
+    StubRenderer renderer;
+    int saves = 0;
+    SettingsWindow win(
+        wayland, renderContext, shell, settings, runtimeState,
+        {.onPreferencesChanged = [&](const toml::table&) { ++saves; }}
+    );
+    win.selectCategory(SettingsCategory::Shortcuts);
+    win.buildSceneForTesting(renderer, 860, 620);
+
+    const auto findArea = [&](std::string_view key) -> InputArea* {
+      std::vector<const InputArea*> areas;
+      collectNodes(win.m_contentScroll, areas);
+      const auto found = std::ranges::find_if(areas, [&](const auto* item) { return item->tabFocusKey() == key; });
+      return found == areas.end() ? nullptr : const_cast<InputArea*>(*found);
+    };
+    const auto area = [&](std::string_view key) -> InputArea* {
+      auto* found = findArea(key);
+      TEST_CHECK(found != nullptr);
+      return found;
+    };
+    const auto heading = [&](std::string_view title) -> const Node& {
+      std::vector<const Label*> labels;
+      collectNodes(win.m_contentScroll, labels);
+      const auto found = std::ranges::find_if(labels, [&](const auto* item) { return item->text() == title; });
+      TEST_CHECK(found != labels.end());
+      return *(*found)->parent();
+    };
+    const auto xPosition = [](const Node& node) {
+      float x = 0.0F, y = 0.0F;
+      Node::absolutePosition(&node, x, y);
+      return x;
+    };
+    const auto activate = [&](std::string_view label) {
+      std::vector<const Button*> buttons;
+      collectNodes(win.m_contentScroll, buttons);
+      const auto found = std::ranges::find_if(buttons, [&](const auto* item) {
+        return item->label() && item->label()->text() == label;
+      });
+      TEST_CHECK(found != buttons.end());
+      (*found)->inputArea()->dispatchKey(XKB_KEY_space, ' ', 0, true);
+    };
+
+    TEST_CHECK(!win.m_shortcutEditor.expanded["Files"]);
+    activate("Files");
+    TEST_CHECK(win.m_shortcutEditor.expanded["Files"]);
+    activate("Files");
+    TEST_CHECK(!win.m_shortcutEditor.expanded["Files"]);
+
+    TEST_CHECK(findArea("shortcut-category-reset-Files") == nullptr);
+    TEST_CHECK(findArea("shortcut-action-reset-new-folder") == nullptr);
+
+    activate("Files");
+    activate("View");
+    const auto checkColumns = [&](std::uint32_t width) {
+      win.buildSceneForTesting(renderer, width, 620);
+      const auto& primary = heading("Primary");
+      const auto& alternative = heading("Alternative");
+      const auto& headerRow = *alternative.parent();
+      const float rightEdge = xPosition(headerRow) + headerRow.width();
+      // Flex rounds column positions to whole pixels while keeping fractional widths.
+      TEST_CHECK(std::abs(xPosition(alternative) + alternative.width() - rightEdge) <= 0.5F);
+      for (const auto* id : {"new-folder", "refresh"}) {
+        const std::string prefix = std::string("shortcut-") + id;
+        const auto& primaryField = *area(prefix + "-0")->parent();
+        const auto& alternativeField = *area(prefix + "-1")->parent();
+        TEST_CHECK(std::abs(xPosition(primaryField) - xPosition(primary)) < 0.1F);
+        TEST_CHECK(std::abs(xPosition(alternativeField) - xPosition(alternative)) < 0.1F);
+        TEST_CHECK(std::abs(primaryField.width() - primary.width()) < 0.1F);
+        TEST_CHECK(std::abs(alternativeField.width() - alternative.width()) < 0.1F);
+      }
+    };
+    checkColumns(640);
+    checkColumns(860);
+
+    auto* query = area("shortcut-search");
+    win.m_input.setFocus(query);
+    for (const char value : std::string_view("new folder"))
+      win.handleKeyboard(
+          {.sym = static_cast<std::uint32_t>(value), .utf32 = static_cast<std::uint32_t>(value), .pressed = true}
+      );
+    TEST_CHECK(win.m_shortcutEditor.query == "new folder");
+
+    auto* alternate = area("shortcut-new-folder-1");
+    win.m_input.setFocus(alternate);
+    alternate->dispatchPress(3.0F, 3.0F, BTN_LEFT, true);
+    TEST_CHECK(alternate->capturesAllKeys());
+    win.handleKeyboard({.sym = XKB_KEY_F5, .pressed = true, .preedit = true});
+    TEST_CHECK(!win.m_shortcutEditor.pending);
+    win.handleKeyboard({.sym = XKB_KEY_F5, .pressed = true});
+    TEST_CHECK(win.m_shortcutEditor.pending && saves == 0);
+    win.buildSceneForTesting(renderer, 860, 620);
+    activate("Reassign");
+    TEST_CHECK(saves == 1 && !win.m_shortcutEditor.pending);
+    TEST_CHECK(settings.shortcutOverrides().at("new-folder")[1] == (KeyChord{XKB_KEY_F5, 0}));
+    TEST_CHECK(!settings.shortcutOverrides().at("refresh")[0]);
+
+    win.buildSceneForTesting(renderer, 860, 620);
+    TEST_CHECK(findArea("shortcut-category-reset-Files") != nullptr);
+    TEST_CHECK(findArea("shortcut-action-reset-new-folder") != nullptr);
+    auto* clear = area("shortcut-clear-new-folder-1");
+    auto* field = area("shortcut-new-folder-1")->parent();
+    const auto* clearButton = clear->parent();
+    TEST_CHECK(clearButton->parent() == field);
+    TEST_CHECK(clearButton->x() >= 0.0F && clearButton->x() + clearButton->width() <= field->width());
+    TEST_CHECK(
+        Node::hitTest(
+            field, field->x() + clearButton->x() + clearButton->width() * 0.5F,
+            field->y() + clearButton->y() + clearButton->height() * 0.5F
+        )
+        == clear
+    );
+    clear->dispatchKey(XKB_KEY_space, ' ', 0, true);
+    TEST_CHECK(saves == 2 && !settings.shortcutOverrides().contains("new-folder"));
+
+    win.m_shortcutEditor.query.clear();
+    win.buildSceneForTesting(renderer, 860, 620);
+    TEST_CHECK(findArea("shortcut-category-reset-Files") == nullptr);
+    TEST_CHECK(findArea("shortcut-action-reset-new-folder") == nullptr);
+    TEST_CHECK(findArea("shortcut-clear-new-folder-1") == nullptr);
+    area("shortcut-category-reset-View")->dispatchKey(XKB_KEY_space, ' ', 0, true);
+    TEST_CHECK(saves == 3 && settings.shortcutOverrides().empty());
+
+    TEST_CHECK(settings.setShortcut({"new-folder", 1}, KeyChord{XKB_KEY_F6, 0}));
+    win.buildSceneForTesting(renderer, 860, 620);
+    area("shortcut-action-reset-new-folder")->dispatchKey(XKB_KEY_space, ' ', 0, true);
+    TEST_CHECK(saves == 4 && settings.shortcutOverrides().empty());
+  }
+
   static void runHelpMenuRetentionTest() {
     const auto helpEntries = HelpDialogController::menuEntries();
     TEST_CHECK(helpEntries.size() == 6);
@@ -828,5 +970,5 @@ int main() {
   FileManagerTestAccess::runLiveFolderWidthTest();
   FileManagerTestAccess::runStage3BFilesAndFoldersPageTest();
   FileManagerTestAccess::runHelpMenuRetentionTest();
-  return 0;
+  return nythera::test::runTest(FileManagerTestAccess::runShortcutEditorTest);
 }

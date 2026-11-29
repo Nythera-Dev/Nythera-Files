@@ -6,7 +6,9 @@
 #include "config/schema/declarative_schema.h"
 #include "core/files/directory_scanner.h"
 #include "core/files/file_display_format.h"
+#include "filemanager/application_shortcuts.h"
 #include "filemanager/configuration_notice.h"
+#include "filemanager/context_menu_layout.h"
 #include "filemanager/custom_actions.h"
 #include "filemanager/file_columns.h"
 #include "filemanager/fzf_search.h"
@@ -110,6 +112,12 @@ namespace filemanager {
     void setSearchReloadCallback(std::function<void(const SearchSettings&)> callback) {
       m_onSearchReload = std::move(callback);
     }
+    [[nodiscard]] const std::vector<shortcuts::Definition>& shortcutActions() const { return m_shortcutActions; }
+    [[nodiscard]] const shortcuts::Overrides& shortcutOverrides() const { return m_shortcutOverrides; }
+    bool setShortcut(const shortcuts::Slot& slot, std::optional<KeyChord> chord, bool reassign = false);
+    bool resetShortcuts(std::string_view category, std::string_view id = {});
+    bool importShortcuts(const std::filesystem::path& path);
+    bool exportShortcuts(const std::filesystem::path& path, std::string& error) const;
     [[nodiscard]] bool readlineShortcuts() const;
     [[nodiscard]] std::optional<bool> readlineShortcutsOverride() const;
     [[nodiscard]] bool setReadlineShortcuts(std::optional<bool> enabled);
@@ -207,6 +215,10 @@ namespace filemanager {
     [[nodiscard]] std::vector<CustomAction> customActions() const;
     bool setCustomAction(const CustomAction& action);
     bool removeCustomAction(std::string_view id);
+
+    [[nodiscard]] context_menus::Layout contextMenuLayout(context_menus::Menu menu) const;
+    bool saveContextMenuLayout(context_menus::Menu menu, const context_menus::Layout& layout);
+    bool resetContextMenuLayout(context_menus::Menu menu);
 
     [[nodiscard]] bool avoidRedundantExtractionFolders() const;
     bool setAvoidRedundantExtractionFolders(bool enabled);
@@ -329,7 +341,8 @@ namespace filemanager {
 
   private:
     using Change = std::pair<nythera::config::ConfigKeyPath, std::optional<std::string>>;
-    bool save(std::vector<Change> changes);
+    bool save(std::vector<Change> changes, bool checkShortcutSnapshot = false);
+    bool saveShortcutOverrides(const shortcuts::Overrides& next);
     void recordSelfWrite(const std::filesystem::path& path, std::string content);
     bool reloadSearchSettings();
     [[nodiscard]] std::filesystem::path searchSettingsPath() const;
@@ -339,6 +352,8 @@ namespace filemanager {
     const ConfigService& m_shellConfig;
     const std::filesystem::path m_configDir;
     toml::table m_preferences;
+    std::vector<shortcuts::Definition> m_shortcutActions = shortcuts::builtins();
+    shortcuts::Overrides m_shortcutOverrides;
     nythera::config::ConfigSourceMap m_sources;
     SearchSettings m_searchSettings;
     std::function<void(const SearchSettings&)> m_onSearchReload;

@@ -144,6 +144,9 @@ namespace filemanager {
     bool handleKeyboard(const KeyboardEvent& event);
 
     void activateEntry(const ContextMenuControlEntry& entry);
+    void activateShortcut(const shortcuts::Definition& shortcut);
+    void activatePlaceShortcut(int id, const Place* target);
+    void applyShortcutLabels(std::vector<ContextMenuControlEntry>& entries) const;
 
     void syncResponsiveMenuBar(int surfaceWidth);
     void toggleMenuBarVisibility();
@@ -183,13 +186,16 @@ namespace filemanager {
 
   private:
     void openMainContextMenu(ContextMenuPopupRequest request, bool highlightOnOpen, bool preferSurfaceOutput);
-    bool dispatchSearchAndArchiveAction(const ContextMenuControlEntry& entry);
+    [[nodiscard]] std::vector<ContextMenuControlEntry>
+    itemContextMenuEntries(std::size_t index, bool applyLayout = true);
+    [[nodiscard]] std::vector<ContextMenuControlEntry> emptyContextMenuEntries(bool applyLayout = true) const;
     void appendCustomActions(std::vector<ContextMenuControlEntry>& entries, custom_actions::Placement placement);
     bool dispatchCustomAction(int id);
+    bool dispatchSearchAndArchiveAction(const ContextMenuControlEntry& entry);
     bool dispatchToolsAndAdminAction(const ContextMenuControlEntry& entry);
     bool dispatchFileAndLaunchAction(const ContextMenuControlEntry& entry);
     bool dispatchTabAndPreviewAction(const ContextMenuControlEntry& entry);
-    bool dispatchPlacesAction(const ContextMenuControlEntry& entry);
+    bool dispatchPlacesAction(const ContextMenuControlEntry& entry, const Place* target);
     bool dispatchSelectionAndClipboardAction(const ContextMenuControlEntry& entry);
     bool dispatchFileMutationAction(const ContextMenuControlEntry& entry);
     bool dispatchViewAndSortAction(const ContextMenuControlEntry& entry);

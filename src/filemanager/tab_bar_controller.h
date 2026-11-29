@@ -28,6 +28,7 @@ class Separator;
 class WaylandConnection;
 
 namespace filemanager {
+  class FileManagerSettings;
 
   class TabBarController {
   public:
@@ -46,8 +47,8 @@ namespace filemanager {
     };
 
     TabBarController(
-        TabManager& tabs, AnimationManager& animations, InputDispatcher& dispatcher, WaylandConnection& wayland,
-        Callbacks callbacks
+        TabManager& tabs, const FileManagerSettings& settings, AnimationManager& animations,
+        InputDispatcher& dispatcher, WaylandConnection& wayland, Callbacks callbacks
     );
     ~TabBarController();
 
@@ -95,6 +96,7 @@ namespace filemanager {
     [[nodiscard]] std::optional<std::size_t> computeDropInsertionIndex(float sceneX) const;
 
     TabManager& m_tabs;
+    const FileManagerSettings& m_settings;
     AnimationManager& m_animations;
     InputDispatcher& m_dispatcher;
     WaylandConnection& m_wayland;

@@ -155,6 +155,8 @@ Recent activity is stored separately in `$XDG_STATE_HOME/nythera/files/recent_ac
 
 Files & Folders contains Configure View for global defaults and for individual folders. Standard folder entries follow the configured XDG user directories. When an XDG entry points to Home or is absent, Files recognises a conventional home symlink that resolves to a separate directory. Linked standard folders use the same override through the link and its target. Custom entries match one absolute folder path. Unspecified folder fields inherit the global values, and each view has separate list and grid scales. **Automatically save folder views** is enabled by default and saves in-place changes to the current folder. If you turn it off, use **View → Save Folder View** to keep those changes. Use **Configure** beside a folder to open its Configure View window. The active folder’s editor shows the latest column widths even when they are temporary. **View → Reset Folder View** removes the saved override and restores the inherited view.
 
+**Integrations → Context Menus** has separate editors for file, folder, empty-area, Places and tab menus. Drag rows to reorder them, toggle actions to change their visibility, and add or remove separators. Context-menu custom actions appear in the file or folder editor according to their configured selection types. Use **Restore Defaults**, then **Save**, to reset a single menu. Saved layouts apply when a menu is next opened, and each action still follows the rules of the current selection and location.
+
 In `config.toml`:
 
 ```toml
@@ -179,6 +181,20 @@ Files loads TOML files in its config directory in filename order. The `files` ar
 GUI changes edit the winning definition or use the owning table's file for a new setting. New tables use the corresponding primary file. To restore a default manually, remove every definition of the setting. Invalid edits leave the last valid configuration active. Saved Places can use an optional nonnegative `order` value to retain their insertion order when there is no explicit sidebar ordering.
 
 Existing installations need their legacy Files preferences and runtime geometry transferred from the shared state file before switching to this layout. The new runtime leaves the old state file in place.
+
+## Application shortcuts
+
+Open **Settings → Shortcuts** to search actions by name or binding, expand a category, and record a primary or alternative key. Settings saves changes immediately, and **Help → Keyboard Shortcuts** shows the effective bindings when opened. Reassigning a key clears the conflicting slot in the same save. If a default is currently assigned elsewhere, clear that assignment before restoring the individual action or category. **Restore All Shortcuts** restores application bindings and leaves the Readline preference as set.
+
+Files stores changed actions under `[files.shortcuts]`, using the stable action ID and two string slots. An empty string clears a slot. Omit an action to use its defaults. For example:
+
+```toml
+[files.shortcuts]
+refresh = ["F7", "Ctrl+r"]
+"custom:archive-selected" = ["Ctrl+Shift+j", ""]
+```
+
+Export writes a versioned TOML profile containing shortcut overrides. Import replaces the current overrides in a single validated save. A custom action binding uses the persistent custom action ID and becomes available when the corresponding action exists in Files. Profiles carry key assignments only. Text editing and focus navigation keep their existing handling. The shared recorder accepts Ctrl, Alt and Shift combinations. Files can detect conflicts between application bindings. Compositor-reserved combinations may never reach the recorder.
 
 ## Templates and custom actions
 

@@ -508,6 +508,31 @@
           "value_type": {"type": "string"},
           "category": "integrations"
         },
+        "context_menu_file": {
+          "type": "string_array",
+          "default": [],
+          "category": "integrations"
+        },
+        "context_menu_folder": {
+          "type": "string_array",
+          "default": [],
+          "category": "integrations"
+        },
+        "context_menu_empty": {
+          "type": "string_array",
+          "default": [],
+          "category": "integrations"
+        },
+        "context_menu_places": {
+          "type": "string_array",
+          "default": [],
+          "category": "integrations"
+        },
+        "context_menu_tab": {
+          "type": "string_array",
+          "default": [],
+          "category": "integrations"
+        },
         "custom_actions": {
           "type": "table_map",
           "key_rule": "non_empty",
@@ -532,6 +557,12 @@
           "type": "bool",
           "default": true,
           "category": "integrations"
+        },
+        "shortcuts": {
+          "type": "table_map",
+          "key_rule": "non_empty",
+          "value_type": {"type": "string_array"},
+          "category": "shortcuts"
         },
         "readline_shortcuts": {
           "type": "bool",

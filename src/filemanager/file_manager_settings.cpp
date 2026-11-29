@@ -1,6 +1,7 @@
 #include "filemanager/file_manager_settings.h"
 
 #include "config/application_paths.h"
+#include "config/atomic_file.h"
 #include "config/config_service.h"
 #include "config/schema/declarative_schema.h"
 #include "config/toml_persistence.h"
@@ -80,6 +81,54 @@ namespace filemanager {
       return equal(&value, &defaultValue);
     }
 
+    constexpr std::string_view kShortcutKey = "shortcuts";
+
+    std::vector<std::string> encodeBindings(const shortcuts::Bindings& bindings) {
+      return {bindings[0] ? keyChordToString(*bindings[0]) : "", bindings[1] ? keyChordToString(*bindings[1]) : ""};
+    }
+
+    // Dormant custom IDs can travel with a profile before the custom actions are installed.
+    std::optional<std::pair<std::string, std::string>>
+    decodeShortcuts(const toml::table& table, shortcuts::Overrides& overrides) {
+      auto actions = shortcuts::builtins();
+      for (const auto& [key, value] : table) {
+        const std::string id(key.str());
+        const bool custom = id.starts_with(shortcuts::kCustomPrefix) && id.size() > shortcuts::kCustomPrefix.size();
+        if (custom)
+          actions.push_back({id, id, "Custom Actions", shortcuts::Route::Custom, 0, {}});
+        else if (std::ranges::find(actions, id, &shortcuts::Definition::id) == actions.end())
+          return std::pair{id, "Unknown shortcut action " + id};
+        const auto* slots = value.as_array();
+        shortcuts::Bindings bindings;
+        if (!slots || slots->size() != bindings.size())
+          return std::pair{id, "Shortcut " + id + " requires two binding slots"};
+        for (std::size_t i = 0; i < bindings.size(); ++i) {
+          const auto name = (*slots)[i].value_exact<std::string_view>();
+          if (name && !name->empty())
+            bindings[i] = shortcuts::parseChord(*name);
+          if (!name || (!name->empty() && !bindings[i]))
+            return std::pair{id, "Invalid key combination for " + id};
+        }
+        overrides.emplace(id, bindings);
+      }
+      for (const auto& action : actions) {
+        const auto& bindings = shortcuts::effective(action, overrides);
+        for (std::size_t i = 0; i < bindings.size(); ++i) {
+          if (!bindings[i])
+            continue;
+          auto conflicts = shortcuts::conflicts(actions, overrides, {action.id, i}, *bindings[i]);
+          if (!conflicts.empty()) {
+            const auto& other = conflicts.front().id;
+            return std::pair{
+                overrides.contains(action.id) ? action.id : other,
+                std::format("{} is assigned to {} and {}", keyChordDisplayLabel(*bindings[i]), action.id, other)
+            };
+          }
+        }
+      }
+      return std::nullopt;
+    }
+
     std::optional<PanelTransparencyMode> transparency(toml::node_view<const toml::node> node) {
       const auto name = node.value_exact<std::string_view>();
       for (const auto& option : kPanelTransparencyModes) {
@@ -108,7 +157,17 @@ namespace filemanager {
         .displayName = "Nythera Files",
         .requireSchema = true,
     });
-    return validator(loaded);
+    if (auto error = validator(loaded))
+      return error;
+    const auto* table = loaded.config.merged["files"][kShortcutKey].as_table();
+    shortcuts::Overrides overrides;
+    if (table) {
+      if (auto error = decodeShortcuts(*table, overrides)) {
+        const auto* source = loaded.sources.winner({"files", std::string(kShortcutKey), error->first});
+        return ConfigurationProblem{source ? source->origin : schema::SourceOrigin{}, std::move(error->second)};
+      }
+    }
+    return std::nullopt;
   }
 
   FileManagerSettings::FileManagerSettings(const ConfigService& shellConfig)
@@ -136,6 +195,113 @@ namespace filemanager {
       });
     }
     reload();
+  }
+
+  bool FileManagerSettings::saveShortcutOverrides(const shortcuts::Overrides& next) {
+    std::vector<Change> changes;
+    for (const auto& [id, bindings] : next) {
+      if (const auto before = m_shortcutOverrides.find(id);
+          before != m_shortcutOverrides.end() && before->second == bindings)
+        continue;
+      changes.emplace_back(ConfigKeyPath{"files", "shortcuts", id}, arrayLiteral(encodeBindings(bindings)));
+    }
+    for (const auto& [id, _] : m_shortcutOverrides)
+      if (!next.contains(id))
+        changes.emplace_back(ConfigKeyPath{"files", "shortcuts", id}, std::nullopt);
+    return save(std::move(changes), true);
+  }
+
+  bool FileManagerSettings::setShortcut(const shortcuts::Slot& slot, std::optional<KeyChord> chord, bool reassign) {
+    const auto& actions = m_shortcutActions;
+    const auto action = std::ranges::find(actions, slot.id, &shortcuts::Definition::id);
+    if (action == actions.end() || slot.index >= action->defaults.size() || (chord && !shortcuts::valid(*chord))) {
+      m_lastSaveError = "This shortcut cannot be assigned";
+      return false;
+    }
+    auto next = m_shortcutOverrides;
+    auto set = [&](const shortcuts::Definition& definition, std::size_t index, std::optional<KeyChord> value) {
+      auto bindings = shortcuts::effective(definition, next);
+      bindings[index] = value;
+      if (bindings == definition.defaults)
+        next.erase(definition.id);
+      else
+        next.insert_or_assign(definition.id, bindings);
+    };
+    if (chord) {
+      chord = shortcuts::normalize(*chord);
+      const auto conflicts = shortcuts::conflicts(actions, next, slot, *chord);
+      if (!conflicts.empty() && !reassign) {
+        m_lastSaveError = "This key combination already has an assignment";
+        return false;
+      }
+      for (const auto& conflict : conflicts)
+        set(*std::ranges::find(actions, conflict.id, &shortcuts::Definition::id), conflict.index, std::nullopt);
+    }
+    set(*action, slot.index, chord);
+    return saveShortcutOverrides(next);
+  }
+
+  bool FileManagerSettings::resetShortcuts(std::string_view category, std::string_view id) {
+    if (category.empty() && id.empty())
+      return reset({"files", "shortcuts"});
+    auto next = m_shortcutOverrides;
+    for (const auto& action : m_shortcutActions) {
+      if ((!id.empty() && action.id == id) || (id.empty() && action.category == category))
+        next.erase(action.id);
+    }
+    for (const auto& action : m_shortcutActions) {
+      if ((!id.empty() && action.id != id) || (id.empty() && action.category != category))
+        continue;
+      for (std::size_t i = 0; i < action.defaults.size(); ++i) {
+        if (!action.defaults[i])
+          continue;
+        for (const auto& other : shortcuts::conflicts(m_shortcutActions, next, {action.id, i}, *action.defaults[i])) {
+          m_lastSaveError = std::format(
+              "Clear the {} assignment for {} before restoring this default", keyChordDisplayLabel(*action.defaults[i]),
+              other.id
+          );
+          return false;
+        }
+      }
+    }
+    return saveShortcutOverrides(next);
+  }
+
+  bool FileManagerSettings::importShortcuts(const fs::path& path) {
+    try {
+      const auto profile = toml::parse_file(path.string());
+      const auto* table = profile[kShortcutKey].as_table();
+      if (!table || profile.size() != 2 || profile["version"].value_exact<std::int64_t>() != 1) {
+        m_lastSaveError = "Expected a Nythera Files shortcut profile (version 1)";
+        return false;
+      }
+      shortcuts::Overrides next;
+      if (auto error = decodeShortcuts(*table, next)) {
+        m_lastSaveError = std::move(error->second);
+        return false;
+      }
+      for (const auto& action : m_shortcutActions)
+        if (shortcuts::effective(action, next) == action.defaults)
+          next.erase(action.id);
+      return saveShortcutOverrides(next);
+    } catch (const toml::parse_error& error) {
+      m_lastSaveError = std::string(error.description());
+      return false;
+    }
+  }
+
+  bool FileManagerSettings::exportShortcuts(const fs::path& path, std::string& error) const {
+    toml::table table;
+    for (const auto& [id, bindings] : m_shortcutOverrides) {
+      const auto names = encodeBindings(bindings);
+      table.insert(id, toml::array{names[0], names[1]});
+    }
+    std::ostringstream content;
+    content << toml::table{{"version", 1}, {std::string(kShortcutKey), std::move(table)}} << '\n';
+    if (writeTextFileAtomic(path, content.str()))
+      return true;
+    error = "Unable to write the shortcut profile";
+    return false;
   }
 
   bool FileManagerSettings::readlineShortcuts() const {
@@ -177,7 +343,7 @@ namespace filemanager {
     if (path == ConfigKeyPath{"files", "file_associations"})
       return hasFileAssociations();
     const auto* value = find(m_preferences, path);
-    if (path == ConfigKeyPath{"files", "custom_actions"})
+    if (path == ConfigKeyPath{"files", "custom_actions"} || path == ConfigKeyPath{"files", "shortcuts"})
       return value && value->as_table() && !value->as_table()->empty();
     if (path.size() >= 2 && path[0] == "files" && path[1] == "folder_views") {
       const auto* table = value ? value->as_table() : nullptr;
@@ -219,6 +385,31 @@ namespace filemanager {
     if (loaded.config.merged == m_preferences)
       return;
     auto previous = std::exchange(m_preferences, std::move(loaded.config.merged));
+    const bool shortcutsChanged =
+        !equal(find(previous, {"files", "shortcuts"}), find(m_preferences, {"files", "shortcuts"}));
+    if (shortcutsChanged) {
+      m_shortcutOverrides.clear();
+      if (const auto* table = m_preferences["files"][kShortcutKey].as_table())
+        (void)decodeShortcuts(*table, m_shortcutOverrides);
+    }
+    if (shortcutsChanged
+        || !equal(find(previous, {"files", "custom_actions"}), find(m_preferences, {"files", "custom_actions"}))) {
+      m_shortcutActions = shortcuts::builtins();
+      for (const auto& action : customActions())
+        m_shortcutActions.push_back(
+            {shortcuts::customId(action.id), action.name, "Custom Actions", shortcuts::Route::Custom, 0, {}}
+        );
+      for (const auto& [id, _] : m_shortcutOverrides)
+        if (std::ranges::find(m_shortcutActions, id, &shortcuts::Definition::id) == m_shortcutActions.end())
+          m_shortcutActions.push_back(
+              {id,
+               "Unavailable action (" + id.substr(shortcuts::kCustomPrefix.size()) + ")",
+               "Custom Actions",
+               shortcuts::Route::Custom,
+               0,
+               {}}
+          );
+    }
     if (notify && m_onReload)
       m_onReload(previous);
   }
@@ -243,7 +434,7 @@ namespace filemanager {
     return ok && searchOk;
   }
 
-  bool FileManagerSettings::save(std::vector<Change> changes) {
+  bool FileManagerSettings::save(std::vector<Change> changes, bool checkShortcutSnapshot) {
     m_lastSaveError.clear();
     if (changes.empty())
       return true;
@@ -256,6 +447,13 @@ namespace filemanager {
       m_lastSaveError = error->origin.prefixed(error->message);
       kLog.warn("Cannot save Files configuration: {}", m_lastSaveError);
       reportProblem(std::move(*error));
+      return false;
+    }
+    const ConfigKeyPath shortcutPath{"files", "shortcuts"};
+    if (checkShortcutSnapshot && !equal(find(current.config.merged, shortcutPath), find(m_preferences, shortcutPath))) {
+      accept(std::move(current), true);
+      m_lastSaveError =
+          "Shortcuts changed in another window or configuration file. Review the latest bindings and try again.";
       return false;
     }
     const bool hadExternalChanges = current.config.merged != m_preferences;
@@ -272,7 +470,10 @@ namespace filemanager {
       // Remove fields before their table so the TOML editor can retain their comments.
       if (key.size() >= 2
           && key[0] == "files"
-          && (key[1] == "folder_views" || key[1] == "file_associations" || key[1] == "custom_actions")) {
+          && (key[1] == "folder_views"
+              || key[1] == "file_associations"
+              || key[1] == "custom_actions"
+              || key[1] == kShortcutKey)) {
         const auto* node = find(current.config.merged, key);
         if (const auto* table = node ? node->as_table() : nullptr) {
           for (const auto& [name, _] : *table) {
@@ -1004,6 +1205,20 @@ namespace filemanager {
     set("tools_menu", action.toolsMenu, previous.toolsMenu, defaults.toolsMenu);
     set("enabled", action.enabled, previous.enabled, defaults.enabled);
     return save(std::move(changes));
+  }
+
+  context_menus::Layout FileManagerSettings::contextMenuLayout(context_menus::Menu menu) const {
+    return context_menus::decode(readStrings(m_preferences["files"][context_menus::info(menu).key]));
+  }
+
+  bool FileManagerSettings::saveContextMenuLayout(context_menus::Menu menu, const context_menus::Layout& layout) {
+    if (layout.empty() || layout == context_menus::defaults(menu, customActions()))
+      return resetContextMenuLayout(menu);
+    return save({{{"files", context_menus::info(menu).key}, arrayLiteral(context_menus::encode(layout))}});
+  }
+
+  bool FileManagerSettings::resetContextMenuLayout(context_menus::Menu menu) {
+    return reset({"files", context_menus::info(menu).key});
   }
 
   bool FileManagerSettings::removeCustomAction(std::string_view id) {

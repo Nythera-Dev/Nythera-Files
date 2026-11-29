@@ -19,6 +19,7 @@
 #include <fstream>
 #include <linux/input-event-codes.h>
 #include <thread>
+#include <unistd.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace {
@@ -297,6 +298,50 @@ public:
     TEST_CHECK(session.enumerationGeneration() > enumeration);
     waitForDirectory(session);
 
+    // A settings edit applies without rebuilding either the window or keyboard hooks.
+    TEST_CHECK(manager.m_settings.setShortcut({"hidden", 1}, KeyChord{XKB_KEY_F6, 0}));
+    const bool hiddenBeforeAlternative = session.showHidden();
+    manager.handleWindowKeyEvent({.sym = XKB_KEY_F6, .pressed = true, .preedit = true});
+    TEST_CHECK(session.showHidden() == hiddenBeforeAlternative);
+    key(XKB_KEY_F6, 0, true);
+    TEST_CHECK(session.showHidden() == hiddenBeforeAlternative);
+    key(XKB_KEY_F6);
+    TEST_CHECK(session.showHidden() != hiddenBeforeAlternative);
+    waitForDirectory(session);
+    TEST_CHECK(manager.m_settings.setShortcut({"hidden", 0}, std::nullopt));
+    key(XKB_KEY_h, KeyMod::Ctrl);
+    TEST_CHECK(session.showHidden() != hiddenBeforeAlternative);
+    TEST_CHECK(manager.m_settings.resetShortcuts({}, "hidden"));
+
+    // Menu placement has no effect on shortcut dispatch. The action's own
+    // eligibility checks still apply, including pattern and enabled state.
+    filemanager::CustomAction action{
+        .id = "shortcut-test",
+        .name = "Test Selection",
+        .command = "/no-such-nythera-test-executable",
+        .pattern = "Alpha*",
+        .contextMenu = false,
+        .toolsMenu = false,
+    };
+    TEST_CHECK(manager.m_settings.setCustomAction(action));
+    TEST_CHECK(manager.m_settings.setShortcut({"custom:shortcut-test", 0}, KeyChord{XKB_KEY_F6, 0}));
+    const auto alpha = session.path() / "Alpha.txt";
+    const auto beta = session.path() / "Beta.txt";
+    manager.activeTab().selectSingle(beta);
+    manager.setStatus("unchanged");
+    key(XKB_KEY_F6);
+    TEST_CHECK(manager.m_statusMessage == "unchanged");
+    if (::getuid() != 0) {
+      manager.activeTab().selectSingle(alpha);
+      key(XKB_KEY_F6);
+      TEST_CHECK(manager.m_statusMessage == "The custom action executable could not be found.");
+    }
+    action.enabled = false;
+    TEST_CHECK(manager.m_settings.setCustomAction(action));
+    manager.setStatus("disabled");
+    key(XKB_KEY_F6);
+    TEST_CHECK(manager.m_statusMessage == "disabled");
+
     const auto firstTab = manager.m_tabs.activeTabId();
     key(XKB_KEY_t, KeyMod::Ctrl, true);
     TEST_CHECK(manager.m_tabs.count() == 1);
@@ -368,7 +413,8 @@ public:
 
   static void testProperties(FileManager& manager, const std::filesystem::path& file) {
     PropertiesWindow properties(
-        manager.m_wayland, manager.m_renderContext, manager.m_settings, manager.m_operations, [](std::string) {}
+        manager.m_wayland, manager.m_renderContext, manager.m_settings, manager.m_runtimeState, manager.m_operations,
+        [](std::string) {}
     );
     const auto key = [&](std::uint32_t sym, std::uint32_t mods = 0, bool repeat = false) {
       properties.handleKeyForRoot({.sym = sym, .modifiers = mods, .pressed = true, .repeat = repeat});

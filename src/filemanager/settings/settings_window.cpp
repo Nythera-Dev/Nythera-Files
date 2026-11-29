@@ -87,6 +87,7 @@ namespace filemanager {
         m_preferredHeight = saved->second;
       }
       m_modifiedOnly = false;
+      m_shortcutEditor = {};
     }
     m_confirmingPageReset = false;
     m_confirmingGlobalReset = false;
@@ -221,6 +222,7 @@ namespace filemanager {
   void SettingsWindow::selectCategory(SettingsCategory category) {
     if (m_selectedCategory == category)
       return;
+    m_shortcutEditor.pending.reset();
     m_selectedCategory = category;
     m_contentScrollState.offset = 0.0F;
     m_confirmingPageReset = false;
@@ -242,6 +244,7 @@ namespace filemanager {
       m_folderWindow->onPreferencesReloaded();
     if (m_suppressExternalReload)
       return;
+    m_shortcutEditor.pending.reset();
     m_confirmingPageReset = false;
     m_confirmingGlobalReset = false;
     requestRebuild();
@@ -439,6 +442,11 @@ namespace filemanager {
             [this, saveFromDialog](auto id) {
               if (m_callbacks.removeCustomAction)
                 m_callbacks.removeCustomAction(surface(), std::move(id), saveFromDialog);
+            },
+        .editContextMenu =
+            [this, saveFromDialog](context_menus::Menu menu) {
+              if (m_callbacks.editContextMenu)
+                m_callbacks.editContextMenu(surface(), menu, saveFromDialog);
             },
         .openTemplatesDirectory =
             [this] {
@@ -756,6 +764,8 @@ namespace filemanager {
     std::vector<std::pair<Flex*, Flex*>> cards;
     auto ctx = makePageContext();
     ctx.cards = &cards;
+    ctx.shortcutEditor = &m_shortcutEditor;
+    ctx.rebuild = [this] { requestRebuild(); };
     if (m_folder) {
       buildFolderViewEditor(*pageBody, ctx, *m_folder);
     } else {
@@ -885,10 +895,22 @@ namespace filemanager {
       m_dropdown->onKeyboardEvent(event);
       return;
     }
+    if (auto* area = m_input.focusedArea(); area && area->capturesAllKeys()) {
+      if (!event.repeat)
+        area->dispatchKey(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit);
+      if (m_surface)
+        m_surface->requestUpdate();
+      return;
+    }
     if (event.pressed
         && !event.repeat
         && event.sym == XKB_KEY_Escape
         && (event.modifiers & (KeyMod::Ctrl | KeyMod::Shift | KeyMod::Alt | KeyMod::Super)) == 0U) {
+      if (m_shortcutEditor.pending) {
+        m_shortcutEditor.pending.reset();
+        requestRebuild();
+        return;
+      }
       if (m_confirmingPageReset || m_confirmingGlobalReset) {
         m_confirmingPageReset = false;
         m_confirmingGlobalReset = false;

@@ -9,6 +9,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/checksum.h"
 #include "filemanager/dialogs/checksum_dialog.h"
+#include "filemanager/dialogs/context_menu_dialog_controller.h"
 #include "filemanager/dialogs/custom_action_dialog_controller.h"
 #include "filemanager/dialogs/custom_search_dialog_controller.h"
 #include "filemanager/dialogs/help_dialog.h"
@@ -295,6 +296,9 @@ private:
   void syncTooltipHover();
   void handleKeyboard(const KeyboardEvent& event);
   void handleWindowKeyEvent(const KeyboardEvent& event);
+  bool dispatchApplicationShortcut(
+      const filemanager::shortcuts::Definition& shortcut, const KeyboardEvent& event, bool gridFocused
+  );
   [[nodiscard]] const FileEntry* selectedPreviewEntry();
   void syncFilePreview(filemanager::FilePreview& preview, filemanager::PreviewMode mode, int side);
   void setPreviewMode(filemanager::PreviewMode mode);
@@ -443,6 +447,7 @@ private:
   };
   filemanager::IntegrationDialogController m_integrationDialogs{m_modalDialog, m_settings};
   filemanager::CustomActionDialogController m_customActionDialog{m_modalDialog, m_settings};
+  filemanager::ContextMenuDialogController m_contextMenuDialog{m_modalDialog, m_settings};
   filemanager::CustomSearchDialogController m_customSearches{
       m_wayland,
       m_renderContext,
@@ -496,6 +501,11 @@ private:
       {
           .mainSurface = [this] { return m_surface.get(); },
           .onStatus = [this](std::string text) { setStatus(std::move(text)); },
+          .shortcutActions =
+              [this] { return std::span<const filemanager::shortcuts::Definition>(m_settings.shortcutActions()); },
+          .shortcutOverrides = [this]() -> const filemanager::shortcuts::Overrides& {
+            return m_settings.shortcutOverrides();
+          },
       },
   };
   InputDispatcher m_dispatcher;

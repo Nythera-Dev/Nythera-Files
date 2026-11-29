@@ -1,5 +1,6 @@
 #pragma once
 
+#include "filemanager/application_shortcuts.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
 #include "ui/controls/context_menu.h"
 
@@ -36,13 +37,13 @@ namespace filemanager {
     static constexpr std::string_view kLicenceAssetPath = "LICENSE";
 
     struct ShortcutEntry {
-      std::string_view action;
-      std::string_view shortcut;
+      std::string action;
+      std::string shortcut;
     };
 
     struct ShortcutGroup {
       std::string_view title;
-      std::span<const ShortcutEntry> entries;
+      std::vector<ShortcutEntry> entries;
     };
 
     struct AboutInfo {
@@ -62,13 +63,15 @@ namespace filemanager {
       std::function<ToplevelSurface*()> mainSurface;
       std::function<void(std::string)> onStatus;
       std::function<bool(const std::string& url)> openUrl;
+      std::function<std::span<const shortcuts::Definition>()> shortcutActions;
+      std::function<const shortcuts::Overrides&()> shortcutOverrides;
     };
 
     HelpDialogController(ModalDialogHost& dialogHost, WaylandConnection& wayland, Callbacks callbacks);
     ~HelpDialogController();
 
     [[nodiscard]] static std::vector<ContextMenuControlEntry> menuEntries();
-    [[nodiscard]] static std::span<const ShortcutGroup> shortcutGroups() noexcept;
+    [[nodiscard]] std::vector<ShortcutGroup> shortcutGroups() const;
     [[nodiscard]] static AboutInfo aboutInfo();
 
     bool handleMenuAction(int menuId);

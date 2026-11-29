@@ -608,6 +608,7 @@ public:
 
     // 4. Keyboard Shortcuts dialog tree, scrolling, verified shortcuts, and theme updates.
     {
+      TEST_CHECK(manager.m_settings.setShortcut({"refresh", 0}, KeyChord{XKB_KEY_F7, 0}));
       auto& modal = manager.m_modalDialog;
       modal.m_title = "Keyboard Shortcuts";
       modal.m_message.clear();
@@ -625,7 +626,7 @@ public:
       TEST_CHECK(manager.m_helpDialog.m_shortcutsClose != nullptr);
       TEST_CHECK(manager.m_helpDialog.m_shortcutsClose->label() != nullptr);
       TEST_CHECK(manager.m_helpDialog.m_shortcutsClose->label()->text() == "Close");
-      TEST_CHECK(modal.m_cards.size() == filemanager::HelpDialogController::shortcutGroups().size());
+      TEST_CHECK(modal.m_cards.size() == manager.m_helpDialog.shortcutGroups().size());
 
       const auto* rootBg = backgroundRect(modal.m_root.get());
       TEST_CHECK(rootBg != nullptr);
@@ -637,7 +638,7 @@ public:
       collectLabelTexts(modal.m_root.get(), texts);
       TEST_CHECK(containsText(texts, "Keyboard Shortcuts"));
       TEST_CHECK(containsText(texts, "Close"));
-      for (const auto& group : filemanager::HelpDialogController::shortcutGroups()) {
+      for (const auto& group : manager.m_helpDialog.shortcutGroups()) {
         TEST_CHECK(containsText(texts, group.title));
         for (const auto& entry : group.entries) {
           TEST_CHECK(containsText(texts, entry.action));
@@ -645,10 +646,10 @@ public:
         }
       }
       TEST_CHECK(containsText(texts, "New Folder"));
-      TEST_CHECK(containsText(texts, "Ctrl+Shift+N"));
-      TEST_CHECK(containsText(texts, "F5 / Ctrl+R"));
+      TEST_CHECK(containsText(texts, "Ctrl + Shift + N"));
+      TEST_CHECK(containsText(texts, "F7 / Ctrl + R"));
       TEST_CHECK(containsText(texts, "Search Files and Folders"));
-      TEST_CHECK(containsText(texts, "Ctrl+F"));
+      TEST_CHECK(containsText(texts, "Ctrl + F"));
 
       // Constrain dialog height to verify ScrollView scrollability and keyboard scrolling.
       modal.m_root->setSize(540.0F, 320.0F);

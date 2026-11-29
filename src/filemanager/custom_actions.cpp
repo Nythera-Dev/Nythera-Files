@@ -75,7 +75,8 @@ namespace filemanager::custom_actions {
 
     bool matchesSelection(const CustomAction& action, Placement placement, std::span<const std::string> paths) {
       if (!action.enabled
-          || !(placement == Placement::Context ? action.contextMenu : action.toolsMenu)
+          || (placement == Placement::Context && !action.contextMenu)
+          || (placement == Placement::Tools && !action.toolsMenu)
           || paths.empty()
           || (paths.size() > 1 && !action.multiple))
         return false;

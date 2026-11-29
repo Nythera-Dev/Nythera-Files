@@ -1,6 +1,7 @@
 #include "filemanager/tab_bar_controller.h"
 
 #include "cursor-shape-v1-client-protocol.h"
+#include "filemanager/file_manager_settings.h"
 #include "filemanager/file_menu_controller.h"
 #include "filemanager/tab_presentation.h"
 #include "render/core/renderer.h"
@@ -51,10 +52,10 @@ namespace filemanager {
   } // namespace
 
   TabBarController::TabBarController(
-      TabManager& tabs, AnimationManager& animations, InputDispatcher& dispatcher, WaylandConnection& wayland,
-      Callbacks callbacks
+      TabManager& tabs, const FileManagerSettings& settings, AnimationManager& animations, InputDispatcher& dispatcher,
+      WaylandConnection& wayland, Callbacks callbacks
   )
-      : m_tabs(tabs), m_animations(animations), m_dispatcher(dispatcher), m_wayland(wayland),
+      : m_tabs(tabs), m_settings(settings), m_animations(animations), m_dispatcher(dispatcher), m_wayland(wayland),
         m_callbacks(std::move(callbacks)) {}
 
   TabBarController::~TabBarController() { detachUi(); }
@@ -628,10 +629,9 @@ namespace filemanager {
     const auto idx = m_tabs.indexOf(tabId);
     const bool canCloseOthers = count > 1 && idx.has_value();
     const bool canCloseRight = idx.has_value() && (*idx + 1 < count);
-    return {
+    std::vector<ContextMenuControlEntry> entries{
         {.id = menu_id::kTabContextNew,
          .label = "New Tab",
-         .shortcut = "Ctrl+T",
          .actionIconNames = {"tab-new-symbolic", "tab-new"},
          .actionGlyph = "plus"},
         {.id = menu_id::kTabContextDuplicate,
@@ -639,14 +639,12 @@ namespace filemanager {
          .enabled = idx.has_value(),
          .actionGlyph = "copy"},
         {.separator = true},
-        {.id = menu_id::kTabContextClose,
-         .label = "Close Tab",
-         .enabled = idx.has_value(),
-         .shortcut = "Ctrl+W",
-         .actionGlyph = "x"},
+        {.id = menu_id::kTabContextClose, .label = "Close Tab", .enabled = idx.has_value(), .actionGlyph = "x"},
         {.id = menu_id::kTabContextCloseOthers, .label = "Close Other Tabs", .enabled = canCloseOthers},
         {.id = menu_id::kTabContextCloseRight, .label = "Close Tabs to the Right", .enabled = canCloseRight},
     };
+    context_menus::apply(entries, m_settings.contextMenuLayout(context_menus::Menu::Tab));
+    return entries;
   }
 
   TabBarController::TabSlot* TabBarController::findSlot(TabId tabId) noexcept {

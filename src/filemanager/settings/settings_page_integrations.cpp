@@ -140,6 +140,14 @@ namespace filemanager {
           0.F, true
       );
     }
+
+    auto* menus = addPreferenceCard(parent, "Context Menus", "list", ctx.scale, ctx.cards);
+    for (const auto& menu : context_menus::menuInfos) {
+      preferenceRow(
+          *menus, ctx, menu.label, {}, {"files", menu.key},
+          outline("Edit Menu…", [edit = ctx.editContextMenu, menu = menu.menu] { edit(menu); })
+      );
+    }
   }
 
 } // namespace filemanager

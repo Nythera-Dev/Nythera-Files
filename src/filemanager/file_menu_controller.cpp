@@ -425,13 +425,11 @@ namespace filemanager {
     std::vector<ContextMenuControlEntry> entries{
         {.id = menu_id::kNewTab,
          .label = "New Tab",
-         .shortcut = "Ctrl+T",
          .actionIconNames = {"tab-new-symbolic", "tab-new"},
          .actionGlyph = "plus"},
         {.id = menu_id::kFileNewWindow,
          .label = "New Window",
          .enabled = !session.browsingTrash(),
-         .shortcut = "Ctrl+N",
          .actionIconNames = {"window-new-symbolic", "window-new"},
          .actionGlyph = "app-window"},
         newItemMenu(),
@@ -439,7 +437,6 @@ namespace filemanager {
         {.id = menu_id::kFileOpen,
          .label = "Open",
          .enabled = canOpenSelection,
-         .shortcut = "Enter",
          .actionIconNames = {"folder-open-symbolic", "folder-open"},
          .actionGlyph = "folder-open"},
         {.id = menu_id::kFileOpenInNewTab,
@@ -472,16 +469,12 @@ namespace filemanager {
              && !session.browsingTrash()
              && !selectedPaths.empty()
              && selectedEntry != session.entries().end(),
-         .shortcut = "Alt+Enter",
          .actionIconNames = {"document-properties-symbolic", "document-properties"},
          .actionGlyph = "file-info"},
         {.separator = true},
-        {.id = menu_id::kReopenClosedTab,
-         .label = "Reopen Closed Tab",
-         .enabled = m_tabs.canReopenClosedTab(),
-         .shortcut = "Ctrl+Shift+T"},
-        {.id = menu_id::kCloseTab, .label = "Close Tab", .shortcut = "Ctrl+W"},
-        {.id = menu_id::kQuit, .label = "Quit", .shortcut = "Ctrl+Q"},
+        {.id = menu_id::kReopenClosedTab, .label = "Reopen Closed Tab", .enabled = m_tabs.canReopenClosedTab()},
+        {.id = menu_id::kCloseTab, .label = "Close Tab"},
+        {.id = menu_id::kQuit, .label = "Quit"},
     };
     if (selectedPath
         && selectedPaths.size() == 1
@@ -524,30 +517,22 @@ namespace filemanager {
         {.id = menu_id::kUndo,
          .label = m_operations.undoLabel(),
          .enabled = canReplay && m_operations.canUndo(),
-         .shortcut = "Ctrl+Z",
          .actionGlyph = "arrow-back-up"},
         {.id = menu_id::kRedo,
          .label = m_operations.redoLabel(),
          .enabled = canReplay && m_operations.canRedo(),
-         .shortcut = "Ctrl+Shift+Z",
          .actionGlyph = "arrow-forward-up"},
         {.separator = true},
         {.id = menu_id::kCut,
          .label = "Cut",
          .enabled =
              caps.canMutate && caps.canCopyItems && local && hasSelection && !m_places.hasActiveDeviceOperations(),
-         .shortcut = "Ctrl+X",
          .actionGlyph = "scissors"},
         {.id = menu_id::kCopy,
          .label = "Copy",
          .enabled = caps.canCopyItems && local && hasSelection && !m_places.hasActiveDeviceOperations(),
-         .shortcut = "Ctrl+C",
          .actionGlyph = "copy"},
-        {.id = menu_id::kPaste,
-         .label = "Paste",
-         .enabled = local && canPaste,
-         .shortcut = "Ctrl+V",
-         .actionGlyph = "U+EA6F"},
+        {.id = menu_id::kPaste, .label = "Paste", .enabled = local && canPaste, .actionGlyph = "U+EA6F"},
         {.id = menu_id::kCopyLocation,
          .label = "Copy Location",
          .enabled = caps.canCopyItems && local && oneItem,
@@ -555,8 +540,7 @@ namespace filemanager {
         {.separator = true},
         {.id = menu_id::kSelectAll,
          .label = "Select All",
-         .enabled = canSelect && selectedPaths.size() < session.entries().size(),
-         .shortcut = "Ctrl+A"},
+         .enabled = canSelect && selectedPaths.size() < session.entries().size()},
         {.id = menu_id::kDeselectAll, .label = "Deselect All", .enabled = canSelect && hasSelection},
         {.id = menu_id::kInvertSelection,
          .label = "Invert Selection",
@@ -571,9 +555,7 @@ namespace filemanager {
       entries.push_back({.id = menu_id::kRestore, .label = "Restore", .enabled = restoring});
       entries.push_back({.id = menu_id::kRestoreTo, .label = "Restore to…", .enabled = restoring});
       entries.push_back({.separator = true});
-      entries.push_back(
-          {.id = menu_id::kPreferences, .label = "Preferences…", .shortcut = "Ctrl+,", .actionGlyph = "settings"}
-      );
+      entries.push_back({.id = menu_id::kPreferences, .label = "Preferences…", .actionGlyph = "settings"});
       return entries;
     }
     entries.insert(
@@ -583,20 +565,12 @@ namespace filemanager {
              .label = "Duplicate",
              .enabled = canCreate && hasSelection,
              .actionGlyph = "copy"},
-            {.id = menu_id::kRename,
-             .label = "Rename",
-             .enabled = canRename && hasSelection,
-             .shortcut = "F2",
-             .actionGlyph = "pencil"},
+            {.id = menu_id::kRename, .label = "Rename", .enabled = canRename && hasSelection, .actionGlyph = "pencil"},
             {.id = menu_id::kTrash,
              .label = "Move to Wastebin",
              .enabled = caps.canTrash && canMutate && hasSelection,
-             .shortcut = "Delete",
              .actionGlyph = "trash"},
-            {.id = menu_id::kDeletePermanently,
-             .label = "Delete Permanently",
-             .enabled = canMutate && hasSelection,
-             .shortcut = "Shift+Delete"},
+            {.id = menu_id::kDeletePermanently, .label = "Delete Permanently", .enabled = canMutate && hasSelection},
             {.separator = true},
         }
     );
@@ -612,9 +586,7 @@ namespace filemanager {
         {.id = menu_id::kManualSymlink, .label = "Symlink…", .enabled = canCreate, .actionGlyph = "link"}
     );
     entries.push_back({.separator = true});
-    entries.push_back(
-        {.id = menu_id::kPreferences, .label = "Preferences…", .shortcut = "Ctrl+,", .actionGlyph = "settings"}
-    );
+    entries.push_back({.id = menu_id::kPreferences, .label = "Preferences…", .actionGlyph = "settings"});
     return entries;
   }
 
@@ -661,14 +633,12 @@ namespace filemanager {
             {.id = menu_id::kShowHidden,
              .label = "Show Hidden Files",
              .checkmark = true,
-             .toggleState = session.displayedHiddenItems() ? 1 : 0,
-             .shortcut = "Ctrl+H"},
+             .toggleState = session.displayedHiddenItems() ? 1 : 0},
             {.separator = true},
             {.id = menu_id::kPreviewMode,
              .label = "Preview Pane",
              .enabled = !session.browsingArchive(),
              .hasSubmenu = true,
-             .shortcut = "F8",
              .submenuEntries =
                  {
                      {.id = menu_id::kPreviewFull,
@@ -709,20 +679,17 @@ namespace filemanager {
             {.id = menu_id::kZoomIn,
              .label = "Zoom In",
              .enabled = !renaming && m_listHeader.viewScale() < filemanager::kFileViewMaxScale,
-             .shortcut = "Ctrl++",
              .actionGlyph = "zoom-in"},
             {.id = menu_id::kZoomOut,
              .label = "Zoom Out",
              .enabled = !renaming && m_listHeader.viewScale() > filemanager::kFileViewMinScale,
-             .shortcut = "Ctrl+-",
              .actionGlyph = "zoom-out"},
             {.id = menu_id::kResetZoom,
              .label = "Reset Zoom",
              .enabled = !renaming && m_listHeader.viewScale() != filemanager::kFileViewDefaultScale,
-             .shortcut = "Ctrl+0",
              .actionGlyph = "zoom-reset"},
             {.separator = true},
-            {.id = menu_id::kRefresh, .label = "Refresh", .shortcut = "Ctrl+R", .actionGlyph = "refresh"},
+            {.id = menu_id::kRefresh, .label = "Refresh", .actionGlyph = "refresh"},
             {.id = menu_id::kAlwaysShowTabBar,
              .label = "Always Show Tab Bar",
              .checkmark = true,
@@ -861,6 +828,17 @@ namespace filemanager {
   std::vector<ContextMenuControlEntry> FileMenuController::toolsMenuEntries() {
     const auto& tab = m_tabs.activeTab();
     std::vector<ContextMenuControlEntry> rows = m_launcher.externalToolMenuRows();
+    for (const auto& action : m_settings.shortcutActions()) {
+      if (action.route != shortcuts::Route::ExternalTool)
+        continue;
+      const auto index = static_cast<std::size_t>(action.command);
+      if (index >= rows.size() || !rows[index].activateMainSection)
+        continue;
+      const auto& keys = shortcuts::effective(action, m_settings.shortcutOverrides());
+      const auto& first = keys[0] ? keys[0] : keys[1];
+      if (first)
+        rows[index].shortcut = keyChordDisplayLabel(*first);
+    }
 #ifdef NYTHERA_FILES_ARCHIVES
     auto archiveEntries = archiveMenuEntries();
     rows.push_back({.separator = true});
@@ -944,10 +922,11 @@ namespace filemanager {
                .submenuEntries = helpMenuEntries(),
                .attachSubmenuContent = true},
               {.separator = true},
-              {.id = menu_id::kPreferences, .label = "Preferences…", .shortcut = "Ctrl+,", .actionGlyph = "settings"},
+              {.id = menu_id::kPreferences, .label = "Preferences…", .actionGlyph = "settings"},
           }
       );
     }
+    applyShortcutLabels(entries);
     return entries;
   }
 
@@ -1013,7 +992,6 @@ namespace filemanager {
   void FileMenuController::openContextMenu(std::size_t index, float x, float y, bool highlightOnOpen) {
     const auto& tab = m_tabs.activeTab();
     const auto& session = tab.session;
-    const auto caps = tab.capabilities();
     auto* surface = m_callbacks.mainSurface ? m_callbacks.mainSurface() : nullptr;
     if (index >= session.entries().size() || !m_contextMenuPopup || !surface)
       return;
@@ -1023,6 +1001,48 @@ namespace filemanager {
     if (!m_callbacks.selectedPaths().contains(path) && m_callbacks.onSelectSingleForContextMenu)
       m_callbacks.onSelectSingleForContextMenu(index);
 
+    auto entries = itemContextMenuEntries(index);
+    applyShortcutLabels(entries);
+    if (entries.empty()) {
+      closeContextMenu();
+      return;
+    }
+    if (session.browsingArchive()) {
+      openMainContextMenu(
+          {.entries = std::move(entries), .anchor = {static_cast<std::int32_t>(x), static_cast<std::int32_t>(y), 1, 1}},
+          highlightOnOpen, true
+      );
+      return;
+    }
+    auto* output = m_wayland.lastPointerOutput();
+    if (!output)
+      output = m_wayland.outputForSurface(surface->wlSurface());
+    m_dispatcher.pointerLeave();
+    TooltipManager::instance().forceDestroy();
+    m_contextMenuPopup->setOnBoundaryHorizontalMove({});
+    m_contextMenuPopup->setHighlightOnOpen(highlightOnOpen);
+    m_contextMenuPopup->open(
+        ContextMenuPopupRequest{
+            .entries = std::move(entries),
+            .anchor = PopupAnchorRect{static_cast<std::int32_t>(x), static_cast<std::int32_t>(y), 1, 1},
+            .parent =
+                PopupSurfaceParent{
+                    .xdgSurface = surface->xdgSurface(), .output = output, .wlSurface = surface->wlSurface()
+                },
+            .inputSerial = m_callbacks.lastInputSerial ? m_callbacks.lastInputSerial() : 0,
+            .fitAvailableHeight = !session.browsingTrash(),
+        }
+    );
+  }
+
+  std::vector<ContextMenuControlEntry> FileMenuController::itemContextMenuEntries(std::size_t index, bool applyLayout) {
+    const auto& tab = m_tabs.activeTab();
+    const auto& session = tab.session;
+    const auto caps = tab.capabilities();
+    const bool targetIsDir = session.entries()[index].isDir;
+    const std::string path = session.entries()[index].absPath.string();
+    const auto layout =
+        m_settings.contextMenuLayout(targetIsDir ? context_menus::Menu::Folder : context_menus::Menu::File);
     if (session.browsingArchive()) {
       const auto& selected = session.entries()[index];
       std::vector<ContextMenuControlEntry> entries{
@@ -1030,17 +1050,14 @@ namespace filemanager {
           {.id = menu_id::kOpenArchiveMemberWith,
            .label = "Open With…",
            .enabled = !selected.isDir && !selected.isSymlink},
-          {.id = menu_id::kCopy, .label = "Copy", .shortcut = "Ctrl+C", .actionGlyph = "copy"},
+          {.id = menu_id::kCopy, .label = "Copy", .actionGlyph = "copy"},
           {.id = menu_id::kExtractSelected, .label = "Extract Selected…", .actionGlyph = "archive"},
-          {.id = menu_id::kProperties, .label = "Properties", .shortcut = "Alt+Enter", .actionGlyph = "file-info"},
+          {.id = menu_id::kProperties, .label = "Properties", .actionGlyph = "file-info"},
       };
-      openMainContextMenu(
-          {.entries = std::move(entries), .anchor = {static_cast<std::int32_t>(x), static_cast<std::int32_t>(y), 1, 1}},
-          highlightOnOpen, true
-      );
-      return;
+      if (applyLayout)
+        context_menus::apply(entries, layout);
+      return entries;
     }
-    const bool targetIsDir = session.entries()[index].isDir;
     const bool canOpenTarget = true;
     std::vector<ContextMenuControlEntry> entries{
         {.id = menu_id::kOpen,
@@ -1051,37 +1068,29 @@ namespace filemanager {
         {.id = menu_id::kCopy,
          .label = "Copy",
          .enabled = caps.canCopyItems,
-         .shortcut = "Ctrl+C",
          .actionIconNames = {"edit-copy-symbolic", "edit-copy"},
          .actionGlyph = "copy"},
         {.id = menu_id::kCut,
          .label = "Cut",
          .enabled = caps.canMutate && caps.canCopyItems,
-         .shortcut = "Ctrl+X",
          .actionIconNames = {"edit-cut-symbolic", "edit-cut"},
          .actionGlyph = "scissors"},
         {.id = menu_id::kPaste,
          .label = "Paste",
          .enabled = caps.canMutate,
-         .shortcut = "Ctrl+V",
          .actionIconNames = {"edit-paste-symbolic", "edit-paste"},
          .actionGlyph = "U+EA6F"},
         {.id = menu_id::kRename,
          .label = "Rename",
          .enabled = caps.canRename,
-         .shortcut = "F2",
          .actionIconNames = {"document-edit-symbolic", "document-edit"},
          .actionGlyph = "pencil"},
         {.id = menu_id::kTrash,
          .label = "Move to Trash",
          .enabled = caps.canTrash && caps.canMutate,
-         .shortcut = "Delete",
          .actionIconNames = {"user-trash-symbolic", "user-trash"},
          .actionGlyph = "trash"},
-        {.id = menu_id::kDeletePermanently,
-         .label = "Delete permanently",
-         .enabled = caps.canMutate,
-         .shortcut = "Shift+Delete"}
+        {.id = menu_id::kDeletePermanently, .label = "Delete permanently", .enabled = caps.canMutate}
     };
     if (session.browsingTrash())
       entries = {
@@ -1114,7 +1123,7 @@ namespace filemanager {
         entries.push_back(
             {.id = kGoToLinkTargetMenuId,
              .label = "Go to Link Target",
-             .enabled = resolveLinkTarget(*m_contextMenuTarget).has_value(),
+             .enabled = resolveLinkTarget(session.entries()[index].absPath).has_value(),
              .actionGlyph = "link"}
         );
       }
@@ -1158,13 +1167,12 @@ namespace filemanager {
       if (m_callbacks.selectedPaths().size() == 1
           && caps.canGenerateThumbnails
           && std::filesystem::path(path).is_absolute())
-        entries.push_back({.id = kQuickLookMenuId, .label = "Quick Look", .shortcut = "Space", .actionGlyph = "eye"});
+        entries.push_back({.id = kQuickLookMenuId, .label = "Quick Look", .actionGlyph = "eye"});
       if (!m_callbacks.selectedPaths().empty())
         entries.push_back(
             {.id = menu_id::kProperties,
              .label = "Properties",
              .enabled = caps.canOpenProperties,
-             .shortcut = "Alt+Enter",
              .actionIconNames = {"document-properties-symbolic", "document-properties"},
              .actionGlyph = "file-info"}
         );
@@ -1215,38 +1223,52 @@ namespace filemanager {
           std::next(entries.begin()),
           {.id = menu_id::kOpenContainingFolder, .label = "Open Containing Folder", .actionGlyph = "folder-open"}
       );
+    if (!applyLayout)
+      return entries;
     appendCustomActions(entries, custom_actions::Placement::Context);
-    auto* output = m_wayland.lastPointerOutput();
-    if (!output)
-      output = m_wayland.outputForSurface(surface->wlSurface());
-    m_dispatcher.pointerLeave();
-    TooltipManager::instance().forceDestroy();
-    m_contextMenuPopup->setOnBoundaryHorizontalMove({});
-    m_contextMenuPopup->setHighlightOnOpen(highlightOnOpen);
-    m_contextMenuPopup->open(
-        ContextMenuPopupRequest{
-            .entries = entries,
-            .anchor = PopupAnchorRect{static_cast<std::int32_t>(x), static_cast<std::int32_t>(y), 1, 1},
-            .parent =
-                PopupSurfaceParent{
-                    .xdgSurface = surface->xdgSurface(), .output = output, .wlSurface = surface->wlSurface()
-                },
-            .inputSerial = m_callbacks.lastInputSerial ? m_callbacks.lastInputSerial() : 0,
-            .fitAvailableHeight = !session.browsingTrash(),
-        }
-    );
+    context_menus::apply(entries, layout, [this](int id) -> std::string_view {
+      const auto& actions = m_customActionMenus[false].actions;
+      const auto action = actions.find(id);
+      return action == actions.end() ? std::string_view{} : std::string_view(action->second.id);
+    });
+    return entries;
   }
 
   void FileMenuController::openEmptyContextMenu(float x, float y, bool highlightOnOpen) {
-    const auto& tab = m_tabs.activeTab();
-    const auto& session = tab.session;
-    const auto caps = tab.capabilities();
     auto* surface = m_callbacks.mainSurface ? m_callbacks.mainSurface() : nullptr;
     if (!m_contextMenuPopup || !surface)
       return;
     m_contextMenuTarget.reset();
     if (m_callbacks.onClearSelectionForEmptyMenu)
       m_callbacks.onClearSelectionForEmptyMenu();
+    auto entries = emptyContextMenuEntries();
+    applyShortcutLabels(entries);
+    if (entries.empty()) {
+      closeContextMenu();
+      return;
+    }
+    wl_output* output = m_wayland.outputs().empty() ? nullptr : m_wayland.outputs().front().output;
+    m_dispatcher.pointerLeave();
+    TooltipManager::instance().forceDestroy();
+    m_contextMenuPopup->setOnBoundaryHorizontalMove({});
+    m_contextMenuPopup->setHighlightOnOpen(highlightOnOpen);
+    m_contextMenuPopup->open(
+        ContextMenuPopupRequest{
+            .entries = std::move(entries),
+            .anchor = PopupAnchorRect{static_cast<std::int32_t>(x), static_cast<std::int32_t>(y), 1, 1},
+            .parent =
+                PopupSurfaceParent{
+                    .xdgSurface = surface->xdgSurface(), .output = output, .wlSurface = surface->wlSurface()
+                },
+            .inputSerial = m_callbacks.lastInputSerial ? m_callbacks.lastInputSerial() : 0
+        }
+    );
+  }
+
+  std::vector<ContextMenuControlEntry> FileMenuController::emptyContextMenuEntries(bool applyLayout) const {
+    const auto& tab = m_tabs.activeTab();
+    const auto& session = tab.session;
+    const auto caps = tab.capabilities();
     std::vector<ContextMenuControlEntry> entries{
         {.id = menu_id::kPaste,
          .label = "Paste here",
@@ -1275,22 +1297,9 @@ namespace filemanager {
     filemanager::groupFileMenuEntries(
         entries, session.browsingTrash() ? filemanager::FileMenuContext::Trash : filemanager::FileMenuContext::Empty
     );
-    wl_output* output = m_wayland.outputs().empty() ? nullptr : m_wayland.outputs().front().output;
-    m_dispatcher.pointerLeave();
-    TooltipManager::instance().forceDestroy();
-    m_contextMenuPopup->setOnBoundaryHorizontalMove({});
-    m_contextMenuPopup->setHighlightOnOpen(highlightOnOpen);
-    m_contextMenuPopup->open(
-        ContextMenuPopupRequest{
-            .entries = std::move(entries),
-            .anchor = PopupAnchorRect{static_cast<std::int32_t>(x), static_cast<std::int32_t>(y), 1, 1},
-            .parent =
-                PopupSurfaceParent{
-                    .xdgSurface = surface->xdgSurface(), .output = output, .wlSurface = surface->wlSurface()
-                },
-            .inputSerial = m_callbacks.lastInputSerial ? m_callbacks.lastInputSerial() : 0
-        }
-    );
+    if (applyLayout)
+      context_menus::apply(entries, m_settings.contextMenuLayout(context_menus::Menu::Empty));
+    return entries;
   }
 
   void FileMenuController::showPlacesMenu(
@@ -1298,8 +1307,14 @@ namespace filemanager {
       std::function<void(int)> activate
   ) {
     auto* surface = m_callbacks.mainSurface ? m_callbacks.mainSurface() : nullptr;
-    if (!m_contextMenuPopup || !surface || entries.empty())
+    if (!m_contextMenuPopup || !surface)
       return;
+    if (entries.empty()) {
+      m_nextPlacesHighlightOnOpen = false;
+      closeContextMenu();
+      return;
+    }
+    applyShortcutLabels(entries);
     const float menuHeight = static_cast<float>(entries.size()) * 40.0F + 20.0F;
     const bool effectiveHighlight = highlightOnOpen || std::exchange(m_nextPlacesHighlightOnOpen, false);
     m_dispatcher.pointerLeave();
@@ -1383,6 +1398,11 @@ namespace filemanager {
     auto* surface = m_callbacks.mainSurface ? m_callbacks.mainSurface() : nullptr;
     if (!m_contextMenuPopup || !surface)
       return;
+    applyShortcutLabels(request.entries);
+    if (request.entries.empty()) {
+      closeContextMenu();
+      return;
+    }
     auto* output =
         preferSurfaceOutput ? m_wayland.outputForSurface(surface->wlSurface()) : m_wayland.lastPointerOutput();
     if (!output)
@@ -1396,6 +1416,174 @@ namespace filemanager {
     m_contextMenuPopup->open(std::move(request));
   }
 
+  namespace {
+    const ContextMenuControlEntry* enabledShortcutEntry(std::span<const ContextMenuControlEntry> entries, int id) {
+      for (const auto& entry : entries) {
+        if (!entry.enabled || entry.separator)
+          continue;
+        if (entry.id == id)
+          return &entry;
+        if (const auto* child = enabledShortcutEntry(entry.submenuEntries, id))
+          return child;
+      }
+      return nullptr;
+    }
+  } // namespace
+
+  void FileMenuController::activateShortcut(const shortcuts::Definition& shortcut) {
+    using shortcuts::Route;
+    const auto& tab = m_tabs.activeTab();
+    const auto& session = tab.session;
+    if (shortcut.route == Route::Custom) {
+      if (session.browsingTrash() || session.browsingArchive() || session.browsingRecent())
+        return;
+      const auto action =
+          m_settings.customAction(std::string_view(shortcut.id).substr(shortcuts::kCustomPrefix.size()));
+      if (!action)
+        return;
+      const auto selection = tab.selectedPathsOrdered();
+      constexpr auto placement = custom_actions::Placement::Shortcut;
+      if (custom_actions::eligible(*action, placement, selection)) {
+        auto error = custom_actions::execute(*action, placement, selection, session.path());
+        if (!error.empty() && m_callbacks.onStatus)
+          m_callbacks.onStatus(std::move(error));
+      }
+      return;
+    }
+
+    if (shortcut.route == Route::Search) {
+      if (session.searchOpen()
+          && (shortcut.command < menu_id::kFirstSearchMode
+              || shortcut.command >= menu_id::kFirstSearchMode + static_cast<int>(kSearchModeLabels.size())
+              || session.fzfSearchActive()))
+        activateEntry({.id = shortcut.command});
+      return;
+    }
+    if (shortcut.route == Route::ExternalTool) {
+      const auto rows = m_launcher.externalToolMenuRows();
+      const auto index = static_cast<std::size_t>(shortcut.command);
+      if (index < rows.size() && rows[index].enabled && rows[index].activateMainSection)
+        activateEntry(rows[index]);
+      return;
+    }
+    const int command = shortcut.command;
+    if (command >= menu_id::kFirstFitColumn && command <= menu_id::kFitAllColumns) {
+      if (!m_listHeader.gridMode())
+        activateEntry({.id = command});
+      return;
+    }
+
+    std::vector<ContextMenuControlEntry> rows;
+    m_contextMenuTarget.reset();
+    switch (shortcut.route) {
+    case Route::File:
+      rows = fileMenuEntries();
+      break;
+    case Route::Edit:
+      rows = editMenuEntries();
+      break;
+    case Route::View:
+      rows = viewMenuEntries();
+      break;
+    case Route::Tools:
+      rows = toolsMenuEntries();
+      break;
+    case Route::Help:
+      rows = helpMenuEntries();
+      break;
+    case Route::Empty:
+      rows = emptyContextMenuEntries(false);
+      break;
+    case Route::Item: {
+      const auto target = tab.selectedPath();
+      if (!target || tab.selectedPathsOrdered().size() != 1)
+        return;
+      const auto found = std::ranges::find(session.entries(), *target, &FileEntry::absPath);
+      if (found == session.entries().end())
+        return;
+      m_contextMenuTarget = *target;
+      rows = itemContextMenuEntries(static_cast<std::size_t>(found - session.entries().begin()), false);
+      break;
+    }
+    case Route::Window:
+    case Route::Search:
+    case Route::ExternalTool:
+    case Route::Places:
+    case Route::Custom:
+      return;
+    }
+    if (const auto* entry = enabledShortcutEntry(rows, shortcut.command))
+      activateEntry(*entry);
+  }
+
+  void FileMenuController::activatePlaceShortcut(int id, const Place* target) {
+    if (id == menu_id::kPlaceToggleShowHidden) {
+      m_places.toggleShowHiddenMounts();
+      return;
+    }
+    if (!target)
+      return;
+    const auto entries = m_places.placeMenuEntries(*target);
+    if (const auto* entry = enabledShortcutEntry(entries, id))
+      (void)dispatchPlacesAction(*entry, target);
+  }
+
+  void FileMenuController::applyShortcutLabels(std::vector<ContextMenuControlEntry>& entries) const {
+    for (auto& entry : entries) {
+      int command = entry.id;
+      switch (command) {
+      case menu_id::kProperties:
+        command = menu_id::kFileProperties;
+        break;
+      case menu_id::kOpen:
+        command = menu_id::kFileOpen;
+        break;
+      case menu_id::kPreviewMode:
+        command = shortcuts::Preview;
+        break;
+      case menu_id::kTabContextNew:
+        command = menu_id::kNewTab;
+        break;
+      case menu_id::kTabContextClose:
+        command = menu_id::kCloseTab;
+        break;
+      case menu_id::kTabContextDuplicate:
+        command = shortcuts::DuplicateTab;
+        break;
+      case menu_id::kTabContextCloseOthers:
+        command = shortcuts::CloseOtherTabs;
+        break;
+      case menu_id::kTabContextCloseRight:
+        command = shortcuts::CloseTabsRight;
+        break;
+      case menu_id::kCopyLocation:
+        command = shortcuts::CopyPath;
+        break;
+      default:
+        break;
+      }
+      const auto& actions = m_settings.shortcutActions();
+      auto action = actions.end();
+      if (entry.id >= menu_id::kFirstContextCustomAction && entry.id < menu_id::kEndCustomActions) {
+        const auto& menu = m_customActionMenus[entry.id >= menu_id::kFirstToolsCustomAction];
+        if (const auto it = menu.actions.find(entry.id); it != menu.actions.end())
+          action = std::ranges::find(actions, shortcuts::customId(it->second.id), &shortcuts::Definition::id);
+      } else {
+        action = std::ranges::find_if(actions, [command](const auto& definition) {
+          return definition.command == command
+              && definition.route != shortcuts::Route::Custom
+              && definition.route != shortcuts::Route::ExternalTool;
+        });
+      }
+      if (!entry.separator && action != actions.end()) {
+        const auto& keys = shortcuts::effective(*action, m_settings.shortcutOverrides());
+        const auto& first = keys[0] ? keys[0] : keys[1];
+        entry.shortcut = first ? keyChordDisplayLabel(*first) : std::string{};
+      }
+      applyShortcutLabels(entry.submenuEntries);
+    }
+  }
+
   void FileMenuController::activateEntry(const ContextMenuControlEntry& entry) {
     if (dispatchCustomAction(entry.id))
       return;
@@ -1407,7 +1595,8 @@ namespace filemanager {
       return;
     if (dispatchTabAndPreviewAction(entry) || dispatchFileAndLaunchAction(entry))
       return;
-    if (dispatchPlacesAction(entry) || dispatchSelectionAndClipboardAction(entry))
+    if (dispatchPlacesAction(entry, m_places.placeMenuTarget() ? &*m_places.placeMenuTarget() : nullptr)
+        || dispatchSelectionAndClipboardAction(entry))
       return;
     if (dispatchFileMutationAction(entry))
       return;
@@ -1705,11 +1894,11 @@ namespace filemanager {
     }
   }
 
-  bool FileMenuController::dispatchPlacesAction(const ContextMenuControlEntry& entry) {
+  bool FileMenuController::dispatchPlacesAction(const ContextMenuControlEntry& entry, const Place* target) {
     const auto caps = m_tabs.activeTab().capabilities();
     const bool openInBackground = m_callbacks.openTabsInBackground && m_callbacks.openTabsInBackground();
-    if (entry.id == menu_id::kPlaceOpenInNewTab && m_places.placeMenuTarget()) {
-      const auto place = *m_places.placeMenuTarget();
+    if (entry.id == menu_id::kPlaceOpenInNewTab && target) {
+      const auto place = *target;
       const bool activate = !openInBackground;
       if (place.identity == "personal:trash" && m_callbacks.openFolderInNewTab)
         m_callbacks.openFolderInNewTab(std::filesystem::path("trash:/"), activate);
@@ -1741,13 +1930,12 @@ namespace filemanager {
       m_places.toggleShowHiddenMounts();
       return true;
     }
-    if ((entry.id == menu_id::kPlaceHide || entry.id == menu_id::kPlaceUnhide) && m_places.placeMenuTarget()) {
-      m_places.setPlaceHidden(*m_places.placeMenuTarget(), entry.id == menu_id::kPlaceHide);
+    if ((entry.id == menu_id::kPlaceHide || entry.id == menu_id::kPlaceUnhide) && target) {
+      m_places.setPlaceHidden(*target, entry.id == menu_id::kPlaceHide);
       return true;
     }
-    if ((entry.id == menu_id::kPlaceProperties || entry.id == menu_id::kPlaceOpenNewWindow)
-        && m_places.placeMenuTarget()) {
-      const auto place = *m_places.placeMenuTarget();
+    if ((entry.id == menu_id::kPlaceProperties || entry.id == menu_id::kPlaceOpenNewWindow) && target) {
+      const auto place = *target;
       if (entry.id == menu_id::kPlaceOpenNewWindow) {
         if (place.mounted && !place.path.empty() && m_callbacks.launchNewWindow)
           m_callbacks.launchNewWindow(place.path);
@@ -1761,8 +1949,8 @@ namespace filemanager {
       }
       return true;
     }
-    if (entry.id >= menu_id::kPlaceOpen && entry.id <= menu_id::kPlaceEject && m_places.placeMenuTarget()) {
-      auto place = *m_places.placeMenuTarget();
+    if (entry.id >= menu_id::kPlaceOpen && entry.id <= menu_id::kPlaceEject && target) {
+      auto place = *target;
       if (entry.id == menu_id::kPlaceOpen) {
         if (place.identity == "personal:trash" && m_callbacks.navigateTrash)
           m_callbacks.navigateTrash();

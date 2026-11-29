@@ -343,8 +343,7 @@ namespace filemanager {
     }
   }
 
-  void PlacesSidebarController::openPlaceMenu(const Place& place, float x, float y) {
-    m_placeMenuTarget = place;
+  std::vector<ContextMenuControlEntry> PlacesSidebarController::placeMenuEntries(const Place& place) const {
     std::vector<ContextMenuControlEntry> entries;
     if (place.mounted)
       entries.push_back(
@@ -415,6 +414,13 @@ namespace filemanager {
            .toggleState = m_showHiddenMounts ? 1 : 0}
       );
     groupFileMenuEntries(entries, FileMenuContext::Places);
+    return entries;
+  }
+
+  void PlacesSidebarController::openPlaceMenu(const Place& place, float x, float y) {
+    m_placeMenuTarget = place;
+    auto entries = placeMenuEntries(place);
+    context_menus::apply(entries, m_settings.contextMenuLayout(context_menus::Menu::Places));
     if (m_callbacks.onShowMenu)
       m_callbacks.onShowMenu(std::move(entries), x, y);
   }
@@ -443,14 +449,15 @@ namespace filemanager {
 
   void PlacesSidebarController::openPlacesVisibilityMenu(float x, float y) {
     m_placeMenuTarget.reset();
+    std::vector<ContextMenuControlEntry> entries{
+        {.id = menu_id::kPlaceToggleShowHidden,
+         .label = "Show hidden mounts",
+         .checkmark = true,
+         .toggleState = m_showHiddenMounts ? 1 : 0}
+    };
+    context_menus::apply(entries, m_settings.contextMenuLayout(context_menus::Menu::Places));
     if (m_callbacks.onShowMenu)
-      m_callbacks.onShowMenu(
-          {{.id = menu_id::kPlaceToggleShowHidden,
-            .label = "Show hidden mounts",
-            .checkmark = true,
-            .toggleState = m_showHiddenMounts ? 1 : 0}},
-          x, y
-      );
+      m_callbacks.onShowMenu(std::move(entries), x, y);
   }
 
   void PlacesSidebarController::mountPassword(

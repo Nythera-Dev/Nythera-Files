@@ -105,6 +105,7 @@ namespace filemanager {
     void reorderPlace(const std::string& identity, const std::string& before);
     void pinFolders(const std::vector<std::string>& paths, const std::string& before, bool verifiedDirectories = false);
 
+    [[nodiscard]] std::vector<ContextMenuControlEntry> placeMenuEntries(const Place& place) const;
     void openPlaceMenu(const Place& place, float x, float y);
     void openPlacesVisibilityMenu(float x, float y);
     void setPlaceHidden(const Place& place, bool hidden);

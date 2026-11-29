@@ -26,70 +26,6 @@ namespace filemanager {
 
     constexpr int kCloseDialog = 0;
 
-    constexpr std::array kWindowAndNavigationShortcuts{
-        HelpDialogController::ShortcutEntry{"New Window", "Ctrl+N"},
-        HelpDialogController::ShortcutEntry{"Open", "Enter"},
-        HelpDialogController::ShortcutEntry{"Quick Look", "Space"},
-        HelpDialogController::ShortcutEntry{"Toggle Preview Pane", "F8"},
-        HelpDialogController::ShortcutEntry{"Go to Parent Folder", "Backspace / Alt+Up"},
-        HelpDialogController::ShortcutEntry{"Back / Forward", "Alt+Left / Alt+Right"},
-        HelpDialogController::ShortcutEntry{"Go to Home Folder", "Alt+Home"},
-        HelpDialogController::ShortcutEntry{"Edit Location", "Ctrl+L / Alt+D"},
-        HelpDialogController::ShortcutEntry{"Search Files and Folders", "Ctrl+F"},
-        HelpDialogController::ShortcutEntry{"Stop Active Search or Close Search", "Esc"},
-        HelpDialogController::ShortcutEntry{"Move Selection Up", "Up"},
-        HelpDialogController::ShortcutEntry{"Move Selection Down", "Down"},
-        HelpDialogController::ShortcutEntry{"Preferences", "Ctrl+,"},
-        HelpDialogController::ShortcutEntry{"Quit", "Ctrl+Q"},
-    };
-
-    constexpr std::array kEditAndSelectionShortcuts{
-        HelpDialogController::ShortcutEntry{"Undo", "Ctrl+Z"},
-        HelpDialogController::ShortcutEntry{"Redo", "Ctrl+Shift+Z / Ctrl+Y"},
-        HelpDialogController::ShortcutEntry{"Cut", "Ctrl+X"},
-        HelpDialogController::ShortcutEntry{"Copy", "Ctrl+C"},
-        HelpDialogController::ShortcutEntry{"Copy Location", "Ctrl+Shift+C"},
-        HelpDialogController::ShortcutEntry{"Paste", "Ctrl+V"},
-        HelpDialogController::ShortcutEntry{"Select All", "Ctrl+A"},
-        HelpDialogController::ShortcutEntry{"Clear Selection", "Ctrl+Shift+A"},
-        HelpDialogController::ShortcutEntry{"Invert Selection", "Ctrl+Shift+I"},
-        HelpDialogController::ShortcutEntry{"Cancel or Clear Selection", "Escape"},
-        HelpDialogController::ShortcutEntry{"Context Menu", "Shift+F10 / Menu"},
-    };
-
-    constexpr std::array kFileActionShortcuts{
-        HelpDialogController::ShortcutEntry{"New Folder", "Ctrl+Shift+N"},
-        HelpDialogController::ShortcutEntry{"Rename", "F2"},
-        HelpDialogController::ShortcutEntry{"Move to Wastebin", "Delete"},
-        HelpDialogController::ShortcutEntry{"Delete Permanently", "Shift+Delete"},
-        HelpDialogController::ShortcutEntry{"Properties", "Alt+Enter"},
-    };
-
-    constexpr std::array kViewShortcuts{
-        HelpDialogController::ShortcutEntry{"Zoom In", "Ctrl++"},
-        HelpDialogController::ShortcutEntry{"Zoom Out", "Ctrl+-"},
-        HelpDialogController::ShortcutEntry{"Reset Zoom", "Ctrl+0"},
-        HelpDialogController::ShortcutEntry{"Refresh", "F5 / Ctrl+R"},
-        HelpDialogController::ShortcutEntry{"Show Hidden Files", "Ctrl+H"},
-        HelpDialogController::ShortcutEntry{"Focus Menu Bar", "F10"},
-    };
-
-    constexpr std::array kTabShortcuts{
-        HelpDialogController::ShortcutEntry{"New Tab", "Ctrl+T"},
-        HelpDialogController::ShortcutEntry{"Close Tab", "Ctrl+W"},
-        HelpDialogController::ShortcutEntry{"Reopen Closed Tab", "Ctrl+Shift+T"},
-        HelpDialogController::ShortcutEntry{"Next Tab", "Ctrl+Tab"},
-        HelpDialogController::ShortcutEntry{"Previous Tab", "Ctrl+Shift+Tab"},
-    };
-
-    constexpr std::array kShortcutGroups{
-        HelpDialogController::ShortcutGroup{"Window & Navigation", kWindowAndNavigationShortcuts},
-        HelpDialogController::ShortcutGroup{"Tabs", kTabShortcuts},
-        HelpDialogController::ShortcutGroup{"Edit & Selection", kEditAndSelectionShortcuts},
-        HelpDialogController::ShortcutGroup{"Files", kFileActionShortcuts},
-        HelpDialogController::ShortcutGroup{"View", kViewShortcuts},
-    };
-
     std::unique_ptr<Flex> makeDialogCard(ModalDialogHost& dialogHost, float gap) {
       auto card = std::make_unique<Flex>();
       dialogHost.registerCard(card.get());
@@ -126,8 +62,31 @@ namespace filemanager {
     };
   }
 
-  std::span<const HelpDialogController::ShortcutGroup> HelpDialogController::shortcutGroups() noexcept {
-    return kShortcutGroups;
+  std::vector<HelpDialogController::ShortcutGroup> HelpDialogController::shortcutGroups() const {
+    const auto actions = m_callbacks.shortcutActions ? m_callbacks.shortcutActions() : shortcuts::builtins();
+    static const shortcuts::Overrides defaults;
+    const auto& overrides = m_callbacks.shortcutOverrides ? m_callbacks.shortcutOverrides() : defaults;
+    std::vector<ShortcutGroup> groups;
+    for (const auto& action : actions) {
+      const auto& bindings = shortcuts::effective(action, overrides);
+      std::string label;
+      for (const auto& chord : bindings) {
+        if (!chord)
+          continue;
+        if (!label.empty())
+          label += " / ";
+        label += keyChordDisplayLabel(*chord);
+      }
+      if (label.empty())
+        continue;
+      auto group = std::ranges::find(groups, action.category, &ShortcutGroup::title);
+      if (group == groups.end()) {
+        groups.push_back({action.category, {}});
+        group = std::prev(groups.end());
+      }
+      group->entries.push_back({action.label, std::move(label)});
+    }
+    return groups;
   }
 
   HelpDialogController::AboutInfo HelpDialogController::aboutInfo() {

@@ -962,7 +962,7 @@ FileManager::FileManager(StartupOptions options)
           }
       ),
       m_tabBar(
-          m_tabs, m_menuAnimations, m_dispatcher, m_wayland,
+          m_tabs, m_settings, m_menuAnimations, m_dispatcher, m_wayland,
           {
               .isAlwaysShowTabBar = [this] { return m_alwaysShowTabBar; },
               .homePath = [] { return std::filesystem::path(g_get_home_dir()); },
@@ -2166,6 +2166,8 @@ filemanager::SettingsWindow& FileManager::settingsWindow() {
             .removeCustomAction = [this](
                                       auto* parent, auto id, auto save
                                   ) { m_customActionDialog.remove(parent, std::move(id), std::move(save)); },
+            .editContextMenu =
+                [this](auto* parent, auto menu, auto save) { m_contextMenuDialog.edit(parent, menu, std::move(save)); },
             .openTemplatesDirectory = [this]() -> std::string {
               std::error_code error;
               const auto directory = filemanager::document_templates::ensureUserDirectory(error);
@@ -4355,7 +4357,24 @@ void FileManager::handleWindowKeyEvent(const KeyboardEvent& event) {
       m_locationInput != nullptr && m_editingLocation && focused == m_locationInput->inputArea();
   const bool inInlineRename = m_inlineEditArea != nullptr && focused == m_inlineEditArea;
 
-  if (event.sym == XKB_KEY_Escape && mods == 0U) {
+  using namespace filemanager::shortcuts;
+  const KeyChord chord = normalize({event.sym, mods});
+  const auto* shortcut = resolve(m_settings.shortcutActions(), m_settings.shortcutOverrides(), chord);
+  const bool inSearch = m_searchBarController.ownsFocusedInput(focused);
+  const bool inText = focused && focused->textInputClient();
+  const bool gridIsFocused = focused == nullptr || (m_grid != nullptr && focused == m_grid->focusArea());
+
+  if ((shortcut
+       && shortcut->command == Cancel
+       && (!inText || !isEditorKey(chord) || chord == KeyChord{XKB_KEY_Escape, 0}))
+      || (event.sym == XKB_KEY_Escape
+          && mods == 0U
+          && (m_renamePath
+              || m_inlineEditArea
+              || m_editingLocation
+              || m_transfer.dragging()
+              || hasActiveGesture()
+              || m_menus.isContextMenuOpen()))) {
     if (event.repeat)
       return;
     m_quitConfirmation = false;
@@ -4365,7 +4384,7 @@ void FileManager::handleWindowKeyEvent(const KeyboardEvent& event) {
       return;
     }
     if (inInlineRename) {
-      m_dispatcher.keyEvent(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit, event.repeat);
+      m_dispatcher.keyEvent(XKB_KEY_Escape, 0, 0, true, false);
       return;
     }
     if (m_renamePath) {
@@ -4373,7 +4392,7 @@ void FileManager::handleWindowKeyEvent(const KeyboardEvent& event) {
       return;
     }
     if (m_inlineEditArea) {
-      m_dispatcher.keyEvent(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit, event.repeat);
+      m_dispatcher.keyEvent(XKB_KEY_Escape, 0, 0, true, false);
       return;
     }
     if (m_editingLocation) {
@@ -4416,31 +4435,23 @@ void FileManager::handleWindowKeyEvent(const KeyboardEvent& event) {
   if (hasActiveGesture(false))
     return;
 
-  if (mods == KeyMod::Ctrl
-      && (event.sym == XKB_KEY_Tab || event.sym == XKB_KEY_Page_Down || event.sym == XKB_KEY_KP_Page_Down)) {
+  if (shortcut
+      && (shortcut->command == NextTab || shortcut->command == PreviousTab)
+      && (!inText || allowedInText(shortcut->command, chord))) {
     if (m_renamePath)
       cancelRename();
-    (void)activateRelativeTab(1);
-    return;
-  }
-  if ((mods == (KeyMod::Ctrl | KeyMod::Shift) && (event.sym == XKB_KEY_Tab || event.sym == XKB_KEY_ISO_Left_Tab))
-      || (mods == KeyMod::Ctrl
-          && (event.sym == XKB_KEY_ISO_Left_Tab || event.sym == XKB_KEY_Page_Up || event.sym == XKB_KEY_KP_Page_Up))) {
-    if (m_renamePath)
-      cancelRename();
-    (void)activateRelativeTab(-1);
+    (void)activateRelativeTab(shortcut->command == NextTab ? 1 : -1);
     return;
   }
 
-  if (!inInlineRename && mods == KeyMod::Ctrl && (event.sym == XKB_KEY_f || event.sym == XKB_KEY_F)) {
+  if (shortcut && shortcut->command == Find && !inInlineRename && (!inText || allowedInText(Find, chord))) {
     if (!event.repeat)
       focusSearch();
     return;
   }
 
-  if (m_searchBarController.ownsFocusedInput(focused)) {
-    if ((mods == 0U && event.sym == XKB_KEY_F5)
-        || (mods == KeyMod::Ctrl && (event.sym == XKB_KEY_r || event.sym == XKB_KEY_R))) {
+  if (inSearch) {
+    if (shortcut && shortcut->command == filemanager::menu_id::kRefresh && allowedInText(shortcut->command, chord)) {
       if (!event.repeat)
         activateContextMenuEntry({.id = filemanager::menu_id::kRefresh});
       return;
@@ -4452,8 +4463,7 @@ void FileManager::handleWindowKeyEvent(const KeyboardEvent& event) {
   if (inLocationEdit) {
     if (mods == 0U && KeySymbol::isTab(event.sym) && acceptLocationAutocompleteTab())
       return;
-    if ((mods == KeyMod::Ctrl && (event.sym == XKB_KEY_l || event.sym == XKB_KEY_L))
-        || (mods == KeyMod::Alt && (event.sym == XKB_KEY_d || event.sym == XKB_KEY_D))) {
+    if (shortcut && shortcut->command == Location && allowedInText(Location, chord)) {
       if (!event.repeat)
         m_locationInput->selectAll();
     } else if (mods == 0U && KeySymbol::isEnter(event.sym)) {
@@ -4461,10 +4471,7 @@ void FileManager::handleWindowKeyEvent(const KeyboardEvent& event) {
         navigate(filemanager::expandHomePath(m_locationInput->value(), g_get_home_dir()));
         setLocationEditMode(false);
       }
-    } else if (
-        (mods == KeyMod::Ctrl && (event.sym == XKB_KEY_v || event.sym == XKB_KEY_V))
-        || (mods == KeyMod::Shift && event.sym == XKB_KEY_Insert)
-    ) {
+    } else if (chord == KeyChord{XKB_KEY_v, KeyMod::Ctrl} || (mods == KeyMod::Shift && event.sym == XKB_KEY_Insert)) {
       if (!event.repeat)
         pasteLocationFromClipboard();
     } else if ((mods == 0U && event.sym == XKB_KEY_Menu) || (mods == KeyMod::Shift && event.sym == XKB_KEY_F10)) {
@@ -4490,255 +4497,23 @@ void FileManager::handleWindowKeyEvent(const KeyboardEvent& event) {
     return;
   }
 
-  if (mods == KeyMod::Ctrl && (event.sym == XKB_KEY_t || event.sym == XKB_KEY_T)) {
-    if (!event.repeat) {
-      if (m_renamePath)
-        cancelRename();
-      openNewTab();
-    }
+  if (!shortcut && (mods == KeyMod::Shift || mods == KeyMod::Ctrl || mods == (KeyMod::Shift | KeyMod::Ctrl))) {
+    // Shift extends the range and Ctrl moves the selection cursor for the
+    // unmodified movement binding, unless that modified combination is assigned.
+    const auto* movement = resolve(m_settings.shortcutActions(), m_settings.shortcutOverrides(), {chord.sym, 0});
+    if (movement && isSelectionMovement(movement->command))
+      shortcut = movement;
+  }
+  const bool controlNavigation = !gridIsFocused
+      && mods == 0U
+      && (KeySymbol::isEnter(chord.sym)
+          || KeySymbol::isSpace(chord.sym)
+          || KeySymbol::isUp(chord.sym)
+          || KeySymbol::isDown(chord.sym)
+          || KeySymbol::isLeft(chord.sym)
+          || KeySymbol::isRight(chord.sym));
+  if (shortcut && !inText && !controlNavigation && dispatchApplicationShortcut(*shortcut, event, gridIsFocused))
     return;
-  }
-  if (mods == (KeyMod::Ctrl | KeyMod::Shift) && (event.sym == XKB_KEY_t || event.sym == XKB_KEY_T)) {
-    if (!event.repeat) {
-      if (m_renamePath)
-        cancelRename();
-      (void)reopenClosedTab();
-    }
-    return;
-  }
-  if (mods == KeyMod::Ctrl && (event.sym == XKB_KEY_w || event.sym == XKB_KEY_W)) {
-    if (!event.repeat) {
-      if (m_renamePath)
-        cancelRename();
-      (void)closeTab(activeTab().id);
-    }
-    return;
-  }
-  if (mods == KeyMod::Alt && event.sym >= XKB_KEY_1 && event.sym <= XKB_KEY_9) {
-    if (!event.repeat && !m_tabs.tabs().empty()) {
-      if (m_renamePath)
-        cancelRename();
-      const auto index = static_cast<std::size_t>(event.sym - XKB_KEY_1);
-      if (event.sym == XKB_KEY_9)
-        (void)activateTab(m_tabs.tabs().back()->id);
-      else if (index < m_tabs.tabs().size())
-        (void)activateTab(m_tabs.tabs()[index]->id);
-    }
-    return;
-  }
-
-  if (mods == 0U && event.sym == XKB_KEY_F8 && !m_menus.isContextMenuOpen()) {
-    if (!event.repeat)
-      togglePreviewPane();
-    return;
-  }
-
-  if (m_places.hasActiveDeviceOperations()
-      && (((event.sym == XKB_KEY_Delete || event.sym == XKB_KEY_KP_Delete) && (mods == 0U || mods == KeyMod::Shift))
-          || (event.sym == XKB_KEY_F2 && mods == 0U)
-          || (mods == KeyMod::Ctrl
-              && (event.sym == XKB_KEY_v || event.sym == XKB_KEY_V || event.sym == XKB_KEY_n || event.sym == XKB_KEY_N))
-          || (mods == (KeyMod::Ctrl | KeyMod::Shift) && (event.sym == XKB_KEY_n || event.sym == XKB_KEY_N)))) {
-    if (!event.repeat)
-      setStatus("Wait for the device operation to finish");
-    return;
-  }
-
-  if (mods == KeyMod::Ctrl && (event.sym == XKB_KEY_q || event.sym == XKB_KEY_Q)) {
-    if (!event.repeat)
-      activateContextMenuEntry(ContextMenuControlEntry{.id = filemanager::menu_id::kQuit});
-    return;
-  }
-  if (mods == KeyMod::Ctrl && (event.sym == XKB_KEY_n || event.sym == XKB_KEY_N)) {
-    if (!event.repeat)
-      activateContextMenuEntry(ContextMenuControlEntry{.id = filemanager::menu_id::kFileNewWindow});
-    return;
-  }
-  if (!inInlineRename && mods == KeyMod::Ctrl && event.sym == XKB_KEY_comma) {
-    if (!event.repeat)
-      openPreferences();
-    return;
-  }
-  if ((mods == KeyMod::Ctrl && (event.sym == XKB_KEY_l || event.sym == XKB_KEY_L))
-      || (mods == KeyMod::Alt && (event.sym == XKB_KEY_d || event.sym == XKB_KEY_D))) {
-    if (!event.repeat)
-      setLocationEditMode(true);
-    return;
-  }
-  if (mods == 0U && event.sym == XKB_KEY_F10) {
-    if (!event.repeat) {
-      m_wayland.stopKeyRepeat();
-      (void)m_menus.openApplicationMenuFromKeyboard(0);
-    }
-    return;
-  }
-  if (mods == KeyMod::Alt) {
-    std::optional<std::size_t> menuIndex;
-    switch (event.sym) {
-    case XKB_KEY_f:
-    case XKB_KEY_F:
-      menuIndex = 0;
-      break;
-    case XKB_KEY_e:
-    case XKB_KEY_E:
-      menuIndex = 1;
-      break;
-    case XKB_KEY_v:
-    case XKB_KEY_V:
-      menuIndex = 2;
-      break;
-    case XKB_KEY_t:
-    case XKB_KEY_T:
-      menuIndex = filemanager::menu_id::kToolsMenuIndex;
-      break;
-    case XKB_KEY_h:
-    case XKB_KEY_H:
-      menuIndex = filemanager::menu_id::kHelpMenuIndex;
-      break;
-    default:
-      break;
-    }
-    if (menuIndex.has_value()) {
-      if (!event.repeat) {
-        m_wayland.stopKeyRepeat();
-        (void)m_menus.openApplicationMenuFromKeyboard(*menuIndex);
-      }
-      return;
-    }
-  }
-  if ((mods == 0U && event.sym == XKB_KEY_Menu) || (mods == KeyMod::Shift && event.sym == XKB_KEY_F10)) {
-    if (!event.repeat)
-      openFocusedContextMenu();
-    return;
-  }
-  if (mods == KeyMod::Ctrl && (event.sym == XKB_KEY_a || event.sym == XKB_KEY_A)) {
-    if (!event.repeat)
-      activateContextMenuEntry(ContextMenuControlEntry{.id = kSelectAll});
-    return;
-  }
-  if (mods == (KeyMod::Ctrl | KeyMod::Shift) && (event.sym == XKB_KEY_a || event.sym == XKB_KEY_A)) {
-    if (!event.repeat)
-      activateContextMenuEntry(ContextMenuControlEntry{.id = kDeselectAll});
-    return;
-  }
-  if (mods == (KeyMod::Ctrl | KeyMod::Shift) && (event.sym == XKB_KEY_i || event.sym == XKB_KEY_I)) {
-    if (!event.repeat)
-      activateContextMenuEntry(ContextMenuControlEntry{.id = kInvertSelection});
-    return;
-  }
-  if (mods == KeyMod::Ctrl && (event.sym == XKB_KEY_z || event.sym == XKB_KEY_Z)) {
-    if (!event.repeat)
-      activateContextMenuEntry(ContextMenuControlEntry{.id = kUndo});
-    return;
-  }
-  if ((mods == (KeyMod::Ctrl | KeyMod::Shift) && (event.sym == XKB_KEY_z || event.sym == XKB_KEY_Z))
-      || (mods == KeyMod::Ctrl && (event.sym == XKB_KEY_y || event.sym == XKB_KEY_Y))) {
-    if (!event.repeat)
-      activateContextMenuEntry(ContextMenuControlEntry{.id = kRedo});
-    return;
-  }
-  if (mods == KeyMod::Ctrl && (event.sym == XKB_KEY_c || event.sym == XKB_KEY_C)) {
-    if (!event.repeat)
-      copyToDesktopClipboard(false);
-    return;
-  }
-  if (mods == (KeyMod::Ctrl | KeyMod::Shift) && (event.sym == XKB_KEY_c || event.sym == XKB_KEY_C)) {
-    if (!event.repeat) {
-      const auto paths = selectedPaths();
-      if (paths.size() == 1)
-        writeDesktopClipboard(paths.front(), "text/plain;charset=utf-8");
-      else if (paths.empty())
-        writeDesktopClipboard(activeSession().path().string(), "text/plain;charset=utf-8");
-    }
-    return;
-  }
-  if (mods == KeyMod::Ctrl && (event.sym == XKB_KEY_x || event.sym == XKB_KEY_X)) {
-    if (!event.repeat)
-      copyToDesktopClipboard(true);
-    return;
-  }
-  if (mods == KeyMod::Ctrl && (event.sym == XKB_KEY_v || event.sym == XKB_KEY_V)) {
-    if (!event.repeat)
-      pasteClipboard();
-    return;
-  }
-  if (mods == KeyMod::Alt && KeySymbol::isEnter(event.sym)) {
-    if (!event.repeat && activeTab().selectedPath()) {
-      openProperties(*activeTab().selectedPath());
-    }
-    return;
-  }
-  if (mods == 0U && event.sym == XKB_KEY_F2) {
-    if (!event.repeat)
-      activateContextMenuEntry(ContextMenuControlEntry{.id = filemanager::menu_id::kRename});
-    return;
-  }
-  if (mods == (KeyMod::Ctrl | KeyMod::Shift) && (event.sym == XKB_KEY_n || event.sym == XKB_KEY_N)) {
-    if (!event.repeat && !activeSession().browsingTrash())
-      activateContextMenuEntry(ContextMenuControlEntry{.id = filemanager::menu_id::kCreateFolder});
-    return;
-  }
-  if ((mods == 0U || mods == KeyMod::Shift) && (event.sym == XKB_KEY_Delete || event.sym == XKB_KEY_KP_Delete)) {
-    if (!event.repeat) {
-      const bool permanent = mods == KeyMod::Shift || activeTab().administratorBrowsing;
-      activateContextMenuEntry(
-          ContextMenuControlEntry{
-              .id = permanent ? filemanager::menu_id::kDeletePermanently : filemanager::menu_id::kTrash
-          }
-      );
-    }
-    return;
-  }
-  if (mods == 0U && event.sym == XKB_KEY_BackSpace) {
-    if (!event.repeat)
-      navigateUp();
-    return;
-  }
-  if (mods == KeyMod::Alt && event.sym == XKB_KEY_Left) {
-    if (!event.repeat)
-      navigateBack();
-    return;
-  }
-  if (mods == KeyMod::Alt && event.sym == XKB_KEY_Right) {
-    if (!event.repeat)
-      navigateForward();
-    return;
-  }
-  if (mods == KeyMod::Alt && event.sym == XKB_KEY_Up) {
-    if (!event.repeat)
-      navigateUp();
-    return;
-  }
-  if (mods == KeyMod::Alt && KeySymbol::isHome(event.sym)) {
-    if (!event.repeat)
-      navigate(std::filesystem::path(g_get_home_dir()));
-    return;
-  }
-  if (mods == KeyMod::Ctrl && (event.sym == XKB_KEY_h || event.sym == XKB_KEY_H)) {
-    if (!event.repeat)
-      activateContextMenuEntry(ContextMenuControlEntry{.id = filemanager::menu_id::kShowHidden});
-    return;
-  }
-  if ((mods == KeyMod::Ctrl && (event.sym == XKB_KEY_plus || event.sym == XKB_KEY_equal || event.sym == XKB_KEY_KP_Add))
-      || (mods == (KeyMod::Ctrl | KeyMod::Shift) && event.sym == XKB_KEY_plus)) {
-    activateContextMenuEntry({.id = kZoomIn});
-    return;
-  }
-  if (mods == KeyMod::Ctrl && (event.sym == XKB_KEY_minus || event.sym == XKB_KEY_KP_Subtract)) {
-    activateContextMenuEntry({.id = kZoomOut});
-    return;
-  }
-  if (mods == KeyMod::Ctrl && (event.sym == XKB_KEY_0 || event.sym == XKB_KEY_KP_0)) {
-    if (!event.repeat)
-      activateContextMenuEntry({.id = kResetZoom});
-    return;
-  }
-  if ((mods == 0U && event.sym == XKB_KEY_F5)
-      || (mods == KeyMod::Ctrl && (event.sym == XKB_KEY_r || event.sym == XKB_KEY_R))) {
-    if (!event.repeat)
-      activateContextMenuEntry({.id = filemanager::menu_id::kRefresh});
-    return;
-  }
 
   if (KeybindMatcher::matches(KeybindAction::TabNext, event.sym, event.modifiers)
       || KeybindMatcher::matches(KeybindAction::TabPrevious, event.sym, event.modifiers)) {
@@ -4752,7 +4527,6 @@ void FileManager::handleWindowKeyEvent(const KeyboardEvent& event) {
     return;
   }
 
-  const bool gridIsFocused = focused == nullptr || (m_grid != nullptr && focused == m_grid->focusArea());
   if (!gridIsFocused) {
     if (handleSidebarKeyboardNavigation(event.sym, mods))
       return;
@@ -4763,37 +4537,6 @@ void FileManager::handleWindowKeyEvent(const KeyboardEvent& event) {
   if (m_grid == nullptr)
     return;
 
-  if (mods == 0U && KeySymbol::isEnter(event.sym)) {
-    if (!event.repeat)
-      activateSelected();
-    return;
-  }
-
-  if ((mods & (KeyMod::Alt | KeyMod::Super)) == 0U
-      && (KeySymbol::isUp(event.sym)
-          || KeySymbol::isDown(event.sym)
-          || KeySymbol::isLeft(event.sym)
-          || KeySymbol::isRight(event.sym)
-          || KeySymbol::isHome(event.sym)
-          || KeySymbol::isEnd(event.sym)
-          || KeySymbol::isPageUp(event.sym)
-          || KeySymbol::isPageDown(event.sym))) {
-    (void)m_selection.navigateByKeyboard(event.sym, mods);
-    return;
-  }
-
-  if ((mods & (KeyMod::Alt | KeyMod::Super)) == 0U && KeySymbol::isSpace(event.sym)) {
-    if (!event.repeat) {
-      constexpr auto kTypeaheadTimeout = std::chrono::milliseconds(800);
-      if (mods == 0U && m_selection.isTypeaheadActive(kTypeaheadTimeout)) {
-        (void)m_selection.handleTypeahead(' ');
-      } else if (mods != 0U || !openQuickLook()) {
-        (void)m_selection.handleSpaceSelection(mods);
-      }
-    }
-    return;
-  }
-
   if ((mods & (KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super)) == 0U && event.utf32 > 0x20U && event.utf32 != 0x7FU) {
     if (!event.repeat)
       (void)m_selection.handleTypeahead(event.utf32);
@@ -4801,6 +4544,182 @@ void FileManager::handleWindowKeyEvent(const KeyboardEvent& event) {
   }
 
   m_dispatcher.keyEvent(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit, event.repeat);
+}
+
+bool FileManager::dispatchApplicationShortcut(
+    const filemanager::shortcuts::Definition& shortcut, const KeyboardEvent& event, bool gridFocused
+) {
+  using namespace filemanager::shortcuts;
+  using namespace filemanager::menu_id;
+  const int command = shortcut.command;
+  const bool gridAction = command == kFileOpen
+      || command == kQuickLook
+      || command == SelectSpace
+      || command == AddSelectionRange
+      || isSelectionMovement(command);
+  if (gridAction && (!gridFocused || !m_grid))
+    return false;
+  if (event.repeat && !shortcut.repeat)
+    return true;
+
+  if (shortcut.route == Route::ExternalTool || shortcut.route == Route::Custom) {
+    m_menus.activateShortcut(shortcut);
+    return true;
+  }
+
+  if (shortcut.route == Route::Places) {
+    const auto& rows = m_places.placeRows();
+    const auto* focused = m_dispatcher.focusedArea();
+    const auto found = std::ranges::find_if(rows, [focused](const auto& row) {
+      return row.first && row.first->inputArea() == focused;
+    });
+    m_menus.activatePlaceShortcut(command, found == rows.end() ? nullptr : &found->second);
+    return true;
+  }
+
+  if (isSelectionMovement(command)) {
+    constexpr std::array keys{XKB_KEY_Up,   XKB_KEY_Down, XKB_KEY_Left,    XKB_KEY_Right,
+                              XKB_KEY_Home, XKB_KEY_End,  XKB_KEY_Page_Up, XKB_KEY_Page_Down};
+    const auto mods = event.modifiers & (KeyMod::Ctrl | KeyMod::Shift);
+    const bool inherited =
+        resolve(m_settings.shortcutActions(), m_settings.shortcutOverrides(), {event.sym, event.modifiers})
+        != &shortcut;
+    (void)m_selection.navigateByKeyboard(keys[static_cast<std::size_t>(command - SelectionUp)], inherited ? mods : 0);
+    return true;
+  }
+
+  if (command >= Tab1 && command <= LastTab) {
+    if (m_renamePath)
+      cancelRename();
+    const auto index = static_cast<std::size_t>(command - Tab1);
+    if (command == LastTab && !m_tabs.tabs().empty())
+      (void)activateTab(m_tabs.tabs().back()->id);
+    else if (index < m_tabs.tabs().size())
+      (void)activateTab(m_tabs.tabs()[index]->id);
+    return true;
+  }
+
+  if (command >= MenuBar && command <= HelpMenu) {
+    m_wayland.stopKeyRepeat();
+    (void)m_menus.openApplicationMenuFromKeyboard(
+        command == MenuBar ? 0 : static_cast<std::size_t>(command - FileMenu)
+    );
+    return true;
+  }
+
+  switch (command) {
+  case Location:
+    setLocationEditMode(true);
+    return true;
+  case ContextMenu:
+    openFocusedContextMenu();
+    return true;
+  case Parent:
+    navigateUp();
+    return true;
+  case Back:
+    navigateBack();
+    return true;
+  case Forward:
+    navigateForward();
+    return true;
+  case Home:
+    navigate(std::filesystem::path(g_get_home_dir()));
+    return true;
+  case Preview:
+    togglePreviewPane();
+    return true;
+  case DuplicateTab:
+    (void)duplicateTab(activeTab().id);
+    return true;
+  case CloseOtherTabs:
+    (void)closeOtherTabs(activeTab().id);
+    return true;
+  case CloseTabsRight:
+    (void)closeTabsToRight(activeTab().id);
+    return true;
+  case CopyPath: {
+    const auto paths = selectedPaths();
+    if (paths.size() == 1)
+      writeDesktopClipboard(paths.front(), "text/plain;charset=utf-8");
+    else if (paths.empty())
+      writeDesktopClipboard(activeSession().path().string(), "text/plain;charset=utf-8");
+    return true;
+  }
+  case kQuickLook: {
+    const auto chord = normalize({event.sym, event.modifiers});
+    if (chord == KeyChord{XKB_KEY_space, 0} && m_selection.isTypeaheadActive(std::chrono::milliseconds(800)))
+      (void)m_selection.handleTypeahead(' ');
+    else if (!openQuickLook() && chord == KeyChord{XKB_KEY_space, 0})
+      (void)m_selection.handleSpaceSelection(0);
+    return true;
+  }
+  case SearchScopeMenu:
+    m_searchBarController.openScopeMenu();
+    return true;
+  case SearchModeMenu:
+    m_searchBarController.openModeMenu();
+    return true;
+  case SearchHistoryMenu:
+    m_searchBarController.openHistoryMenu();
+    return true;
+  case AddSelectionRange:
+    (void)m_selection.handleSpaceSelection(KeyMod::Ctrl | KeyMod::Shift);
+    return true;
+  case SelectSpace: {
+    // The two legacy bindings have different selection semantics. Alternate
+    // chords inherit the semantics of the slot they replace.
+    const auto& keys = effective(shortcut, m_settings.shortcutOverrides());
+    const auto chord = normalize({event.sym, event.modifiers});
+    (void)m_selection.handleSpaceSelection(keys[0] == chord ? KeyMod::Ctrl : KeyMod::Shift);
+    return true;
+  }
+  case kNewTab:
+  case kReopenClosedTab:
+  case kCloseTab:
+    if (m_renamePath)
+      cancelRename();
+    break;
+  case kFileNewWindow:
+    if (m_places.hasActiveDeviceOperations()) {
+      setStatus("Wait for the device operation to finish");
+      return true;
+    }
+    break;
+  case kTrash:
+    if (activeTab().administratorBrowsing) {
+      activateContextMenuEntry({.id = kDeletePermanently});
+      return true;
+    }
+    break;
+  default:
+    break;
+  }
+  // Existing commands already validate eligibility in their dispatchers.
+  // Keep their established keyboard feedback and archive behaviour.
+  switch (command) {
+  case kFileOpen:
+  case kFileProperties:
+  case kCopy:
+  case kCut:
+  case kPaste:
+  case kRename:
+  case kDeletePermanently:
+  case kTrash:
+  case kCreateFolder:
+  case kRefresh:
+  case kShowHidden:
+  case kZoomIn:
+  case kZoomOut:
+  case kResetZoom:
+  case kToggleViewMode:
+    activateContextMenuEntry({.id = command});
+    return true;
+  default:
+    break;
+  }
+  m_menus.activateShortcut(shortcut);
+  return true;
 }
 
 std::filesystem::path FileManager::defaultTabPath() {

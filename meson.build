@@ -112,7 +112,9 @@ _nythera_files_sources = files(
   'src/filemanager/file_manager_preview_pane.cpp',
   'src/filemanager/file_manager_quick_look.cpp',
   'src/filemanager/file_manager_settings.cpp',
+  'src/filemanager/application_shortcuts.cpp',
   'src/filemanager/custom_actions.cpp',
+  'src/filemanager/context_menu_layout.cpp',
   'src/filemanager/document_templates.cpp',
   'src/filemanager/dialogs/custom_action_dialog_controller.cpp',
   'src/filemanager/files_appearance_controller.cpp',
@@ -169,6 +171,7 @@ _nythera_files_sources = files(
   'src/filemanager/settings/settings_page_general.cpp',
   'src/filemanager/settings/settings_page_integrations.cpp',
   'src/filemanager/dialogs/integration_dialog_controller.cpp',
+  'src/filemanager/dialogs/context_menu_dialog_controller.cpp',
   'src/filemanager/settings/settings_page_navigation.cpp',
   'src/filemanager/settings/settings_page_search.cpp',
   'src/filemanager/settings/settings_page_shortcuts.cpp',
@@ -565,6 +568,13 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   test('stage4b_integrations', stage4b_integrations_test_exe, timeout: 30)
+
+  stage4c_context_menus_test_exe = executable('stage4c_context_menus_test',
+    sources: files('tests/stage4c_context_menus_test.cpp'), dependencies: nythera_files_test_dep,
+    link_depends: files_assets,
+    override_options: ['b_ndebug=false'],
+  )
+  test('stage4c_context_menus', stage4c_context_menus_test_exe, timeout: 25)
 
   file_manager_sort_test_exe = executable('file_manager_sort_test',
     sources: files('tests/file_manager_sort_test.cpp'), dependencies: nythera_files_test_dep,

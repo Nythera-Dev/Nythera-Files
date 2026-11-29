@@ -56,6 +56,7 @@ namespace filemanager {
       std::function<void(ToplevelSurface*, std::optional<std::string>, IntegrationDialogController::Save)>
           editCustomAction;
       std::function<void(ToplevelSurface*, std::string, IntegrationDialogController::Save)> removeCustomAction;
+      std::function<void(ToplevelSurface*, context_menus::Menu, IntegrationDialogController::Save)> editContextMenu;
       std::function<std::string()> openTemplatesDirectory;
     };
 
@@ -138,6 +139,7 @@ namespace filemanager {
     ScrollViewState m_contentScrollState;
     SettingsCategory m_selectedCategory = SettingsCategory::General;
     bool m_modifiedOnly = false;
+    ShortcutEditorState m_shortcutEditor;
     bool m_confirmingPageReset = false;
     bool m_confirmingGlobalReset = false;
     bool m_contentDirty = true;

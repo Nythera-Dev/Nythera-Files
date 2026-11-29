@@ -22,6 +22,12 @@ namespace filemanager {
     bool operator==(const FolderViewTarget&) const = default;
   };
 
+  struct ShortcutEditorState {
+    std::string query;
+    std::map<std::string, bool, std::less<>> expanded;
+    std::optional<std::pair<shortcuts::Slot, KeyChord>> pending;
+  };
+
   struct SettingsPageContext {
     FileManagerSettings& settings;
     float scale = 1.0F;
@@ -51,7 +57,10 @@ namespace filemanager {
     std::function<void()> manageAssociations;
     std::function<void(std::optional<std::string>)> editCustomAction;
     std::function<void(std::string)> removeCustomAction;
+    std::function<void(context_menus::Menu)> editContextMenu;
     std::function<void()> openTemplatesDirectory;
+    ShortcutEditorState* shortcutEditor = nullptr;
+    std::function<void()> rebuild;
   };
 
   void buildGeneralSettingsPage(Flex& parent, const SettingsPageContext& ctx);
