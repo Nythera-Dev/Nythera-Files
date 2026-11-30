@@ -1085,11 +1085,7 @@ bool FileManager::hasActiveGesture(bool includeStatusResize, bool includeListHea
 }
 
 bool FileManager::canChangeSelection() const {
-  return m_grid
-      && !activeTab().patternSelection.isOpen()
-      && !activeSession().loading()
-      && !m_renamePath
-      && !hasActiveGesture();
+  return m_grid && !activeSession().loading() && !m_renamePath && !hasActiveGesture();
 }
 
 void FileManager::duplicateSelection() {

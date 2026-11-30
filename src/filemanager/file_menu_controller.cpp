@@ -1000,15 +1000,10 @@ namespace filemanager {
     auto* surface = m_callbacks.mainSurface ? m_callbacks.mainSurface() : nullptr;
     if (index >= session.entries().size() || !m_contextMenuPopup || !surface)
       return;
-    const std::string path = session.entries()[index].absPath.string();
-    const bool selected = tab.isPathSelected(path);
-    if (!selected && tab.patternSelection.isOpen()) {
-      openEmptyContextMenu(x, y, highlightOnOpen);
-      return;
-    }
     m_contextMenuTarget = session.entries()[index].absPath;
     m_launcher.clearOpenWithApplications();
-    if (!selected && m_callbacks.onSelectSingleForContextMenu)
+    const std::string path = session.entries()[index].absPath.string();
+    if (!m_callbacks.selectedPaths().contains(path) && m_callbacks.onSelectSingleForContextMenu)
       m_callbacks.onSelectSingleForContextMenu(index);
 
     auto entries = itemContextMenuEntries(index);

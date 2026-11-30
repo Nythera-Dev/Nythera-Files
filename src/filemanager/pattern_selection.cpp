@@ -7,6 +7,8 @@ namespace filemanager {
 
   void PatternSelection::open(const std::filesystem::path& directory, const Paths& selection, bool searching) {
     m_current = &m_directories[directory];
+    m_browseBaseline.reset();
+    m_searchBaseline.reset();
     m_open = true;
     syncListing(selection, searching);
   }
@@ -33,10 +35,7 @@ namespace filemanager {
     m_current->regex.reset();
     if (current.syntax == Syntax::Regex && !current.text.empty()) {
       const auto flags = current.caseSensitive ? GRegexCompileFlags{} : G_REGEX_CASELESS;
-      // Group alternatives before anchoring. Use absolute anchors even with multiline options.
-      m_current->regex.reset(
-          g_regex_new(("\\A(?:" + current.text + ")\\z").c_str(), flags, G_REGEX_MATCH_DEFAULT, nullptr)
-      );
+      m_current->regex.reset(g_regex_new(current.text.c_str(), flags, G_REGEX_MATCH_DEFAULT, nullptr));
     }
   }
 
@@ -46,7 +45,7 @@ namespace filemanager {
     return m_current && options().syntax == Syntax::Regex && !options().text.empty() && !m_current->regex;
   }
 
-  bool PatternSelection::canApply() const { return m_open && !options().text.empty() && !invalid(); }
+  bool PatternSelection::canApply() const { return m_open && !invalid(); }
 
   void PatternSelection::renamePath(const std::string& oldPath, const std::string& newPath) {
     for (auto* baseline : {&m_browseBaseline, &m_searchBaseline}) {
@@ -57,6 +56,10 @@ namespace filemanager {
 
   bool PatternSelection::selects(const std::string& path, const std::string& filename) const {
     const auto& current = options();
+    const auto& baseline = m_searching ? *m_searchBaseline : *m_browseBaseline;
+    if (current.text.empty())
+      return current.mode != Mode::Replace && baseline.contains(path);
+
     bool matches;
     if (current.syntax == Syntax::Wildcard) {
       matches = fnmatch(current.text.c_str(), filename.c_str(), current.caseSensitive ? 0 : FNM_CASEFOLD) == 0;
@@ -67,7 +70,6 @@ namespace filemanager {
           g_utf8_validate(filename.data(), length, nullptr) ? nullptr : g_utf8_make_valid(filename.data(), length);
       matches = g_regex_match(m_current->regex.get(), valid ? valid : filename.c_str(), G_REGEX_MATCH_DEFAULT, nullptr);
     }
-    const auto& baseline = m_searching ? *m_searchBaseline : *m_browseBaseline;
     switch (current.mode) {
     case Mode::Replace:
       return matches;

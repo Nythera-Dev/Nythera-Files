@@ -355,7 +355,7 @@ public:
     TEST_CHECK(
         pattern.options().syntax == Pattern::Syntax::Wildcard && pattern.options().mode == Pattern::Mode::Replace
     );
-    check({alpha, folder});
+    check({});
     auto* input = dynamic_cast<Input*>(manager.m_patternBar.inputArea()->textInputClient());
     TEST_CHECK(input);
     input->textInputApplyEdit({.commitText = "*.txt", .hasCommitText = true});
@@ -369,15 +369,42 @@ public:
     set("Alpha.*", Pattern::Mode::Deselect);
     check({folder});
     set("beta", Pattern::Mode::Replace, Pattern::Syntax::Regex);
+    check({beta});
+    set("^beta$", Pattern::Mode::Replace, Pattern::Syntax::Regex);
     check({});
+    set(R"(\.txt$)", Pattern::Mode::Replace, Pattern::Syntax::Regex);
+    check({alpha, beta});
+    set(R"(\.txt$)", Pattern::Mode::Replace, Pattern::Syntax::Regex, true);
+    check({beta});
+    set(R"((?i)\.txt$)", Pattern::Mode::Replace, Pattern::Syntax::Regex, true);
+    check({alpha, beta});
+    set(R"((?-i)\.txt$)", Pattern::Mode::Replace, Pattern::Syntax::Regex);
+    check({beta});
     set("Alpha[.]TXT|beta[.]txt", Pattern::Mode::Replace, Pattern::Syntax::Regex);
     check({alpha, beta});
     set("(", Pattern::Mode::Replace, Pattern::Syntax::Regex);
     TEST_CHECK(pattern.invalid() && input->invalid());
     check({alpha, beta});
-    set("");
+    set("", Pattern::Mode::Replace, Pattern::Syntax::Regex);
     TEST_CHECK(!pattern.invalid() && !input->invalid());
-    check({alpha, beta});
+    check({});
+
+    for (const auto syntax : {Pattern::Syntax::Wildcard, Pattern::Syntax::Regex}) {
+      const char* betaPattern = syntax == Pattern::Syntax::Wildcard ? "beta.txt" : "beta";
+      const char* alphaPattern = syntax == Pattern::Syntax::Wildcard ? "Alpha.*" : "Alpha";
+      set(betaPattern, Pattern::Mode::Replace, syntax);
+      check({beta});
+      set("", Pattern::Mode::Replace, syntax);
+      check({});
+      set(betaPattern, Pattern::Mode::Add, syntax);
+      check({alpha, beta, folder});
+      set("", Pattern::Mode::Add, syntax);
+      check({alpha, folder});
+      set(alphaPattern, Pattern::Mode::Deselect, syntax);
+      check({folder});
+      set("", Pattern::Mode::Deselect, syntax);
+      check({alpha, folder});
+    }
 
     manager.setGridMode(true);
     grid.layout();
@@ -481,99 +508,122 @@ public:
       TEST_CHECK(item != entries.end());
       return static_cast<std::size_t>(item - entries.begin());
     };
-    const auto clickFolder = [&](std::uint32_t time) {
-      const auto index = indexOf(sub);
-      float x = 0.0F;
-      float y = 0.0F;
-      TEST_CHECK(harness.grid.absoluteAnchorForIndex(index, x, y));
-      TEST_CHECK(!manager.m_selection.handleDragPressSelection(x, y, 0));
-      manager.m_selection.recordPointerClickTime(time);
-      harness.grid.setSelectedIndex(index, false);
-      manager.m_selection.activatePointerItem(index);
+    const auto click = [&](const std::filesystem::path& path, std::uint32_t time, std::uint32_t mods = 0) {
+      const auto index = indexOf(path);
+      manager.m_keyboardModifiers = mods;
+      // A plain press on a selected item preserves the selection until release.
+      if (!tab.isPathSelected(path.string()) || mods != 0)
+        manager.m_selection.handleGridSelectionChanged(index);
+      manager.m_selection.handleUnmovedDragClick(index, time);
+      manager.m_keyboardModifiers = 0;
+      manager.restoreSelection();
+    };
+
+    using Mode = PatternSelection::Mode;
+    using Syntax = PatternSelection::Syntax;
+    const auto open = [&] {
+      TEST_CHECK(!tab.patternSelection.isOpen());
+      manager.togglePatternSelection();
+      TEST_CHECK(tab.patternSelection.isOpen());
+    };
+    const auto set = [&](std::string text, Mode mode, Syntax syntax = Syntax::Wildcard) {
+      manager.editPatternSelection({std::move(text), syntax, mode});
     };
 
     manager.navigate(dir);
     waitForListing();
     TEST_CHECK(manager.m_settings.setClickActivation(ClickActivation::Double));
-    manager.togglePatternSelection();
-    manager.editPatternSelection({.text = "*.txt", .mode = PatternSelection::Mode::Add});
+    open();
+    set("*.txt", Mode::Add);
     check({alpha, beta});
-    TEST_CHECK(!manager.canChangeSelection());
-    const auto editMenu = manager.m_menus.editMenuEntries();
-    for (const int action : {menu_id::kSelectAll, menu_id::kDeselectAll, menu_id::kInvertSelection}) {
-      const auto item = std::ranges::find(editMenu, action, &ContextMenuControlEntry::id);
-      TEST_CHECK(item != editMenu.end() && !item->enabled);
-      manager.activateContextMenuEntry({.id = action});
-      check({alpha, beta});
-    }
-    for (const bool grid : {false, true}) {
-      manager.setGridMode(grid);
-      harness.layout();
-      for (const auto mods : {0U, KeyMod::Ctrl, KeyMod::Shift, KeyMod::Ctrl | KeyMod::Shift}) {
-        manager.m_keyboardModifiers = mods;
-        const auto index = indexOf(mods == KeyMod::Ctrl ? beta : log);
-        harness.grid.setSelectedIndex(index, false);
-        check({alpha, beta});
-      }
-      manager.m_keyboardModifiers = 0;
-      TEST_CHECK(!manager.m_selection.tryBeginRubberBand(10.0F, 250.0F));
-      TEST_CHECK(!manager.m_selection.navigateByKeyboard(XKB_KEY_End, KeyMod::Shift));
-      TEST_CHECK(!manager.m_selection.handleSpaceSelection(KeyMod::Ctrl));
-      TEST_CHECK(!manager.m_selection.handleTypeahead('s'));
-      manager.m_selection.selectSingleForContextMenu(indexOf(sub));
-      manager.m_selection.clearSelectionForEmptyMenu();
-      check({alpha, beta});
-    }
-    manager.m_selection.handleUnmovedDragClick(indexOf(beta), 500);
-    check({alpha, beta});
-
-    clickFolder(1000);
-    TEST_CHECK(tab.session.path() == dir);
-    check({alpha, beta});
-    clickFolder(1100);
-    TEST_CHECK(tab.session.path() == sub && !tab.patternSelection.isOpen());
+    click(sub, 1000);
+    TEST_CHECK(!tab.patternSelection.isOpen() && tab.session.path() == dir);
+    check({sub});
+    click(sub, 1100);
+    TEST_CHECK(tab.session.path() == sub);
     waitForListing();
     manager.navigateBack();
     waitForListing();
     TEST_CHECK(tab.session.path() == dir && !tab.patternSelection.isOpen());
     check({});
-
-    manager.togglePatternSelection();
-    TEST_CHECK(input->value() == "*.txt" && tab.patternSelection.options().mode == PatternSelection::Mode::Add);
+    open();
+    TEST_CHECK(input->value() == "*.txt" && tab.patternSelection.options().mode == Mode::Add);
     check({alpha, beta});
     input->selectAll();
     manager.handleWindowKeyEvent({.sym = XKB_KEY_BackSpace, .pressed = true});
     TEST_CHECK(input->value().empty());
-    check({alpha, beta});
-    type("*.log");
-    check({log});
-    type("*.txt");
-    manager.editPatternSelection({.text = "*.txt", .caseSensitive = true});
-    check({alpha});
-    manager.editPatternSelection({.text = "*.txt"});
-    check({alpha, beta});
-
-    TEST_CHECK(manager.m_settings.setClickActivation(ClickActivation::Single));
-    clickFolder(2000);
-    TEST_CHECK(tab.session.path() == sub);
-    waitForListing();
-    manager.navigateBack();
-    waitForListing();
-    manager.togglePatternSelection();
-    check({alpha, beta});
-    TEST_CHECK(manager.m_settings.setClickActivation(ClickActivation::Double));
-
-    manager.closePatternSelection();
-    TEST_CHECK(!tab.patternSelection.isOpen() && manager.canChangeSelection());
-    check({alpha, beta});
-    harness.grid.setSelectedIndex(indexOf(sub), false);
-    check({sub});
-    TEST_CHECK(manager.m_selection.handleSpaceSelection(KeyMod::Ctrl));
     check({});
-    manager.togglePatternSelection();
-    check({alpha, beta});
     type("*.log");
     check({log});
+    manager.closePatternSelection();
+
+    std::uint32_t clickTime = 2000;
+    for (const auto syntax : {Syntax::Wildcard, Syntax::Regex}) {
+      manager.setGridMode(syntax == Syntax::Wildcard);
+      harness.layout();
+      const char* betaPattern = syntax == Syntax::Wildcard ? "beta.txt" : "beta";
+      const char* textPattern = syntax == Syntax::Wildcard ? "*.txt" : R"(\.txt$)";
+
+      open();
+      set("", Mode::Replace, syntax);
+      check({});
+      click(alpha, clickTime);
+      TEST_CHECK(!tab.patternSelection.isOpen());
+      check({alpha});
+      open();
+      TEST_CHECK(input->value().empty() && tab.patternSelection.options().syntax == syntax);
+      check({});
+      set(betaPattern, Mode::Add, syntax);
+      check({alpha, beta});
+
+      click(alpha, clickTime + 100, KeyMod::Ctrl);
+      TEST_CHECK(!tab.patternSelection.isOpen());
+      check({beta});
+      open();
+      TEST_CHECK(input->value() == betaPattern && tab.patternSelection.options().mode == Mode::Add);
+      check({beta});
+      set("", Mode::Add, syntax);
+      check({beta});
+      set(betaPattern, Mode::Deselect, syntax);
+      check({});
+      set("", Mode::Deselect, syntax);
+      check({beta});
+
+      click(alpha, clickTime + 200, KeyMod::Shift);
+      TEST_CHECK(!tab.patternSelection.isOpen());
+      check({alpha, beta});
+      open();
+      set(textPattern, Mode::Replace, syntax);
+      check({alpha, beta});
+      click(beta, clickTime + 300);
+      TEST_CHECK(!tab.patternSelection.isOpen());
+      check({beta});
+
+      open();
+      TEST_CHECK(manager.canChangeSelection());
+      TEST_CHECK(manager.m_selection.navigateByKeyboard(XKB_KEY_End, KeyMod::Ctrl));
+      TEST_CHECK(tab.patternSelection.isOpen());
+      check({alpha, beta});
+      TEST_CHECK(manager.m_selection.handleSpaceSelection(KeyMod::Ctrl));
+      TEST_CHECK(!tab.patternSelection.isOpen());
+      check({alpha, beta, log});
+
+      open();
+      if (syntax == Syntax::Regex) {
+        set("(", Mode::Replace, syntax);
+        TEST_CHECK(input->invalid());
+        check({alpha, beta});
+      }
+      manager.activateContextMenuEntry({.id = menu_id::kDeselectAll});
+      TEST_CHECK(!tab.patternSelection.isOpen());
+      check({});
+      open();
+      set(textPattern, Mode::Replace, syntax);
+      manager.m_selection.handleRubberBandSelection({indexOf(log)}, true, false);
+      TEST_CHECK(!tab.patternSelection.isOpen());
+      check({log});
+      clickTime += 1000;
+    }
   }
 
   static void testIndependentTabStateAndColumns(const std::filesystem::path& root) {

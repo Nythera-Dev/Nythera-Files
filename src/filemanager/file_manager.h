@@ -836,6 +836,11 @@ private:
           .hasActiveDeviceOperations = [this] { return m_places.hasActiveDeviceOperations(); },
           .isSingleClickActivation =
               [this] { return m_settings.clickActivation() == filemanager::ClickActivation::Single; },
+          .onManualSelection =
+              [this] {
+                if (activeTab().patternSelection.isOpen())
+                  closePatternSelection();
+              },
           .onUpdateSelectionSummary = [this] { updateSelectionSummary(); },
           .onAdminActivity = [this](filemanager::BrowserTab& tab) { recordAdminTabUserActivity(tab); },
           .onActivatePath = [this](const std::filesystem::path& path) { activatePath(path); },

@@ -33,6 +33,7 @@ namespace filemanager {
       std::function<bool()> isRenaming;
       std::function<bool()> hasActiveDeviceOperations;
       std::function<bool()> isSingleClickActivation;
+      std::function<void()> onManualSelection;
       std::function<void()> onUpdateSelectionSummary;
       std::function<void(BrowserTab&)> onAdminActivity;
       std::function<void(const std::filesystem::path&)> onActivatePath;
@@ -80,7 +81,7 @@ namespace filemanager {
   private:
     friend class ::FileManagerTestAccess;
 
-    [[nodiscard]] bool selectionLocked() const;
+    void beginManualSelection();
 
     TabManager& m_tabs;
     InputDispatcher& m_dispatcher;

@@ -67,18 +67,23 @@ namespace filemanager {
     };
     m_syntax = select({"Wildcard", "Regex"});
     m_mode = select({"Replace", "Add", "Deselect"});
+
+    auto caseOption = std::make_unique<Flex>();
+    caseOption->setAlign(FlexAlign::Center);
     auto checkbox = std::make_unique<Checkbox>();
     checkbox->setOnChange([this](bool) { edit(); });
-    m_caseSensitive = static_cast<Checkbox*>(optionsRow.addChild(std::move(checkbox)));
+    m_caseSensitive = static_cast<Checkbox*>(caseOption->addChild(std::move(checkbox)));
     auto caption = std::make_unique<Button>();
     caption->setVariant(ButtonVariant::Ghost);
     caption->setFontSize(Style::fontSizeCaption);
     caption->setText("Case sensitive");
+    caption->setPadding(Style::spaceSm, 0.0F);
     caption->setOnClick([this] {
       m_caseSensitive->setChecked(!m_caseSensitive->checked());
       edit();
     });
-    optionsRow.addChild(std::move(caption));
+    caseOption->addChild(std::move(caption));
+    optionsRow.addChild(std::move(caseOption));
 
     setHeight(0.0F);
   }
