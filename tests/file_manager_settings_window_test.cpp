@@ -155,10 +155,11 @@ public:
         }
     );
 
-    // 1. Verify exact 8 sidebar categories in order, no About category, and layout boundary
-    TEST_CHECK(kSettingsCategories.size() == 8);
-    const std::array<std::string_view, 8> expectedLabels{
-        "General", "Appearance", "Navigation", "Files & Folders", "Search", "Integrations", "Shortcuts", "Advanced",
+    // 1. Verify exact 10 sidebar categories in order, no About category, and layout boundary
+    TEST_CHECK(kSettingsCategories.size() == 10);
+    const std::array<std::string_view, 10> expectedLabels{
+        "General",      "Appearance",    "Navigation", "Files & Folders", "Search",
+        "Integrations", "Customisation", "Shortcuts",  "Advanced",        "Maintenance",
     };
     for (std::size_t i = 0; i < kSettingsCategories.size(); ++i) {
       TEST_CHECK(kSettingsCategories[i].label == expectedLabels[i]);

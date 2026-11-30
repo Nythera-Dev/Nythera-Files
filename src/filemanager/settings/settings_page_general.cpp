@@ -3,7 +3,7 @@
 namespace filemanager {
 
   void buildGeneralSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
-    auto& startup = *addPreferenceCard(parent, "Startup", "power", ctx.scale, ctx.cards);
+    auto& startup = *addPreferenceCard(parent, "Startup", "power", ctx);
     choicePreference(
         startup, ctx, "Startup location", "An explicit directory takes precedence.", {"files", "startup_location"},
         {"Home", "Last visited", "Custom directory"},
@@ -30,7 +30,7 @@ namespace filemanager {
         &FileManagerSettings::setExternalOpenMode
     );
 
-    auto& closing = *addPreferenceCard(parent, "Closing", "door-exit", ctx.scale, ctx.cards);
+    auto& closing = *addPreferenceCard(parent, "Closing", "door-exit", ctx);
     togglePreference(
         closing, ctx, "Confirm closing multiple tabs", {}, {"files", "confirm_close_multiple_tabs"},
         ctx.settings.confirmCloseMultipleTabs(), &FileManagerSettings::setConfirmCloseMultipleTabs

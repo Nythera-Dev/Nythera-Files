@@ -218,6 +218,14 @@ namespace filemanager {
     return saveDialogSize("settings_window_size", width, height);
   }
 
+  std::vector<std::string> FilesRuntimeState::loadCollapsedSettingsSections() const {
+    return m_state.stringArrayValue(kOwner, "collapsed_settings_sections").value_or(std::vector<std::string>{});
+  }
+
+  bool FilesRuntimeState::saveCollapsedSettingsSections(const std::vector<std::string>& sections) {
+    return m_state.setStringArray(kOwner, "collapsed_settings_sections", sections);
+  }
+
   std::optional<WindowGeometryState> FilesRuntimeState::loadMainWindowGeometry() const {
     const auto size = loadWindowSize("main_window_size", 560, 380);
     if (!size)

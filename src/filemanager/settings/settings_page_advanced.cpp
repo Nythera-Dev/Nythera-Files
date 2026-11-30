@@ -62,7 +62,7 @@ namespace filemanager {
       actionRow(logging, "Current log", {}, "Open", [openFile] { openFile(currentLogFilePath()); });
       actionRow(logging, "Log folder", {}, "Open", [openFolder] { openFolder(currentLogFilePath().parent_path()); });
 
-      auto& diagnostics = *addPreferenceCard(parent, "Diagnostics", "stethoscope", ctx.scale, ctx.cards);
+      auto& diagnostics = *addPreferenceCard(parent, "Diagnostic Export", "stethoscope", ctx);
       actionRow(diagnostics, "Diagnostic report", {}, "Export…", [choose = ctx.chooseFile, status = ctx.showStatus] {
         choose(
             {.mode = FileDialogMode::Save,
@@ -76,7 +76,7 @@ namespace filemanager {
         );
       });
 
-      auto& locations = *addPreferenceCard(parent, "Locations", "folder", ctx.scale, ctx.cards);
+      auto& locations = *addPreferenceCard(parent, "Locations", "folder", ctx);
       const auto configPath = [&](const char* name) {
         return ctx.settings.configDir().empty() ? std::filesystem::path{} : ctx.settings.configDir() / name;
       };
@@ -103,7 +103,7 @@ namespace filemanager {
   } // namespace
 
   void buildAdvancedSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
-    auto* adminCard = addPreferenceCard(parent, "Administrator Mode", "shield", ctx.scale, ctx.cards);
+    auto* adminCard = addPreferenceCard(parent, "Administrator Mode", "shield", ctx);
 
     togglePreference(
         *adminCard, ctx, "Enable Administrator Mode", "Allow Administrator Mode for supported file operations.",
@@ -138,7 +138,7 @@ namespace filemanager {
         }
     );
 
-    auto* transferCard = addPreferenceCard(parent, "Transfer Verification", "shield-check", ctx.scale, ctx.cards);
+    auto* transferCard = addPreferenceCard(parent, "Transfer Verification", "shield-check", ctx);
     togglePreference(
         *transferCard, ctx, "Verify transfer checksums", "Compare file contents before publishing copied files.",
         {"files", "verify_transfer_checksums"}, ctx.settings.verifyTransferChecksums(),
@@ -153,8 +153,20 @@ namespace filemanager {
         {"files", "transfer_checksum_algorithm"}, std::move(labels), algorithms,
         ctx.settings.transferChecksumAlgorithm(), &FileManagerSettings::setTransferChecksumAlgorithm
     );
+  }
 
-    auto& cacheCard = *addPreferenceCard(parent, "Cache Management", "database", ctx.scale, ctx.cards);
+  void buildMaintenanceSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
+    auto& logging = *addPreferenceCard(parent, "Logging", "file-text", ctx);
+    choicePreference(
+        logging, ctx, "Logging level", "Minimum severity written to disk.", {"files", "log_level"},
+        {"Debug", "Info", "Warn", "Error"},
+        std::vector{LogLevel::Debug, LogLevel::Info, LogLevel::Warn, LogLevel::Error}, ctx.settings.diskLogLevel(),
+        &FileManagerSettings::setDiskLogLevel
+    );
+    if (!ctx.modifiedOnly)
+      addDiagnosticsAndLocations(parent, logging, ctx);
+
+    auto& cacheCard = *addPreferenceCard(parent, "Cache Management", "database", ctx);
     const auto budget = [&](std::string title, std::string subtitle, const char* key, int value, int minimum,
                             bool (FileManagerSettings::*set)(int)) {
       auto stepper = std::make_unique<Stepper>();
@@ -189,16 +201,6 @@ namespace filemanager {
         "Least recently used metadata is removed first. Entries expire after 90 days of inactivity.",
         "metadata_cache_mib", ctx.settings.metadataCacheMiB(), 1, &FileManagerSettings::setMetadataCacheMiB
     );
-
-    auto& logging = *addPreferenceCard(parent, "Logging", "file-text", ctx.scale, ctx.cards);
-    choicePreference(
-        logging, ctx, "Logging level", "Minimum severity written to disk.", {"files", "log_level"},
-        {"Debug", "Info", "Warn", "Error"},
-        std::vector{LogLevel::Debug, LogLevel::Info, LogLevel::Warn, LogLevel::Error}, ctx.settings.diskLogLevel(),
-        &FileManagerSettings::setDiskLogLevel
-    );
-    if (!ctx.modifiedOnly)
-      addDiagnosticsAndLocations(parent, logging, ctx);
 
     if (ctx.modifiedOnly)
       return;
@@ -246,78 +248,6 @@ namespace filemanager {
         {
             .title = "All Files caches",
             .control = controls(std::nullopt),
-            .scale = ctx.scale,
-        }
-    );
-
-    auto& dependencies = *addPreferenceCard(parent, "Optional Dependencies", "packages", ctx.scale, ctx.cards);
-    if (ctx.optionalDependenciesSection)
-      *ctx.optionalDependenciesSection = static_cast<Flex*>(dependencies.parent());
-    const auto optionalRow = [&](OptionalDependency tool, const char* name, const char* feature, const char* package) {
-      std::string state = ctx.dependencyRefreshPending ? "Checking…" : "Unknown";
-      auto color = colorSpecFromRole(ColorRole::OnSurfaceVariant);
-      bool missing = false;
-      if (ctx.dependencyStatus) {
-        missing = !(*ctx.dependencyStatus)[static_cast<std::size_t>(tool)];
-        state = missing ? "Missing" : "Available";
-        color = missing ? colorSpecFromRole(ColorRole::Error)
-                        : fixedColorSpec(isResolvedLightTheme() ? hex("#16803C") : hex("#4ADE80"));
-      }
-      auto group = ui::column({.align = FlexAlign::Stretch});
-      addPreferenceRow(
-          *group, ctx,
-          {
-              .title = name,
-              .subtitle = feature,
-              .control = ui::label({
-                  .text = std::move(state),
-                  .fontSize = Style::fontSizeCaption * ctx.scale,
-                  .color = color,
-              }),
-              .scale = ctx.scale,
-          }
-      );
-      if (missing) {
-        group->addChild(
-            ui::label({
-                .text = std::string("Requires: ") + package,
-                .fontSize = Style::fontSizeCaption * ctx.scale,
-                .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-                .maxLines = 0,
-            })
-        );
-      }
-      dependencies.addChild(std::move(group));
-    };
-#ifdef NYTHERA_FILES_ARCHIVES
-    optionalRow(
-        OptionalDependency::SevenZip, "7-Zip", "Open, extract, and create password-protected 7z archives.", "7zip"
-    );
-#endif
-    optionalRow(
-        OptionalDependency::VideoFilmstrip, "ffmpegthumbnailer", "Filmstrip borders on video thumbnails.",
-        "ffmpegthumbnailer"
-    );
-    optionalRow(OptionalDependency::Fzf, "fzf", "Fuzzy matching and advanced filename search modes.", "fzf");
-    optionalRow(OptionalDependency::Ripgrep, "Ripgrep", "Search plain-text file contents.", "ripgrep");
-    optionalRow(
-        OptionalDependency::RipgrepAll, "Ripgrep-all",
-        "Search extracted text from supported files and archives. Uses Ripgrep.", "ripgrep-all"
-    );
-    optionalRow(
-        OptionalDependency::Pandoc, "Pandoc", "Search text in additional document formats such as DOCX and EPUB.",
-        "pandoc"
-    );
-    addPreferenceRow(
-        dependencies, ctx,
-        {
-            .title = "Dependency availability",
-            .control = ui::button({
-                .text = ctx.dependencyRefreshPending ? "Checking…" : "Refresh",
-                .fontSize = Style::fontSizeCaption * ctx.scale,
-                .enabled = !ctx.dependencyRefreshPending && static_cast<bool>(ctx.refreshDependencies),
-                .onClick = ctx.refreshDependencies,
-            }),
             .scale = ctx.scale,
         }
     );

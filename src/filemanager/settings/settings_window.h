@@ -149,6 +149,9 @@ namespace filemanager {
     std::size_t m_pendingCacheRequests = 0;
     void manageCaches(std::optional<FilesCache> cache, bool clear);
     void refreshDependencies();
+    void toggleSection(std::string sectionKey);
+    std::set<std::string> m_collapsedSections;
+    std::vector<std::pair<Flex*, InputArea*>> m_sectionHeaders;
     std::optional<OptionalDependencyStatus> m_dependencyStatus;
     bool m_dependencyRefreshPending = false;
     bool m_scrollToDependencies = false;

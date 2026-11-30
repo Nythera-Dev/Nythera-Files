@@ -64,6 +64,8 @@ namespace filemanager {
 
     [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> loadSettingsWindowSize() const;
     [[nodiscard]] bool saveSettingsWindowSize(std::uint32_t width, std::uint32_t height);
+    [[nodiscard]] std::vector<std::string> loadCollapsedSettingsSections() const;
+    [[nodiscard]] bool saveCollapsedSettingsSections(const std::vector<std::string>& sections);
 
     [[nodiscard]] std::optional<WindowGeometryState> loadMainWindowGeometry() const;
     [[nodiscard]] bool saveMainWindowGeometry(const WindowGeometryState& geometry);

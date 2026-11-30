@@ -78,7 +78,7 @@ namespace filemanager {
       const auto autoSaveModified = ctx.settings.hasPreferenceKey(autoSaveKey);
       if (ctx.modifiedOnly && overrides.empty() && !autoSaveModified)
         return;
-      auto& card = *addPreferenceCard(parent, "Folder Views", "folder", ctx.scale, ctx.cards);
+      auto& card = *addPreferenceCard(parent, "Folder Views", "folder", ctx);
       addPreferenceRow(
           card, ctx,
           {
@@ -182,7 +182,7 @@ namespace filemanager {
   void buildFilesFoldersSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
     addViewEditor(parent, ctx, {}, "Configure View — Global Defaults");
     if (ctx.settings.hasPreferenceKey({"files", "view_scale"})) {
-      auto& card = *addPreferenceCard(parent, "Legacy View Scale", "zoom-in", ctx.scale, ctx.cards);
+      auto& card = *addPreferenceCard(parent, "Legacy View Scale", "zoom-in", ctx);
       addPreferenceRow(
           card, ctx,
           {
@@ -204,7 +204,7 @@ namespace filemanager {
         || ctx.settings.hasPreferenceKey({"files", "thumbnail_policy"})
         || ctx.settings.hasPreferenceKey({"files", "thumbnail_max_file_mib"});
     if (showPreviewCard) {
-      auto* previewCard = addPreferenceCard(parent, "Preview & Thumbnails", "photo", ctx.scale, ctx.cards);
+      auto* previewCard = addPreferenceCard(parent, "Preview & Thumbnails", "photo", ctx);
       const auto previewMode = ctx.settings.previewMode();
       const std::size_t previewIndex = previewMode == PreviewMode::Hidden ? 0
           : previewMode == PreviewMode::Information                       ? 1
@@ -295,7 +295,7 @@ namespace filemanager {
         || ctx.settings.hasPreferenceKey({"files", "metadata_scope"})
         || ctx.settings.hasPreferenceKey({"files", "metadata_cache"})
         || ctx.settings.hasPreferenceKey({"files", "metadata_prefetch"})) {
-      auto& card = *addPreferenceCard(parent, "Metadata", "file-description", ctx.scale, ctx.cards);
+      auto& card = *addPreferenceCard(parent, "Metadata", "file-description", ctx);
       using enum nythera::metadata::Scope;
       choicePreference(
           card, ctx, "Extract extended metadata", "Choose where Files reads extended metadata for columns.",
@@ -318,7 +318,7 @@ namespace filemanager {
         || ctx.settings.hasPreferenceKey({"files", "date_format"})
         || ctx.settings.hasPreferenceKey({"files", "date_custom_format"});
     if (showSizeDateCard) {
-      auto& displayCard = *addPreferenceCard(parent, "Size & Date Display", "clock", ctx.scale, ctx.cards);
+      auto& displayCard = *addPreferenceCard(parent, "Size & Date Display", "clock", ctx);
       choicePreference(
           displayCard, ctx, "Size units",
           "Choose between binary (1024-based KiB, MiB) and decimal (1000-based kB, MB) size formatting.",
@@ -376,7 +376,7 @@ namespace filemanager {
         || ctx.settings.hasPreferenceKey({"files", "wastebin_auto_cleanup_enabled"})
         || ctx.settings.hasPreferenceKey({"files", "wastebin_auto_cleanup_days"});
     if (showWastebinCard) {
-      auto& wastebinCard = *addPreferenceCard(parent, "Wastebin", "trash", ctx.scale, ctx.cards);
+      auto& wastebinCard = *addPreferenceCard(parent, "Wastebin", "trash", ctx);
       togglePreference(
           wastebinCard, ctx, "Confirm before moving to Wastebin",
           "Ask for confirmation before moving selected items to the Wastebin.", {"files", "confirm_move_to_wastebin"},
@@ -416,7 +416,7 @@ namespace filemanager {
         || ctx.settings.hasPreferenceKey({"files", "undo_redo_enabled"})
         || ctx.settings.hasPreferenceKey({"files", "undo_history_limit"});
     if (showUndoCard) {
-      auto& undoCard = *addPreferenceCard(parent, "Undo & Redo", "history", ctx.scale, ctx.cards);
+      auto& undoCard = *addPreferenceCard(parent, "Undo & Redo", "history", ctx);
       const bool undoEnabled = ctx.settings.undoRedoEnabled();
       togglePreference(
           undoCard, ctx, "Enable Undo and Redo",

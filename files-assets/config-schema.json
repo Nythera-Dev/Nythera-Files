@@ -532,27 +532,27 @@
         "context_menu_file": {
           "type": "string_array",
           "default": [],
-          "category": "integrations"
+          "category": "customisation"
         },
         "context_menu_folder": {
           "type": "string_array",
           "default": [],
-          "category": "integrations"
+          "category": "customisation"
         },
         "context_menu_empty": {
           "type": "string_array",
           "default": [],
-          "category": "integrations"
+          "category": "customisation"
         },
         "context_menu_places": {
           "type": "string_array",
           "default": [],
-          "category": "integrations"
+          "category": "customisation"
         },
         "context_menu_tab": {
           "type": "string_array",
           "default": [],
-          "category": "integrations"
+          "category": "customisation"
         },
         "custom_actions": {
           "type": "table_map",
@@ -572,7 +572,7 @@
             "tools_menu": {"type": "bool"},
             "enabled": {"type": "bool"}
           },
-          "category": "integrations"
+          "category": "customisation"
         },
         "avoid_redundant_extraction_folders": {
           "type": "bool",
@@ -604,7 +604,7 @@
           "type": "enum",
           "values": ["debug", "info", "warn", "error"],
           "default": "debug",
-          "category": "advanced"
+          "category": "maintenance"
         },
         "admin_mode_enabled": {
           "type": "bool",
@@ -623,14 +623,14 @@
           "min": 16,
           "max": 8192,
           "default": 256,
-          "category": "advanced"
+          "category": "maintenance"
         },
         "metadata_cache_mib": {
           "type": "int",
           "min": 1,
           "max": 8192,
           "default": 100,
-          "category": "advanced"
+          "category": "maintenance"
         },
         "saved_places": {
           "type": "table_map",

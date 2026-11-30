@@ -65,7 +65,7 @@ namespace filemanager {
   } // namespace
 
   void buildShortcutsSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
-    auto* editingCard = addPreferenceCard(parent, "Text Editing Shortcuts", "keyboard", ctx.scale, ctx.cards);
+    auto* editingCard = addPreferenceCard(parent, "Text Editing Shortcuts", "keyboard", ctx);
 
     const auto override = ctx.settings.readlineShortcutsOverride();
     const bool shellDefault = ctx.settings.shellConfig().config().shell.readlineShortcuts;
@@ -113,7 +113,7 @@ namespace filemanager {
     if (ctx.modifiedOnly && overrides.empty())
       return;
 
-    auto* card = addPreferenceCard(parent, "Application Shortcuts", "keyboard", ctx.scale, ctx.cards);
+    auto* card = addPreferenceCard(parent, "Application Shortcuts", "keyboard", ctx);
     const auto button = [scale = ctx.scale](std::string text, std::function<void()> action, bool enabled = true) {
       return ui::button({
           .text = std::move(text),

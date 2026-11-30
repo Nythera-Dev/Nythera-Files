@@ -17,8 +17,10 @@ namespace filemanager {
     FilesAndFolders,
     Search,
     Integrations,
+    Customisation,
     Shortcuts,
     Advanced,
+    MaintenanceAndDiagnostics,
   };
 
   struct SettingsCategoryDescriptor {
@@ -28,15 +30,17 @@ namespace filemanager {
     std::string_view glyph;
   };
 
-  inline constexpr std::array<SettingsCategoryDescriptor, 8> kSettingsCategories{{
+  inline constexpr std::array<SettingsCategoryDescriptor, 10> kSettingsCategories{{
       {SettingsCategory::General, "general", "General", "settings"},
       {SettingsCategory::Appearance, "appearance", "Appearance", "palette"},
       {SettingsCategory::Navigation, "navigation", "Navigation", "compass"},
       {SettingsCategory::FilesAndFolders, "files_and_folders", "Files & Folders", "folder"},
       {SettingsCategory::Search, "search", "Search", "search"},
       {SettingsCategory::Integrations, "integrations", "Integrations", "plug"},
+      {SettingsCategory::Customisation, "customisation", "Customisation", "wand"},
       {SettingsCategory::Shortcuts, "shortcuts", "Shortcuts", "keyboard"},
       {SettingsCategory::Advanced, "advanced", "Advanced", "adjustments"},
+      {SettingsCategory::MaintenanceAndDiagnostics, "maintenance", "Maintenance", "stethoscope"},
   }};
 
   [[nodiscard]] inline const SettingsCategoryDescriptor& categoryDescriptor(SettingsCategory category) noexcept {

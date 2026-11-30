@@ -9,7 +9,7 @@ namespace filemanager {
     namespace tools = external_tools;
     using Preference = tools::Preference;
     using Mode = Preference::Mode;
-    auto* toolsCard = addPreferenceCard(parent, "Preferred Applications", "apps", ctx.scale, ctx.cards);
+    auto* toolsCard = addPreferenceCard(parent, "Preferred Applications", "apps", ctx);
     const auto available = tools::discover({}, true);
     constexpr std::array titles{
         "Terminal emulator", "Disk usage analyser", "File comparison tool", "External archive manager"
@@ -64,7 +64,7 @@ namespace filemanager {
       );
     }
 
-    auto* archivesCard = addPreferenceCard(parent, "Archive Handling", "archive", ctx.scale, ctx.cards);
+    auto* archivesCard = addPreferenceCard(parent, "Archive Preferences", "archive", ctx);
     togglePreference(
         *archivesCard, ctx, "Prefer external archive manager",
         "Browse supported archives in Files by default. Explicit browse and extraction actions remain available.",
@@ -79,7 +79,7 @@ namespace filemanager {
         &FileManagerSettings::setAvoidRedundantExtractionFolders
     );
 
-    auto* associationsCard = addPreferenceCard(parent, "File Associations", "file-settings", ctx.scale, ctx.cards);
+    auto* associationsCard = addPreferenceCard(parent, "File Associations", "file-settings", ctx);
     preferenceRow(
         *associationsCard, ctx, "Default applications",
         "Manage system defaults and Files overrides for individual file types.", {"files", "file_associations"},
@@ -92,6 +92,83 @@ namespace filemanager {
         })
     );
 
+    if (!ctx.modifiedOnly) {
+      auto& dependencies = *addPreferenceCard(parent, "Optional Dependencies", "packages", ctx);
+      if (ctx.optionalDependenciesSection)
+        *ctx.optionalDependenciesSection = static_cast<Flex*>(dependencies.parent());
+      const auto optionalRow = [&](OptionalDependency tool, const char* name, const char* feature,
+                                   const char* package) {
+        std::string state = ctx.dependencyRefreshPending ? "Checking…" : "Unknown";
+        auto color = colorSpecFromRole(ColorRole::OnSurfaceVariant);
+        bool missing = false;
+        if (ctx.dependencyStatus) {
+          missing = !(*ctx.dependencyStatus)[static_cast<std::size_t>(tool)];
+          state = missing ? "Missing" : "Available";
+          color = missing ? colorSpecFromRole(ColorRole::Error)
+                          : fixedColorSpec(isResolvedLightTheme() ? hex("#16803C") : hex("#4ADE80"));
+        }
+        auto group = ui::column({.align = FlexAlign::Stretch});
+        addPreferenceRow(
+            *group, ctx,
+            {
+                .title = name,
+                .subtitle = feature,
+                .control = ui::label({
+                    .text = std::move(state),
+                    .fontSize = Style::fontSizeCaption * ctx.scale,
+                    .color = color,
+                }),
+                .scale = ctx.scale,
+            }
+        );
+        if (missing) {
+          group->addChild(
+              ui::label({
+                  .text = std::string("Requires: ") + package,
+                  .fontSize = Style::fontSizeCaption * ctx.scale,
+                  .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                  .maxLines = 0,
+              })
+          );
+        }
+        dependencies.addChild(std::move(group));
+      };
+#ifdef NYTHERA_FILES_ARCHIVES
+      optionalRow(
+          OptionalDependency::SevenZip, "7-Zip", "Open, extract, and create password-protected 7z archives.", "7zip"
+      );
+#endif
+      optionalRow(
+          OptionalDependency::VideoFilmstrip, "ffmpegthumbnailer", "Filmstrip borders on video thumbnails.",
+          "ffmpegthumbnailer"
+      );
+      optionalRow(OptionalDependency::Fzf, "fzf", "Fuzzy matching and advanced filename search modes.", "fzf");
+      optionalRow(OptionalDependency::Ripgrep, "Ripgrep", "Search plain-text file contents.", "ripgrep");
+      optionalRow(
+          OptionalDependency::RipgrepAll, "Ripgrep-all",
+          "Search extracted text from supported files and archives. Uses Ripgrep.", "ripgrep-all"
+      );
+      optionalRow(
+          OptionalDependency::Pandoc, "Pandoc", "Search text in additional document formats such as DOCX and EPUB.",
+          "pandoc"
+      );
+      addPreferenceRow(
+          dependencies, ctx,
+          {
+              .title = "Dependency availability",
+              .control = ui::button({
+                  .text = ctx.dependencyRefreshPending ? "Checking…" : "Refresh",
+                  .fontSize = Style::fontSizeCaption * ctx.scale,
+                  .enabled = !ctx.dependencyRefreshPending && static_cast<bool>(ctx.refreshDependencies),
+                  .onClick = ctx.refreshDependencies,
+              }),
+              .scale = ctx.scale,
+          }
+      );
+    }
+  }
+
+  void buildCustomisationSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
     const auto outline = [scale = ctx.scale](std::string label, std::function<void()> click, bool enabled = true) {
       return ui::button({
           .text = std::move(label),
@@ -102,21 +179,15 @@ namespace filemanager {
           .onClick = std::move(click),
       });
     };
-    auto* templates = addPreferenceCard(parent, "Document Templates", "file-plus", ctx.scale, ctx.cards);
-    const auto directory = document_templates::userDirectory();
-    addPreferenceRow(
-        *templates, ctx,
-        {
-            .title = "User templates",
-            .subtitle = directory.empty()
-                ? "The XDG Templates folder is disabled."
-                : "Add, rename or remove files in the Templates folder. They appear in Create New.",
-            .control = outline("Open Templates Folder", ctx.openTemplatesDirectory, !directory.empty()),
-            .scale = ctx.scale,
-        }
-    );
+    auto* menus = addPreferenceCard(parent, "Context Menus", "list", ctx);
+    for (const auto& menu : context_menus::menuInfos) {
+      preferenceRow(
+          *menus, ctx, menu.label, {}, {"files", menu.key},
+          outline("Edit Menu…", [edit = ctx.editContextMenu, menu = menu.menu] { edit(menu); })
+      );
+    }
 
-    auto* actions = addPreferenceCard(parent, "Custom Actions", "terminal-2", ctx.scale, ctx.cards);
+    auto* actions = addPreferenceCard(parent, "Custom Actions", "terminal-2", ctx);
     preferenceRow(
         *actions, ctx, "Selection commands", "Custom actions run with your normal user permissions.",
         {"files", "custom_actions"}, outline("Add Action…", [edit = ctx.editCustomAction] { edit(std::nullopt); })
@@ -141,13 +212,19 @@ namespace filemanager {
       );
     }
 
-    auto* menus = addPreferenceCard(parent, "Context Menus", "list", ctx.scale, ctx.cards);
-    for (const auto& menu : context_menus::menuInfos) {
-      preferenceRow(
-          *menus, ctx, menu.label, {}, {"files", menu.key},
-          outline("Edit Menu…", [edit = ctx.editContextMenu, menu = menu.menu] { edit(menu); })
-      );
-    }
+    auto* templates = addPreferenceCard(parent, "Document Templates", "file-plus", ctx);
+    const auto directory = document_templates::userDirectory();
+    addPreferenceRow(
+        *templates, ctx,
+        {
+            .title = "User templates",
+            .subtitle = directory.empty()
+                ? "The XDG Templates folder is disabled."
+                : "Add, rename or remove files in the Templates folder. They appear in Create New.",
+            .control = outline("Open Templates Folder", ctx.openTemplatesDirectory, !directory.empty()),
+            .scale = ctx.scale,
+        }
+    );
   }
 
 } // namespace filemanager

@@ -3,7 +3,7 @@
 namespace filemanager {
 
   void buildNavigationSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
-    auto& tabs = *addPreferenceCard(parent, "Tabs", "browser", ctx.scale, ctx.cards);
+    auto& tabs = *addPreferenceCard(parent, "Tabs", "browser", ctx);
     togglePreference(
         tabs, ctx, "Always show tab bar", {}, {"files", "always_show_tab_bar"}, ctx.settings.alwaysShowTabBar(),
         &FileManagerSettings::setAlwaysShowTabBar
@@ -36,7 +36,7 @@ namespace filemanager {
         ctx.settings.middleClickFolder(), &FileManagerSettings::setMiddleClickFolder
     );
 
-    auto& navigation = *addPreferenceCard(parent, "Navigation", "compass", ctx.scale, ctx.cards);
+    auto& navigation = *addPreferenceCard(parent, "Navigation", "compass", ctx);
     choicePreference(
         navigation, ctx, "Open items with", {}, {"files", "click_activation"}, {"Double click", "Single click"},
         {ClickActivation::Double, ClickActivation::Single}, ctx.settings.clickActivation(),
@@ -48,7 +48,7 @@ namespace filemanager {
         ctx.settings.addressBarMode(), &FileManagerSettings::setAddressBarMode
     );
 
-    auto& places = *addPreferenceCard(parent, "Places", "map-pin", ctx.scale, ctx.cards);
+    auto& places = *addPreferenceCard(parent, "Places", "map-pin", ctx);
     togglePreference(
         places, ctx, "Show Personal", {}, {"files", "show_places_personal"}, ctx.settings.showPlacesPersonal(),
         &FileManagerSettings::setShowPlacesPersonal
@@ -66,7 +66,7 @@ namespace filemanager {
         ctx.settings.showPlacesCapacity(), &FileManagerSettings::setShowPlacesCapacity
     );
 
-    auto& recent = *addPreferenceCard(parent, "Recent activity", "history", ctx.scale, ctx.cards);
+    auto& recent = *addPreferenceCard(parent, "Recent activity", "history", ctx);
     const bool recording = ctx.settings.recentActivityEnabled();
     togglePreference(
         recent, ctx, "Record recent activity", "Administrator Mode activity is excluded.",

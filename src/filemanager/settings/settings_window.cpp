@@ -89,7 +89,9 @@ namespace filemanager {
       }
       m_modifiedOnly = false;
       m_shortcutEditor = {};
-      if (m_selectedCategory == SettingsCategory::Advanced)
+      const auto collapsed = m_runtimeState.loadCollapsedSettingsSections();
+      m_collapsedSections = std::set<std::string>(collapsed.begin(), collapsed.end());
+      if (m_selectedCategory == SettingsCategory::Integrations)
         refreshDependencies();
     }
     m_expandedColumnCategories.clear();
@@ -215,6 +217,7 @@ namespace filemanager {
     m_modifiedFilter = nullptr;
     m_statusBanner = nullptr;
     m_statusMessageLabel = nullptr;
+    m_sectionHeaders.clear();
     m_resizeEdges.fill(nullptr);
     m_root.reset();
     if (m_surface) {
@@ -234,7 +237,7 @@ namespace filemanager {
       return;
     m_shortcutEditor.pending.reset();
     m_selectedCategory = category;
-    if (category != SettingsCategory::Advanced)
+    if (category != SettingsCategory::Integrations)
       m_scrollToDependencies = false;
     else if (m_surface && !m_dependencyStatus)
       refreshDependencies();
@@ -371,9 +374,23 @@ namespace filemanager {
   void SettingsWindow::showOptionalDependencies() {
     m_modifiedOnly = false;
     m_scrollToDependencies = true;
-    selectCategory(SettingsCategory::Advanced);
+    if (m_collapsedSections.erase("integrations:Optional Dependencies") > 0) {
+      (void)m_runtimeState.saveCollapsedSettingsSections(
+          std::vector<std::string>(m_collapsedSections.begin(), m_collapsedSections.end())
+      );
+    }
+    selectCategory(SettingsCategory::Integrations);
     if (!m_dependencyStatus)
       refreshDependencies();
+    requestRebuild();
+  }
+
+  void SettingsWindow::toggleSection(std::string sectionKey) {
+    if (!m_collapsedSections.erase(sectionKey))
+      m_collapsedSections.insert(std::move(sectionKey));
+    (void)m_runtimeState.saveCollapsedSettingsSections(
+        std::vector<std::string>(m_collapsedSections.begin(), m_collapsedSections.end())
+    );
     requestRebuild();
   }
 
@@ -648,6 +665,7 @@ namespace filemanager {
     m_modifiedFilter = nullptr;
     m_statusBanner = nullptr;
     m_statusMessageLabel = nullptr;
+    m_sectionHeaders.clear();
     m_resizeEdges.fill(nullptr);
 
     auto root = std::make_unique<Flex>();
@@ -813,6 +831,10 @@ namespace filemanager {
     ctx.shortcutEditor = &m_shortcutEditor;
     ctx.expandedColumnCategories = m_selectedCategory == SettingsCategory::Search ? &m_expandedSearchColumnCategories
                                                                                   : &m_expandedColumnCategories;
+    ctx.categoryId = categoryDescriptor(m_selectedCategory).id;
+    ctx.collapsedSections = &m_collapsedSections;
+    ctx.toggleSection = [this](std::string key) { toggleSection(std::move(key)); };
+    ctx.sectionHeaders = &m_sectionHeaders;
     ctx.rebuild = [this] { requestRebuild(); };
     if (m_folder) {
       buildFolderViewEditor(*pageBody, ctx, *m_folder);
@@ -836,11 +858,17 @@ namespace filemanager {
       case SettingsCategory::Integrations:
         buildIntegrationsSettingsPage(*pageBody, ctx);
         break;
+      case SettingsCategory::Customisation:
+        buildCustomisationSettingsPage(*pageBody, ctx);
+        break;
       case SettingsCategory::Shortcuts:
         buildShortcutsSettingsPage(*pageBody, ctx);
         break;
       case SettingsCategory::Advanced:
         buildAdvancedSettingsPage(*pageBody, ctx);
+        break;
+      case SettingsCategory::MaintenanceAndDiagnostics:
+        buildMaintenanceSettingsPage(*pageBody, ctx);
         break;
       }
     }
@@ -883,6 +911,12 @@ namespace filemanager {
     if (m_moveHandle && m_headerRow) {
       m_moveHandle->setPosition(0.0F, 0.0F);
       m_moveHandle->setSize(m_modifiedFilter->x(), m_headerRow->height());
+    }
+    for (const auto& [header, hit] : m_sectionHeaders) {
+      if (header != nullptr && hit != nullptr) {
+        hit->setPosition(0.0F, 0.0F);
+        hit->setSize(header->width(), header->height());
+      }
     }
     layoutResizeEdges(width, height);
   }

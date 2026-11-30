@@ -14,6 +14,7 @@
 #include <vector>
 
 class Flex;
+class InputArea;
 
 namespace filemanager {
 
@@ -71,6 +72,10 @@ namespace filemanager {
     std::function<void()> openTemplatesDirectory;
     ShortcutEditorState* shortcutEditor = nullptr;
     std::set<std::string_view>* expandedColumnCategories = nullptr;
+    std::string_view categoryId;
+    const std::set<std::string>* collapsedSections = nullptr;
+    std::function<void(std::string)> toggleSection;
+    std::vector<std::pair<Flex*, InputArea*>>* sectionHeaders = nullptr;
     std::function<void()> rebuild;
   };
 
@@ -81,7 +86,9 @@ namespace filemanager {
   void buildFolderViewEditor(Flex& parent, const SettingsPageContext& ctx, const FolderViewTarget& folder);
   void buildSearchSettingsPage(Flex& parent, const SettingsPageContext& ctx);
   void buildIntegrationsSettingsPage(Flex& parent, const SettingsPageContext& ctx);
+  void buildCustomisationSettingsPage(Flex& parent, const SettingsPageContext& ctx);
   void buildShortcutsSettingsPage(Flex& parent, const SettingsPageContext& ctx);
   void buildAdvancedSettingsPage(Flex& parent, const SettingsPageContext& ctx);
+  void buildMaintenanceSettingsPage(Flex& parent, const SettingsPageContext& ctx);
 
 } // namespace filemanager

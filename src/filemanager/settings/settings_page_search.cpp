@@ -30,7 +30,7 @@ namespace filemanager {
         || ctx.settings.hasPreferenceKey({"files", "search_default_mode"})
         || ctx.settings.hasPreferenceKey({"files", "fzf_search"});
     if (showDefaultsCard) {
-      auto& defaultsCard = *addPreferenceCard(parent, "Search Defaults", "search", ctx.scale, ctx.cards);
+      auto& defaultsCard = *addPreferenceCard(parent, "Search Defaults", "search", ctx);
       std::vector<std::string> scopeLabels;
       scopeLabels.reserve(kSearchScopeLabels.size());
       for (const auto label : kSearchScopeLabels)
@@ -110,7 +110,7 @@ namespace filemanager {
         || ctx.settings.hasPreferenceKey({"files", "search_global_include_removable"})
         || ctx.settings.hasPreferenceKey({"files", "search_global_include_network"});
     if (showGlobalCard) {
-      auto& globalCard = *addPreferenceCard(parent, "Global Search", "world", ctx.scale, ctx.cards);
+      auto& globalCard = *addPreferenceCard(parent, "Global Search", "world", ctx);
       togglePreference(
           globalCard, ctx, "Include root and system paths",
           "Include the root filesystem (/) when searching Local drives or All drives.",
@@ -138,7 +138,7 @@ namespace filemanager {
     }
 
     // 3. Global Search Exclusions
-    auto* exclusionsCard = addPreferenceCard(parent, "Global Search Exclusions", "filter-off", ctx.scale, ctx.cards);
+    auto* exclusionsCard = addPreferenceCard(parent, "Global Search Exclusions", "filter-off", ctx);
     if (!ctx.modifiedOnly || !searchSettings.exclusions.empty()) {
       exclusionsCard->addChild(
           ui::label({
@@ -216,7 +216,7 @@ namespace filemanager {
     }
 
     // 4. Custom Search Scopes
-    auto* profilesCard = addPreferenceCard(parent, "Custom Search Scopes", "folder-search", ctx.scale, ctx.cards);
+    auto* profilesCard = addPreferenceCard(parent, "Custom Search Scopes", "folder-search", ctx);
     addPreferenceRow(
         *profilesCard, ctx,
         {
@@ -380,7 +380,7 @@ namespace filemanager {
     );
 
     if (ctx.settings.hasPreferenceKey({"files", "search_view_scale"})) {
-      auto& legacyCard = *addPreferenceCard(parent, "Legacy Search Scale", "zoom-in", ctx.scale, ctx.cards);
+      auto& legacyCard = *addPreferenceCard(parent, "Legacy Search Scale", "zoom-in", ctx);
       addPreferenceRow(
           legacyCard, ctx,
           {
@@ -401,7 +401,7 @@ namespace filemanager {
         || ctx.settings.hasPreferenceKey({"files", "search_history_enabled"})
         || ctx.settings.hasPreferenceKey({"files", "search_history_retention"});
     if (showHistoryCard) {
-      auto& historyCard = *addPreferenceCard(parent, "Search History", "history", ctx.scale, ctx.cards);
+      auto& historyCard = *addPreferenceCard(parent, "Search History", "history", ctx);
       const bool historyEnabled = ctx.settings.searchHistoryEnabled();
       togglePreference(
           historyCard, ctx, "Record search history",
