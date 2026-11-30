@@ -101,6 +101,7 @@ namespace filemanager {
       std::function<void(int)> handleLocationInputAction;
       std::function<void(BrowserTab&)> recordAdminTabUserActivity;
       std::function<void(SelectionChange)> changeSelection;
+      std::function<void()> togglePatternSelection;
       std::function<void()> duplicateSelection;
       std::function<void()> createSelectionSymlink;
       std::function<void()> showSymlinkDialog;

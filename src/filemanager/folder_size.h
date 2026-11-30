@@ -68,6 +68,9 @@ namespace filemanager {
   // the same no-follow, no-cross-mount and bounded policy as calculateFolderSize.
   FolderSizeResult
   calculateSelectionSize(const std::vector<std::filesystem::path>& paths, std::function<bool()> cancelled = {});
+  void calculateSelectionSizeAsync(
+      std::vector<std::filesystem::path> paths, GCancellable* cancel, std::function<void(FolderSizeResult)> complete
+  );
   std::string encodeFolderSizeResult(const FolderSizeResult& result);
   std::optional<FolderSizeResult> decodeFolderSizeResult(std::string_view encoded);
 } // namespace filemanager

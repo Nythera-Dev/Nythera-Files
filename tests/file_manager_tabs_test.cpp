@@ -1,6 +1,7 @@
 #include "core/files/directory_scanner.h"
 #include "core/files/display_text.h"
 #include "core/input/key_modifiers.h"
+#include "filemanager/byte_size_format.h"
 #include "filemanager/file_manager.h"
 #include "filemanager/file_transfer_payload.h"
 #include "filemanager/file_view_menu.h"
@@ -293,6 +294,287 @@ public:
     }
     ~GridHarness() { detach(); }
   };
+
+  static void testPatternSelection(const std::filesystem::path& root) {
+    using Pattern = filemanager::PatternSelection;
+    using filemanager::menu_id::kSelectByPattern;
+    const auto dir = root / "pattern";
+    const auto alpha = dir / "Alpha.TXT";
+    const auto beta = dir / "beta.txt";
+    const auto hidden = dir / ".hidden.txt";
+    const auto folder = dir / "sub";
+    writeFile(alpha, "four");
+    writeFile(beta, "five!");
+    writeFile(hidden, "hidden");
+    writeFile(folder / "child", "abc");
+
+    FileManager manager(dir.string());
+    GridHarness grid(manager);
+    Flex status;
+    manager.m_patternBar.attach(status);
+    status.addChild(manager.buildStatusRow(12.0F));
+    const auto detach = nythera::test::makeScopeExit([&] {
+      manager.m_dispatcher.setSceneRoot(nullptr);
+      manager.m_patternBar.detach();
+    });
+    manager.m_dispatcher.setSceneRoot(&status);
+    manager.navigate(dir);
+    pumpUntil([&] { return !manager.activeSession().loading(); });
+    const auto check = [&](std::initializer_list<std::filesystem::path> paths) {
+      Pattern::Paths expected(paths.begin(), paths.end());
+      TEST_CHECK(manager.activeTab().selectedPaths() == expected);
+    };
+    const auto key = [&](std::uint32_t sym, std::uint32_t mods = 0) {
+      manager.handleWindowKeyEvent({.sym = sym, .modifiers = mods, .pressed = true});
+    };
+    const auto& tab = manager.activeTab();
+    const auto original = tab.id;
+    auto& pattern = manager.activeTab().patternSelection;
+    const auto set = [&](std::string text, Pattern::Mode mode = Pattern::Mode::Replace,
+                         Pattern::Syntax syntax = Pattern::Syntax::Wildcard, bool caseSensitive = false) {
+      manager.editPatternSelection({std::move(text), syntax, mode, caseSensitive});
+    };
+
+    manager.activeTab().setSelectionWithAnchor({alpha.string(), folder.string()}, alpha);
+    manager.updateSelectionSummary();
+    pumpMs(140);
+    TimerManager::instance().tick();
+    pumpUntil([&] { return manager.m_statusSelectionSize.result().has_value(); });
+    const auto size = filemanager::calculateSelectionSize({alpha, folder});
+    TEST_CHECK(size.bytes == 7 && manager.m_statusSelectionSize.result()->bytes == size.bytes);
+    TEST_CHECK(manager.m_statusDetailLabel->text().ends_with(
+        filemanager::formatCompactByteSize(size.bytes, manager.m_settings.sizeFormat())
+    ));
+
+    const auto tools = manager.m_menus.toolsMenuEntries();
+    const auto action = std::ranges::find(tools, kSelectByPattern, &ContextMenuControlEntry::id);
+    TEST_CHECK(action != tools.end() && action->enabled);
+    key(XKB_KEY_s, KeyMod::Ctrl);
+    TEST_CHECK(pattern.isOpen() && manager.m_dispatcher.focusedArea() == manager.m_patternBar.inputArea());
+    TEST_CHECK(pattern.options().text.empty() && !pattern.options().caseSensitive);
+    TEST_CHECK(
+        pattern.options().syntax == Pattern::Syntax::Wildcard && pattern.options().mode == Pattern::Mode::Replace
+    );
+    check({alpha, folder});
+    auto* input = dynamic_cast<Input*>(manager.m_patternBar.inputArea()->textInputClient());
+    TEST_CHECK(input);
+    input->textInputApplyEdit({.commitText = "*.txt", .hasCommitText = true});
+    check({alpha, beta});
+    set("[ab]*.txt", Pattern::Mode::Replace, Pattern::Syntax::Wildcard, true);
+    check({beta});
+    set("beta.txt", Pattern::Mode::Add);
+    check({alpha, beta, folder});
+    set("Alpha.*", Pattern::Mode::Add);
+    check({alpha, folder});
+    set("Alpha.*", Pattern::Mode::Deselect);
+    check({folder});
+    set("beta", Pattern::Mode::Replace, Pattern::Syntax::Regex);
+    check({});
+    set("Alpha[.]TXT|beta[.]txt", Pattern::Mode::Replace, Pattern::Syntax::Regex);
+    check({alpha, beta});
+    set("(", Pattern::Mode::Replace, Pattern::Syntax::Regex);
+    TEST_CHECK(pattern.invalid() && input->invalid());
+    check({alpha, beta});
+    set("");
+    TEST_CHECK(!pattern.invalid() && !input->invalid());
+    check({alpha, beta});
+
+    manager.setGridMode(true);
+    grid.layout();
+    set("*.txt");
+    check({alpha, beta});
+    key(XKB_KEY_Escape);
+    TEST_CHECK(!pattern.isOpen());
+    check({alpha, beta});
+    manager.activateContextMenuEntry(*action);
+    TEST_CHECK(pattern.isOpen());
+    check({alpha, beta});
+
+    manager.navigate(folder);
+    pumpUntil([&] { return !manager.activeSession().loading(); });
+    TEST_CHECK(!pattern.isOpen());
+    manager.activateContextMenuEntry(*action);
+    TEST_CHECK(pattern.options().text.empty());
+    set("child");
+    check({folder / "child"});
+
+    manager.navigate(dir);
+    pumpUntil([&] { return !manager.activeSession().loading(); });
+    TEST_CHECK(!pattern.isOpen());
+    TEST_CHECK(tab.selectionCount() < 2);
+    key(XKB_KEY_s, KeyMod::Ctrl);
+    TEST_CHECK(pattern.options().text == "*.txt");
+    check({alpha, beta});
+    manager.activateContextMenuEntry({.id = filemanager::menu_id::kShowHidden});
+    pumpUntil([&] { return !manager.activeSession().loading(); });
+    check({alpha, beta, hidden});
+
+    const auto second = manager.openFolderInNewTab(dir, true);
+    TEST_CHECK(second != original);
+    pumpUntil([&] { return !manager.activeSession().loading(); });
+    TEST_CHECK(!manager.activeTab().patternSelection.isOpen());
+    TEST_CHECK(manager.m_settings.setShortcut({"select-by-pattern", 0}, KeyChord{XKB_KEY_F6, 0}));
+    key(XKB_KEY_s, KeyMod::Ctrl);
+    TEST_CHECK(!manager.activeTab().patternSelection.isOpen());
+    key(XKB_KEY_F6);
+    TEST_CHECK(manager.activeTab().patternSelection.options().text.empty());
+    set("beta.txt");
+    check({beta});
+    TEST_CHECK(manager.activateTab(original) && pattern.isOpen());
+    check({alpha, beta, hidden});
+    TEST_CHECK(manager.closeTab(second));
+    const auto reopened = manager.reopenClosedTab();
+    TEST_CHECK(reopened != filemanager::kInvalidTabId);
+    pumpUntil([&] { return !manager.activeSession().loading(); });
+    TEST_CHECK(!manager.activeTab().patternSelection.isOpen());
+    key(XKB_KEY_F6);
+    TEST_CHECK(manager.activeTab().patternSelection.options().text.empty());
+    TEST_CHECK(manager.m_settings.resetShortcuts({}, "select-by-pattern"));
+
+    FileManager fresh(dir.string());
+    TEST_CHECK(!fresh.activeTab().patternSelection.isOpen());
+    fresh.activeTab().patternSelection.open(dir, {}, false);
+    TEST_CHECK(fresh.activeTab().patternSelection.options().text.empty());
+  }
+
+  static void testPatternSelectionLifecycle(const std::filesystem::path& root) {
+    using namespace filemanager;
+    const auto dir = root / "pattern-folder-activation";
+    const auto sub = dir / "sub";
+    const auto alpha = dir / "alpha.txt";
+    const auto beta = dir / "beta.TXT";
+    const auto log = dir / "other.log";
+    writeFile(sub / "child", "");
+    for (const auto& path : {alpha, beta, log})
+      writeFile(path, "");
+
+    FileManager manager(dir.string());
+    GridHarness harness(manager);
+    Flex status;
+    manager.m_patternBar.attach(status);
+    manager.m_dispatcher.setSceneRoot(&status);
+    const auto detach = nythera::test::makeScopeExit([&] {
+      manager.m_dispatcher.setSceneRoot(nullptr);
+      manager.m_patternBar.detach();
+    });
+    harness.grid.setOnSelectionChanged([&](auto index) { manager.m_selection.handleGridSelectionChanged(index); });
+    auto& tab = manager.activeTab();
+    const auto check = [&](std::initializer_list<std::filesystem::path> paths,
+                           std::source_location caller = std::source_location::current()) {
+      const PatternSelection::Paths expected(paths.begin(), paths.end());
+      if (tab.selectedPaths() != expected)
+        nythera::test::failCheck("selected paths equal expected paths", caller);
+    };
+    const auto waitForListing = [&] {
+      pumpUntil([&] { return !tab.session.loading(); });
+      harness.layout();
+    };
+    const auto input = dynamic_cast<Input*>(manager.m_patternBar.inputArea()->textInputClient());
+    TEST_CHECK(input);
+    const auto type = [&](const char* text) {
+      input->selectAll();
+      input->textInputApplyEdit({.commitText = text, .hasCommitText = true});
+    };
+    const auto indexOf = [&](const std::filesystem::path& path) {
+      const auto& entries = tab.session.entries();
+      const auto item = std::ranges::find(entries, path, &FileEntry::absPath);
+      TEST_CHECK(item != entries.end());
+      return static_cast<std::size_t>(item - entries.begin());
+    };
+    const auto clickFolder = [&](std::uint32_t time) {
+      const auto index = indexOf(sub);
+      float x = 0.0F;
+      float y = 0.0F;
+      TEST_CHECK(harness.grid.absoluteAnchorForIndex(index, x, y));
+      TEST_CHECK(!manager.m_selection.handleDragPressSelection(x, y, 0));
+      manager.m_selection.recordPointerClickTime(time);
+      harness.grid.setSelectedIndex(index, false);
+      manager.m_selection.activatePointerItem(index);
+    };
+
+    manager.navigate(dir);
+    waitForListing();
+    TEST_CHECK(manager.m_settings.setClickActivation(ClickActivation::Double));
+    manager.togglePatternSelection();
+    manager.editPatternSelection({.text = "*.txt", .mode = PatternSelection::Mode::Add});
+    check({alpha, beta});
+    TEST_CHECK(!manager.canChangeSelection());
+    const auto editMenu = manager.m_menus.editMenuEntries();
+    for (const int action : {menu_id::kSelectAll, menu_id::kDeselectAll, menu_id::kInvertSelection}) {
+      const auto item = std::ranges::find(editMenu, action, &ContextMenuControlEntry::id);
+      TEST_CHECK(item != editMenu.end() && !item->enabled);
+      manager.activateContextMenuEntry({.id = action});
+      check({alpha, beta});
+    }
+    for (const bool grid : {false, true}) {
+      manager.setGridMode(grid);
+      harness.layout();
+      for (const auto mods : {0U, KeyMod::Ctrl, KeyMod::Shift, KeyMod::Ctrl | KeyMod::Shift}) {
+        manager.m_keyboardModifiers = mods;
+        const auto index = indexOf(mods == KeyMod::Ctrl ? beta : log);
+        harness.grid.setSelectedIndex(index, false);
+        check({alpha, beta});
+      }
+      manager.m_keyboardModifiers = 0;
+      TEST_CHECK(!manager.m_selection.tryBeginRubberBand(10.0F, 250.0F));
+      TEST_CHECK(!manager.m_selection.navigateByKeyboard(XKB_KEY_End, KeyMod::Shift));
+      TEST_CHECK(!manager.m_selection.handleSpaceSelection(KeyMod::Ctrl));
+      TEST_CHECK(!manager.m_selection.handleTypeahead('s'));
+      manager.m_selection.selectSingleForContextMenu(indexOf(sub));
+      manager.m_selection.clearSelectionForEmptyMenu();
+      check({alpha, beta});
+    }
+    manager.m_selection.handleUnmovedDragClick(indexOf(beta), 500);
+    check({alpha, beta});
+
+    clickFolder(1000);
+    TEST_CHECK(tab.session.path() == dir);
+    check({alpha, beta});
+    clickFolder(1100);
+    TEST_CHECK(tab.session.path() == sub && !tab.patternSelection.isOpen());
+    waitForListing();
+    manager.navigateBack();
+    waitForListing();
+    TEST_CHECK(tab.session.path() == dir && !tab.patternSelection.isOpen());
+    check({});
+
+    manager.togglePatternSelection();
+    TEST_CHECK(input->value() == "*.txt" && tab.patternSelection.options().mode == PatternSelection::Mode::Add);
+    check({alpha, beta});
+    input->selectAll();
+    manager.handleWindowKeyEvent({.sym = XKB_KEY_BackSpace, .pressed = true});
+    TEST_CHECK(input->value().empty());
+    check({alpha, beta});
+    type("*.log");
+    check({log});
+    type("*.txt");
+    manager.editPatternSelection({.text = "*.txt", .caseSensitive = true});
+    check({alpha});
+    manager.editPatternSelection({.text = "*.txt"});
+    check({alpha, beta});
+
+    TEST_CHECK(manager.m_settings.setClickActivation(ClickActivation::Single));
+    clickFolder(2000);
+    TEST_CHECK(tab.session.path() == sub);
+    waitForListing();
+    manager.navigateBack();
+    waitForListing();
+    manager.togglePatternSelection();
+    check({alpha, beta});
+    TEST_CHECK(manager.m_settings.setClickActivation(ClickActivation::Double));
+
+    manager.closePatternSelection();
+    TEST_CHECK(!tab.patternSelection.isOpen() && manager.canChangeSelection());
+    check({alpha, beta});
+    harness.grid.setSelectedIndex(indexOf(sub), false);
+    check({sub});
+    TEST_CHECK(manager.m_selection.handleSpaceSelection(KeyMod::Ctrl));
+    check({});
+    manager.togglePatternSelection();
+    check({alpha, beta});
+    type("*.log");
+    check({log});
+  }
 
   static void testIndependentTabStateAndColumns(const std::filesystem::path& root) {
     const auto dirA = root / "indep_A";
@@ -824,6 +1106,11 @@ public:
     pumpUntil([&] { return !manager.activeSession().loading(); });
     const auto& session = manager.activeSession();
     TEST_CHECK(session.archiveDirectory() == std::optional<std::string>{""});
+    const auto tools = manager.m_menus.toolsMenuEntries();
+    const auto pattern = std::ranges::find(tools, filemanager::menu_id::kSelectByPattern, &ContextMenuControlEntry::id);
+    TEST_CHECK(pattern != tools.end() && !pattern->enabled);
+    manager.activateContextMenuEntry(*pattern);
+    TEST_CHECK(!manager.activeTab().patternSelection.isOpen());
     TEST_CHECK(session.entries().size() == 1 && session.entries().front().isDir);
     TEST_CHECK(session.entries().front().absPath == "project");
     TEST_CHECK(std::ranges::any_of(breadcrumbs.children(), [](const auto& child) {
@@ -1724,6 +2011,8 @@ int main() {
     nythera::test::ScopedTestEnv env({.prefix = "nythera-filemanager-tabs"});
     const auto& work = env.work();
 
+    FileManagerTestAccess::testPatternSelection(work);
+    FileManagerTestAccess::testPatternSelectionLifecycle(work);
     FileManagerTestAccess::testIndependentTabStateAndColumns(work);
     FileManagerTestAccess::testLifecycleDuplicateReorderAndBoundedClosedHistory(work);
     FileManagerTestAccess::testWindowTitleAndSanitization(work);

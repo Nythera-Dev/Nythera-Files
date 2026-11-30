@@ -32,6 +32,7 @@
 #include "filemanager/gio_poll_source.h"
 #include "filemanager/instance_coordinator.h"
 #include "filemanager/path_resolution_cache.h"
+#include "filemanager/pattern_selection_bar.h"
 #include "filemanager/places_model.h"
 #include "filemanager/places_sidebar.h"
 #include "filemanager/preview/file_preview.h"
@@ -43,6 +44,7 @@
 #include "filemanager/search_history_store.h"
 #include "filemanager/search_thumbnails.h"
 #include "filemanager/settings/settings_window.h"
+#include "filemanager/status_selection_size.h"
 #include "filemanager/tab_bar_controller.h"
 #include "filemanager/tab_manager.h"
 #include "filemanager/view_columns.h"
@@ -94,6 +96,7 @@ class Spinner;
 class ScrollView;
 class Image;
 
+class SelectDropdownPopup;
 class FileManager {
 public:
   struct StartupOptions {
@@ -230,6 +233,10 @@ private:
   void updateSelectionSummary();
   static std::string formatCount(std::size_t count);
   void updateStatusBar();
+  void togglePatternSelection();
+  void closePatternSelection();
+  void editPatternSelection(filemanager::PatternSelection::Options options);
+  void refreshPatternSelection();
   void updateSearchStatus() { m_searchBarController.updateStatus(); }
   std::unique_ptr<Flex> buildStatusRow(float fontSize);
   void cancelFileGesture() {
@@ -414,6 +421,20 @@ private:
   GlSharedContext m_sharedContext;
   RenderContext m_renderContext;
   AnimationManager m_menuAnimations;
+  filemanager::PatternSelectionBar m_patternBar{
+      m_menuAnimations,
+      {
+          .edit = [this](auto options) { editPatternSelection(std::move(options)); },
+          .close = [this] { closePatternSelection(); },
+          .layout =
+              [this] {
+                if (m_surface)
+                  m_surface->requestLayout();
+              },
+      },
+  };
+  std::unique_ptr<SelectDropdownPopup> m_patternDropdown;
+  filemanager::StatusSelectionSize m_statusSelectionSize{[this] { updateStatusBar(); }};
   GioPollSource m_gioPollSource;
   FileOperationManager m_operations;
   ThumbnailService m_pickerThumbnails{

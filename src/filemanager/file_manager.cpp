@@ -51,6 +51,7 @@
 #include "ui/controls/label.h"
 #include "ui/controls/progress_bar.h"
 #include "ui/controls/scroll_view.h"
+#include "ui/controls/select_dropdown_popup.h"
 #include "ui/controls/separator.h"
 #include "ui/controls/spinner.h"
 #include "ui/dialogs/dialog_background_artwork.h"
@@ -391,6 +392,8 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
   return filemanager::TabManager::Callbacks{
       .onBeforeTabSwitch =
           [this](filemanager::BrowserTab& outgoing, filemanager::BrowserTab&) {
+            if (m_patternDropdown)
+              m_patternDropdown->closeSelectDropdown();
             m_searchThumbnails.clear();
             m_protectedFiles.clearThumbnails();
             if (m_refreshAfterRename) {
@@ -413,6 +416,7 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
           [this](filemanager::BrowserTab& active, const filemanager::TabViewState&) {
             recordLocationVisit(active);
             applyActiveView();
+            m_patternBar.sync(active.patternSelection);
             m_statusMessage = active.lastStatusMessage;
             m_statusMessageTimer.stop();
             if (!m_statusMessage.empty())
@@ -499,6 +503,8 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
           },
       .onActiveBeforeNavigate =
           [this](filemanager::BrowserTab& tab, const std::filesystem::path&, bool pathChanged) {
+            if (pathChanged)
+              closePatternSelection();
             if (tab.session.search().active())
               resetSearchSelection();
             if (pathChanged || tab.session.searchOpen()) {
@@ -548,6 +554,8 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
           },
       .onActiveEntriesLoaded =
           [this](filemanager::BrowserTab& active, bool chooseFirst) {
+            if (!active.session.search().active())
+              m_statusSelectionSize.reset();
             m_searchThumbnails.clear();
             syncSearchUi();
             if (m_grid != nullptr) {
@@ -565,6 +573,8 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
           },
       .onActiveEntriesChanged =
           [this](filemanager::BrowserTab& tab) {
+            if (!tab.session.search().active())
+              m_statusSelectionSize.reset();
             if (!tab.session.search().active() || tab.session.entries().empty())
               m_searchThumbnails.clear();
             syncSearchUi();
@@ -956,6 +966,7 @@ FileManager::FileManager(StartupOptions options)
               .handleLocationInputAction = [this](int id) { handleLocationInputAction(id); },
               .recordAdminTabUserActivity = [this](filemanager::BrowserTab& tab) { recordAdminTabUserActivity(tab); },
               .changeSelection = [this](SelectionChange change) { changeSelection(change); },
+              .togglePatternSelection = [this] { togglePatternSelection(); },
               .duplicateSelection = [this] { duplicateSelection(); },
               .createSelectionSymlink = [this] { createSelectionSymlink(); },
               .showSymlinkDialog = [this] { showSymlinkDialog(); },
@@ -1074,7 +1085,11 @@ bool FileManager::hasActiveGesture(bool includeStatusResize, bool includeListHea
 }
 
 bool FileManager::canChangeSelection() const {
-  return m_grid && !activeSession().loading() && !m_renamePath && !hasActiveGesture();
+  return m_grid
+      && !activeTab().patternSelection.isOpen()
+      && !activeSession().loading()
+      && !m_renamePath
+      && !hasActiveGesture();
 }
 
 void FileManager::duplicateSelection() {
@@ -1436,6 +1451,8 @@ FileManager::~FileManager() {
   m_operations.shutdown();
   m_checksumDialog.dismiss();
   m_helpDialog.dismiss();
+  if (m_patternDropdown)
+    m_patternDropdown->closeSelectDropdown();
   m_menuAnimations.cancelAll();
   m_tabBar.detachUi();
   m_menus.closeContextMenu();
@@ -1459,6 +1476,7 @@ FileManager::~FileManager() {
   if (m_surface)
     m_surface->setSceneRoot(nullptr);
   m_selection.shutdown();
+  m_statusSelectionSize.reset();
   releaseSearchThumbnails();
   m_selectionPreview.detach();
   TooltipManager::instance().shutdown();
@@ -1535,6 +1553,7 @@ int FileManager::run() {
   TooltipManager::instance().initialize(m_wayland, &m_configService, &m_renderContext);
   TooltipManager::instance().setFreshHoverPolicy([this] {
     return m_menus.hasOpenPopup()
+        || (m_patternDropdown && m_patternDropdown->isSelectDropdownOpen())
         || m_transfers.isDraggingFiles()
         || m_places.gestureActive()
         || m_transfers.isDragPending()
@@ -1620,7 +1639,12 @@ int FileManager::run() {
           self->m_menus.detachUi();
           self->m_tabBar.detachUi();
           self->m_transfers.detachUi();
+          if (self->m_patternDropdown)
+            self->m_patternDropdown->closeSelectDropdown();
+          self->m_patternBar.detach();
+          self->m_statusSelectionSize.reset();
           self->m_root.reset();
+          self->m_patternDropdown.reset();
           self->syncProgressWindow();
           self->m_appBar = nullptr;
           self->m_windowMoveArea = nullptr;
@@ -1738,6 +1762,8 @@ int FileManager::run() {
       m_destinationPicker->onKeyboardEvent(event);
     else if (m_menus.isContextMenuOpen() && m_menus.handleKeyboard(event))
       return;
+    else if (m_patternDropdown && m_patternDropdown->isSelectDropdownOpen())
+      m_patternDropdown->onKeyboardEvent(event);
     else if (activeModalDialog().ownsSurface(m_wayland.lastKeyboardSurface()))
       activeModalDialog().handleKeyboard(event);
     else if (
@@ -2809,6 +2835,54 @@ void FileManager::setStatus(std::string text) {
     });
 }
 
+void FileManager::togglePatternSelection() {
+  auto& tab = activeTab();
+  if (tab.patternSelection.isOpen()) {
+    closePatternSelection();
+    return;
+  }
+  if (!tab.canSelectByPattern() || !m_grid || m_renamePath || hasActiveGesture())
+    return;
+  if (m_editingLocation)
+    setLocationEditMode(false);
+  tab.patternSelection.open(tab.session.path(), tab.selectedPaths(), tab.session.search().active());
+  refreshPatternSelection();
+  if (auto* input = m_patternBar.inputArea())
+    m_dispatcher.setFocus(input);
+}
+
+void FileManager::closePatternSelection() {
+  auto& pattern = activeTab().patternSelection;
+  pattern.close();
+  if (m_patternDropdown)
+    m_patternDropdown->closeSelectDropdown();
+  if (m_grid && m_patternBar.ownsFocus(m_dispatcher.focusedArea()))
+    m_dispatcher.setFocus(m_grid->focusArea());
+  m_patternBar.sync(pattern);
+}
+
+void FileManager::editPatternSelection(filemanager::PatternSelection::Options options) {
+  auto& pattern = activeTab().patternSelection;
+  if (!pattern.isOpen())
+    return;
+  pattern.setOptions(std::move(options));
+  refreshPatternSelection();
+}
+
+void FileManager::refreshPatternSelection() {
+  auto& tab = activeTab();
+  m_patternBar.sync(tab.patternSelection);
+  if (!tab.patternSelection.canApply())
+    return;
+  tab.applyPatternSelection();
+  restoreSelection();
+  if (m_grid)
+    m_grid->notifyDataChanged();
+  updateSelectionSummary();
+  if (m_surface)
+    m_surface->requestLayout();
+}
+
 void FileManager::updateSelectionSummary() {
   updateStatusBar();
   if (m_surface && m_previewPane && m_previewPane->visible())
@@ -2831,6 +2905,13 @@ std::string FileManager::formatCount(std::size_t count) {
 void FileManager::updateStatusBar() {
   if (!m_statusLabel)
     return;
+  auto& tab = activeTab();
+  const auto& session = tab.session;
+  const bool virtualSelection = session.browsingArchive() || session.browsingTrash();
+  if (virtualSelection || !tab.hasSelection())
+    m_statusSelectionSize.reset();
+  else
+    m_statusSelectionSize.update(tab.id, tab.selectedPaths());
   syncSelectionDependencyHint();
   using Kind = FileOperationManager::Kind;
   std::vector<const FileOperationManager::Operation*> activeTransfers;
@@ -2999,8 +3080,6 @@ void FileManager::updateStatusBar() {
     return;
   }
 
-  auto& tab = activeTab();
-  const auto& session = tab.session;
   std::string primary;
   std::string details;
   std::string freeSpace;
@@ -3017,30 +3096,19 @@ void FileManager::updateStatusBar() {
       details = info->type;
       if (!info->target.empty())
         details += "  |  Target: " + filemanager::sanitizeFilenameForDisplay(info->target);
-      if (info->hasSize) {
-        const auto formatted = compactSize(info->size, m_settings.sizeFormat());
-        std::ostringstream out;
-        out
-            << std::fixed
-            << std::setprecision(formatted.value == std::round(formatted.value) ? 0 : 1)
-            << formatted.value;
-        details += "  |  " + out.str() + " " + formatted.unit;
-      }
     } else {
       const bool isDir = entry != session.entries().end() && entry->isDir;
       const std::string entryType = entry != session.entries().end() ? entry->type : std::string{};
       details = guessFileTypeDescription(path, isDir, entryType);
-      if (entry != session.entries().end() && !entry->isDir) {
-        const auto formatted = compactSize(entry->size, m_settings.sizeFormat());
-        std::ostringstream out;
-        out
-            << std::fixed
-            << std::setprecision(formatted.value == std::round(formatted.value) ? 0 : 1)
-            << formatted.value;
-        details += "  |  " + out.str() + " " + formatted.unit;
-      }
       if (tab.selectionInfoPendingPath() != path)
         querySelectionInfoAsync(path);
+    }
+    if (virtualSelection && entry != session.entries().end()) {
+      details += "  |  ";
+      if (entry->isDir)
+        details += "Size unavailable";
+      else
+        details += filemanager::formatCompactByteSize(entry->size, m_settings.sizeFormat());
     }
     if (session.search().active())
       details += "  |  " + filemanager::sanitizeFilenameForDisplay(path.parent_path().string());
@@ -3048,26 +3116,27 @@ void FileManager::updateStatusBar() {
     cancelSelectionInfoQuery();
     std::size_t folders = 0, files = 0;
     std::uint64_t bytes = 0;
-    bool hasSize = false;
-    for (const auto& selected : tab.selectedPaths()) {
-      const auto found = std::ranges::find(session.entries(), std::filesystem::path(selected), &FileEntry::absPath);
-      if (found == session.entries().end())
+    for (const auto& entry : session.entries()) {
+      if (!tab.isPathSelected(entry.absPath.string()))
         continue;
-      if (found->isDir)
+      if (entry.isDir)
         ++folders;
       else {
         ++files;
-        bytes += found->size;
-        hasSize = true;
+        bytes += entry.size;
       }
     }
     primary = formatCount(tab.selectionCount()) + " selected";
     details = formatCount(folders) + " folders, " + formatCount(files) + " files";
-    if (hasSize) {
-      const auto size = compactSize(bytes, m_settings.sizeFormat());
-      std::ostringstream out;
-      out << std::fixed << std::setprecision(size.value == std::round(size.value) ? 0 : 1) << size.value;
-      details += "  |  " + out.str() + " " + size.unit;
+    if (virtualSelection) {
+      details += "  |  ";
+      if (files) {
+        details += filemanager::formatCompactByteSize(bytes, m_settings.sizeFormat());
+        if (folders)
+          details += " (partial)";
+      } else {
+        details += "Size unavailable";
+      }
     }
   } else {
     cancelSelectionInfoQuery();
@@ -3099,6 +3168,23 @@ void FileManager::updateStatusBar() {
         freeSpace = out.str() + " " + size.unit + " free";
       }
     }
+  }
+  if (tab.hasSelection() && !virtualSelection && !session.administratorAccessDenied()) {
+    std::string sizeText;
+    if (const auto& size = m_statusSelectionSize.result()) {
+      if (size->failed && size->files == 0 && size->folders == 0 && size->links == 0 && size->other == 0)
+        sizeText = "Size unavailable";
+      else {
+        sizeText = filemanager::formatCompactByteSize(size->bytes, m_settings.sizeFormat());
+        if (size->partial())
+          sizeText += " (partial)";
+      }
+    } else {
+      sizeText = "Calculating size…";
+    }
+    if (!details.empty())
+      details += "  |  ";
+    details += sizeText;
   }
   m_statusLabel->setText(primary);
   if (m_statusDetailLabel)
@@ -4059,27 +4145,39 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     statusDivider->setHitTestVisible(true);
     statusDivider->setFill(clearColorSpec());
     m_statusDivider = static_cast<Flex*>(mainPane->addChild(std::move(statusDivider)));
-    auto statusStrip = std::make_unique<Flex>();
-    statusStrip->setAlign(FlexAlign::Center);
-    statusStrip->setPadding(2.0F, 10.0F);
-    statusStrip->setFill(colorSpecFromRole(ColorRole::SurfaceContainer, kFilesStatusStripOpacity));
-    statusStrip->setBorder(
+    auto statusBar = std::make_unique<Flex>();
+    statusBar->setDirection(FlexDirection::Vertical);
+    statusBar->setAlign(FlexAlign::Stretch);
+    statusBar->setFill(colorSpecFromRole(ColorRole::SurfaceContainer, kFilesStatusStripOpacity));
+    statusBar->setBorder(
         colorSpecFromRole(
             ColorRole::OutlineVariant,
             0.55F /* palette-alpha-exception: The status strip rim is designed to blend over Files glass. */
         ),
         Style::borderWidth
     );
-    statusStrip->setRadius(Style::scaledRadiusSm(1.0F));
+    statusBar->setRadius(Style::scaledRadiusSm(1.0F));
+    m_patternBar.attach(*statusBar);
+    m_patternBar.sync(activeTab().patternSelection, false);
+    auto statusStrip = std::make_unique<Flex>();
+    statusStrip->setAlign(FlexAlign::Center);
+    statusStrip->setPadding(2.0F, 10.0F);
     statusStrip->setMinHeight(m_statusHeight);
     statusStrip->setMaxHeight(m_statusHeight);
     statusStrip->setHitTestVisible(true);
-    m_statusStrip = static_cast<Flex*>(mainPane->addChild(std::move(statusStrip)));
+    m_statusStrip = static_cast<Flex*>(statusBar->addChild(std::move(statusStrip)));
+    mainPane->addChild(std::move(statusBar));
     m_statusStrip->addChild(buildStatusRow(statusFontSize));
     updateStatusBar();
     m_statusStrip->setPadding(std::clamp((m_statusHeight - statusFontSize) * 0.5F, 2.0F, 7.0F), 10.0F);
     mainColumn->addChild(std::move(mainPane));
     m_root->addChild(std::move(mainColumn));
+    m_patternDropdown = std::make_unique<SelectDropdownPopup>(m_wayland, m_renderContext);
+    m_patternDropdown->setParent(
+        m_surface->xdgSurface(), m_surface->wlSurface(), m_wayland.outputForSurface(m_surface->wlSurface())
+    );
+    m_patternDropdown->setShadowConfig(m_configService.config().shell.shadow);
+    m_root->setPopupContext(m_patternDropdown.get());
     addWindowResizeAreas(*m_root);
     m_dispatcher.setSceneRoot(m_root.get());
     m_dispatcher.setFocus(m_grid->focusArea());
@@ -4301,6 +4399,12 @@ void FileManager::handlePointer(const PointerEvent& event) {
 }
 
 void FileManager::dispatchPointer(const PointerEvent& event) {
+  if (m_patternDropdown && m_patternDropdown->isSelectDropdownOpen()) {
+    if (m_patternDropdown->onPointerEvent(event))
+      return;
+    if (event.type == PointerEvent::Type::Button && event.pressed)
+      m_patternDropdown->closeSelectDropdown();
+  }
   if (m_editingLocation
       && m_locationInput != nullptr
       && m_surface
@@ -4732,6 +4836,7 @@ void FileManager::handleWindowKeyEvent(const KeyboardEvent& event) {
           && (m_renamePath
               || m_inlineEditArea
               || m_editingLocation
+              || activeTab().patternSelection.isOpen()
               || m_transfer.dragging()
               || hasActiveGesture()
               || m_menus.isContextMenuOpen()))) {
@@ -4779,6 +4884,10 @@ void FileManager::handleWindowKeyEvent(const KeyboardEvent& event) {
       m_transfers.cancelLocalDragState();
       return;
     }
+    if (activeTab().patternSelection.isOpen()) {
+      closePatternSelection();
+      return;
+    }
     if (activeSession().searchOpen()) {
       if (activeSession().search().status() == filemanager::FileSearchSession::Status::Searching)
         activeSession().stopSearch();
@@ -4807,6 +4916,15 @@ void FileManager::handleWindowKeyEvent(const KeyboardEvent& event) {
   if (shortcut && shortcut->command == Find && !inInlineRename && (!inText || allowedInText(Find, chord))) {
     if (!event.repeat)
       focusSearch();
+    return;
+  }
+
+  if (shortcut
+      && shortcut->command == filemanager::menu_id::kSelectByPattern
+      && !inInlineRename
+      && (!inText || allowedInText(shortcut->command, chord))) {
+    if (!event.repeat)
+      togglePatternSelection();
     return;
   }
 

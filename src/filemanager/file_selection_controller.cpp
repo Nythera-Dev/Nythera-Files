@@ -43,8 +43,10 @@ namespace filemanager {
       grid->endRubberBand(true);
   }
 
+  bool FileSelectionController::selectionLocked() const { return m_tabs.activeTab().patternSelection.isOpen(); }
+
   void FileSelectionController::changeSelection(SelectionChange change) {
-    if (m_callbacks.canChangeSelection && !m_callbacks.canChangeSelection())
+    if (selectionLocked() || (m_callbacks.canChangeSelection && !m_callbacks.canChangeSelection()))
       return;
     auto& tab = m_tabs.activeTab();
     std::unordered_set<std::string> paths;
@@ -124,6 +126,11 @@ namespace filemanager {
   void FileSelectionController::handleGridSelectionChanged(std::optional<std::size_t> index) {
     if (m_restoringSelection)
       return;
+    if (selectionLocked()) {
+      // The view also reports attempts to select an item while routing pointer activation.
+      restoreSelection();
+      return;
+    }
     m_typeaheadQuery.clear();
     m_focusVisible = false;
     auto& tab = m_tabs.activeTab();
@@ -159,7 +166,7 @@ namespace filemanager {
       const std::vector<std::size_t>& hits, bool finished, bool cancelled
   ) {
     auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr;
-    if (!grid)
+    if (!grid || selectionLocked())
       return;
     auto& tab = m_tabs.activeTab();
     const auto& entries = tab.session.entries();
@@ -215,7 +222,7 @@ namespace filemanager {
 
   bool FileSelectionController::tryBeginRubberBand(float x, float y) {
     auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr;
-    if (!grid || (m_callbacks.isRenaming && m_callbacks.isRenaming()))
+    if (!grid || selectionLocked() || (m_callbacks.isRenaming && m_callbacks.isRenaming()))
       return false;
     const auto& tab = m_tabs.activeTab();
     m_rubberBaseline = tab.selectedPaths();
@@ -269,11 +276,13 @@ namespace filemanager {
     const auto index = grid->indexAtSurface(x, y);
     if (!index)
       return false;
-    if (m_callbacks.onBeginFileDragPress)
-      m_callbacks.onBeginFileDragPress(*index, x, y, serial);
     const auto mods = m_callbacks.keyboardModifiers ? m_callbacks.keyboardModifiers() : 0U;
     const bool preserve =
         tab.isPathSelected(session.entries()[*index].absPath.string()) && !(mods & (KeyMod::Ctrl | KeyMod::Shift));
+    if (selectionLocked() && !preserve)
+      return false;
+    if (m_callbacks.onBeginFileDragPress)
+      m_callbacks.onBeginFileDragPress(*index, x, y, serial);
     m_restoringSelection = true;
     if (!preserve)
       grid->setSelectedIndex(std::nullopt, false);
@@ -287,10 +296,14 @@ namespace filemanager {
   void FileSelectionController::handleUnmovedDragClick(std::size_t index, std::uint32_t clickTime) {
     const auto mods = m_callbacks.keyboardModifiers ? m_callbacks.keyboardModifiers() : 0U;
     if (!(mods & (KeyMod::Ctrl | KeyMod::Shift))) {
-      auto& tab = m_tabs.activeTab();
-      tab.selectSingle(tab.session.entries()[index].absPath, false);
-      if (auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr)
-        grid->notifyDataChanged();
+      if (!selectionLocked()) {
+        auto& tab = m_tabs.activeTab();
+        tab.selectSingle(tab.session.entries()[index].absPath, false);
+        if (auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr)
+          grid->notifyDataChanged();
+        if (m_callbacks.onUpdateSelectionSummary)
+          m_callbacks.onUpdateSelectionSummary();
+      }
       m_pointerClickTime = clickTime;
       activatePointerItem(index);
     } else {
@@ -327,6 +340,8 @@ namespace filemanager {
   }
 
   void FileSelectionController::selectSingleForContextMenu(std::size_t index) {
+    if (selectionLocked())
+      return;
     auto& tab = m_tabs.activeTab();
     tab.selectSingle(tab.session.entries()[index].absPath);
     m_restoringSelection = true;
@@ -340,9 +355,17 @@ namespace filemanager {
   }
 
   void FileSelectionController::clearSelectionForEmptyMenu() {
+    if (selectionLocked())
+      return;
     m_tabs.activeTab().clearSelection();
-    if (auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr)
+    if (auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr) {
+      m_restoringSelection = true;
       grid->setSelectedIndex(std::nullopt, false);
+      m_restoringSelection = false;
+      grid->notifyDataChanged();
+    }
+    if (m_callbacks.onUpdateSelectionSummary)
+      m_callbacks.onUpdateSelectionSummary();
   }
 
   void FileSelectionController::applyPasteSelection(
@@ -359,7 +382,7 @@ namespace filemanager {
     auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr;
     auto& tab = m_tabs.activeTab();
     const auto& entries = tab.session.entries();
-    if (grid == nullptr || entries.empty())
+    if (grid == nullptr || entries.empty() || (selectionLocked() && mods != KeyMod::Ctrl))
       return false;
     const std::size_t cols = std::max<std::size_t>(1, grid->layoutColumnCount());
     if (cols == 1 && (KeySymbol::isLeft(sym) || KeySymbol::isRight(sym)))
@@ -435,7 +458,7 @@ namespace filemanager {
     auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr;
     auto& tab = m_tabs.activeTab();
     const auto& entries = tab.session.entries();
-    if (grid == nullptr || entries.empty())
+    if (grid == nullptr || entries.empty() || selectionLocked())
       return false;
     const std::size_t idx = std::min(grid->selectedIndex().value_or(0), entries.size() - 1);
     m_focusVisible = true;
@@ -467,7 +490,7 @@ namespace filemanager {
     auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr;
     auto& tab = m_tabs.activeTab();
     const auto& entries = tab.session.entries();
-    if (grid == nullptr || entries.empty())
+    if (grid == nullptr || entries.empty() || selectionLocked())
       return false;
     const std::string chRaw = StringUtils::utf32ToUtf8(utf32);
     if (chRaw.empty())

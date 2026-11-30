@@ -3,6 +3,7 @@
 #include "filemanager/admin_session_client.h"
 #include "filemanager/directory_session.h"
 #include "filemanager/file_operation_manager.h"
+#include "filemanager/pattern_selection.h"
 #include "filemanager/tab_presentation.h"
 #include "ui/controls/scroll_view.h"
 
@@ -86,6 +87,10 @@ namespace filemanager {
         std::optional<std::filesystem::path> anchor
     );
     void setSelectionWithAnchor(std::unordered_set<std::string> paths, std::optional<std::filesystem::path> primary);
+    void applyPatternSelection();
+    [[nodiscard]] bool canSelectByPattern() const { return !session.browsingArchive(); }
+    PatternSelection patternSelection;
+
     void toggleSelection(const std::filesystem::path& path);
     void selectRange(
         std::size_t targetIndex, bool keepExisting,

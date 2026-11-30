@@ -68,6 +68,9 @@ namespace filemanager::shortcuts {
           define("Edit & Selection", "cut", "Cut", Route::Edit, kCut, "Ctrl+x"),
           define("Edit & Selection", "paste", "Paste", Route::Edit, kPaste, "Ctrl+v"),
           define("Edit & Selection", "copy-location", "Copy Location", Route::Window, CopyPath, "Ctrl+Shift+c"),
+          define(
+              "Edit & Selection", "select-by-pattern", "Select by Pattern", Route::Tools, kSelectByPattern, "Ctrl+s"
+          ),
           define("Edit & Selection", "select-all", "Select All", Route::Edit, kSelectAll, "Ctrl+a"),
           define("Edit & Selection", "clear-selection", "Clear Selection", Route::Edit, kDeselectAll, "Ctrl+Shift+a"),
           define(
@@ -379,6 +382,7 @@ namespace filemanager::shortcuts {
     return !isEditorKey(chord)
         && (command == Find
             || command == Location
+            || command == menu_id::kSelectByPattern
             || command == NextTab
             || command == PreviousTab
             || command == menu_id::kRefresh);

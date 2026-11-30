@@ -433,6 +433,8 @@ namespace filemanager {
               tab->linkTargetToReveal.reset();
               tab->needsRefresh = false;
               tab->lastStatusMessage.clear();
+              if (pathChanged)
+                tab->patternSelection.leaveDirectory();
               if (tabId == m_activeTabId && m_callbacks.onActiveBeforeNavigate)
                 m_callbacks.onActiveBeforeNavigate(*tab, targetPath, pathChanged);
             },
@@ -492,6 +494,8 @@ namespace filemanager {
               if (tab == nullptr)
                 return;
               tab->reconcileSelectionWithEntries();
+              tab->applyPatternSelection();
+              chooseFirst = chooseFirst && !tab->patternSelection.canApply();
               if (m_callbacks.onSearchActivityChanged)
                 m_callbacks.onSearchActivityChanged(tabId);
               if (tabId == m_activeTabId && m_callbacks.onActiveEntriesLoaded)
@@ -528,6 +532,7 @@ namespace filemanager {
                 return;
               if (!tab->session.search().active())
                 (void)tab->restoreBrowsingSelection();
+              tab->applyPatternSelection();
               if (m_callbacks.onSearchActivityChanged)
                 m_callbacks.onSearchActivityChanged(tabId);
               if (tabId == m_activeTabId && m_callbacks.onActiveEntriesChanged)

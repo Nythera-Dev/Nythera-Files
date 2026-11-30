@@ -576,54 +576,15 @@ void PropertiesWindow::ensureSelectionSize() {
       scanAdministratorSelectionItem(0, std::make_shared<filemanager::FolderSizeResult>());
     return;
   }
-  struct Completion {
-    PropertiesWindow* window;
-    std::weak_ptr<bool> alive;
-    std::uint64_t generation;
-    std::uint64_t revision;
-    std::vector<std::filesystem::path> paths;
-  };
-  struct Work {
-    std::vector<std::filesystem::path> paths;
-    GCancellable* cancel;
-  };
-  auto* task = g_task_new(
-      nullptr, nullptr,
-      [](GObject*, GAsyncResult* result, gpointer data) {
-        std::unique_ptr<Completion> request(static_cast<Completion*>(data));
-        std::unique_ptr<filemanager::FolderSizeResult> size(
-            static_cast<filemanager::FolderSizeResult*>(g_task_propagate_pointer(G_TASK(result), nullptr))
-        );
-        const auto alive = request->alive.lock();
-        if (!alive || !*alive)
-          return;
-        auto* window = request->window;
-        if (request->generation != window->m_generation
-            || request->revision != window->m_folderRevision
-            || request->paths != window->m_selectionPaths
-            || !size)
-          return;
-        window->finishSelectionSize(std::move(*size));
-      },
-      new Completion{this, m_alive, m_generation, m_folderRevision, m_selectionPaths}
-  );
-  g_task_set_task_data(
-      task, new Work{m_selectionPaths, G_CANCELLABLE(g_object_ref(m_folderCancel))}, [](gpointer data) {
-        auto* work = static_cast<Work*>(data);
-        g_object_unref(work->cancel);
-        delete work;
+  filemanager::calculateSelectionSizeAsync(
+      m_selectionPaths, m_folderCancel,
+      [this, alive = std::weak_ptr<bool>(m_alive), generation = m_generation,
+       revision = m_folderRevision](filemanager::FolderSizeResult size) {
+        const auto token = alive.lock();
+        if (token && *token && generation == m_generation && revision == m_folderRevision)
+          finishSelectionSize(std::move(size));
       }
   );
-  g_task_run_in_thread(task, [](GTask* worker, gpointer, gpointer data, GCancellable*) {
-    auto* work = static_cast<Work*>(data);
-    auto* result = new filemanager::FolderSizeResult(filemanager::calculateSelectionSize(work->paths, [work] {
-      return g_cancellable_is_cancelled(work->cancel);
-    }));
-    g_task_return_pointer(worker, result, [](gpointer value) {
-      delete static_cast<filemanager::FolderSizeResult*>(value);
-    });
-  });
-  g_object_unref(task);
 }
 
 void PropertiesWindow::finishSelectionSize(filemanager::FolderSizeResult result) {

@@ -151,6 +151,36 @@ namespace filemanager {
       m_selectionAnchor = path;
   }
 
+  void BrowserTab::applyPatternSelection() {
+    if (!canSelectByPattern())
+      return;
+    patternSelection.syncListing(m_selectedPaths, session.search().active());
+    if (!patternSelection.canApply())
+      return;
+
+    PatternSelection::Paths paths;
+    std::optional<std::filesystem::path> first;
+    for (const auto& entry : session.entries()) {
+      auto path = entry.absPath.string();
+      if (!patternSelection.selects(path, entry.name))
+        continue;
+      paths.insert(std::move(path));
+      if (!first)
+        first = entry.absPath;
+    }
+    session.clearChooseFirstAfterLoad();
+    if (paths == m_selectedPaths)
+      return;
+
+    auto primary = m_selectedPath;
+    if (!primary || !paths.contains(primary->string()))
+      primary = std::move(first);
+    auto anchor = m_selectionAnchor;
+    if (!anchor || !paths.contains(anchor->string()))
+      anchor = primary;
+    setSelection(std::move(paths), std::move(primary), std::move(anchor));
+  }
+
   void BrowserTab::setSelection(
       std::unordered_set<std::string> paths, std::optional<std::filesystem::path> primary,
       std::optional<std::filesystem::path> anchor
@@ -209,6 +239,7 @@ namespace filemanager {
       m_selectedPath = newPath;
     if (m_selectionAnchor == oldPath)
       m_selectionAnchor = newPath;
+    patternSelection.renamePath(oldPath.string(), newPath.string());
     if (m_selectedPaths.erase(oldPath.string()))
       m_selectedPaths.insert(newPath.string());
   }

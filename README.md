@@ -209,6 +209,14 @@ GUI changes edit the winning definition or use the owning table's file for a new
 
 Existing installations need their legacy Files preferences and runtime geometry transferred from the shared state file before switching to this layout. The new runtime leaves the old state file in place.
 
+## Select by Pattern
+
+Use **Tools → Select by Pattern** or **Ctrl+S** to select files and folders in the current listing. It also works on search results as they arrive. The pattern matches the whole filename, including its extension. Wildcard accepts shell-style patterns such as `*.png` and `photo-[0-9]?.jpg`, while Regex accepts expressions such as `.*\.(png|jpg)`. Matching is case-insensitive by default.
+
+**Replace** selects matching items, **Add** also keeps the starting selection, and **Deselect** removes matches from the starting selection. Manual selection is paused while the panel is open. Closing it keeps the resulting selection and restores manual selection. A tab remembers pattern settings for each folder until you close the tab. When you return to a folder, reopen the panel to reapply its pattern.
+
+The status bar shows the logical size of the selected files and folders, using the same folder scan as Properties.
+
 ## Application shortcuts
 
 Open **Settings → Shortcuts** to search actions by name or binding, expand a category, and record a primary or alternative key. Settings saves changes immediately, and **Help → Keyboard Shortcuts** shows the effective bindings when opened. Reassigning a key clears the conflicting slot in the same save. If a default is currently assigned elsewhere, clear that assignment before restoring the individual action or category. **Restore All Shortcuts** restores application bindings and leaves the Readline preference as set.

@@ -1159,7 +1159,7 @@ class FileManagerTestAccess {
     TEST_CHECK(link.text() == "see Settings" && link.hitTestVisible() && link.focusable());
     manager.m_dispatcher.setFocus(&link);
     key(manager, XKB_KEY_Return);
-    TEST_CHECK(preferences.selectedCategory() == filemanager::SettingsCategory::Advanced);
+    TEST_CHECK(preferences.selectedCategory() == filemanager::SettingsCategory::Integrations);
     search.m_callbacks.openOptionalDependencies = openSettings;
     ui.pandocAvailable = true;
     search.syncFilters();
@@ -1407,9 +1407,33 @@ class FileManagerTestAccess {
 
     query(manager, "fixture");
     const int beatsBefore = heartbeats;
+    auto& tab = manager.activeTab();
+    tab.patternSelection.open(bulk, tab.selectedPaths(), true);
+    manager.editPatternSelection({.text = "fixture-*"});
     session.submitSearch();
+    waitFor([&] { return !session.entries().empty(); });
+    TEST_CHECK(session.search().status() == Status::Searching);
+    TEST_CHECK(tab.selectionCount() == session.entries().size());
+    manager.editPatternSelection({.text = "fixture-1*"});
+    const auto checkMatches = [&] {
+      const auto matches = std::ranges::count_if(session.entries(), [&](const FileEntry& entry) {
+        const bool matchesPattern = entry.name.starts_with("fixture-1");
+        TEST_CHECK(tab.isPathSelected(entry.absPath.string()) == matchesPattern);
+        return matchesPattern;
+      });
+      TEST_CHECK(tab.selectionCount() == static_cast<std::size_t>(matches));
+    };
+    checkMatches();
+    const auto initialCount = session.entries().size();
+    waitFor([&] { return session.entries().size() > initialCount; });
+    checkMatches();
     finish(manager);
-    TEST_CHECK(session.entries().size() == 12000);
+    TEST_CHECK(session.entries().size() == 12000 && tab.selectionCount() == 3111);
+    checkMatches();
+    TEST_CHECK(session.search().query() == "fixture");
+    manager.closePatternSelection();
+    tab.clearSelection();
+    manager.updateSelectionSummary();
     const char* locale = std::getenv("LC_ALL");
     const bool grouped = locale && std::string_view(locale) == "en_GB.utf8";
     if (grouped) {

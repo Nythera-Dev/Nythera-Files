@@ -80,6 +80,8 @@ namespace filemanager {
   private:
     friend class ::FileManagerTestAccess;
 
+    [[nodiscard]] bool selectionLocked() const;
+
     TabManager& m_tabs;
     InputDispatcher& m_dispatcher;
     Callbacks m_callbacks;

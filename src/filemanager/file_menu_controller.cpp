@@ -850,6 +850,11 @@ namespace filemanager {
          .toggleState = m_settings.avoidRedundantExtractionFolders() ? 1 : 0}
     );
 #endif
+    if (!rows.empty())
+      rows.push_back({.separator = true});
+    rows.push_back(
+        {.id = menu_id::kSelectByPattern, .label = "Select by Pattern", .enabled = tab.canSelectByPattern()}
+    );
     const auto checksums = m_callbacks.checksumMenuEntries ? m_callbacks.checksumMenuEntries()
                                                            : ChecksumDialogController::menuEntries(false);
     rows.push_back({.separator = true});
@@ -995,10 +1000,15 @@ namespace filemanager {
     auto* surface = m_callbacks.mainSurface ? m_callbacks.mainSurface() : nullptr;
     if (index >= session.entries().size() || !m_contextMenuPopup || !surface)
       return;
+    const std::string path = session.entries()[index].absPath.string();
+    const bool selected = tab.isPathSelected(path);
+    if (!selected && tab.patternSelection.isOpen()) {
+      openEmptyContextMenu(x, y, highlightOnOpen);
+      return;
+    }
     m_contextMenuTarget = session.entries()[index].absPath;
     m_launcher.clearOpenWithApplications();
-    const std::string path = session.entries()[index].absPath.string();
-    if (!m_callbacks.selectedPaths().contains(path) && m_callbacks.onSelectSingleForContextMenu)
+    if (!selected && m_callbacks.onSelectSingleForContextMenu)
       m_callbacks.onSelectSingleForContextMenu(index);
 
     auto entries = itemContextMenuEntries(index);
@@ -2018,6 +2028,10 @@ namespace filemanager {
     }
     auto& tab = m_tabs.activeTab();
     switch (entry.id) {
+    case menu_id::kSelectByPattern:
+      if (tab.canSelectByPattern() && m_callbacks.togglePatternSelection)
+        m_callbacks.togglePatternSelection();
+      return true;
     case menu_id::kSelectAll:
       if (m_callbacks.recordAdminTabUserActivity)
         m_callbacks.recordAdminTabUserActivity(tab);

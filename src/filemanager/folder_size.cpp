@@ -10,6 +10,7 @@
 #include <glib.h>
 #include <iomanip>
 #include <limits>
+#include <memory>
 #include <sstream>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -336,6 +337,38 @@ namespace filemanager {
       }
     }
     return total;
+  }
+
+  void calculateSelectionSizeAsync(
+      std::vector<std::filesystem::path> paths, GCancellable* cancel, std::function<void(FolderSizeResult)> complete
+  ) {
+    using Completion = std::function<void(FolderSizeResult)>;
+    using Paths = std::vector<std::filesystem::path>;
+    auto* task = g_task_new(
+        nullptr, cancel,
+        [](GObject*, GAsyncResult* result, gpointer data) {
+          std::unique_ptr<Completion> callback(static_cast<Completion*>(data));
+          auto* finished = G_TASK(result);
+          std::unique_ptr<FolderSizeResult> size(
+              static_cast<FolderSizeResult*>(g_task_propagate_pointer(finished, nullptr))
+          );
+          if (g_cancellable_is_cancelled(g_task_get_cancellable(finished)))
+            size->cancelled = true;
+          (*callback)(std::move(*size));
+        },
+        new Completion(std::move(complete))
+    );
+    // Return the scan's partial result when Properties explicitly stops a calculation.
+    g_task_set_check_cancellable(task, false);
+    g_task_set_task_data(task, new Paths(std::move(paths)), [](gpointer data) { delete static_cast<Paths*>(data); });
+    g_task_run_in_thread(task, [](GTask* worker, gpointer, gpointer data, GCancellable* stop) {
+      auto result =
+          calculateSelectionSize(*static_cast<Paths*>(data), [stop] { return g_cancellable_is_cancelled(stop); });
+      g_task_return_pointer(worker, new FolderSizeResult(std::move(result)), [](gpointer value) {
+        delete static_cast<FolderSizeResult*>(value);
+      });
+    });
+    g_object_unref(task);
   }
 
   std::string encodeFolderSizeResult(const FolderSizeResult& r) {
