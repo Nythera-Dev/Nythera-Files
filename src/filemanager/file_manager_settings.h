@@ -30,6 +30,7 @@
 #include <vector>
 
 class ConfigService;
+enum class LogLevel;
 enum class ColorRole : std::uint8_t;
 enum class PanelTransparencyMode : std::uint8_t;
 struct Color;
@@ -194,6 +195,9 @@ namespace filemanager {
     [[nodiscard]] bool setVerifyTransferChecksums(bool enabled);
     [[nodiscard]] nythera::util::checksum::Algorithm transferChecksumAlgorithm() const;
     [[nodiscard]] bool setTransferChecksumAlgorithm(nythera::util::checksum::Algorithm algorithm);
+
+    [[nodiscard]] LogLevel diskLogLevel() const;
+    bool setDiskLogLevel(LogLevel level);
 
     [[nodiscard]] bool adminModeEnabled() const;
     [[nodiscard]] bool setAdminModeEnabled(bool enabled);

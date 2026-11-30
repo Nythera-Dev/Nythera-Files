@@ -1,6 +1,7 @@
 #include "filemanager/file_operation_manager.h"
 
 #include "core/files/display_text.h"
+#include "core/log.h"
 #include "filemanager/archive/archive_backend.h"
 #include "filemanager/files_runtime_state.h"
 #include "filemanager/job_view_reporter.h"
@@ -1650,6 +1651,16 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
       }
       operation->fraction = operation->succeeded ? 1.0 : operation->fraction;
       const std::string verb = operationName(data->kind);
+      constexpr Logger log("files-operations");
+      if (operation->succeeded)
+        log.debug("{} completed (administrator={})", verb, operation->adminOrigin.has_value());
+      else if (operation->cancelled)
+        log.debug("{} cancelled (administrator={})", verb, operation->adminOrigin.has_value());
+      else
+        log.warn(
+            "{} failed (administrator={}, outcome uncertain={})", verb, operation->adminOrigin.has_value(),
+            operation->outcomeUncertain
+        );
       operation->resultTitle = verb
           + (operation->succeeded       ? " completed"
                  : operation->cancelled ? " cancelled"

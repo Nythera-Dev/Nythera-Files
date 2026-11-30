@@ -1,17 +1,20 @@
 #include "core/files/resource_paths.h"
+#include "core/log_file.h"
 #include "filemanager/file_manager.h"
 #include "filemanager/preview/thumbnail_provider.h"
 #include "filemanager/startup_path.h"
 #include "net/http_client.h"
 
 #include <exception>
-#include <print>
 #include <string_view>
 
 int main(int argc, char** argv) {
   try {
     if (argc == 4 && std::string_view(argv[1]) == "--internal-preview-image")
       return filemanager::preview::runImageWorker(argv[2], argv[3]);
+
+    initLogFile({.application = "files", .basename = "files", .dailyRetentionDays = 7});
+    initLogLevelFromEnvironment();
 
     FileManager::StartupOptions options;
     for (int i = 1; i < argc; ++i) {
@@ -31,14 +34,17 @@ int main(int argc, char** argv) {
     if (options.explicitPath && !options.forceNewWindow) {
       const ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
       const filemanager::FileManagerSettings settings(shellConfig);
+      setDiskLogLevel(settings.diskLogLevel());
       if (settings.externalOpenMode() == filemanager::ExternalOpenMode::NewTab
-          && filemanager::InstanceCoordinator::tryForwardOpenTab(*options.explicitPath))
+          && filemanager::InstanceCoordinator::tryForwardOpenTab(*options.explicitPath)) {
+        Logger("files").debug("Forwarded an open request to an existing instance");
         return 0;
+      }
     }
     FileManager manager(std::move(options));
     return manager.run();
   } catch (const std::exception& error) {
-    std::println(stderr, "nythera-file-manager: {}", error.what());
+    Logger("files").error("Startup or runtime failure: {}", error.what());
     return 1;
   }
 }

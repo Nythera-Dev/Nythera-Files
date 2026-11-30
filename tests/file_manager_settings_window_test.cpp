@@ -1,5 +1,6 @@
 #include "config/config_service.h"
 #include "core/input/keybind_matcher.h"
+#include "core/log_file.h"
 #include "filemanager/dialogs/help_dialog.h"
 #include "filemanager/file_list_columns.h"
 #include "filemanager/file_manager.h"
@@ -8,6 +9,7 @@
 #include "filemanager/menu_ids.h"
 #include "filemanager/settings/palette_colour_preference.h"
 #include "filemanager/settings/settings_category.h"
+#include "filemanager/settings/settings_pages.h"
 #include "filemanager/settings/settings_window.h"
 #include "filemanager/view_columns.h"
 #include "render/core/renderer.h"
@@ -1204,6 +1206,134 @@ public:
 #endif
   }
 
+  static void runLoggingAndDiagnosticsTest() {
+    using namespace std::chrono_literals;
+    const nythera::test::ScopedTestEnv env({.prefix = "files-stage6d", .setXdgDirs = true});
+    const nythera::test::ScopedEnvVar socket("UMBRIEL_SOCKET", "/private/DIAGNOSTIC-SENTINEL/umbriel.sock");
+    const nythera::test::ScopedEnvVar sensitive("UNRELATED_PRIVATE_VALUE", "DIAGNOSTIC-SENTINEL");
+    const auto editor = env.work() / "text-handler";
+    const auto opened = env.work() / "opened.txt";
+    writeText(editor, "#!/bin/sh\nprintf '%s\\n' \"$1\" >>\"" + opened.string() + "\"\n");
+    fs::permissions(editor, fs::perms::owner_exec, fs::perm_options::add);
+    writeText(
+        env.data() / "applications/test-text.desktop",
+        "[Desktop Entry]\nType=Application\nName=Test Text\nMimeType=text/plain;\nExec=" + editor.string() + " %f\n"
+    );
+    writeText(env.config() / "mimeapps.list", "[Default Applications]\ntext/plain=test-text.desktop;\n");
+
+    initLogFile({.application = "files", .basename = "files", .dailyRetentionDays = 7});
+    setLogLevel(LogLevel::Info);
+    const auto log = currentLogFilePath();
+    TEST_CHECK(log.parent_path() == env.state() / "nythera/files");
+    FileManager manager(env.work().string());
+    auto& settings = manager.m_settings;
+    settings.setReloadCallback([&](const auto& previous) { manager.applyFilesPreferences(previous); });
+    auto& window = manager.settingsWindow();
+    window.selectCategory(SettingsCategory::Advanced);
+    StubRenderer renderer;
+    window.buildSceneForTesting(renderer, 860, 620);
+
+    TEST_CHECK(settings.diskLogLevel() == LogLevel::Debug);
+    logDebug("debug before change");
+    TEST_CHECK(window.mutatePreferences([](auto& prefs) { return prefs.setDiskLogLevel(LogLevel::Warn); }));
+    TEST_CHECK(currentLogLevel() == LogLevel::Info);
+    logDebug("suppressed after change");
+    logWarn("warn after change");
+    FileManagerSettings reloaded(settings.shellConfig(), settings.configDir());
+    TEST_CHECK(reloaded.diskLogLevel() == LogLevel::Warn);
+    const auto configPath = settings.configDir() / "config.toml";
+    TEST_CHECK(readText(configPath).contains("warn"));
+    TEST_CHECK(std::ranges::any_of(categoryResettableKeys(SettingsCategory::Advanced), [](const auto& item) {
+      return item == nythera::config::ConfigKeyPath{"files", "log_level"};
+    }));
+    window.resetCurrentPage();
+    window.resetCurrentPage();
+    TEST_CHECK(settings.diskLogLevel() == LogLevel::Debug);
+    logDebug("debug after page reset");
+    writeText(configPath, "[files]\nlog_level = 'error'\n# DIAGNOSTIC-SENTINEL\n");
+    TEST_CHECK(settings.reload() && settings.diskLogLevel() == LogLevel::Error);
+    logWarn("suppressed after reload");
+    TEST_CHECK(currentLogLevel() == LogLevel::Info);
+    window.resetAllPreferences();
+    window.resetAllPreferences();
+    TEST_CHECK(settings.diskLogLevel() == LogLevel::Debug);
+    logDebug("debug after global reset DIAGNOSTIC-SENTINEL");
+    const auto logText = readText(currentLogFilePath());
+    TEST_CHECK(logText.contains("debug before change") && logText.contains("warn after change"));
+    TEST_CHECK(logText.contains("debug after page reset") && logText.contains("debug after global reset"));
+    TEST_CHECK(!logText.contains("suppressed after change") && !logText.contains("suppressed after reload"));
+
+    // Exercise the real actions without opening a Wayland window. The text application above records its argument.
+    writeText(configPath, "[files]\n# DIAGNOSTIC-SENTINEL\n");
+    const auto themePath = settings.configDir() / "theme.toml";
+    writeText(themePath, "[theme]\n");
+    const auto statePath = manager.m_runtimeState.statePath();
+    writeText(statePath, "[files]\n");
+    const auto cachePath = env.cache() / "nythera-files";
+    const auto report = env.work() / "diagnostic report.txt";
+    auto ctx = window.makePageContext();
+    int saveDialogs = 0;
+    std::string status;
+    ctx.chooseFile = [&](FileDialogOptions options, auto save) {
+      TEST_CHECK(options.mode == FileDialogMode::Save);
+      TEST_CHECK(options.extensions == std::vector<std::string>{"txt"});
+      TEST_CHECK(options.defaultFilename == "nythera-files-diagnostics.txt");
+      if (++saveDialogs > 1)
+        save(report);
+    };
+    ctx.showStatus = [&](std::string message, bool error) {
+      TEST_CHECK(!error);
+      status = std::move(message);
+    };
+    Flex page;
+    buildAdvancedSettingsPage(page, ctx);
+    std::vector<const Button*> buttons;
+    collectNodes(&page, buttons);
+    const auto click = [&](std::string_view title, std::size_t index = 0) {
+      for (const auto* button : buttons)
+        if (button->label() && button->label()->text() == title && index-- == 0) {
+          const_cast<Button*>(button)->inputArea()->dispatchKey(XKB_KEY_space, ' ', 0, true);
+          return;
+        }
+      TEST_CHECK(false);
+    };
+
+    click("Export…");
+    TEST_CHECK(!fs::exists(report) && status.empty());
+    click("Export…");
+    TEST_CHECK(status == "Diagnostic report exported.");
+    const auto text = readText(report);
+    for (const auto* field :
+         {"Nythera Files version: ", "NytheraLib version: ", "Linux distribution: ", "Kernel version: ",
+          "Compositor: Umbriel", "Optional dependencies", "ripgrep-all: "})
+      TEST_CHECK(text.contains(field));
+    TEST_CHECK(!text.contains("DIAGNOSTIC-SENTINEL") && !text.contains(env.root().string()));
+    TEST_CHECK((fs::status(report).permissions() & fs::perms::group_all) == fs::perms::none);
+    TEST_CHECK((fs::status(report).permissions() & fs::perms::others_all) == fs::perms::none);
+
+    std::vector<const Label*> labels;
+    collectNodes(&page, labels);
+    for (const auto& path : {configPath, themePath, statePath, cachePath})
+      TEST_CHECK(std::ranges::any_of(labels, [&](const auto* label) { return label->text() == path.string(); }));
+
+    for (const auto index : {0U, 2U, 3U, 4U})
+      click("Open", index);
+    const auto deadline = std::chrono::steady_clock::now() + 2s;
+    while (std::chrono::steady_clock::now() < deadline) {
+      if (fs::exists(opened) && std::ranges::count(readText(opened), '\n') == 4)
+        break;
+      std::this_thread::sleep_for(10ms);
+    }
+    const auto launches = readText(opened);
+    for (const auto& path : {log, configPath, themePath, statePath})
+      TEST_CHECK(launches.contains(path.string() + "\n"));
+
+    click("Open", 1);
+    TEST_CHECK(manager.activeSession().path() == log.parent_path());
+    click("Open", 5);
+    TEST_CHECK(manager.activeSession().path() == cachePath);
+  }
+
   static void runHelpMenuRetentionTest() {
     const auto helpEntries = HelpDialogController::menuEntries();
     TEST_CHECK(helpEntries.size() == 6);
@@ -1222,6 +1352,8 @@ int main(int argc, char** argv) {
         FileManagerTestAccess::runCacheManagementTest();
       else if (part == "--dependencies")
         FileManagerTestAccess::runOptionalDependenciesTest();
+      else if (part == "--logging")
+        FileManagerTestAccess::runLoggingAndDiagnosticsTest();
       else
         TEST_CHECK(false);
     });

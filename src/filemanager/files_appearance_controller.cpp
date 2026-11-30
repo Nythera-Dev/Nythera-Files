@@ -1,6 +1,7 @@
 #include "filemanager/files_appearance_controller.h"
 
 #include "config/config_service.h"
+#include "core/log.h"
 #include "filemanager/file_manager_settings.h"
 #include "render/animation/motion_service.h"
 #include "render/animation/surface_haze.h"
@@ -52,6 +53,8 @@ namespace filemanager {
     m_filesLightPalette = applyColorRoleOverrides(lightPalette, overrides);
     setResolvedThemeLight(light);
     setPalette(light ? m_filesLightPalette : m_filesDarkPalette);
+    if (inherit)
+      Logger("shell-inheritance").debug("Files applied inherited Shell appearance ({} mode)", light ? "light" : "dark");
   }
 
   void FilesAppearanceController::watchThemeFile() {

@@ -80,6 +80,9 @@ endif
 # ── Dependencies ──────────────────────────────────────────────────────────────
 nythera_lib_dep = dependency('nythera-lib', method: 'pkg-config',
   version: ['>=0.1.0', '<0.2.0'], static: false, allow_fallback: false)
+configure_file(output: 'files-diagnostic-version.h', configuration: {
+  'NYTHERA_LIB_VERSION': '"' + nythera_lib_dep.version() + '"',
+})
 wayland_client_dep  = dependency('wayland-client')
 xkbcommon_dep       = dependency('xkbcommon')
 glib_dep            = dependency('glib-2.0')
@@ -168,6 +171,7 @@ _nythera_files_sources = files(
   'src/filemanager/properties_window.cpp',
   'src/filemanager/settings/settings_page_advanced.cpp',
   'src/filemanager/settings/optional_dependencies.cpp',
+  'src/filemanager/settings/diagnostic_report.cpp',
   'src/filemanager/settings/settings_page_appearance.cpp',
   'src/filemanager/settings/settings_page_files_folders.cpp',
   'src/filemanager/settings/configure_view.cpp',
@@ -549,6 +553,7 @@ if build_tests
   test('file_manager_settings_window', file_manager_settings_window_test_exe, timeout: 15)
   test('stage6c_cache_settings', file_manager_settings_window_test_exe, args: ['--caches'], timeout: 15)
   test('stage6c_optional_dependencies', file_manager_settings_window_test_exe, args: ['--dependencies'], timeout: 15)
+  test('stage6d_logging_and_diagnostics', file_manager_settings_window_test_exe, args: ['--logging'], timeout: 15)
 
   stage2_settings_behaviour_test_exe = executable('stage2_settings_behaviour_test',
     sources: files('tests/stage2_settings_behaviour_test.cpp'), dependencies: nythera_files_test_dep,

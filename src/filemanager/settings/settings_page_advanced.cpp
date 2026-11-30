@@ -1,4 +1,7 @@
+#include "core/log_file.h"
+#include "filemanager/application_associations.h"
 #include "filemanager/checksum.h"
+#include "filemanager/settings/diagnostic_report.h"
 #include "filemanager/settings/preference_rows.h"
 #include "filemanager/settings/settings_presentation.h"
 #include "ui/builders.h"
@@ -8,8 +11,96 @@
 #include "ui/style.h"
 
 #include <algorithm>
+#include <glib.h>
 
 namespace filemanager {
+  namespace {
+
+    std::string openTextFile(const std::filesystem::path& path) {
+      if (path.empty())
+        return "The file location is unavailable.";
+      const auto app = application_associations::systemDefault("text/plain");
+      if (!app)
+        return "No default text application is available.";
+      const std::shared_ptr<GFile> file(g_file_new_for_path(path.c_str()), g_object_unref);
+      GList files{.data = file.get()};
+      GError* error = nullptr;
+      if (g_app_info_launch(app.get(), &files, nullptr, &error))
+        return {};
+      const std::string message = error ? error->message : "Could not open the file.";
+      g_clear_error(&error);
+      return message;
+    }
+
+    void addDiagnosticsAndLocations(Flex& parent, Flex& logging, const SettingsPageContext& ctx) {
+      const auto actionRow = [&](Flex& card, std::string title, std::string subtitle, std::string button,
+                                 std::function<void()> action) {
+        addPreferenceRow(
+            card, ctx,
+            {
+                .title = std::move(title),
+                .subtitle = std::move(subtitle),
+                .control = ui::button({
+                    .text = std::move(button),
+                    .fontSize = Style::fontSizeCaption * ctx.scale,
+                    .onClick = std::move(action),
+                }),
+                .scale = ctx.scale,
+            }
+        );
+      };
+      const auto openFile = [status = ctx.showStatus](const auto& path) {
+        if (auto error = openTextFile(path); !error.empty())
+          status(std::move(error), true);
+      };
+      const auto openFolder = [open = ctx.openDirectory, status = ctx.showStatus](const auto& path) {
+        std::error_code ec;
+        if (path.empty() || !std::filesystem::is_directory(path, ec) || !open || !open(path))
+          status("Could not open the folder.", true);
+      };
+
+      actionRow(logging, "Current log", {}, "Open", [openFile] { openFile(currentLogFilePath()); });
+      actionRow(logging, "Log folder", {}, "Open", [openFolder] { openFolder(currentLogFilePath().parent_path()); });
+
+      auto& diagnostics = *addPreferenceCard(parent, "Diagnostics", "stethoscope", ctx.scale, ctx.cards);
+      actionRow(diagnostics, "Diagnostic report", {}, "Export…", [choose = ctx.chooseFile, status = ctx.showStatus] {
+        choose(
+            {.mode = FileDialogMode::Save,
+             .extensions = {"txt"},
+             .defaultFilename = "nythera-files-diagnostics.txt",
+             .title = "Export Diagnostic Report"},
+            [status](const auto& path) {
+              const bool saved = exportDiagnosticReport(path);
+              status(saved ? "Diagnostic report exported." : "Could not save the diagnostic report.", !saved);
+            }
+        );
+      });
+
+      auto& locations = *addPreferenceCard(parent, "Locations", "folder", ctx.scale, ctx.cards);
+      const auto configPath = [&](const char* name) {
+        return ctx.settings.configDir().empty() ? std::filesystem::path{} : ctx.settings.configDir() / name;
+      };
+      const auto fileRow = [&](std::string label, const std::filesystem::path& path) {
+        actionRow(locations, std::move(label), path.empty() ? "Unavailable" : path.string(), "Open", [openFile, path] {
+          openFile(path);
+        });
+      };
+      fileRow("Configuration file", configPath("config.toml"));
+      fileRow("Theme file", configPath("theme.toml"));
+      fileRow("Runtime state file", ctx.statePath);
+      const auto cache = std::filesystem::path(g_get_user_cache_dir()) / "nythera-files";
+      actionRow(locations, "Cache directory", cache.string(), "Open", [openFolder, cache, status = ctx.showStatus] {
+        std::error_code error;
+        std::filesystem::create_directories(cache, error);
+        if (error) {
+          status("Could not open the cache directory.", true);
+          return;
+        }
+        openFolder(cache);
+      });
+    }
+
+  } // namespace
 
   void buildAdvancedSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
     auto* adminCard = addPreferenceCard(parent, "Administrator Mode", "shield", ctx.scale, ctx.cards);
@@ -98,6 +189,16 @@ namespace filemanager {
         "Least recently used metadata is removed first. Entries expire after 90 days of inactivity.",
         "metadata_cache_mib", ctx.settings.metadataCacheMiB(), 1, &FileManagerSettings::setMetadataCacheMiB
     );
+
+    auto& logging = *addPreferenceCard(parent, "Logging", "file-text", ctx.scale, ctx.cards);
+    choicePreference(
+        logging, ctx, "Logging level", "Minimum severity written to disk.", {"files", "log_level"},
+        {"Debug", "Info", "Warn", "Error"},
+        std::vector{LogLevel::Debug, LogLevel::Info, LogLevel::Warn, LogLevel::Error}, ctx.settings.diskLogLevel(),
+        &FileManagerSettings::setDiskLogLevel
+    );
+    if (!ctx.modifiedOnly)
+      addDiagnosticsAndLocations(parent, logging, ctx);
 
     if (ctx.modifiedOnly)
       return;

@@ -172,6 +172,10 @@ Open Preferences from Edit, the hamburger menu or Ctrl+,. General controls where
 
 Appearance can import or export a Nythera palette JSON file and apply colour overrides while Shell inheritance is enabled. Navigation controls tab placement, click activation, the address bar and Places visibility. Right-click Back or Forward to jump through the current tab’s history. Press Tab while editing a path for completion.
 
+Under **Advanced**, **Logging** controls the minimum disk severity and applies immediately. The default is Debug. Files writes to `$XDG_STATE_HOME/nythera/files/files-YYYY-MM-DD.log` (under `~/.local/state` when unset). It keeps the current local calendar day and the previous six, with no per-file size limit. Console logging defaults to Info and honours `NYTHERA_LOG_LEVEL` independently. **Current log** opens the system text application, and **Log folder** opens a Files tab.
+
+**Diagnostics** exports a local text report with application and library versions, Linux distribution, kernel version, compositor and optional dependency availability. **Locations** shows the resolved configuration, theme, runtime state and Files cache paths. The file actions use the system text editor, and the cache action opens a Files tab.
+
 Recent activity is stored separately in `$XDG_STATE_HOME/nythera/files/recent_activity.json`. Files records normal file opens and directory visits, excluding Administrator Mode and refreshes. Disabling recording hides Recent and preserves history. Clearing history removes file and visit records while retaining pins and exclusions.
 
 Files & Folders contains Configure View for global defaults and individual folders. Standard folders follow the configured XDG user directories. Linked standard folders use the same explicit configuration through the link and its target. Choose **Include subfolders** to let descendants inherit the properties configured for that folder. The nearest applicable configuration wins for each property, and a descendant can override individual properties.

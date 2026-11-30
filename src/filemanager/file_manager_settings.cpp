@@ -1091,6 +1091,16 @@ namespace filemanager {
         && save({{{"files", "transfer_checksum_algorithm"}, literal(std::string(checksum::name(algorithm)))}});
   }
 
+  LogLevel FileManagerSettings::diskLogLevel() const {
+    return parseLogLevel(m_preferences["files"]["log_level"].value_or<std::string_view>("debug"))
+        .value_or(LogLevel::Debug);
+  }
+
+  bool FileManagerSettings::setDiskLogLevel(LogLevel level) {
+    const auto name = logLevelName(level);
+    return parseLogLevel(name).has_value() && save({{{"files", "log_level"}, literal(std::string(name))}});
+  }
+
   bool FileManagerSettings::adminModeEnabled() const {
     return m_preferences["files"]["admin_mode_enabled"].value_or(true);
   }

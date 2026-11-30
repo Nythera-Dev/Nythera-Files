@@ -55,6 +55,7 @@ namespace filemanager {
           editCustomAction;
       std::function<void(ToplevelSurface*, std::string, IntegrationDialogController::Save)> removeCustomAction;
       std::function<void(ToplevelSurface*, context_menus::Menu, IntegrationDialogController::Save)> editContextMenu;
+      std::function<bool(const std::filesystem::path&)> openDirectory;
       std::function<std::string()> openTemplatesDirectory;
     };
 

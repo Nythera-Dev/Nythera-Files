@@ -7,6 +7,7 @@
 #include "core/input/key_modifiers.h"
 #include "core/input/key_symbols.h"
 #include "core/input/keybind_matcher.h"
+#include "core/log_file.h"
 #include "core/text_clipboard.h"
 #include "core/ui_phase.h"
 #include "cursor-shape-v1-client-protocol.h"
@@ -1466,6 +1467,8 @@ FileManager::~FileManager() {
 }
 
 int FileManager::run() {
+  setDiskLogLevel(m_settings.diskLogLevel());
+  Logger("files").debug("Nythera Files {} starting", NYTHERA_VERSION);
   installInputHooks();
   std::setlocale(LC_ALL, "");
   std::setlocale(LC_NUMERIC, "C");
@@ -2193,6 +2196,14 @@ filemanager::SettingsWindow& FileManager::settingsWindow() {
                                   ) { m_customActionDialog.remove(parent, std::move(id), std::move(save)); },
             .editContextMenu =
                 [this](auto* parent, auto menu, auto save) { m_contextMenuDialog.edit(parent, menu, std::move(save)); },
+            .openDirectory =
+                [this](const auto& directory) {
+                  if (openFolderInNewTab(directory, true) == filemanager::kInvalidTabId)
+                    return false;
+                  if (m_surface)
+                    m_wayland.activateSurface(m_surface->wlSurface());
+                  return true;
+                },
             .openTemplatesDirectory = [this]() -> std::string {
               std::error_code error;
               const auto directory = filemanager::document_templates::ensureUserDirectory(error);
@@ -2258,6 +2269,10 @@ void FileManager::applyFilesPreferences(const toml::table& previous) {
   m_integrationDialogs.onPreferencesChanged();
   const auto& current = m_settings.preferences();
   const auto changed = [&](std::string_view key) { return previous["files"][key] != current["files"][key]; };
+  if (changed("log_level")) {
+    setDiskLogLevel(m_settings.diskLogLevel());
+    Logger("files").debug("Disk logging level set to {}", logLevelName(m_settings.diskLogLevel()));
+  }
   if (changed("fzf_search") || changed("search_default_mode")) {
     for (const auto& tab : m_tabs.tabs()) {
       if (tab->session.searchOpen())

@@ -491,6 +491,8 @@ namespace filemanager {
               if (m_callbacks.editContextMenu)
                 m_callbacks.editContextMenu(surface(), menu, saveFromDialog);
             },
+        .statePath = m_runtimeState.statePath(),
+        .openDirectory = m_callbacks.openDirectory,
         .openTemplatesDirectory =
             [this] {
               if (m_callbacks.openTemplatesDirectory) {

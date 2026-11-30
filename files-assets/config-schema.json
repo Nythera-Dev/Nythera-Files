@@ -600,6 +600,12 @@
           "default": "SHA-256",
           "category": "advanced"
         },
+        "log_level": {
+          "type": "enum",
+          "values": ["debug", "info", "warn", "error"],
+          "default": "debug",
+          "category": "advanced"
+        },
         "admin_mode_enabled": {
           "type": "bool",
           "default": true,

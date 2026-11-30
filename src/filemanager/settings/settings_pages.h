@@ -66,6 +66,8 @@ namespace filemanager {
     std::function<void(std::optional<std::string>)> editCustomAction;
     std::function<void(std::string)> removeCustomAction;
     std::function<void(context_menus::Menu)> editContextMenu;
+    std::filesystem::path statePath;
+    std::function<bool(const std::filesystem::path&)> openDirectory;
     std::function<void()> openTemplatesDirectory;
     ShortcutEditorState* shortcutEditor = nullptr;
     std::set<std::string_view>* expandedColumnCategories = nullptr;

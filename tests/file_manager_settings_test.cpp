@@ -1,5 +1,6 @@
 #include "config/config_service.h"
 #include "core/deferred_call.h"
+#include "core/log.h"
 #include "core/timer_manager.h"
 #include "filemanager/file_column_serialization.h"
 #include "filemanager/file_manager_settings.h"
@@ -637,6 +638,12 @@ list_column_widths = "0,110,150,144,152,152"
     );
     TEST_CHECK(!settings.setTransferChecksumAlgorithm(Checksum::Md5));
     TEST_CHECK(!settings.setTransferChecksumAlgorithm(Checksum::Sha1));
+    TEST_CHECK(settings.diskLogLevel() == LogLevel::Debug);
+    roundTrip(
+        {"files", "log_level"}, &FileManagerSettings::setDiskLogLevel, &FileManagerSettings::diskLogLevel,
+        LogLevel::Warn
+    );
+    TEST_CHECK(!settings.setDiskLogLevel(static_cast<LogLevel>(100)));
     TEST_CHECK(settings.adminModeEnabled());
     boolean("admin_mode_enabled", &FileManagerSettings::setAdminModeEnabled, &FileManagerSettings::adminModeEnabled);
     TEST_CHECK(settings.adminInactivityTimeoutSeconds() == 600);
