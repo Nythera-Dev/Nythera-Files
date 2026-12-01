@@ -1,7 +1,9 @@
 {
-  "last_documented_sha": "50d4ecbf0858dd3977838e5aee3b45d5054d9f75",
-  "last_documented_pkgver": "0.1.0.r86.g50d4ecbf0858",
-  "skipped_pkgvers": [],
+  "last_documented_sha": "9613ca43ba886433ab07d70b4935cc062295a17c",
+  "last_documented_pkgver": "0.1.0.r90.g9613ca43ba88",
+  "skipped_pkgvers": [
+    "0.1.0.r90.g9613ca43ba88"
+  ],
   "entries": [
     {
       "pkgver": "0.1.0.r86.g50d4ecbf0858",
