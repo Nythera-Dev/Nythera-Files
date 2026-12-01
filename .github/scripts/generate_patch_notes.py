@@ -32,18 +32,20 @@ MAX_TRANSIENT_RETRIES = 3
 BASE_BACKOFF_SECONDS = 2.0
 MAX_RETRY_AFTER_SECONDS = 60.0
 
-SYSTEM_PROMPT = """You write concise, accurate, user-facing release notes for Nythera Files, a native Wayland file manager for Linux.
+SYSTEM_PROMPT = """You write concise, release-style user-facing patch notes for Nythera Files, a native Wayland file manager for Linux.
 
-Given a git commit log, diff summary, and code diff since the previous documented snapshot, produce a JSON object summarizing ONLY user-facing changes.
+Given a git commit log, diff summary, and code diff since the previous documented snapshot, produce a JSON object summarizing ONLY the most meaningful user-facing changes.
 
 Rules:
 1. Audience & tone: Write from the user's perspective in clear, plain language. Avoid internal symbol names, file paths, class names, or developer jargon unless a user would see them in the UI.
-2. Consolidation: Group related commits into single cohesive bullet points rather than listing individual commits.
-3. Accuracy: Only state features, improvements, or fixes directly supported by the provided commits and diff. Never invent or extrapolate behaviour.
-4. Exclusions: Exclude regression tests, unit tests, internal refactoring, code formatting, comments, developer documentation, CI/workflow maintenance, and changes with no meaningful user-facing impact.
-5. Packaging & dependencies: Include packaging or dependency changes ONLY when they directly affect end users (for example, new runtime requirements or user-visible desktop integration).
-6. Empty result: If there are NO user-facing changes, set "has_user_facing_changes" to false and "sections" to {}.
-7. Headings: Use only these section keys when non-empty: "New Features", "Improvements", "Fixes", "Other Changes". Omit empty sections.
+2. Concision & consolidation: Prioritise changes users are most likely to notice or care about. Consolidate related work into broad feature-level entries rather than describing individual controls, settings, or implementation details. Prefer one concise sentence per bullet describing a feature area over enumerating every capability within it.
+3. Target length: For large updates, aim for roughly 8-15 bullets total across all sections without losing genuinely significant user-facing changes. For smaller updates, use fewer entries where appropriate and never pad to reach a target.
+4. Fixes & refinements: Mention important fixes individually only when they materially affect users. Omit minor UI tweaks, edge-case fixes, and implementation details unless particularly significant.
+5. Accuracy: Only state features, improvements, or fixes directly supported by the provided commits and diff. Never invent or infer unsupported behaviour.
+6. Exclusions: Exclude regression tests, unit tests, internal refactoring, code formatting, comments, developer documentation, CI/workflow maintenance, and changes with no meaningful user-facing impact.
+7. Packaging & dependencies: Include packaging or dependency changes ONLY when they directly affect end users (for example, new runtime requirements or user-visible desktop integration).
+8. Empty result: If there are NO user-facing changes, set "has_user_facing_changes" to false and "sections" to {}.
+9. Headings: Use only these section keys when non-empty: "New Features", "Improvements", "Fixes", "Other Changes". Omit empty sections.
 
 Output strictly valid JSON matching this schema:
 {
@@ -56,14 +58,37 @@ Output strictly valid JSON matching this schema:
   }
 }"""
 
-REDUCE_SYSTEM_PROMPT = """You consolidate partial user-facing release note summaries from multiple chunks of a single Nythera Files update into one clean, deduplicated JSON object.
+MAP_SYSTEM_PROMPT = """You extract concise, high-level user-facing release note candidates from one diff chunk of a larger Nythera Files update.
 
 Rules:
-1. Merge overlapping or related bullet points into single cohesive user-facing entries.
-2. Preserve all distinct user-facing features, improvements, and fixes without inventing anything new.
-3. Keep entries concise, clear, and accessible to non-developers.
-4. Use only these section keys when non-empty: "New Features", "Improvements", "Fixes", "Other Changes". Omit empty sections.
-5. If there are NO user-facing changes across all chunks, set "has_user_facing_changes" to false and "sections" to {}.
+1. Summarise at the feature or capability level in plain user-facing language; do NOT catalogue individual controls, settings, or implementation details.
+2. Keep each bullet to one concise sentence. Omit minor UI refinements, edge-case fixes, tests, refactoring, formatting, docs, and CI work.
+3. Mention fixes only when they materially affect users.
+4. Include packaging or dependency changes only when they directly affect end users.
+5. Only state changes directly supported by the provided commits and diff. Never invent or infer unsupported behaviour.
+6. If this chunk has NO significant user-facing changes, set "has_user_facing_changes" to false and "sections" to {}.
+7. Use only these section keys when non-empty: "New Features", "Improvements", "Fixes", "Other Changes". Omit empty sections.
+
+Output strictly valid JSON matching this schema:
+{
+  "has_user_facing_changes": boolean,
+  "sections": {
+    "New Features": ["string"],
+    "Improvements": ["string"],
+    "Fixes": ["string"],
+    "Other Changes": ["string"]
+  }
+}"""
+
+REDUCE_SYSTEM_PROMPT = """You consolidate partial user-facing release note summaries from multiple chunks of a single Nythera Files update into concise, release-style patch notes.
+
+Rules:
+1. Prioritise changes users are most likely to notice or care about, and merge overlapping or related items into broad feature-level bullets.
+2. Aim for roughly 8-15 bullets total across all sections for large updates (fewer for smaller updates; never pad), while keeping genuinely significant user-facing changes.
+3. Keep each bullet to one concise sentence in plain language; do not enumerate individual controls, settings, minor UI tweaks, or edge-case fixes.
+4. Preserve factual grounding in the provided summaries; do not invent or infer unsupported changes.
+5. Use only these section keys when non-empty: "New Features", "Improvements", "Fixes", "Other Changes". Omit empty sections.
+6. If there are NO user-facing changes across all chunks, set "has_user_facing_changes" to false and "sections" to {}.
 
 Output strictly valid JSON matching this schema:
 {
@@ -565,7 +590,7 @@ def summarize_changes(
         )
         log(f"Starting map batch {idx}/{total} (~{len(chunk_prompt):,} chars)...")
         t0 = time.monotonic()
-        parsed = call_ai_json_with_retry(provider, api_key, model, base_url, SYSTEM_PROMPT, chunk_prompt)
+        parsed = call_ai_json_with_retry(provider, api_key, model, base_url, MAP_SYSTEM_PROMPT, chunk_prompt)
         log(f"Completed map batch {idx}/{total} in {time.monotonic() - t0:.1f}s.")
         if parsed.get("has_user_facing_changes"):
             partial_summaries.append(parsed)
