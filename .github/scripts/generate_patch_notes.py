@@ -39,11 +39,11 @@ Given a git commit log, diff summary, and code diff since the previous documente
 Rules:
 1. Audience & tone: Write from the user's perspective in clear, plain language. Avoid internal symbol names, file paths, class names, or developer jargon unless a user would see them in the UI.
 2. Concision & consolidation: Prioritise changes users are most likely to notice or care about. Consolidate related work into broad feature-level entries rather than describing individual controls, settings, or implementation details. Prefer one concise sentence per bullet describing a feature area over enumerating every capability within it.
-3. Target length: For large updates, aim for roughly 8-15 bullets total across all sections without losing genuinely significant user-facing changes. For smaller updates, use fewer entries where appropriate and never pad to reach a target.
-4. Fixes & refinements: Mention important fixes individually only when they materially affect users. Omit minor UI tweaks, edge-case fixes, and implementation details unless particularly significant.
+3. Target length: For large updates, aim for roughly 8-15 bullets total across all sections as a concision guideline—never a hard cap that drops genuinely significant features or fixes. For smaller updates, use fewer entries where appropriate and never pad to reach a target.
+4. Fixes: Preserve significant user-facing fixes (such as crashes, broken interactions, window dragging/resizing issues, layout/truncation/sizing bugs, and transfer safety fixes) under "Fixes" rather than dropping them or folding them into "Improvements" or "New Features". Consolidate related fixes where appropriate, and omit minor tweaks unless materially significant. Do not force a "Fixes" section if no significant fixes exist.
 5. Accuracy: Only state features, improvements, or fixes directly supported by the provided commits and diff. Never invent or infer unsupported behaviour.
 6. Exclusions: Exclude regression tests, unit tests, internal refactoring, code formatting, comments, developer documentation, CI/workflow maintenance, and changes with no meaningful user-facing impact.
-7. Packaging & dependencies: Include packaging or dependency changes ONLY when they directly affect end users (for example, new runtime requirements or user-visible desktop integration).
+7. Packaging & dependencies: Include packaging or dependency changes ONLY when they directly affect end users at runtime (for example, new runtime requirements or user-visible desktop integration); exclude packaging setup or distribution metadata additions (such as AUR PKGBUILD/.SRCINFO).
 8. Empty result: If there are NO user-facing changes, set "has_user_facing_changes" to false and "sections" to {}.
 9. Headings: Use only these section keys when non-empty: "New Features", "Improvements", "Fixes", "Other Changes". Omit empty sections.
 
@@ -62,9 +62,9 @@ MAP_SYSTEM_PROMPT = """You extract concise, high-level user-facing release note 
 
 Rules:
 1. Summarise at the feature or capability level in plain user-facing language; do NOT catalogue individual controls, settings, or implementation details.
-2. Keep each bullet to one concise sentence. Omit minor UI refinements, edge-case fixes, tests, refactoring, formatting, docs, and CI work.
-3. Mention fixes only when they materially affect users.
-4. Include packaging or dependency changes only when they directly affect end users.
+2. Keep each bullet to one concise sentence. Omit tests, refactoring, formatting, developer docs, and CI work.
+3. Preserve significant user-facing fixes (such as crashes, broken interactions, window dragging/resizing issues, layout/truncation/sizing bugs, and data/transfer safety fixes) in "Fixes" rather than dropping them or merging them into "Improvements".
+4. Include packaging or dependency changes only when they affect end-user runtime dependencies or desktop integration; exclude packaging setup (such as AUR PKGBUILD/.SRCINFO).
 5. Only state changes directly supported by the provided commits and diff. Never invent or infer unsupported behaviour.
 6. If this chunk has NO significant user-facing changes, set "has_user_facing_changes" to false and "sections" to {}.
 7. Use only these section keys when non-empty: "New Features", "Improvements", "Fixes", "Other Changes". Omit empty sections.
@@ -84,11 +84,12 @@ REDUCE_SYSTEM_PROMPT = """You consolidate partial user-facing release note summa
 
 Rules:
 1. Prioritise changes users are most likely to notice or care about, and merge overlapping or related items into broad feature-level bullets.
-2. Aim for roughly 8-15 bullets total across all sections for large updates (fewer for smaller updates; never pad), while keeping genuinely significant user-facing changes.
-3. Keep each bullet to one concise sentence in plain language; do not enumerate individual controls, settings, minor UI tweaks, or edge-case fixes.
-4. Preserve factual grounding in the provided summaries; do not invent or infer unsupported changes.
-5. Use only these section keys when non-empty: "New Features", "Improvements", "Fixes", "Other Changes". Omit empty sections.
-6. If there are NO user-facing changes across all chunks, set "has_user_facing_changes" to false and "sections" to {}.
+2. Treat roughly 8-15 bullets total across all sections as a concision guideline for large updates (fewer for smaller updates; never pad)—never drop genuinely significant features or fixes solely to fit the target count.
+3. Preserve significant user-facing fixes under "Fixes" rather than discarding them or reclassifying them as "Improvements" or "New Features". Consolidate related fixes where appropriate, and do not force a "Fixes" section if none exist.
+4. Keep each bullet to one concise sentence in plain language; do not enumerate individual controls, settings, or minor internal tweaks.
+5. Preserve factual grounding in the provided summaries; do not invent or infer unsupported changes.
+6. Use only these section keys when non-empty: "New Features", "Improvements", "Fixes", "Other Changes". Omit empty sections.
+7. If there are NO user-facing changes across all chunks, set "has_user_facing_changes" to false and "sections" to {}.
 
 Output strictly valid JSON matching this schema:
 {
@@ -584,7 +585,7 @@ def summarize_changes(
         chunk_prompt = (
             f"Package version: {pkgver} (diff chunk {idx} of {total})\n"
             f"Commits since previous documented snapshot ({base or 'initial'}):\n"
-            f"{commits if idx == 1 else '(see commit log provided in chunk 1; focus on this diff chunk)'}\n\n"
+            f"{commits}\n\n"
             f"Diff summary:\n{diff_stat if idx == 1 else '(see chunk 1)'}\n\n"
             f"Code diff chunk {idx}/{total}:\n{batch}\n"
         )
