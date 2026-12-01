@@ -25,7 +25,6 @@
 
 class Flex;
 class Box;
-class DialogBackgroundArtwork;
 class Button;
 class Label;
 class Node;
@@ -34,7 +33,6 @@ class Image;
 class Renderer;
 class Checkbox;
 class Spinner;
-class Separator;
 class Input;
 class Select;
 class ScrollView;
@@ -267,9 +265,6 @@ private:
   std::optional<filemanager::MetadataValues> m_extendedMetadata;
   Button* m_closeButton = nullptr;
   Button* m_applyButton = nullptr;
-  Separator* m_footerSeparator = nullptr;
-  DialogBackgroundArtwork* m_topAccent = nullptr;
-  DialogBackgroundArtwork* m_cornerAccent = nullptr;
   Label* m_footerStatus = nullptr;
   bool m_discardRequested = false;
   std::array<std::array<Checkbox*, 3>, 3> m_permissionChecks{};

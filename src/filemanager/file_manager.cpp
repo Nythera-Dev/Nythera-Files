@@ -55,7 +55,6 @@
 #include "ui/controls/select_dropdown_popup.h"
 #include "ui/controls/separator.h"
 #include "ui/controls/spinner.h"
-#include "ui/dialogs/dialog_background_artwork.h"
 #include "ui/dialogs/file_entry_row.h"
 #include "ui/dialogs/file_entry_tile.h"
 #include "ui/dialogs/file_icon.h"

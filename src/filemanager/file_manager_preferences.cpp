@@ -276,7 +276,6 @@ void FileManager::showPreferenceColorPicker(std::string title, Color initial, st
           .useMeasuredMinHeight = true,
           .selectDropdowns = true,
           .rememberSize = false,
-          .roundedCorners = true,
           .preferredWidth = 440,
       }
   );

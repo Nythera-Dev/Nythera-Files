@@ -84,7 +84,6 @@
 class Button;
 class Checkbox;
 class Box;
-class DialogBackgroundArtwork;
 class Separator;
 class Flex;
 class Glyph;

@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
-#include <iterator>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -21,6 +20,7 @@ class Input;
 class Label;
 class NativeDataTransfer;
 class ProgressBar;
+class Select;
 class WaylandConnection;
 
 namespace filemanager {
@@ -62,7 +62,7 @@ namespace filemanager {
       std::shared_ptr<ChecksumJob> job;
       Timer progressTimer;
       Timer copyFeedbackTimer;
-      std::array<Button*, std::size(checksum::manualAlgorithms)> algorithms{};
+      Select* algorithmSelect = nullptr;
       Button* browse = nullptr;
       Button* paste = nullptr;
       Button* run = nullptr;
@@ -70,14 +70,14 @@ namespace filemanager {
       Button* close = nullptr;
       Input* expectedInput = nullptr;
       Input* calculated = nullptr;
-      Label* manifestLabel = nullptr;
-      Label* warning = nullptr;
+      Label* algorithmDescription = nullptr;
+      Label* verificationHint = nullptr;
       Glyph* statusIcon = nullptr;
       Label* status = nullptr;
       ProgressBar* progress = nullptr;
     };
 
-    void buildFields(Flex& root, float width);
+    void buildFields(Flex& root);
     void setStatus(DialogState::StatusTone tone, std::string_view text);
     void chooseManifest();
     void pasteExpected();

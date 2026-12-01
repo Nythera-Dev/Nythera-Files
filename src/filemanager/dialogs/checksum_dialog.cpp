@@ -2,12 +2,14 @@
 
 #include "core/input/key_modifiers.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
+#include "ui/builders.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/glyph.h"
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
 #include "ui/controls/progress_bar.h"
+#include "ui/controls/select.h"
 #include "ui/dialogs/file_dialog_popup.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -18,6 +20,8 @@
 #include <atomic>
 #include <chrono>
 #include <gio/gio.h>
+#include <iterator>
+#include <vector>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace filemanager {
@@ -26,6 +30,30 @@ namespace filemanager {
     constexpr int kRunChecksum = 1;
     constexpr int kCopyChecksum = 2;
     constexpr int kCloseChecksum = 3;
+    constexpr std::uint32_t kChecksumDialogWidth = 680;
+
+    class HashInput final : public Input {
+    public:
+      HashInput() {
+        auto overflow = std::make_unique<Label>();
+        overflow->setText("…");
+        overflow->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
+        overflow->setVisible(false);
+        m_overflow = overflow.get();
+        setTrailingLabel(std::move(overflow));
+      }
+
+    private:
+      void doArrange(Renderer& renderer, const LayoutRect& rect) override {
+        // Match Input's default text viewport before it reserves space for the trailing label.
+        constexpr float textInset = Style::spaceMd + 3.0F;
+        const auto fullWidth = renderer.measureText(value(), Style::fontSizeBody).width;
+        m_overflow->setVisible(!value().empty() && fullWidth > rect.width - 2.0F * textInset);
+        Node::doArrange(renderer, rect);
+      }
+
+      Label* m_overflow = nullptr;
+    };
   } // namespace
 
   struct ChecksumDialogController::ChecksumJob {
@@ -67,7 +95,7 @@ namespace filemanager {
     m_dialog->protectedChecksum = std::move(protectedChecksum);
     const std::unique_ptr<char, decltype(&g_free)> filename(g_filename_display_basename(target.c_str()), g_free);
     ModalDialogHost::CustomContent custom{
-        .buildFields = [this](Flex& root, float width) { buildFields(root, width); },
+        .buildFields = [this](Flex& root, float) { buildFields(root); },
         .bindChoiceButton =
             [this](int result, Button* button) {
               if (!m_dialog)
@@ -97,7 +125,10 @@ namespace filemanager {
                 g_cancellable_cancel(m_dialog->job->cancel.get());
             },
         .onDismiss = [this] { dismiss(); },
-        .useMeasuredMinHeight = true,
+        .selectDropdowns = true,
+        .sizeToContent = true,
+        .preferredWidth = kChecksumDialogWidth,
+        .sizeStateKey = "checksum_dialog_width",
     };
     m_dialogHost.showDialog(
         verify ? "Verify Checksum" : "Calculate Checksum", filename.get(),
@@ -139,25 +170,24 @@ namespace filemanager {
     return false;
   }
 
-  void ChecksumDialogController::buildFields(Flex& root, float width) {
+  void ChecksumDialogController::buildFields(Flex& root) {
     auto& dialog = *m_dialog;
-    const auto addLabel = [&root, width](std::string_view text, bool secondary = false) {
+    const auto addLabel = [](Flex& section, std::string_view text, bool secondary = false) {
       auto label = std::make_unique<Label>();
       label->setText(text);
-      label->setMaxWidth(width - 48.0F);
-      label->setMaxLines(2);
+      label->setVisible(!text.empty());
       if (secondary) {
+        label->setMaxLines(0);
         label->setFontSize(Style::fontSizeCaption);
         label->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
       }
       auto* control = label.get();
-      root.addChild(std::move(label));
+      section.addChild(std::move(label));
       return control;
     };
-    const auto addInput = [this, &root](std::string_view placeholder, bool readOnly) {
-      auto input = std::make_unique<Input>();
-      input->setControlHeight(34.0F);
-      input->setMinLayoutWidth(0.0F);
+    const auto addInput = [this](Flex& section, std::string_view placeholder, bool readOnly) {
+      auto input = std::make_unique<HashInput>();
+      input->setControlHeight(Style::controlHeightSm);
       input->setPlaceholder(placeholder);
       input->setReadOnly(readOnly);
       if (readOnly)
@@ -165,39 +195,44 @@ namespace filemanager {
           if (m_callbacks.writeClipboardText)
             m_callbacks.writeClipboardText(std::move(text));
         });
-      auto* control = input.get();
-      root.addChild(std::move(input));
+      Input* control = input.get();
+      section.addChild(std::move(input));
       return control;
     };
-    addLabel("Algorithm");
-    auto algorithms = std::make_unique<Flex>();
-    algorithms->setDirection(FlexDirection::Vertical);
-    algorithms->setAlign(FlexAlign::Start);
-    algorithms->setGap(8.0F);
-    Flex* algorithmRow = nullptr;
-    for (std::size_t i = 0; i < dialog.algorithms.size(); ++i) {
-      if (i == 0 || i == 3 || i == 5) {
-        auto buttons = std::make_unique<Flex>();
-        buttons->setGap(8.0F);
-        algorithmRow = buttons.get();
-        algorithms->addChild(std::move(buttons));
-      }
-      const auto algorithm = checksum::manualAlgorithms[i];
-      auto button = std::make_unique<Button>();
-      button->setText(checksum::label(algorithm));
-      button->setOnClick([this, algorithm] {
-        m_dialog->algorithm = algorithm;
-        resetResult();
-        updateControls();
-      });
-      dialog.algorithms[i] = button.get();
-      algorithmRow->addChild(std::move(button));
-    }
-    root.addChild(std::move(algorithms));
-    dialog.warning = addLabel(" ", true);
+    auto body = ui::column({.align = FlexAlign::Stretch, .gap = Style::spaceSm});
+    auto algorithms = ui::column({.align = FlexAlign::Stretch, .gap = Style::spaceXs});
+    std::vector<std::string> algorithmNames;
+    for (const auto algorithm : checksum::manualAlgorithms)
+      algorithmNames.emplace_back(checksum::name(algorithm));
+    algorithms->addChild(
+        ui::row(
+            {.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween, .gap = Style::spaceSm},
+            ui::label({.text = "Algorithm"}),
+            ui::select({
+                .out = &dialog.algorithmSelect,
+                .options = std::move(algorithmNames),
+                .controlHeight = Style::controlHeightSm,
+                .notifyOnReselect = true,
+                .onSelectionChanged = [this](std::size_t index, std::string_view) {
+                  m_dialog->algorithm = checksum::manualAlgorithms[index];
+                  resetResult();
+                  updateControls();
+                },
+            })
+        )
+    );
+    dialog.algorithmDescription = addLabel(*algorithms, {}, true);
+    body->addChild(std::move(algorithms));
+    body->addChild(
+        ui::separator({
+            .color = colorSpecFromRole(ColorRole::OutlineVariant),
+            .orientation = SeparatorOrientation::HorizontalRule,
+        })
+    );
     if (dialog.verify) {
-      addLabel("Expected hash");
-      dialog.expectedInput = addInput("Paste expected hash", false);
+      auto expected = ui::column({.align = FlexAlign::Stretch, .gap = Style::spaceXs});
+      addLabel(*expected, "Expected hash");
+      dialog.expectedInput = addInput(*expected, "Paste expected hash", false);
       dialog.expectedInput->setOnSubmit([this](const std::string&) { start(); });
       dialog.expectedInput->setOnChange([this](const std::string& value) { setInput(value); });
       dialog.expectedInput->setOnKeyEvent([this](std::uint32_t sym, std::uint32_t modifiers) {
@@ -210,7 +245,8 @@ namespace filemanager {
       });
       auto row = std::make_unique<Flex>();
       row->setAlign(FlexAlign::Center);
-      row->setGap(8.0F);
+      row->setGap(Style::spaceSm);
+      row->setWrap(true);
       auto paste = std::make_unique<Button>();
       paste->setText("Paste Hash");
       paste->setVariant(ButtonVariant::Outline);
@@ -223,35 +259,36 @@ namespace filemanager {
       browse->setOnClick([this] { chooseManifest(); });
       dialog.browse = browse.get();
       row->addChild(std::move(browse));
-      root.addChild(std::move(row));
-      dialog.manifestLabel = addLabel(" ", true);
+      expected->addChild(std::move(row));
+      dialog.verificationHint = addLabel(*expected, {}, true);
+      body->addChild(std::move(expected));
     }
-    addLabel("Calculated hash");
-    dialog.calculated = addInput("", true);
+    auto result = ui::column({.align = FlexAlign::Stretch, .gap = Style::spaceXs});
+    addLabel(*result, "Calculated hash");
+    dialog.calculated = addInput(*result, "", true);
     auto progress = std::make_unique<ProgressBar>();
-    progress->setSize(1.0F, 5.0F);
+    progress->setFrameSize(0.0F, Style::spaceXs);
     progress->setProgress(0.0F);
     dialog.progress = progress.get();
-    root.addChild(std::move(progress));
+    result->addChild(std::move(progress));
     auto statusRow = std::make_unique<Flex>();
     statusRow->setDirection(FlexDirection::Horizontal);
     statusRow->setAlign(FlexAlign::Center);
     statusRow->setGap(Style::spaceSm);
-    statusRow->setPadding(Style::spaceSm, 0.0F, 0.0F, 0.0F);
-    statusRow->setMinHeight(34.0F);
+    statusRow->setVisible(false);
     auto statusIcon = std::make_unique<Glyph>();
     statusIcon->setGlyphSize(20.0F);
     statusIcon->setVisible(false);
     dialog.statusIcon = statusIcon.get();
     statusRow->addChild(std::move(statusIcon));
     auto status = std::make_unique<Label>();
-    status->setText(" ");
-    status->setMaxWidth(std::max(1.0F, width - 76.0F));
-    status->setMaxLines(2);
+    status->setMaxLines(0);
     status->setFlexGrow(1.0F);
     dialog.status = status.get();
     statusRow->addChild(std::move(status));
-    root.addChild(std::move(statusRow));
+    result->addChild(std::move(statusRow));
+    body->addChild(std::move(result));
+    root.addChild(std::move(body));
   }
 
   void ChecksumDialogController::setStatus(DialogState::StatusTone tone, std::string_view text) {
@@ -285,6 +322,7 @@ namespace filemanager {
     dialog.status->setFontWeight(prominent ? FontWeight::SemiBold : FontWeight::Normal);
     dialog.status->setColor(statusColor);
     dialog.status->setText(text);
+    dialog.status->parent()->setVisible(!text.empty());
   }
 
   void ChecksumDialogController::chooseManifest() {
@@ -301,10 +339,6 @@ namespace filemanager {
           auto& state = *m_dialog;
           state.expectedInput->setValue("");
           state.manifest = std::move(*path);
-          const std::unique_ptr<char, decltype(&g_free)> filename(
-              g_filename_display_basename(state.manifest.c_str()), g_free
-          );
-          state.manifestLabel->setText(filename.get());
           if (const auto detected = checksum::fromManifestName(state.manifest.filename().string()))
             state.algorithm = *detected;
           resetResult();
@@ -340,7 +374,6 @@ namespace filemanager {
     ++m_inputRevision;
     auto& dialog = *m_dialog;
     dialog.manifest.clear();
-    dialog.manifestLabel->setText(" ");
     const auto hash = checksum::normalizeHash(value);
     if (const auto detected = checksum::fromHash(hash); detected && checksum::validHash(hash, *detected))
       dialog.algorithm = *detected;
@@ -359,34 +392,47 @@ namespace filemanager {
       dialog.expectedInput->setInvalid(false);
     }
     dialog.progress->setProgress(0.0F);
-    setStatus(DialogState::StatusTone::Neutral, " ");
+    setStatus(DialogState::StatusTone::Neutral, {});
   }
 
   void ChecksumDialogController::updateControls() {
     auto& dialog = *m_dialog;
     const bool busy = dialog.job != nullptr;
-    for (std::size_t i = 0; i < dialog.algorithms.size(); ++i) {
-      dialog.algorithms[i]->setVariant(
-          dialog.algorithm == checksum::manualAlgorithms[i] ? ButtonVariant::Primary : ButtonVariant::Outline
-      );
-      dialog.algorithms[i]->setEnabled(!busy);
-    }
-    const auto inputHash =
-        dialog.expectedInput ? checksum::normalizeHash(dialog.expectedInput->value()) : std::string{};
-    const char* warning = " ";
-    if (checksum::validHash(inputHash, checksum::Algorithm::Sha256))
-      warning = "This digest could be SHA-256 or BLAKE3. Check the selected algorithm.";
-    else if (checksum::validHash(inputHash, checksum::Algorithm::Md5))
-      warning = "This digest could be MD5 or XXH3-128. Check the selected algorithm.";
-    dialog.warning->setText(warning);
-    if (dialog.expectedInput)
+    const auto selected = std::ranges::find(checksum::manualAlgorithms, dialog.algorithm);
+    const auto index = static_cast<std::size_t>(std::distance(std::begin(checksum::manualAlgorithms), selected));
+    dialog.algorithmSelect->setSelectedIndexSilently(index);
+    dialog.algorithmSelect->setEnabled(!busy);
+    const std::string_view description = checksum::label(dialog.algorithm);
+    const bool showDescription = description != checksum::name(dialog.algorithm);
+    dialog.algorithmDescription->setText(showDescription ? description : std::string_view{});
+    dialog.algorithmDescription->setVisible(showDescription);
+    if (dialog.expectedInput) {
+      const auto inputHash = checksum::normalizeHash(dialog.expectedInput->value());
+      std::string hint;
+      if (checksum::validHash(inputHash, checksum::Algorithm::Sha256))
+        hint = "This digest could be SHA-256 or BLAKE3. Check the selected algorithm.";
+      else if (checksum::validHash(inputHash, checksum::Algorithm::Md5))
+        hint = "This digest could be MD5 or XXH3-128. Check the selected algorithm.";
+      if (!dialog.manifest.empty()) {
+        const std::unique_ptr<char, decltype(&g_free)> filename(
+            g_filename_display_basename(dialog.manifest.c_str()), g_free
+        );
+        if (!hint.empty())
+          hint += '\n';
+        hint += filename.get();
+      }
+      dialog.verificationHint->setText(hint);
+      dialog.verificationHint->setVisible(!hint.empty());
       dialog.expectedInput->setEnabled(!busy);
+    }
     if (dialog.browse)
       dialog.browse->setEnabled(!busy);
     if (dialog.paste)
       dialog.paste->setEnabled(!busy);
     dialog.run->setEnabled(!busy);
-    dialog.copy->setEnabled(!busy && !dialog.calculated->value().empty());
+    const bool hasResult = !dialog.calculated->value().empty();
+    dialog.progress->setVisible(busy || hasResult);
+    dialog.copy->setEnabled(!busy && hasResult);
     dialog.close->setText(busy ? "Cancel" : "Close");
     dialog.close->setEnabled(!busy || !g_cancellable_is_cancelled(dialog.job->cancel.get()));
     m_dialogHost.requestLayout();

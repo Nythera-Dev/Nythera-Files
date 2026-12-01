@@ -16,6 +16,7 @@
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/select.h"
 #include "ui/controls/select_popup_context.h"
+#include "ui/controls/separator.h"
 #include "ui/dialogs/dialog_background_artwork.h"
 #include "ui/dialogs/file_dialog.h"
 #include "ui/palette.h"
@@ -661,11 +662,11 @@ public:
       modal.m_customContent = manager.m_helpDialog.makeShortcutsCustomContent();
       modal.buildDialog(540.0F);
 
-      TEST_CHECK(modal.m_topAccent != nullptr);
-      TEST_CHECK(modal.m_cornerAccent != nullptr);
+      TEST_CHECK(std::ranges::none_of(modal.m_root->children(), [](const auto& child) {
+        return dynamic_cast<const DialogBackgroundArtwork*>(child.get()) != nullptr;
+      }));
       TEST_CHECK(modal.m_deleteWarning == nullptr);
-      TEST_CHECK(modal.m_divider != nullptr);
-      TEST_CHECK(modal.m_footer != nullptr);
+      TEST_CHECK(modal.m_footer && dynamic_cast<const Separator*>(modal.m_footer->children().front().get()));
       TEST_CHECK(modal.m_spacer != nullptr && !modal.m_spacer->visible() && !modal.m_spacer->participatesInLayout());
       TEST_CHECK(manager.m_helpDialog.m_shortcutsScroll != nullptr);
       TEST_CHECK(manager.m_helpDialog.m_shortcutsClose != nullptr);
@@ -776,11 +777,11 @@ public:
       modal.m_customContent = manager.m_helpDialog.makeAboutCustomContent();
       modal.buildDialog(500.0F);
 
-      TEST_CHECK(modal.m_topAccent != nullptr);
-      TEST_CHECK(modal.m_cornerAccent != nullptr);
+      TEST_CHECK(std::ranges::none_of(modal.m_root->children(), [](const auto& child) {
+        return dynamic_cast<const DialogBackgroundArtwork*>(child.get()) != nullptr;
+      }));
       TEST_CHECK(modal.m_deleteWarning == nullptr);
-      TEST_CHECK(modal.m_divider != nullptr);
-      TEST_CHECK(modal.m_footer != nullptr);
+      TEST_CHECK(modal.m_footer && dynamic_cast<const Separator*>(modal.m_footer->children().front().get()));
       TEST_CHECK(modal.m_cards.size() == 1);
       TEST_CHECK(manager.m_helpDialog.m_aboutIcon != nullptr);
       TEST_CHECK(std::abs(manager.m_helpDialog.m_aboutIcon->width() - 84.0F) < 0.01F);

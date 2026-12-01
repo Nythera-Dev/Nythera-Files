@@ -202,6 +202,22 @@ namespace filemanager {
     return loadWindowSize(key, 360, 180);
   }
 
+  std::optional<std::uint32_t> FilesRuntimeState::loadDialogWidth(std::string_view key) const {
+    const auto stored = m_state.stringValue(kOwner, key);
+    if (!stored)
+      return std::nullopt;
+    std::uint32_t width = 0;
+    const auto end = stored->data() + stored->size();
+    const auto [parsed, error] = std::from_chars(stored->data(), end, width);
+    if (error != std::errc{} || parsed != end || width == 0)
+      return std::nullopt;
+    return width;
+  }
+
+  bool FilesRuntimeState::saveDialogWidth(std::string_view key, std::uint32_t width) {
+    return updateRuntimeState([&] { return m_state.setString(kOwner, key, std::to_string(width)); });
+  }
+
   std::optional<std::pair<std::uint32_t, std::uint32_t>> FilesRuntimeState::loadPropertiesSize() const {
     return loadWindowSize("properties_window_size", 440, 400);
   }

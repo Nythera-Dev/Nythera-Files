@@ -20,7 +20,6 @@
 #include <vector>
 
 class Button;
-class DialogBackgroundArtwork;
 class FileManagerTestAccess;
 class Flex;
 class Image;
@@ -30,6 +29,7 @@ class Label;
 class Node;
 class RenderContext;
 class Renderer;
+class ScrollView;
 class SelectDropdownPopup;
 class WaylandConnection;
 
@@ -97,7 +97,7 @@ namespace filemanager {
       bool compactHeightMode = false;
       bool selectDropdowns = false;
       bool rememberSize = true;
-      bool roundedCorners = false;
+      bool sizeToContent = false;
       std::uint32_t preferredWidth = 0;
       std::uint32_t preferredHeight = 0;
       std::uint32_t minWidth = 0;
@@ -182,7 +182,10 @@ namespace filemanager {
     static std::uint32_t
     initialExtent(std::uint32_t saved, std::uint32_t fallback, std::uint32_t minimum, std::uint32_t available);
     void buildDialog(float dialogWidth);
-    void wrapDialogBodyForScrolling();
+    ScrollView* wrapDialogBodyForScrolling();
+    [[nodiscard]] std::uint32_t contentFittedHeight(Renderer& renderer, std::uint32_t width);
+    void resizeToFitContent(Renderer& renderer);
+    void animateDialogHeight(std::uint32_t width, std::uint32_t height);
     void prepareFrame(bool needsUpdate, bool needsLayout);
 
     WaylandConnection& m_wayland;
@@ -226,10 +229,10 @@ namespace filemanager {
     Label* m_titleLabel = nullptr;
     Flex* m_spacer = nullptr;
     Flex* m_footer = nullptr;
-    Node* m_divider = nullptr;
     Image* m_deleteWarning = nullptr;
-    DialogBackgroundArtwork* m_topAccent = nullptr;
-    DialogBackgroundArtwork* m_cornerAccent = nullptr;
+    ScrollView* m_fitScroll = nullptr;
+    DialogSize m_fittedSize{};
+    std::uint32_t m_fitMaxHeight = 0;
     // Allows headless tests to exercise dialog contents, parenting and responses.
     std::function<void(ToplevelSurface&, ToplevelSurface*, DialogSize)> m_presentToplevelForTest;
     Renderer* m_initialLayoutRendererForTest = nullptr;
