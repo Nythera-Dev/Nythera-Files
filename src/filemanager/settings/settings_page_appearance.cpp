@@ -158,26 +158,30 @@ namespace filemanager {
       // Keep that space above later groups, plus one extra standard gap.
       const float topInset =
           firstVisibleGroup ? 0.F : (2.F * Style::spaceSm + 2.F * Style::spaceXs + Style::borderWidth) * ctx.scale;
-      colors.addChild(
-          ui::column(
-              {.align = FlexAlign::Stretch,
-               .gap = Style::spaceXs * ctx.scale,
-               .configure = [topInset](Flex& heading) { heading.setPadding(topInset, 0.F, 0.F, 0.F); }},
-              ui::label({
-                  .text = std::string(group.title),
-                  .fontSize = kPreferenceCardTitleSize * ctx.scale,
-                  .fontWeight = FontWeight::Bold,
-                  .color = colorSpecFromRole(ColorRole::OnSurface),
-              }),
-              ui::separator()
-          )
+      const std::string groupKey = (ctx.categoryId.empty() ? std::string("appearance") : std::string(ctx.categoryId))
+          + ":Colour overrides:"
+          + std::string(group.title);
+      const bool groupExpanded = addCollapsibleHeader(
+          colors,
+          {.sectionKey = groupKey,
+           .title = group.title,
+           .glyph = {},
+           .fontWeight = FontWeight::Bold,
+           .textColor = colorSpecFromRole(ColorRole::OnSurface),
+           .topPadding = topInset,
+           .showSeparator = true},
+          ctx
       );
       firstVisibleGroup = false;
+      Flex* groupBody = nullptr;
+      colors.addChild(ui::column({.out = &groupBody, .align = FlexAlign::Stretch, .gap = Style::spaceSm * ctx.scale}));
       for (const auto& entry : kColorRoleTokens) {
         if (&paletteGroup(entry.token) == &group
             && (!ctx.modifiedOnly || ctx.settings.hasPreferenceKey({"theme", "colors", std::string(entry.token)})))
-          addColourRole(colors, ctx, entry);
+          addColourRole(*groupBody, ctx, entry);
       }
+      groupBody->setVisible(groupExpanded);
+      groupBody->setParticipatesInLayout(groupExpanded);
     }
 
     auto& interface = *addPreferenceCard(parent, "Interface", "layout", ctx);
@@ -230,7 +234,7 @@ namespace filemanager {
         })
     );
     choicePreference(
-        effects, ctx, "Nythera Haze", "Applies to translucent surfaces.", {"files", "haze_enabled"},
+        effects, ctx, "Nythera Haze", "Applies Nebula Haze to the main Files window.", {"files", "haze_enabled"},
         {"Inherit / default", "On", "Off"}, {Override{}, Override(true), Override(false)},
         ctx.settings.hazeEnabledOverride(), &FileManagerSettings::setHazeEnabledOverride
     );

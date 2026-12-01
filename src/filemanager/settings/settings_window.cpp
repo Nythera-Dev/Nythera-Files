@@ -104,7 +104,7 @@ namespace filemanager {
     m_surface = std::make_unique<ToplevelSurface>(m_wayland);
     m_surface->setRenderContext(&m_renderContext);
     m_surface->setAnimationManager(&m_animations);
-    m_surface->setHazeProfile("settings");
+    m_surface->setHazeProfile("");
     m_surface->setConfigureCallback([this](std::uint32_t, std::uint32_t) {
       if (m_surface)
         m_surface->requestLayout();
@@ -679,7 +679,6 @@ namespace filemanager {
     const auto mode = m_settings.transparencyMode();
     const float bgOpacity = detachedPanelBackgroundOpacityForTransparencyMode(mode);
     root->setFill(colorSpecFromRole(ColorRole::Surface, bgOpacity));
-    root->setSurfaceBackground(mode != PanelTransparencyMode::Solid);
     root->setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
     root->setRadius(Style::scaledRadiusMd(scale));
 

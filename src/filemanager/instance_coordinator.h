@@ -5,12 +5,14 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <string_view>
 
 namespace filemanager {
 
   class InstanceCoordinator final : public PollSource {
   public:
-    using OpenDirectoryCallback = std::function<bool(const std::filesystem::path& path)>;
+    using OpenDirectoryCallback =
+        std::function<bool(const std::filesystem::path& path, std::string_view activationToken)>;
 
     InstanceCoordinator() = default;
     ~InstanceCoordinator() override;
@@ -27,8 +29,11 @@ namespace filemanager {
     [[nodiscard]] bool listening() const noexcept { return m_listenFd >= 0; }
 
     [[nodiscard]] static std::filesystem::path defaultSocketPath();
-    [[nodiscard]] static bool
-    tryForwardOpenTab(const std::filesystem::path& directory, const std::filesystem::path& socketPath = {});
+    [[nodiscard]] static bool isValidActivationToken(std::string_view token) noexcept;
+    [[nodiscard]] static bool tryForwardOpenTab(
+        const std::filesystem::path& directory, const std::filesystem::path& socketPath = {},
+        std::string_view activationToken = {}
+    );
 
   protected:
     void doAddPollFds(std::vector<pollfd>& fds) override;

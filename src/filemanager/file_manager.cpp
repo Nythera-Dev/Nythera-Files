@@ -94,7 +94,6 @@
 namespace {
   constexpr float kFilesSelectionOverlayOpacity = 0.42F;
   constexpr float kFilesAppBarOpacity = 0.72F;
-  constexpr float kFilesWindowOpacity = 0.88F;
   constexpr float kFilesSidebarOpacity = 0.62F;
   constexpr float kFilesLocationBarOpacity = 0.78F;
   constexpr float kFilesGridOpacity = 0.38F;
@@ -1502,6 +1501,11 @@ int FileManager::run() {
         m_customSearches.updateTheme();
         if (m_settingsWindow)
           m_settingsWindow->updateTheme();
+        if (m_root)
+          m_root->setFill(colorSpecFromRole(
+              ColorRole::SurfaceContainerLow,
+              detachedPanelBackgroundOpacityForTransparencyMode(m_settings.transparencyMode())
+          ));
         if (m_surface)
           m_surface->requestLayout();
         if (m_modalDialog.isOpen())
@@ -1587,7 +1591,7 @@ int FileManager::run() {
   m_surface->setRenderContext(&m_renderContext);
   m_surface->setAnimationManager(&m_menuAnimations);
   m_surface->setCloseRequestCallback([this] { return handleWindowCloseRequest(); });
-  m_surface->setHazeProfile("windows");
+  m_surface->setHazeProfile("files-main");
   m_surface->setClosedCallback([this] {
     saveWindowSessionState();
     m_instanceRetryTimer.stop();
@@ -2369,6 +2373,11 @@ void FileManager::applyFilesPreferences(const toml::table& previous) {
       m_settingsWindow->updateTheme();
     if (m_grid)
       m_grid->notifyDataChanged();
+    if (m_root)
+      m_root->setFill(colorSpecFromRole(
+          ColorRole::SurfaceContainerLow,
+          detachedPanelBackgroundOpacityForTransparencyMode(m_settings.transparencyMode())
+      ));
     if (m_surface)
       m_surface->requestLayout();
   }
@@ -3937,7 +3946,9 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     m_root->setAlign(FlexAlign::Stretch);
     m_root->setGap(kPaneGap);
     m_root->setPadding(kWindowPadding);
-    m_root->setFill(colorSpecFromRole(ColorRole::SurfaceContainerLow, kFilesWindowOpacity));
+    m_root->setFill(colorSpecFromRole(
+        ColorRole::SurfaceContainerLow, detachedPanelBackgroundOpacityForTransparencyMode(m_settings.transparencyMode())
+    ));
     m_root->setSurfaceBackground();
     m_root->setBorder(
         colorSpecFromRole(

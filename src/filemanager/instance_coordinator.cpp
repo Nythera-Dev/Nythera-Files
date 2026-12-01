@@ -167,13 +167,30 @@ namespace filemanager {
           && ::poll(&pfd, 1, 20) > 0) {
         const auto size = ::recv(client, bytes.data(), bytes.size(), MSG_TRUNC);
         if (size > 0 && static_cast<std::size_t>(size) <= bytes.size()) {
-          constexpr std::string_view prefix = "OPEN_TAB\t";
+          constexpr std::string_view prefixV2 = "OPEN_TAB_V2\t";
+          constexpr std::string_view prefixV1 = "OPEN_TAB\t";
           const auto request = std::string_view(bytes.data(), static_cast<std::size_t>(size));
-          if (request.starts_with(prefix) && !request.contains('\0') && m_onOpenDirectory) {
-            const std::filesystem::path directory(request.substr(prefix.size()));
-            std::error_code error;
-            if (directory.is_absolute() && std::filesystem::is_directory(directory, error))
-              ok = m_onOpenDirectory(directory);
+          if (!request.contains('\0') && m_onOpenDirectory) {
+            std::string_view token;
+            std::string_view dirStr;
+            bool parsed = false;
+            if (request.starts_with(prefixV2)) {
+              const auto rest = request.substr(prefixV2.size());
+              if (const auto sep = rest.find('\t'); sep != std::string_view::npos) {
+                token = rest.substr(0, sep);
+                dirStr = rest.substr(sep + 1);
+                parsed = isValidActivationToken(token);
+              }
+            } else if (request.starts_with(prefixV1)) {
+              dirStr = request.substr(prefixV1.size());
+              parsed = true;
+            }
+            if (parsed) {
+              const std::filesystem::path directory(dirStr);
+              std::error_code error;
+              if (directory.is_absolute() && std::filesystem::is_directory(directory, error))
+                ok = m_onOpenDirectory(directory, token);
+            }
           }
         }
       }
@@ -182,9 +199,20 @@ namespace filemanager {
     }
   }
 
+  bool InstanceCoordinator::isValidActivationToken(std::string_view token) noexcept {
+    constexpr std::size_t kMaxTokenLength = 512;
+    if (token.empty() || token.size() > kMaxTokenLength) {
+      return false;
+    }
+    return std::ranges::all_of(token, [](unsigned char c) { return c >= 0x21 && c <= 0x7E; });
+  }
+
   bool InstanceCoordinator::tryForwardOpenTab(
-      const std::filesystem::path& directory, const std::filesystem::path& socketPath
+      const std::filesystem::path& directory, const std::filesystem::path& socketPath, std::string_view activationToken
   ) {
+    if (!activationToken.empty() && !isValidActivationToken(activationToken)) {
+      return false;
+    }
     const auto resolved = socketPath.empty() ? defaultSocketPath() : socketPath;
     if (resolved.empty() || directory.empty()) {
       return false;
@@ -201,7 +229,9 @@ namespace filemanager {
       ::close(fd);
       return false;
     }
-    const std::string payload = "OPEN_TAB\t" + directory.string();
+    const std::string payload = activationToken.empty()
+        ? ("OPEN_TAB\t" + directory.string())
+        : ("OPEN_TAB_V2\t" + std::string(activationToken) + "\t" + directory.string());
     if (payload.size() > kMaxRequest || !writeAll(fd, payload)) {
       ::close(fd);
       return false;

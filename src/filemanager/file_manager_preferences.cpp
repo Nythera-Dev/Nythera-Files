@@ -122,16 +122,16 @@ void FileManager::openFolderWithMiddleClick(filemanager::BrowserLocation target)
 }
 
 void FileManager::startInstanceCoordinator() {
-  (void)m_instanceCoordinator.start({}, [this](const std::filesystem::path& path) {
+  (void)m_instanceCoordinator.start({}, [this](const std::filesystem::path& path, std::string_view activationToken) {
     if (!m_windowOpen || m_quitting || m_settings.externalOpenMode() != filemanager::ExternalOpenMode::NewTab)
       return false;
     if (openFolderInNewTab(path, true) == filemanager::kInvalidTabId)
       return false;
     const std::weak_ptr<bool> alive = m_alive;
-    DeferredCall::callLater([this, alive] {
+    DeferredCall::callLater([this, alive, token = std::string(activationToken)] {
       const auto life = alive.lock();
       if (life && *life && m_windowOpen && m_surface)
-        m_wayland.activateSurface(m_surface->wlSurface());
+        m_wayland.activateSurface(m_surface->wlSurface(), token);
     });
     return true;
   });

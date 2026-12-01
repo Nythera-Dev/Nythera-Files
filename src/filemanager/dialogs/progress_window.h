@@ -15,12 +15,13 @@ class RenderContext;
 class WaylandConnection;
 
 namespace filemanager {
+  class FileManagerSettings;
 
   class ProgressWindow {
   public:
     ProgressWindow(
-        WaylandConnection& wayland, RenderContext& renderContext, FileOperationManager& operations,
-        std::function<void(ToplevelSurface*)> onRequestQuit
+        WaylandConnection& wayland, RenderContext& renderContext, const FileManagerSettings& settings,
+        FileOperationManager& operations, std::function<void(ToplevelSurface*)> onRequestQuit
     );
     ~ProgressWindow();
 
@@ -41,6 +42,7 @@ namespace filemanager {
 
     WaylandConnection& m_wayland;
     RenderContext& m_renderContext;
+    const FileManagerSettings& m_settings;
     FileOperationManager& m_operations;
     std::function<void(ToplevelSurface*)> m_onRequestQuit;
     std::unique_ptr<ToplevelSurface> m_surface;

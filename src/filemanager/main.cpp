@@ -5,6 +5,7 @@
 #include "filemanager/startup_path.h"
 #include "net/http_client.h"
 
+#include <cstdlib>
 #include <exception>
 #include <string_view>
 
@@ -35,8 +36,19 @@ int main(int argc, char** argv) {
       const ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
       const filemanager::FileManagerSettings settings(shellConfig);
       setDiskLogLevel(settings.diskLogLevel());
+      std::string_view activationToken;
+      if (const char* envToken = std::getenv("XDG_ACTIVATION_TOKEN"); envToken != nullptr && envToken[0] != '\0') {
+        activationToken = envToken;
+      } else if (
+          const char* startupId = std::getenv("DESKTOP_STARTUP_ID"); startupId != nullptr && startupId[0] != '\0'
+      ) {
+        activationToken = startupId;
+      }
+      if (!filemanager::InstanceCoordinator::isValidActivationToken(activationToken)) {
+        activationToken = {};
+      }
       if (settings.externalOpenMode() == filemanager::ExternalOpenMode::NewTab
-          && filemanager::InstanceCoordinator::tryForwardOpenTab(*options.explicitPath)) {
+          && filemanager::InstanceCoordinator::tryForwardOpenTab(*options.explicitPath, {}, activationToken)) {
         Logger("files").debug("Forwarded an open request to an existing instance");
         return 0;
       }

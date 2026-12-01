@@ -1158,6 +1158,43 @@ list_column_widths = "0,110,150,144,152,152"
     TEST_CHECK(!containsKey({"files", "place_order"}));
     TEST_CHECK(!containsKey({"files", "hidden_mounts"}));
   }
+
+  void standaloneAndShellAppearanceInheritance() {
+    const nythera::test::ScopedTestEnv env({.prefix = "files-appearance-inherit"});
+    const auto shellConfig = env.config() / "nythera" / "shell" / "config.toml";
+
+    // Standalone (no Shell config): Solid + Haze disabled regardless of inherit_shell.
+    {
+      ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+      FileManagerSettings settings(shell);
+      TEST_CHECK(!shell.hasLoadedConfig());
+      TEST_CHECK(settings.transparencyMode() == PanelTransparencyMode::Solid);
+      TEST_CHECK(!settings.effectiveHazeEnabled());
+
+      // Explicit Files overrides still take precedence in standalone mode.
+      TEST_CHECK(settings.setTransparencyMode(PanelTransparencyMode::Glass));
+      TEST_CHECK(settings.setHazeEnabledOverride(true));
+      TEST_CHECK(settings.transparencyMode() == PanelTransparencyMode::Glass);
+      TEST_CHECK(settings.effectiveHazeEnabled());
+    }
+
+    // With Shell config present: inherits Shell transparency and Haze settings.
+    TEST_CHECK(fs::create_directories(shellConfig.parent_path()));
+    write(shellConfig, "[shell.panel]\ntransparency_mode = \"glass\"\nhaze_enabled = true\n");
+    {
+      ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+      FileManagerSettings settings(shell);
+      TEST_CHECK(shell.hasLoadedConfig());
+      TEST_CHECK(settings.transparencyMode() == PanelTransparencyMode::Glass);
+      TEST_CHECK(settings.effectiveHazeEnabled());
+
+      // Explicit Files overrides win over inherited Shell settings.
+      TEST_CHECK(settings.setTransparencyMode(PanelTransparencyMode::Solid));
+      TEST_CHECK(settings.setHazeEnabledOverride(false));
+      TEST_CHECK(settings.transparencyMode() == PanelTransparencyMode::Solid);
+      TEST_CHECK(!settings.effectiveHazeEnabled());
+    }
+  }
 } // namespace
 
 int main() {
@@ -1172,5 +1209,6 @@ int main() {
     searchSettingsPersistence();
     sharedThemeInheritanceAndStandaloneFallback();
     testSchemaParityAndStandaloneValidation();
+    standaloneAndShellAppearanceInheritance();
   });
 }

@@ -59,8 +59,6 @@ public:
 };
 
 namespace {
-  constexpr float kPropertiesSurfaceOpacity = 0.96F;
-
   struct QueryData {
     PropertiesWindow* window;
     std::weak_ptr<bool> alive;
@@ -429,6 +427,7 @@ bool PropertiesWindow::openTarget(
   }
   m_surface = std::make_unique<PropertiesSurface>(m_wayland);
   m_surface->setRenderContext(&m_renderer);
+  m_surface->setHazeProfile("");
   m_surface->setAnimationManager(&m_animations);
   m_surface->setConfigureCallback([this](std::uint32_t, std::uint32_t) { m_surface->requestLayout(); });
   m_surface->setPrepareFrameCallback([this](bool update, bool layout) { prepareFrame(update, layout); });
@@ -2903,7 +2902,9 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
     m_root->setAlign(FlexAlign::Stretch);
     m_root->setGap(10);
     m_root->setPadding(18);
-    m_root->setFill(colorSpecFromRole(ColorRole::SurfaceContainerLow, kPropertiesSurfaceOpacity));
+    m_root->setFill(colorSpecFromRole(
+        ColorRole::SurfaceContainerLow, detachedPanelBackgroundOpacityForTransparencyMode(m_settings.transparencyMode())
+    ));
     m_root->setRadius(Style::scaledRadiusMd(1.0F));
     m_root->clearBorder();
     m_root->setClipChildren(true);

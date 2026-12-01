@@ -1,7 +1,9 @@
 #include "filemanager/dialogs/progress_window.h"
 
+#include "config/config_types.h"
 #include "core/files/display_text.h"
 #include "core/ui_phase.h"
+#include "filemanager/file_manager_settings.h"
 #include "filemanager/file_operation_manager.h"
 #include "filemanager/window_move_area.h"
 #include "render/render_context.h"
@@ -22,7 +24,6 @@
 namespace filemanager {
 
   namespace {
-    constexpr float kProgressSurfaceOpacity = 0.95F;
 
     std::string progressSummary(const std::vector<FileOperationManager::Operation>& operations) {
       std::ostringstream summary;
@@ -52,10 +53,10 @@ namespace filemanager {
   } // namespace
 
   ProgressWindow::ProgressWindow(
-      WaylandConnection& wayland, RenderContext& renderContext, FileOperationManager& operations,
-      std::function<void(ToplevelSurface*)> onRequestQuit
+      WaylandConnection& wayland, RenderContext& renderContext, const FileManagerSettings& settings,
+      FileOperationManager& operations, std::function<void(ToplevelSurface*)> onRequestQuit
   )
-      : m_wayland(wayland), m_renderContext(renderContext), m_operations(operations),
+      : m_wayland(wayland), m_renderContext(renderContext), m_settings(settings), m_operations(operations),
         m_onRequestQuit(std::move(onRequestQuit)) {
     m_dispatcher.setCursorShapeCallback([this](std::uint32_t serial, std::uint32_t shape) {
       m_wayland.setCursorShape(serial, shape);
@@ -102,6 +103,7 @@ namespace filemanager {
     }
     auto surface = std::make_unique<ToplevelSurface>(m_wayland);
     surface->setRenderContext(&m_renderContext);
+    surface->setHazeProfile("");
     surface->setConfigureCallback([this](std::uint32_t, std::uint32_t) {
       if (m_surface)
         m_surface->requestLayout();
@@ -156,7 +158,10 @@ namespace filemanager {
       m_root->setAlign(FlexAlign::Stretch);
       m_root->setGap(8.0F);
       m_root->setPadding(16.0F);
-      m_root->setFill(colorSpecFromRole(ColorRole::SurfaceContainerLow, kProgressSurfaceOpacity));
+      m_root->setFill(colorSpecFromRole(
+          ColorRole::SurfaceContainerLow,
+          detachedPanelBackgroundOpacityForTransparencyMode(m_settings.transparencyMode())
+      ));
       m_root->setBorder(
           colorSpecFromRole(
               ColorRole::Primary, 0.55F /* palette-alpha-exception: The progress dialog uses a muted accent rim over its

@@ -505,6 +505,30 @@ public:
     TEST_CHECK(reopened.themeFile() == themeFile);
     TEST_CHECK(!reopened.inheritShellTheme());
     TEST_CHECK(reopened.brandingMode() == BrandingMode::Compact);
+
+    // Collapsible headers accept BTN_LEFT and colour override groups default to expanded.
+    {
+      WaylandConnection wayland;
+      RenderContext renderContext;
+      StubRenderer renderer;
+      SettingsWindow win(wayland, renderContext, shellConfig, reopened, runtimeState, {});
+      win.selectCategory(filemanager::SettingsCategory::Appearance);
+      win.buildSceneForTesting(renderer, 860, 620);
+      TEST_CHECK(!win.m_sectionHeaders.empty());
+      for (const auto& [header, hit] : win.m_sectionHeaders) {
+        (void)header;
+        TEST_CHECK(hit != nullptr && hit->acceptsButton(BTN_LEFT));
+      }
+      // Collapse Primary colour override group and verify it persists across rebuilds.
+      const std::string primaryKey = "appearance:Colour overrides:Primary";
+      TEST_CHECK(!win.m_collapsedSections.contains(primaryKey));
+      win.toggleSection(primaryKey);
+      TEST_CHECK(win.m_collapsedSections.contains(primaryKey));
+      win.buildSceneForTesting(renderer, 860, 620);
+      TEST_CHECK(win.m_collapsedSections.contains(primaryKey));
+      win.toggleSection(primaryKey);
+      TEST_CHECK(!win.m_collapsedSections.contains(primaryKey));
+    }
   }
 
   static void runModifiedFilterTests() {

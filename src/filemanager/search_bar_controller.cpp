@@ -184,6 +184,12 @@ namespace filemanager {
     auto input = std::make_unique<Input>();
     m_searchInput = input.get();
     input->setPlaceholder("Search this folder and subfolders");
+    input->setClearButtonEnabled(true);
+    input->setClearButtonTooltip("Clear search");
+    input->setOnClear([this] {
+      if (m_searchInput)
+        m_dispatcher.setFocus(m_searchInput->inputArea());
+    });
     input->setFlexGrow(1.0F);
     input->setOnKeyEvent([this](std::uint32_t key, std::uint32_t modifiers) {
       if ((modifiers & (KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super)) != 0 || !m_settings.searchHistoryEnabled())

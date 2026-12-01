@@ -321,7 +321,9 @@ namespace filemanager {
   PanelTransparencyMode FileManagerSettings::transparencyMode() const {
     return transparency(m_preferences["theme"]["transparency_mode"])
         .value_or(
-            inheritShellTheme() ? m_shellConfig.config().shell.panel.transparencyMode : PanelTransparencyMode::Solid
+            (m_shellConfig.hasLoadedConfig() && inheritShellTheme())
+                ? m_shellConfig.config().shell.panel.transparencyMode
+                : PanelTransparencyMode::Solid
         );
   }
 
@@ -1673,7 +1675,7 @@ namespace filemanager {
   bool FileManagerSettings::effectiveHazeEnabled() const {
     if (const auto ovr = hazeEnabledOverride())
       return *ovr;
-    if (inheritShellTheme())
+    if (m_shellConfig.hasLoadedConfig() && inheritShellTheme())
       return m_shellConfig.config().shell.panel.hazeEnabled;
     return false;
   }

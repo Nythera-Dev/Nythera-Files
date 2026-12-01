@@ -81,16 +81,17 @@ namespace filemanager {
     watchThemeFile();
     MotionService::instance().setEnabled(m_settings.effectiveAnimationsEnabled());
     MotionService::instance().setSpeed(m_settings.effectiveAnimationSpeed());
-    const bool inherit = m_settings.inheritShellTheme();
+    const bool shellPresent = m_configService.hasLoadedConfig();
+    const bool inherit = shellPresent && m_settings.inheritShellTheme();
     const auto& panel = m_configService.config().shell.panel;
-    const bool translucent = m_settings.transparencyMode() != PanelTransparencyMode::Solid;
+    const bool hazeOn = m_settings.effectiveHazeEnabled();
+    const bool shellAllowsWindows = !inherit
+        || m_settings.hazeEnabledOverride().has_value()
+        || !panel.hazeSurfaces.contains("windows")
+        || panel.hazeSurfaces.at("windows");
     const bool animated = !inherit || panel.hazeMode == PanelHazeMode::Animated;
-    const bool transparent = !inherit || panel.hazeBackground == PanelHazeBackground::Transparent;
-    // Explicit Files On takes precedence over Shell's per-surface exclusions.
-    const bool inheritProfiles = inherit && !m_settings.hazeEnabledOverride().has_value();
     SurfaceHaze::instance().configure(
-        translucent && m_settings.effectiveHazeEnabled(), animated && m_settings.effectiveAnimationsEnabled(),
-        transparent, inheritProfiles ? panel.hazeSurfaces : decltype(panel.hazeSurfaces){}
+        hazeOn && shellAllowsWindows, animated && m_settings.effectiveAnimationsEnabled(), {{"files-main", true}}, false
     );
     IconResolver::setOverrideTheme(m_settings.iconThemeOverride());
     m_renderContext.setTextFontFamily(m_settings.effectiveFontFamily());

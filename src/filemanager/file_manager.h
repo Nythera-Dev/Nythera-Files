@@ -455,7 +455,7 @@ private:
   std::unique_ptr<PropertiesWindow> m_propertiesWindow;
   std::unique_ptr<filemanager::SettingsWindow> m_settingsWindow;
   filemanager::ProgressWindow m_progressWindow{
-      m_wayland, m_renderContext, m_operations, [this](ToplevelSurface* parent) { requestQuit(parent); }
+      m_wayland, m_renderContext, m_settings, m_operations, [this](ToplevelSurface* parent) { requestQuit(parent); }
   };
   filemanager::ModalDialogHost m_modalDialog{
       m_wayland,

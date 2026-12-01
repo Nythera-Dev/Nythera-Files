@@ -5,8 +5,13 @@
 #include "theme/fixed_palette_json.h"
 #include "util/file_utils.h"
 
+#include <array>
+#include <cstring>
 #include <fstream>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <thread>
+#include <unistd.h>
 
 namespace fs = std::filesystem;
 using namespace filemanager;
@@ -200,11 +205,32 @@ int main() {
     InstanceCoordinator secondary;
     const auto socket = fixture.runtime() / "files.sock";
     fs::path received;
-    TEST_CHECK(primary.start(socket, [&](const auto& p) {
+    std::string receivedToken;
+    int callbackCount = 0;
+    TEST_CHECK(primary.start(socket, [&](const auto& p, std::string_view token) {
       received = p;
+      receivedToken = std::string(token);
+      ++callbackCount;
       return true;
     }));
-    TEST_CHECK(!secondary.start(socket, [](const auto&) { return false; }));
+    TEST_CHECK(!secondary.start(socket, [](const auto&, std::string_view) { return false; }));
+
+    const auto sendRaw = [&](std::string_view payload) {
+      const int fd = ::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+      TEST_CHECK(fd >= 0);
+      sockaddr_un addr{};
+      addr.sun_family = AF_UNIX;
+      const std::string text = socket.string();
+      TEST_CHECK(text.size() < sizeof(addr.sun_path));
+      std::memcpy(addr.sun_path, text.data(), text.size());
+      TEST_CHECK(::connect(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) == 0);
+      TEST_CHECK(::send(fd, payload.data(), payload.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(payload.size()));
+      std::array<char, 32> reply{};
+      const ssize_t n = ::read(fd, reply.data(), reply.size());
+      ::close(fd);
+      return n > 0 ? std::string(reply.data(), static_cast<std::size_t>(n)) : std::string{};
+    };
+
     bool forwarded = false;
     std::vector<pollfd> fds;
     primary.addPollFds(fds);
@@ -213,9 +239,53 @@ int main() {
       TEST_CHECK(::poll(fds.data(), fds.size(), 1000) > 0);
       primary.dispatch(fds, 0);
     }
-    TEST_CHECK(forwarded && received == oddPath);
+    TEST_CHECK(forwarded && received == oddPath && receivedToken.empty() && callbackCount == 1);
+
+    // Legacy OPEN_TAB wire request without token.
+    received.clear();
+    receivedToken = "sentinel";
+    {
+      std::string reply;
+      std::jthread sender([&] { reply = sendRaw("OPEN_TAB\t" + oddPath.string()); });
+      TEST_CHECK(::poll(fds.data(), fds.size(), 1000) > 0);
+      primary.dispatch(fds, 0);
+      sender.join();
+      TEST_CHECK(reply == "OK");
+    }
+    TEST_CHECK(received == oddPath && receivedToken.empty() && callbackCount == 2);
+
+    // Token-bearing OPEN_TAB_V2 request with spaces and tabs in the directory path.
+    const auto tabPath = fixture.work() / "folder\twith space";
+    fs::create_directory(tabPath);
+    received.clear();
+    receivedToken.clear();
+    {
+      std::jthread sender([&] { forwarded = InstanceCoordinator::tryForwardOpenTab(tabPath, socket, "tok-abc-123"); });
+      TEST_CHECK(::poll(fds.data(), fds.size(), 1000) > 0);
+      primary.dispatch(fds, 0);
+    }
+    TEST_CHECK(forwarded && received == tabPath && receivedToken == "tok-abc-123" && callbackCount == 3);
+
+    // Malformed tokens are rejected client-side and server-side without invoking the callback.
+    TEST_CHECK(!InstanceCoordinator::tryForwardOpenTab(tabPath, socket, "bad token\twith\nctrl"));
+    TEST_CHECK(callbackCount == 3);
+    for (const std::string& badPayload : {
+             "OPEN_TAB_V2\t\t" + tabPath.string(),
+             "OPEN_TAB_V2\tbad token\t" + tabPath.string(),
+             "OPEN_TAB_V2\tbad\ntok\t" + tabPath.string(),
+             std::string("OPEN_TAB_V2\tonlytoken"),
+         }) {
+      std::string reply;
+      std::jthread sender([&] { reply = sendRaw(badPayload); });
+      TEST_CHECK(::poll(fds.data(), fds.size(), 1000) > 0);
+      primary.dispatch(fds, 0);
+      sender.join();
+      TEST_CHECK(reply == "ERR");
+    }
+    TEST_CHECK(callbackCount == 3);
+
     primary.stop();
-    TEST_CHECK(secondary.start(socket, [](const auto&) { return false; }));
+    TEST_CHECK(secondary.start(socket, [](const auto&, std::string_view) { return false; }));
 
     const auto history = fixture.work() / "history.json";
     RecentActivityStore first(history);

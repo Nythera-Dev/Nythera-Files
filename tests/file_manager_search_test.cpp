@@ -1115,8 +1115,9 @@ class FileManagerTestAccess {
     query(manager, "metadata");
     TEST_CHECK(session.searchMode() == Fuzzy && manager.m_searchBarController.m_searchInput->value() == "metadata");
     query(manager, "");
-    TEST_CHECK(session.searchMode() == StartsWith);
+    TEST_CHECK(session.searchMode() == Fuzzy);
     key(manager, XKB_KEY_Escape);
+    TEST_CHECK(session.searchMode() == StartsWith);
   }
 
   static void testFiltersUi(FileManager& manager, const fs::path& root) {

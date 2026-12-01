@@ -604,6 +604,7 @@ namespace filemanager {
   void ModalDialogHost::presentDialog(ToplevelSurface* parent, const ToplevelSurfaceConfig& requested) {
     auto surface = std::make_unique<ToplevelSurface>(m_wayland);
     surface->setRenderContext(&m_renderContext);
+    surface->setHazeProfile("");
     surface->setConfigureCallback([this](std::uint32_t width, std::uint32_t height) {
       recordConfiguredSize(width, height);
       if (m_surface)
@@ -1039,7 +1040,6 @@ namespace filemanager {
     const auto mode = m_settings.transparencyMode();
     const float background = detachedPanelBackgroundOpacityForTransparencyMode(mode);
     m_root->setFill(colorSpecFromRole(ColorRole::SurfaceContainerLow, background));
-    m_root->setSurfaceBackground(mode != PanelTransparencyMode::Solid);
     for (auto* card : m_cards)
       card->setFill(
           colorSpecFromRole(ColorRole::SurfaceContainer, panelCardOpacityForTransparencyMode(mode, background))

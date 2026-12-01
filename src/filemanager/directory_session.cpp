@@ -580,8 +580,6 @@ namespace filemanager {
       return;
     g_autoptr(GDateTime) now = g_date_time_new_now_local();
     auto filters = resolveSearchFilters(m_searchFilters, now);
-    if (query.empty() && !filters.active())
-      m_selectedSearchMode = m_defaultSearchMode;
     const auto manual = m_fzfExecutable.empty() ? std::nullopt : manualSearchMode(query);
     const FzfSearch backend{m_fzfExecutable, manual.value_or(m_selectedSearchMode), manual.has_value()};
     clearFolderCounts();
