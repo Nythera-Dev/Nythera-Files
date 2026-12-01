@@ -1,8 +1,14 @@
 {
-  "last_documented_sha": "fade9c288b3a3ce194ffcad96d78be35a34f07cd",
-  "last_documented_pkgver": "0.1.0.r83.gfade9c288b3a",
+  "last_documented_sha": "50d4ecbf0858dd3977838e5aee3b45d5054d9f75",
+  "last_documented_pkgver": "0.1.0.r86.g50d4ecbf0858",
   "skipped_pkgvers": [],
   "entries": [
+    {
+      "pkgver": "0.1.0.r86.g50d4ecbf0858",
+      "date": "2026-12-01",
+      "sha": "50d4ecbf0858dd3977838e5aee3b45d5054d9f75",
+      "path": "2026/0.1.0.r86.g50d4ecbf0858.md"
+    },
     {
       "pkgver": "0.1.0.r83.gfade9c288b3a",
       "date": "2026-12-01",
