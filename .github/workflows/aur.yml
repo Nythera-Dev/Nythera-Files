@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   aur:
+    name: Validate and publish the Files testing snapshot
     uses: Nythera-Dev/NytheraLib/.github/workflows/aur.yml@testing
     secrets:
       AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
