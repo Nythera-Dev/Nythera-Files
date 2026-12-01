@@ -81,7 +81,7 @@ jobs:
           fi
 
           set +e
-          python3 source/.github/scripts/generate_patch_notes.py \
+          python3 -u source/.github/scripts/generate_patch_notes.py \
             --source-dir source \
             --changelog-dir changelog-repo \
             --pkgver "$pkgver" \

@@ -87,6 +87,11 @@ class QuotaExhaustedError(RuntimeError):
     pass
 
 
+def log(message: str, *, err: bool = False) -> None:
+    stream = sys.stderr if err else sys.stdout
+    print(message, file=stream, flush=True)
+
+
 def run_git(repo_dir: pathlib.Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", "-C", str(repo_dir), *args],
@@ -224,7 +229,7 @@ def collect_diff_batches(
     base: str | None,
     head_sha: str,
     max_batch_chars: int = MAX_BATCH_CHARS,
-) -> tuple[str, str, list[str]]:
+) -> tuple[str, str, list[str], int]:
     rev_range = f"{base}..{head_sha}" if base else head_sha
     commits = run_git(
         source_dir,
@@ -235,7 +240,7 @@ def collect_diff_batches(
     ).stdout.strip()
 
     if not commits:
-        return "", "", []
+        return "", "", [], 0
 
     path_filters = ["--", ".", ":!tests", ":!.github", ":!docs"]
     if base:
@@ -256,7 +261,7 @@ def collect_diff_batches(
         ]
 
     if not changed_files:
-        return commits, diff_stat, [""]
+        return commits, diff_stat, [""], 0
 
     file_diffs: list[str] = []
     for path in changed_files:
@@ -268,7 +273,7 @@ def collect_diff_batches(
             file_diffs.extend(split_large_file_diff(fd, max_batch_chars))
 
     if not file_diffs:
-        return commits, diff_stat, [""]
+        return commits, diff_stat, [""], len(changed_files)
 
     batches: list[str] = []
     current_parts: list[str] = []
@@ -285,7 +290,7 @@ def collect_diff_batches(
     if current_parts:
         batches.append("\n".join(current_parts))
 
-    return commits, diff_stat, batches
+    return commits, diff_stat, batches, len(changed_files)
 
 
 def is_daily_or_hard_quota_error(status: int, body: str) -> bool:
@@ -365,7 +370,7 @@ def call_ai(
         try:
             content = resp["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:
-            raise ValueError(f"Malformed OpenAI response structure: {resp}") from exc
+            raise ValueError("Malformed OpenAI response structure") from exc
         if not isinstance(content, str):
             raise ValueError("OpenAI response content is not a string")
         return content
@@ -387,7 +392,7 @@ def call_ai(
         resp = http_post_json(url, headers, payload)
         blocks = resp.get("content")
         if not isinstance(blocks, list) or not blocks:
-            raise ValueError(f"Malformed Anthropic response structure: {resp}")
+            raise ValueError("Malformed Anthropic response structure")
         parts = [block.get("text", "") for block in blocks if isinstance(block, dict) and block.get("type") == "text"]
         if not parts:
             raise ValueError("Anthropic response contained no text blocks")
@@ -410,10 +415,10 @@ def call_ai(
     resp = http_post_json(url, headers, payload)
     candidates = resp.get("candidates")
     if not isinstance(candidates, list) or not candidates:
-        raise ValueError(f"Gemini returned no candidates: {resp}")
+        raise ValueError("Gemini returned no candidates")
     parts = candidates[0].get("content", {}).get("parts", [])
     if not isinstance(parts, list) or not parts:
-        raise ValueError(f"Malformed Gemini candidate parts: {resp}")
+        raise ValueError("Malformed Gemini candidate parts")
     return "\n".join(part.get("text", "") for part in parts if isinstance(part, dict) and "text" in part)
 
 
@@ -458,10 +463,9 @@ def call_ai_json_with_retry(
             delay = exc.retry_after if isinstance(exc, TransientApiError) and exc.retry_after is not None else (
                 base_backoff * (2**attempt) + random.uniform(0.0, 0.5)
             )
-            print(
-                f"AI call attempt {attempt + 1}/{max_retries + 1} failed ({type(exc).__name__}); "
-                f"retrying in {delay:.1f}s...",
-                file=sys.stderr,
+            log(
+                f"AI call failed ({type(exc).__name__}); retry {attempt + 1}/{max_retries} in {delay:.1f}s...",
+                err=True,
             )
             time.sleep(delay)
     raise RuntimeError(f"AI call failed unexpectedly: {last_error}")
@@ -543,7 +547,11 @@ def summarize_changes(
             f"Diff summary:\n{diff_stat or '(none)'}\n\n"
             f"Relevant code diff:\n{batches[0] or '(no user-facing source diff)'}\n"
         )
-        return call_ai_json_with_retry(provider, api_key, model, base_url, SYSTEM_PROMPT, user_prompt)
+        log(f"Starting batch 1/1 (~{len(user_prompt):,} chars)...")
+        t0 = time.monotonic()
+        result = call_ai_json_with_retry(provider, api_key, model, base_url, SYSTEM_PROMPT, user_prompt)
+        log(f"Completed batch 1/1 in {time.monotonic() - t0:.1f}s.")
+        return result
 
     partial_summaries: list[dict[str, Any]] = []
     total = len(batches)
@@ -555,11 +563,15 @@ def summarize_changes(
             f"Diff summary:\n{diff_stat if idx == 1 else '(see chunk 1)'}\n\n"
             f"Code diff chunk {idx}/{total}:\n{batch}\n"
         )
+        log(f"Starting map batch {idx}/{total} (~{len(chunk_prompt):,} chars)...")
+        t0 = time.monotonic()
         parsed = call_ai_json_with_retry(provider, api_key, model, base_url, SYSTEM_PROMPT, chunk_prompt)
+        log(f"Completed map batch {idx}/{total} in {time.monotonic() - t0:.1f}s.")
         if parsed.get("has_user_facing_changes"):
             partial_summaries.append(parsed)
 
     if not partial_summaries:
+        log("All map batches reported no user-facing changes; skipping reduce pass.")
         return {"has_user_facing_changes": False, "sections": {}}
 
     reduce_prompt = (
@@ -567,7 +579,14 @@ def summarize_changes(
         f"Consolidate these {len(partial_summaries)} partial patch-note summaries into one final JSON object:\n\n"
         f"{json.dumps(partial_summaries, indent=2)}\n"
     )
-    return call_ai_json_with_retry(provider, api_key, model, base_url, REDUCE_SYSTEM_PROMPT, reduce_prompt)
+    log(
+        f"Starting reduce pass for {len(partial_summaries)} batch summary/summaries "
+        f"(~{len(reduce_prompt):,} chars)..."
+    )
+    t0 = time.monotonic()
+    reduced = call_ai_json_with_retry(provider, api_key, model, base_url, REDUCE_SYSTEM_PROMPT, reduce_prompt)
+    log(f"Completed reduce pass in {time.monotonic() - t0:.1f}s.")
+    return reduced
 
 
 def resolve_max_batch_chars(provider: str, model: str, override: str = "") -> int:
@@ -617,13 +636,16 @@ def main() -> int:
         or args.pkgver in skipped_pkgvers
         or entry_file.exists()
     ):
-        print(f"Snapshot {args.pkgver} is already recorded on changelog branch; skipping.")
+        log(f"Snapshot {args.pkgver} is already recorded on changelog branch; skipping.")
         return 0
 
     base = resolve_base_commit(source_dir, state, head_sha, args.before, args.initial_baseline)
     if base and base == head_sha:
-        print("Base commit matches HEAD; nothing new to summarize.")
+        log("Base commit matches HEAD; nothing new to summarize.")
         return 0
+
+    range_label = f"{base[:12]}..{head_sha[:12]}" if base else f"initial..{head_sha[:12]}"
+    log(f"Processing snapshot {args.pkgver} ({range_label})...")
 
     provider = (os.environ.get("AI_PROVIDER") or "openai").strip().lower()
     if provider not in DEFAULT_MODELS:
@@ -632,19 +654,26 @@ def main() -> int:
     model = (os.environ.get("AI_MODEL") or DEFAULT_MODELS[provider]).strip()
     max_batch_chars = resolve_max_batch_chars(provider, model, args.max_batch_chars)
 
-    commits, diff_stat, batches = collect_diff_batches(
+    commits, diff_stat, batches, file_count = collect_diff_batches(
         source_dir, base, head_sha, max_batch_chars=max_batch_chars
     )
     if not commits:
-        print("No commits found since previous documented snapshot; skipping.")
+        log("No commits found since previous documented snapshot; skipping.")
         return 0
 
+    total_diff_chars = sum(len(b) for b in batches)
+    total_input_chars = len(commits) + total_diff_chars
+    log(
+        f"Collected {file_count} relevant changed file(s); "
+        f"approx input size ~{total_input_chars:,} chars (~{len(commits):,} commit log, ~{total_diff_chars:,} diff)."
+    )
+    log(
+        f"Prepared {len(batches)} map batch(es) "
+        f"(provider={provider}, model={model}, limit={max_batch_chars:,} chars/batch)."
+    )
+
     if args.dry_run:
-        print(f"Base commit: {base or '(none)'}")
-        print(
-            f"Provider: {provider}, model: {model}, max_batch_chars: {max_batch_chars}, "
-            f"commits bytes: {len(commits)}, batches: {len(batches)}, batch sizes: {[len(b) for b in batches]}"
-        )
+        log(f"Dry run batch sizes: {[len(b) for b in batches]}")
         return 0
 
     draft_path = pathlib.Path(args.draft_file) if args.draft_file else None
@@ -652,7 +681,7 @@ def main() -> int:
     if draft_path and draft_path.is_file():
         cached = json.loads(draft_path.read_text(encoding="utf-8"))
         if isinstance(cached, dict) and cached.get("pkgver") == args.pkgver and isinstance(cached.get("summary"), dict):
-            print(f"Reusing cached patch notes draft for {args.pkgver}.")
+            log(f"Reusing cached patch notes draft for {args.pkgver}; skipping AI generation.")
             parsed = cached["summary"]
 
     if parsed is None:
@@ -674,9 +703,9 @@ def main() -> int:
                 batches=batches,
             )
         except QuotaExhaustedError as exc:
-            print(
+            log(
                 f"::warning::Deferring patch note generation for {args.pkgver} due to AI quota exhaustion: {exc}",
-                file=sys.stderr,
+                err=True,
             )
             return DEFERRED_EXIT_CODE
 
@@ -686,16 +715,19 @@ def main() -> int:
                 json.dumps({"pkgver": args.pkgver, "sha": head_sha, "summary": parsed}, indent=2) + "\n",
                 encoding="utf-8",
             )
+            log(f"Saved patch notes draft cache to {draft_path}.")
 
     body = format_sections(parsed)
     if not body:
+        log(f"Final patch notes: no user-facing changes detected for {args.pkgver}.")
         state["last_documented_sha"] = head_sha
         state["last_documented_pkgver"] = args.pkgver
         state["skipped_pkgvers"] = [*skipped_pkgvers, args.pkgver]
         state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
-        print(f"No user-facing changes detected for {args.pkgver}; recorded evaluation state.")
+        log(f"Updated {STATE_FILENAME} (recorded skipped non-user-facing snapshot).")
         return 0
 
+    log(f"Final patch notes generated for {args.pkgver}.")
     entry_file.parent.mkdir(parents=True, exist_ok=True)
     entry_file.write_text(render_entry_file(args.pkgver, args.date, body), encoding="utf-8")
 
@@ -715,7 +747,7 @@ def main() -> int:
     state["entries"] = updated_entries
     state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
 
-    print(f"Generated {rel_entry_path} and updated README.md on changelog branch.")
+    log(f"Wrote {rel_entry_path}, updated README.md and {STATE_FILENAME} on changelog branch.")
     return 0
 
 
