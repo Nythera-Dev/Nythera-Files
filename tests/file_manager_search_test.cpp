@@ -13,6 +13,7 @@
 #include "test_isolation.h"
 #include "ui/controls/button.h"
 #include "ui/controls/checkbox.h"
+#include "ui/controls/glyph.h"
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
 #include "ui/controls/scroll_view.h"
@@ -504,6 +505,16 @@ class FileManagerTestAccess {
     TEST_CHECK(!header.searchView() && !header.gridMode());
   }
 
+  static void checkDropdownLabelFits(const Button& button, Renderer& renderer) {
+    const auto& label = *button.label();
+    const float textWidth = renderer.measureText(label.text(), label.fontSize(), label.font()).width;
+    TEST_CHECK(label.width() >= textWidth);
+    TEST_CHECK(
+        button.width()
+        >= textWidth + button.paddingLeft() + button.paddingRight() + button.gap() + button.glyph()->width()
+    );
+  }
+
   static void testScopeUi(FileManager& manager, const fs::path& root) {
     writeFile(root / "Needle Folder" / "Deep" / "scoped fixture.txt");
     using namespace filemanager;
@@ -514,10 +525,14 @@ class FileManagerTestAccess {
     key(manager, XKB_KEY_f, KeyMod::Ctrl);
     TEST_CHECK(manager.m_searchBarController.m_searchScopeButton->visible());
     TEST_CHECK(session.searchSelection() == SearchSelection{});
-    manager.m_searchBarController.updateScopeWidth(340);
-    TEST_CHECK(manager.m_searchBarController.m_searchScopeButton->label()->text() == "Scope");
-    manager.m_searchBarController.updateScopeWidth(580);
-    TEST_CHECK(manager.m_searchBarController.m_searchScopeButton->label()->text() == "Current folder & subfolders");
+    TestRenderer renderer;
+    auto& scope = *manager.m_searchBarController.m_searchScopeButton;
+    manager.m_searchBarController.updateScopeWidth(340, renderer);
+    TEST_CHECK(scope.label()->text() == "Scope" && scope.minWidth() == 78.0F);
+    manager.m_searchBarController.updateScopeWidth(580, renderer);
+    TEST_CHECK(scope.label()->text() == "Current folder & subfolders");
+    scope.layout(renderer);
+    checkDropdownLabelFits(scope, renderer);
     manager.activateContextMenuEntry({.id = kFirstSearchScope + static_cast<int>(SearchScope::Local)});
     TEST_CHECK(!session.searchSelection().includeSystem);
     manager.activateContextMenuEntry({.id = kSearchIncludeSystem});
@@ -1181,6 +1196,17 @@ class FileManagerTestAccess {
     TEST_CHECK(!ui.values[0]->invalid() && !ui.values[2]->invalid());
     using namespace filemanager;
     manager.m_searchBarController.changeMetadata([](auto& filters) {
+      filters.sizeComparison = SizeComparison::Smaller;
+      filters.dateComparison = DateComparison::Within;
+    });
+    for (float width : {390.0F, 1050.0F}) {
+      layout(width);
+      TEST_CHECK(ui.choices[0]->label()->text() == "Smaller than");
+      TEST_CHECK(ui.choices[3]->label()->text() == "Within the last");
+      checkDropdownLabelFits(*ui.choices[0], renderer);
+      checkDropdownLabelFits(*ui.choices[3], renderer);
+    }
+    manager.m_searchBarController.changeMetadata([](auto& filters) {
       filters.sizeComparison = SizeComparison::Between;
       filters.dateComparison = DateComparison::Between;
     });
@@ -1223,8 +1249,15 @@ class FileManagerTestAccess {
     InputArea* regexArea = manager.m_dispatcher.firstTabFocusUnder(ui.contentOptions[1]);
     TEST_CHECK(caseArea && caseArea == manager.m_dispatcher.lastTabFocusUnder(ui.contentOptions[0]));
     TEST_CHECK(regexArea && regexArea == manager.m_dispatcher.lastTabFocusUnder(ui.contentOptions[1]));
-    const auto* caseLabel = dynamic_cast<Label*>(ui.contentOptions[0]->children()[1].get());
-    const auto* regexLabel = dynamic_cast<Label*>(ui.contentOptions[1]->children()[1].get());
+    const auto findToggleLabel = [](const Node& toggle) -> const Label* {
+      for (const auto& child : toggle.children()) {
+        if (const auto* label = dynamic_cast<const Label*>(child.get()))
+          return label;
+      }
+      return nullptr;
+    };
+    const auto* caseLabel = findToggleLabel(*ui.contentOptions[0]);
+    const auto* regexLabel = findToggleLabel(*ui.contentOptions[1]);
     TEST_CHECK(caseLabel && caseLabel->text() == "Case sensitive");
     TEST_CHECK(regexLabel && regexLabel->text() == "Regex");
     TEST_CHECK(!draft.content.caseSensitive && !draft.content.regex);

@@ -1,14 +1,15 @@
 #pragma once
 
 #include "core/timer_manager.h"
-#include "filemanager/checksum.h"
 #include "filemanager/admin_session_client.h"
+#include "filemanager/checksum.h"
 #include "ui/controls/context_menu_popup.h"
 
 #include <array>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -61,7 +62,7 @@ namespace filemanager {
       std::shared_ptr<ChecksumJob> job;
       Timer progressTimer;
       Timer copyFeedbackTimer;
-      std::array<Button*, 3> algorithms{};
+      std::array<Button*, std::size(checksum::manualAlgorithms)> algorithms{};
       Button* browse = nullptr;
       Button* paste = nullptr;
       Button* run = nullptr;

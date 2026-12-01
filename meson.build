@@ -812,6 +812,13 @@ if build_tests
   )
   test('file_manager_conflict_dialog', file_manager_conflict_dialog_test_exe, timeout: 15)
 
+  file_manager_checksum_dialog_test_exe = executable('file_manager_checksum_dialog_test',
+    sources: files('tests/file_manager_checksum_dialog_test.cpp'),
+    dependencies: nythera_files_test_dep,
+    override_options: ['b_ndebug=false'],
+  )
+  test('file_manager_checksum_dialog', file_manager_checksum_dialog_test_exe, timeout: 15)
+
   symlink_target_picker_test_exe = executable('symlink_target_picker_test',
     sources: files('tests/symlink_target_picker_test.cpp'),
     dependencies: nythera_files_test_dep,

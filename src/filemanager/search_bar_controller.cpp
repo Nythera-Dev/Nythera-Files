@@ -10,6 +10,7 @@
 #include "render/scene/input_area.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
+#include "ui/controls/glyph.h"
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
 #include "ui/controls/spinner.h"
@@ -19,6 +20,7 @@
 #include "wayland/wayland_seat.h"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <memory>
 #include <span>
@@ -36,6 +38,10 @@ namespace filemanager {
     constexpr float kNumericWidth = 98.0F;
     constexpr float kContentInputMinWidth = 140.0F;
     constexpr float kMetadataSeparatorGap = Style::spaceLg;
+    constexpr float kSizeOpWidth = 112.0F;
+    constexpr float kDateOpWidth = 124.0F;
+    constexpr float kScopeWidth = 196.0F;
+    constexpr float kCompactScopeWidth = 78.0F;
 
     constexpr int kFirstFilterChoice = menu_id::kFirstSearchFilterChoice;
     constexpr int kChoiceStride = menu_id::kSearchFilterChoiceStride;
@@ -48,6 +54,26 @@ namespace filemanager {
     };
     constexpr std::array<std::span<const std::string_view>, 6> kChoices{kSizeOps, kSizeUnits, kSizeUnits,
                                                                         kDateOps, kDateUnits, kContentModes};
+
+    float dropdownWidth(Button& button, Renderer& renderer, std::string_view option) {
+      const auto& label = *button.label();
+      button.glyph()->measure(renderer);
+      const auto text = renderer.measureText(option, label.fontSize(), label.font());
+      return std::ceil(
+          text.width + button.paddingLeft() + button.paddingRight() + button.gap() + button.glyph()->width()
+      );
+    }
+
+    void setDropdownWidth(Button& button, float width) {
+      button.setMinWidth(width);
+      button.setMaxWidth(width);
+    }
+
+    void fitDropdown(Button& button, Renderer& renderer, std::span<const std::string_view> options, float width) {
+      for (const auto option : options)
+        width = std::max(width, dropdownWidth(button, renderer, option));
+      setDropdownWidth(button, width);
+    }
 
     std::array<std::size_t, kChoices.size()> selection(const SearchFilterDraft& draft) {
       return {static_cast<std::size_t>(draft.sizeComparison), static_cast<std::size_t>(draft.sizeFirstUnit),
@@ -201,6 +227,7 @@ namespace filemanager {
     scope->label()->setFlexGrow(1.0F);
     scope->label()->setEllipsize(TextEllipsize::End);
     scope->setOnClick([this] { openScopeMenu(); });
+    setDropdownWidth(*scope, kScopeWidth);
     m_searchBar->addChild(std::move(scope));
 
     auto mode = std::make_unique<Button>();
@@ -312,8 +339,7 @@ namespace filemanager {
     const auto choose = [&](Flex& parent, Choice field, float width) {
       auto control = std::make_unique<Button>();
       ui.choices[field] = control.get();
-      control->setMinWidth(width);
-      control->setMaxWidth(width);
+      setDropdownWidth(*control, width);
       control->setFontSize(Style::fontSizeCaption);
       control->setPadding(Style::spaceSm);
       control->setVariant(ButtonVariant::Outline);
@@ -364,7 +390,7 @@ namespace filemanager {
     size.setWrap(true);
     auto& sizeHeading = row(size, Style::spaceSm);
     ui.sizeCaption = caption(sizeHeading, "File size");
-    choose(sizeHeading, SizeOp, 112.0F);
+    choose(sizeHeading, SizeOp, kSizeOpWidth);
     auto& firstSize = row(size);
     input(firstSize, SizeFirst, "Size", [](auto& draft) -> auto& { return draft.sizeFirst; });
     choose(firstSize, SizeFirstUnit, 70.0F);
@@ -382,7 +408,7 @@ namespace filemanager {
     date.setWrap(true);
     auto& dateHeading = row(date, Style::spaceSm);
     caption(dateHeading, "Date modified");
-    choose(dateHeading, DateOp, 124.0F);
+    choose(dateHeading, DateOp, kDateOpWidth);
     auto& relative = row(date);
     input(relative, RelativeAmount, "Amount", [](auto& draft) -> auto& { return draft.dateAmount; });
     choose(relative, RelativeUnit, 84.0F);
@@ -600,9 +626,6 @@ namespace filemanager {
     const bool includeSystem = selection.includeSystemExplicit
         ? selection.includeSystem
         : (selection.includeSystem || m_settings.searchGlobalIncludeSystem());
-    const float width = m_compactSearchScope ? 78.0F : 196.0F;
-    m_searchScopeButton->setMinWidth(width);
-    m_searchScopeButton->setMaxWidth(width);
     m_searchScopeButton->setText(m_compactSearchScope ? "Scope" : label);
     m_searchScopeButton->setTooltip(
         driveScope(selection.scope) && includeSystem ? std::string(label) + " · Includes system directories"
@@ -699,21 +722,36 @@ namespace filemanager {
       m_searchSpinner->stop();
   }
 
-  void SearchBarController::updateScopeWidth(float paneWidth) {
+  void SearchBarController::updateScopeWidth(float paneWidth, Renderer& renderer) {
     const auto& session = m_tabs.activeTab().session;
     if (!m_searchScopeButton || !session.searchOpen())
       return;
-    const bool compact = paneWidth < (session.fzfSearchActive() ? 520.0F : 360.0F);
-    if (m_compactSearchScope == compact)
+    const float compactThreshold = session.fzfSearchActive() ? 520.0F : 360.0F;
+    const bool compact = paneWidth < compactThreshold;
+    if (m_compactSearchScope != compact) {
+      m_compactSearchScope = compact;
+      syncScopeButton();
+    }
+    auto& button = *m_searchScopeButton;
+    if (compact) {
+      setDropdownWidth(button, kCompactScopeWidth);
       return;
-    m_compactSearchScope = compact;
-    syncScopeButton();
+    }
+    float width = kScopeWidth;
+    for (const auto option : kSearchScopeLabels)
+      width = std::max(width, dropdownWidth(button, renderer, option));
+    for (const auto& profile : m_settings.searchSettings().profiles)
+      width = std::max(width, dropdownWidth(button, renderer, profile.name));
+    // Keep the original space for the other controls at the compact breakpoint.
+    setDropdownWidth(button, std::min(width, kScopeWidth + (paneWidth - compactThreshold)));
   }
 
   void SearchBarController::updateFilterWidth(float paneWidth, Renderer& renderer) {
     auto& ui = m_searchFilterUi;
     if (!ui.panel || !ui.panel->visible())
       return;
+    fitDropdown(*ui.choices[SizeOp], renderer, kSizeOps, kSizeOpWidth);
+    fitDropdown(*ui.choices[DateOp], renderer, kDateOps, kDateOpWidth);
     const float width = paneWidth - ui.panel->paddingLeft() - ui.panel->paddingRight();
     auto* query = static_cast<Flex*>(ui.content->children().front().get());
     const float labelWidth = query->children().front()->measure(renderer, {}).width;
@@ -746,7 +784,7 @@ namespace filemanager {
       const float scopeWidthBudget = m_searchFilterUi.clear->visible()
           ? headerWidth - m_searchFilterUi.clear->measure(renderer, {}).width - m_searchBar->gap()
           : fallbackScopeBudget;
-      updateScopeWidth(scopeWidthBudget);
+      updateScopeWidth(scopeWidthBudget, renderer);
     }
     if (m_searchStatusArea && m_searchStatusArea->visible() && m_searchStatus) {
       m_searchStatus->setMaxWidth(std::floor(statusWidth * 0.45F));

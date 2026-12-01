@@ -26,7 +26,6 @@ namespace filemanager {
     constexpr int kRunChecksum = 1;
     constexpr int kCopyChecksum = 2;
     constexpr int kCloseChecksum = 3;
-    constexpr auto kChecksumAlgorithms = std::to_array(checksum::manualAlgorithms);
   } // namespace
 
   struct ChecksumDialogController::ChecksumJob {
@@ -176,14 +175,14 @@ namespace filemanager {
     algorithms->setAlign(FlexAlign::Start);
     algorithms->setGap(8.0F);
     Flex* algorithmRow = nullptr;
-    for (std::size_t i = 0; i < kChecksumAlgorithms.size(); ++i) {
+    for (std::size_t i = 0; i < dialog.algorithms.size(); ++i) {
       if (i == 0 || i == 3 || i == 5) {
         auto buttons = std::make_unique<Flex>();
         buttons->setGap(8.0F);
         algorithmRow = buttons.get();
         algorithms->addChild(std::move(buttons));
       }
-      const auto algorithm = kChecksumAlgorithms[i];
+      const auto algorithm = checksum::manualAlgorithms[i];
       auto button = std::make_unique<Button>();
       button->setText(checksum::label(algorithm));
       button->setOnClick([this, algorithm] {
@@ -366,9 +365,9 @@ namespace filemanager {
   void ChecksumDialogController::updateControls() {
     auto& dialog = *m_dialog;
     const bool busy = dialog.job != nullptr;
-    for (std::size_t i = 0; i < kChecksumAlgorithms.size(); ++i) {
+    for (std::size_t i = 0; i < dialog.algorithms.size(); ++i) {
       dialog.algorithms[i]->setVariant(
-          dialog.algorithm == kChecksumAlgorithms[i] ? ButtonVariant::Primary : ButtonVariant::Outline
+          dialog.algorithm == checksum::manualAlgorithms[i] ? ButtonVariant::Primary : ButtonVariant::Outline
       );
       dialog.algorithms[i]->setEnabled(!busy);
     }

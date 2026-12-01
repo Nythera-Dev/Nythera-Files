@@ -8,6 +8,7 @@
 #include "filemanager/dialogs/symlink_dialog_controller.h"
 #include "filemanager/file_manager_settings.h"
 #include "filemanager/files_runtime_state.h"
+#include "filemanager/window_move_area.h"
 #include "render/core/render_styles.h"
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
@@ -825,14 +826,7 @@ namespace filemanager {
       message->setMaxLines(6);
       text->addChild(std::move(message));
       if (m_resizable) {
-        auto moveHandle = std::make_unique<InputArea>();
-        moveHandle->setParticipatesInLayout(false);
-        moveHandle->setAcceptedButtons(InputArea::buttonMask(BTN_LEFT));
-        moveHandle->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_MOVE);
-        moveHandle->setOnPress([this](const InputArea::PointerData& data) {
-          if (data.pressed && m_surface)
-            xdg_toplevel_move(m_surface->xdgToplevel(), m_wayland.seat(), data.serial);
-        });
+        auto moveHandle = makeWindowMoveArea(m_dispatcher, m_surface, m_wayland, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_MOVE);
         m_moveHandle = moveHandle.get();
         m_titleRow = text.get();
         text->addChild(std::move(moveHandle));
@@ -864,14 +858,8 @@ namespace filemanager {
         heading->setFlexGrow(1.0F);
         titleRow->addChild(std::move(heading));
         if (m_resizable) {
-          auto moveHandle = std::make_unique<InputArea>();
-          moveHandle->setParticipatesInLayout(false);
-          moveHandle->setAcceptedButtons(InputArea::buttonMask(BTN_LEFT));
-          moveHandle->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_MOVE);
-          moveHandle->setOnPress([this](const InputArea::PointerData& data) {
-            if (data.pressed && m_surface)
-              xdg_toplevel_move(m_surface->xdgToplevel(), m_wayland.seat(), data.serial);
-          });
+          auto moveHandle =
+              makeWindowMoveArea(m_dispatcher, m_surface, m_wayland, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_MOVE);
           m_moveHandle = moveHandle.get();
           titleRow->addChild(std::move(moveHandle));
         }

@@ -3,6 +3,7 @@
 #include "core/files/display_text.h"
 #include "core/ui_phase.h"
 #include "filemanager/file_operation_manager.h"
+#include "filemanager/window_move_area.h"
 #include "render/render_context.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
@@ -54,9 +55,7 @@ namespace filemanager {
       WaylandConnection& wayland, RenderContext& renderContext, FileOperationManager& operations,
       std::function<void(ToplevelSurface*)> onRequestQuit
   )
-      : m_wayland(wayland),
-        m_renderContext(renderContext),
-        m_operations(operations),
+      : m_wayland(wayland), m_renderContext(renderContext), m_operations(operations),
         m_onRequestQuit(std::move(onRequestQuit)) {
     m_dispatcher.setCursorShapeCallback([this](std::uint32_t serial, std::uint32_t shape) {
       m_wayland.setCursorShape(serial, shape);
@@ -77,6 +76,7 @@ namespace filemanager {
       m_surface.reset();
     }
     m_root.reset();
+    m_moveHandle = nullptr;
     m_label = nullptr;
     m_cancelButton = nullptr;
   }
@@ -169,6 +169,7 @@ namespace filemanager {
       heading->setText("FILE OPERATIONS");
       heading->setFontWeight(FontWeight::SemiBold);
       heading->setColor(colorSpecFromRole(ColorRole::Primary));
+      m_moveHandle = static_cast<InputArea*>(heading->addChild(makeWindowMoveArea(m_dispatcher, m_surface, m_wayland)));
       m_root->addChild(std::move(heading));
       auto label = std::make_unique<Label>();
       label->setText(progressSummary(m_operations.operations()));
@@ -206,6 +207,8 @@ namespace filemanager {
       UiPhaseScope layoutPhase(UiPhase::Layout);
       m_root->setSize(static_cast<float>(m_surface->width()), static_cast<float>(m_surface->height()));
       m_root->layout(renderer);
+      const auto* heading = m_moveHandle->parent();
+      m_moveHandle->setSize(heading->width(), heading->height());
     }
   }
 

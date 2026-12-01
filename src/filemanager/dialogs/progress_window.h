@@ -46,6 +46,7 @@ namespace filemanager {
     std::unique_ptr<ToplevelSurface> m_surface;
     InputDispatcher m_dispatcher;
     std::unique_ptr<Flex> m_root;
+    InputArea* m_moveHandle = nullptr;
     Label* m_label = nullptr;
     Button* m_cancelButton = nullptr;
     bool m_closed = false;

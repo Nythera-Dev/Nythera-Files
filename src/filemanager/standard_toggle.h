@@ -14,7 +14,7 @@ namespace filemanager {
     StandardToggle** out = nullptr;
     bool checked = false;
     bool enabled = true;
-    StandardToggleSize size = StandardToggleSize::Standard;
+    StandardToggleSize size = StandardToggleSize::Compact;
     std::string_view label{};
     std::function<void(bool)> onChange = nullptr;
     std::string tabFocusKey{};

@@ -5,6 +5,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/settings/settings_async.h"
 #include "filemanager/standard_toggle.h"
+#include "filemanager/window_move_area.h"
 #include "render/core/renderer.h"
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
@@ -527,16 +528,14 @@ namespace filemanager {
       const auto [edge, cursor] = kResizeEdges[i];
       auto area = std::make_unique<InputArea>();
       area->setParticipatesInLayout(false);
-      area->setAcceptedButtons(BTN_LEFT);
+      area->setAcceptedButtons(InputArea::buttonMask(BTN_LEFT));
       area->setCursorShape(cursor);
       area->setPropagateEvents(false);
       area->setOnPress([this, edge](const InputArea::PointerData& data) {
-        if (data.pressed
-            && m_surface
-            && m_surface->xdgToplevel() != nullptr
-            && m_wayland.seat() != nullptr
-            && data.button == BTN_LEFT)
+        if (data.pressed && data.serial && m_surface && m_surface->xdgToplevel() && m_wayland.seat()) {
+          m_input.cancelPointerCapture();
           xdg_toplevel_resize(m_surface->xdgToplevel(), m_wayland.seat(), data.serial, edge);
+        }
       });
       m_resizeEdges[i] = static_cast<InputArea*>(root.addChild(std::move(area)));
     }
@@ -707,6 +706,7 @@ namespace filemanager {
             .glyph = m_folder ? "folder" : std::string(currentDesc.glyph),
             .glyphSize = Style::fontSizeHeader * scale,
             .color = colorSpecFromRole(ColorRole::Primary),
+            .configure = [](Glyph& glyph) { glyph.setHitTestVisible(false); },
         }),
         ui::label({
             .text = m_folder ? "Configure View" : std::string(currentDesc.label),
@@ -714,6 +714,7 @@ namespace filemanager {
             .fontWeight = FontWeight::Bold,
             .color = colorSpecFromRole(ColorRole::Primary),
             .flexGrow = 1.0F,
+            .configure = [](Label& label) { label.setHitTestVisible(false); },
         })
     );
     auto modifiedFilter = makeStandardToggle({
@@ -761,15 +762,8 @@ namespace filemanager {
             .onClick = [this] { deferClose(); },
         })
     );
-    auto moveHandle = std::make_unique<InputArea>();
-    moveHandle->setParticipatesInLayout(false);
-    moveHandle->setAcceptedButtons(BTN_LEFT);
-    moveHandle->setPropagateEvents(true);
-    moveHandle->setOnPress([this](const InputArea::PointerData& data) {
-      if (m_surface && data.pressed && data.button == BTN_LEFT)
-        m_surface->beginMove(data.serial);
-    });
-    m_moveHandle = static_cast<InputArea*>(headerRow->addChild(std::move(moveHandle)));
+    m_moveHandle =
+        static_cast<InputArea*>(headerRow->insertChildAt(0, makeWindowMoveArea(m_input, m_surface, m_wayland)));
     contentCol->addChild(std::move(headerRow));
 
     if (m_folder) {
@@ -912,7 +906,7 @@ namespace filemanager {
     }
     if (m_moveHandle && m_headerRow) {
       m_moveHandle->setPosition(0.0F, 0.0F);
-      m_moveHandle->setSize(m_modifiedFilter->x(), m_headerRow->height());
+      m_moveHandle->setSize(m_headerRow->width(), m_headerRow->height());
     }
     for (const auto& [header, hit] : m_sectionHeaders) {
       if (header != nullptr && hit != nullptr) {

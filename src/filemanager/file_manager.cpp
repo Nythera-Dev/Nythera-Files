@@ -30,6 +30,7 @@
 #include "filemanager/view_columns.h"
 #include "filemanager/wastebin_fallback.h"
 #include "filemanager/wastebin_operations.h"
+#include "filemanager/window_move_area.h"
 #include "i18n/i18n_service.h"
 #include "render/animation/motion_service.h"
 #include "render/animation/surface_haze.h"
@@ -3221,16 +3222,7 @@ std::unique_ptr<Flex> FileManager::buildHeaderAppBar() {
   appBar->setRadius(Style::scaledRadiusMd(1.0F));
 
   // The controls are added above this area so they keep their own pointer gestures.
-  auto moveArea = std::make_unique<InputArea>();
-  moveArea->setParticipatesInLayout(false);
-  moveArea->setAcceptedButtons(InputArea::buttonMask(BTN_LEFT));
-  moveArea->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRAB);
-  moveArea->setOnPress([this](const InputArea::PointerData& event) {
-    if (event.pressed && event.serial && m_surface && m_wayland.seat()) {
-      m_dispatcher.cancelPointerCapture();
-      m_surface->beginMove(event.serial);
-    }
-  });
+  auto moveArea = filemanager::makeWindowMoveArea(m_dispatcher, m_surface, m_wayland);
   m_windowMoveArea = static_cast<InputArea*>(appBar->addChild(std::move(moveArea)));
 
   auto appName = std::make_unique<Flex>();

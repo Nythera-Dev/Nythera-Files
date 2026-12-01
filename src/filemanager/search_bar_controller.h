@@ -72,7 +72,7 @@ namespace filemanager {
     void syncFilters();
     void syncScopeButton();
     void updateStatus();
-    void updateScopeWidth(float paneWidth);
+    void updateScopeWidth(float paneWidth, Renderer& renderer);
     void updateFilterWidth(float paneWidth, Renderer& renderer);
     void layoutForFrame(
         float headerWidth, float fallbackScopeBudget, float statusWidth, Renderer& renderer, float& summaryWidth

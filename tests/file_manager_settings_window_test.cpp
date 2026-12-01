@@ -134,6 +134,36 @@ namespace {
 
 class FileManagerTestAccess {
 public:
+  static void checkHeaderHitAreas(SettingsWindow& window) {
+    const auto areaAtCenter = [&](const Node* node) {
+      float x = 0.0F, y = 0.0F;
+      Node::mapToScene(node, node->width() * 0.5F, node->height() * 0.5F, x, y);
+      return window.m_input.inputAreaAt(x, y);
+    };
+    std::vector<const Label*> titles;
+    collectNodes(window.m_headerRow, titles);
+    TEST_CHECK(!titles.empty());
+    TEST_CHECK(areaAtCenter(titles.front()) == window.m_moveHandle);
+
+    float x = 0.0F, y = 0.0F;
+    Node::mapToScene(titles.front(), titles.front()->width() * 0.5F, titles.front()->height() * 0.5F, x, y);
+    TEST_CHECK(!window.m_input.pointerButton(x, y, BTN_RIGHT, true, 1, 1, false));
+    TEST_CHECK(window.m_input.pointerButton(x, y, BTN_LEFT, true, 2, 2, false));
+    TEST_CHECK(window.m_input.pointerButton(x, y, BTN_LEFT, false, 3, 3, false));
+
+    const auto* filter = window.m_input.firstTabFocusUnder(window.m_modifiedFilter);
+    TEST_CHECK(filter && areaAtCenter(filter) == filter);
+    std::vector<const Button*> buttons;
+    collectNodes(window.m_headerRow, buttons);
+    TEST_CHECK(!buttons.empty());
+    for (const auto* button : buttons)
+      TEST_CHECK(areaAtCenter(button) == button->inputArea());
+    for (const auto* edge : window.m_resizeEdges) {
+      TEST_CHECK(edge && areaAtCenter(edge) == edge);
+      TEST_CHECK(edge->acceptsButton(BTN_LEFT) && !edge->acceptsButton(BTN_RIGHT));
+    }
+  }
+
   static void runWindowAndCategoryTests() {
     const nythera::test::ScopedTestEnv env({.prefix = "files-settings-window"});
     // Standalone operation without Nythera Shell config installed or running
@@ -179,6 +209,7 @@ public:
     TEST_CHECK(sidebarY == 0.0F);
     TEST_CHECK(win.m_sidebar->height() == 620.0F);
     TEST_CHECK(headerX >= sidebarX + win.m_sidebar->width());
+    checkHeaderHitAreas(win);
 
     std::vector<const Button*> sidebarButtons;
     collectNodes(win.m_sidebar, sidebarButtons);
@@ -599,6 +630,7 @@ public:
 
     auto& child = window.folderViewWindow({folder, "Test folder", env.work()});
     child.buildSceneForTesting(renderer, 640, 620);
+    checkHeaderHitAreas(child);
     std::vector<const Label*> labels;
     collectNodes(child.m_root.get(), labels);
     const auto hasLabel = [&](std::string_view text) {
