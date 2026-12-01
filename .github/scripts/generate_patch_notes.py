@@ -25,6 +25,7 @@ DEFAULT_MODELS = {
 
 SECTION_ORDER = ("New Features", "Improvements", "Fixes", "Other Changes")
 MAX_BATCH_CHARS = 40000
+GEMINI_LARGE_CONTEXT_BATCH_CHARS = 250000
 STATE_FILENAME = ".changelog-state.json"
 DEFERRED_EXIT_CODE = 2
 MAX_TRANSIENT_RETRIES = 3
@@ -569,6 +570,18 @@ def summarize_changes(
     return call_ai_json_with_retry(provider, api_key, model, base_url, REDUCE_SYSTEM_PROMPT, reduce_prompt)
 
 
+def resolve_max_batch_chars(provider: str, model: str, override: str = "") -> int:
+    raw = (override or os.environ.get("AI_MAX_BATCH_CHARS") or "").strip()
+    if raw:
+        val = int(raw)
+        if val <= 0:
+            raise ValueError("AI_MAX_BATCH_CHARS must be a positive integer")
+        return val
+    if provider == "gemini" or "gemini" in model.lower():
+        return GEMINI_LARGE_CONTEXT_BATCH_CHARS
+    return MAX_BATCH_CHARS
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-dir", default=".", help="Path to checked-out source repository")
@@ -578,6 +591,7 @@ def main() -> int:
     parser.add_argument("--before", default="", help="Previous testing ref SHA from push event")
     parser.add_argument("--initial-baseline", default="", help="Explicit baseline commit/tag for initial run")
     parser.add_argument("--draft-file", default="", help="Optional JSON draft cache to avoid regenerating on retry")
+    parser.add_argument("--max-batch-chars", default="", help="Optional override for per-batch diff size limit")
     parser.add_argument("--date", default=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d"))
     parser.add_argument("--dry-run", action="store_true", help="Inspect range and batches without calling AI")
     args = parser.parse_args()
@@ -611,14 +625,26 @@ def main() -> int:
         print("Base commit matches HEAD; nothing new to summarize.")
         return 0
 
-    commits, diff_stat, batches = collect_diff_batches(source_dir, base, head_sha)
+    provider = (os.environ.get("AI_PROVIDER") or "openai").strip().lower()
+    if provider not in DEFAULT_MODELS:
+        raise ValueError(f"Unsupported AI_PROVIDER '{provider}'. Expected one of: {', '.join(DEFAULT_MODELS)}")
+
+    model = (os.environ.get("AI_MODEL") or DEFAULT_MODELS[provider]).strip()
+    max_batch_chars = resolve_max_batch_chars(provider, model, args.max_batch_chars)
+
+    commits, diff_stat, batches = collect_diff_batches(
+        source_dir, base, head_sha, max_batch_chars=max_batch_chars
+    )
     if not commits:
         print("No commits found since previous documented snapshot; skipping.")
         return 0
 
     if args.dry_run:
         print(f"Base commit: {base or '(none)'}")
-        print(f"Commits bytes: {len(commits)}, batches: {len(batches)}, batch sizes: {[len(b) for b in batches]}")
+        print(
+            f"Provider: {provider}, model: {model}, max_batch_chars: {max_batch_chars}, "
+            f"commits bytes: {len(commits)}, batches: {len(batches)}, batch sizes: {[len(b) for b in batches]}"
+        )
         return 0
 
     draft_path = pathlib.Path(args.draft_file) if args.draft_file else None
@@ -630,11 +656,6 @@ def main() -> int:
             parsed = cached["summary"]
 
     if parsed is None:
-        provider = (os.environ.get("AI_PROVIDER") or "openai").strip().lower()
-        if provider not in DEFAULT_MODELS:
-            raise ValueError(f"Unsupported AI_PROVIDER '{provider}'. Expected one of: {', '.join(DEFAULT_MODELS)}")
-
-        model = (os.environ.get("AI_MODEL") or DEFAULT_MODELS[provider]).strip()
         base_url = (os.environ.get("AI_BASE_URL") or "").strip()
         api_key = (os.environ.get("AI_API_KEY") or "").strip()
         if not api_key:
