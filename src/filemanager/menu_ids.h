@@ -143,6 +143,7 @@ namespace filemanager::menu_id {
   inline constexpr int kReportBug = 30202;
   inline constexpr int kGitHub = 30203;
   inline constexpr int kAboutFiles = 30204;
+  inline constexpr int kPatchNotes = 30205;
 
   inline constexpr int kFirstSearchFilterChoice = 30300;
   inline constexpr int kSearchFilterChoiceStride = 10;

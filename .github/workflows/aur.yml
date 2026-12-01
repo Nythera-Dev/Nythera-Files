@@ -14,3 +14,130 @@ jobs:
     secrets:
       AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
       AUR_SSH_KNOWN_HOSTS: ${{ secrets.AUR_SSH_KNOWN_HOSTS }}
+
+  changelog:
+    name: Generate and publish testing patch notes
+    needs: aur
+    if: github.ref == 'refs/heads/testing'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: changelog-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Check out testing source
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          path: source
+
+      - name: Download validated package metadata
+        uses: actions/download-artifact@v4
+        with:
+          name: aur-metadata
+          path: aur-metadata
+
+      - name: Download cached patch notes draft if present
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: changelog-draft-${{ github.sha }}
+          path: draft
+
+      - name: Generate patch notes for changelog branch
+        id: generate
+        env:
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          AI_PROVIDER: ${{ vars.AI_PROVIDER }}
+          AI_MODEL: ${{ vars.AI_MODEL }}
+          AI_BASE_URL: ${{ vars.AI_BASE_URL }}
+          CHANGELOG_INITIAL_BASELINE: ${{ vars.CHANGELOG_INITIAL_BASELINE }}
+          GITHUB_BEFORE: ${{ github.event.before }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          remote=$(git -C source ls-remote https://github.com/${GITHUB_REPOSITORY}.git refs/heads/testing)
+          if [[ ${remote%%$'\t'*} != "$GITHUB_SHA" ]]; then
+            echo 'A newer testing snapshot superseded this run'
+            echo 'should_publish=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ -z ${AI_API_KEY:-} ]]; then
+            echo '::warning::Skipping patch note generation because AI_API_KEY secret is not set'
+            echo 'should_publish=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          pkgver=$(sed -n 's/^pkgver=//p' aur-metadata/files/PKGBUILD)
+          if [[ -z $pkgver ]]; then
+            echo '::error::Could not read pkgver from aur-metadata/files/PKGBUILD'
+            exit 1
+          fi
+          echo "pkgver=$pkgver" >> "$GITHUB_OUTPUT"
+
+          repo_url="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$repo_url" changelog >/dev/null 2>&1; then
+            git clone --branch changelog --single-branch "$repo_url" changelog-repo
+          else
+            git init changelog-repo
+            git -C changelog-repo checkout --orphan changelog
+            git -C changelog-repo remote add origin "$repo_url"
+          fi
+
+          set +e
+          python3 source/.github/scripts/generate_patch_notes.py \
+            --source-dir source \
+            --changelog-dir changelog-repo \
+            --pkgver "$pkgver" \
+            --head "$GITHUB_SHA" \
+            --before "${GITHUB_BEFORE:-}" \
+            --initial-baseline "${CHANGELOG_INITIAL_BASELINE:-}" \
+            --draft-file draft/patch-notes.json
+          status=$?
+          set -e
+
+          if [[ $status -eq 2 ]]; then
+            echo '::warning::Patch note generation deferred due to AI quota exhaustion; scheduled recovery will retry.'
+            echo 'should_publish=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          elif [[ $status -ne 0 ]]; then
+            exit "$status"
+          fi
+
+          if [[ -z $(git -C changelog-repo status --porcelain) ]]; then
+            echo 'No changes to publish on changelog branch'
+            echo 'should_publish=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo 'should_publish=true' >> "$GITHUB_OUTPUT"
+
+      - name: Cache generated patch notes draft for publication retries
+        if: steps.generate.outputs.should_publish == 'true' && hashFiles('draft/patch-notes.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: changelog-draft-${{ github.sha }}
+          path: draft/patch-notes.json
+          retention-days: 7
+
+      - name: Commit and push patch notes with retry
+        if: steps.generate.outputs.should_publish == 'true'
+        run: |
+          pkgver=${{ steps.generate.outputs.pkgver }}
+          git -C changelog-repo config user.name 'Nythera changelog automation'
+          git -C changelog-repo config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -C changelog-repo add --all
+          git -C changelog-repo commit -m "docs: publish patch notes for $pkgver"
+
+          for attempt in 1 2 3; do
+            if git -C changelog-repo push origin HEAD:refs/heads/changelog; then
+              exit 0
+            fi
+            echo "Push attempt $attempt failed; retrying..." >&2
+            sleep $((attempt * 5))
+          done
+          echo '::error::Failed to push patch notes to changelog branch after 3 attempts'
+          exit 1

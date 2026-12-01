@@ -281,7 +281,7 @@ The default `debug` mode uses `build-debug/` configured with Meson's `debugoptim
 
 During coordinated `0.1.x` development, always build and install `nythera-lib` before building `nythera-files`. Rebuild `nythera-files` whenever `nythera-lib` public headers, inline/template implementations, or ABI-affecting build options change, and restart running `nythera-file-manager` processes to load reinstalled `.cpp`-only library updates (see NytheraLib's `README.md`).
 
-On Arch Linux and CachyOS, see the [AUR installation and update guide](https://github.com/Nythera-Dev/NytheraLib/blob/testing/packaging/aur/README.md) for `nythera-files-git` and `nythera-lib-git`.
+On Arch Linux and CachyOS, see the [AUR installation and update guide](https://github.com/Nythera-Dev/NytheraLib/blob/testing/packaging/aur/README.md) for `nythera-files-git` and `nythera-lib-git`, and the [testing patch notes](https://github.com/Nythera-Dev/Nythera-Files/tree/changelog) for user-facing changes in published testing snapshots.
 
 ### Runtime requirements
 

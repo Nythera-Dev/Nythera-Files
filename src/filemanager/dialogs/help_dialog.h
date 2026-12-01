@@ -30,7 +30,9 @@ namespace filemanager {
     static constexpr int kReportBugMenuId = 30202;
     static constexpr int kGitHubMenuId = 30203;
     static constexpr int kAboutMenuId = 30204;
+    static constexpr int kPatchNotesMenuId = 30205;
 
+    static constexpr std::string_view kPatchNotesUrl = "https://github.com/Nythera-Dev/Nythera-Files/tree/changelog";
     static constexpr std::string_view kReportBugUrl = "https://github.com/Nythera-Dev/Nythera-Files/issues";
     static constexpr std::string_view kRepositoryUrl = "https://github.com/Nythera-Dev/Nythera-Files";
     static constexpr std::string_view kAppIconAssetPath = "concepts/nythera-files-icon.png";
@@ -77,6 +79,7 @@ namespace filemanager {
     bool handleMenuAction(int menuId);
     void showShortcuts();
     void showAbout();
+    bool openPatchNotes();
     bool openReportBug();
     bool openRepository();
     void dismiss();

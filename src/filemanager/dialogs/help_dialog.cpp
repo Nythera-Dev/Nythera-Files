@@ -55,6 +55,7 @@ namespace filemanager {
     return {
         {.id = kKeyboardShortcutsMenuId, .label = "Keyboard Shortcuts", .actionGlyph = "keyboard"},
         {.separator = true},
+        {.id = kPatchNotesMenuId, .label = "Patch Notes", .actionGlyph = "notes"},
         {.id = kReportBugMenuId, .label = "Report a Bug…", .actionGlyph = "bug"},
         {.id = kGitHubMenuId, .label = "Nythera Files on GitHub", .actionGlyph = "brand-github"},
         {.separator = true},
@@ -109,6 +110,9 @@ namespace filemanager {
     case kKeyboardShortcutsMenuId:
       showShortcuts();
       return true;
+    case kPatchNotesMenuId:
+      (void)openPatchNotes();
+      return true;
     case kReportBugMenuId:
       (void)openReportBug();
       return true;
@@ -158,6 +162,8 @@ namespace filemanager {
     if (!m_dialogHost.isOpen())
       clearState();
   }
+
+  bool HelpDialogController::openPatchNotes() { return openExternalUrl(kPatchNotesUrl); }
 
   bool HelpDialogController::openReportBug() { return openExternalUrl(kReportBugUrl); }
 

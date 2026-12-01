@@ -118,25 +118,19 @@ namespace {
 
   void verifyHelpEntries(const std::vector<ContextMenuControlEntry>& entries) {
     const auto items = interactiveOnly(entries);
-    TEST_CHECK(items.size() == 4);
+    TEST_CHECK(items.size() == 5);
 
-    constexpr std::array<int, 4> expectedIds{
-        filemanager::menu_id::kKeyboardShortcuts,
-        filemanager::menu_id::kReportBug,
-        filemanager::menu_id::kGitHub,
+    constexpr std::array<int, 5> expectedIds{
+        filemanager::menu_id::kKeyboardShortcuts, filemanager::menu_id::kPatchNotes,
+        filemanager::menu_id::kReportBug,         filemanager::menu_id::kGitHub,
         filemanager::menu_id::kAboutFiles,
     };
-    constexpr std::array<std::string_view, 4> expectedLabels{
-        "Keyboard Shortcuts",
-        "Report a Bug\xE2\x80\xA6",
-        "Nythera Files on GitHub",
-        "About Nythera Files",
+    constexpr std::array<std::string_view, 5> expectedLabels{
+        "Keyboard Shortcuts",      "Patch Notes",         "Report a Bug\xE2\x80\xA6",
+        "Nythera Files on GitHub", "About Nythera Files",
     };
-    constexpr std::array<std::string_view, 4> expectedGlyphs{
-        "keyboard",
-        "bug",
-        "brand-github",
-        "info-circle",
+    constexpr std::array<std::string_view, 5> expectedGlyphs{
+        "keyboard", "notes", "bug", "brand-github", "info-circle",
     };
 
     for (std::size_t i = 0; i < items.size(); ++i) {
@@ -574,17 +568,21 @@ public:
       return openShouldSucceed;
     };
 
-    manager.activateContextMenuEntry({.id = filemanager::menu_id::kReportBug});
+    manager.activateContextMenuEntry({.id = filemanager::menu_id::kPatchNotes});
     TEST_CHECK(openedUrls.size() == 1);
+    TEST_CHECK(openedUrls.back() == "https://github.com/Nythera-Dev/Nythera-Files/tree/changelog");
+
+    manager.activateContextMenuEntry({.id = filemanager::menu_id::kReportBug});
+    TEST_CHECK(openedUrls.size() == 2);
     TEST_CHECK(openedUrls.back() == "https://github.com/Nythera-Dev/Nythera-Files/issues");
 
     manager.activateContextMenuEntry({.id = filemanager::menu_id::kGitHub});
-    TEST_CHECK(openedUrls.size() == 2);
+    TEST_CHECK(openedUrls.size() == 3);
     TEST_CHECK(openedUrls.back() == "https://github.com/Nythera-Dev/Nythera-Files");
 
     openShouldSucceed = false;
     manager.activateContextMenuEntry({.id = filemanager::menu_id::kReportBug});
-    TEST_CHECK(openedUrls.size() == 3);
+    TEST_CHECK(openedUrls.size() == 4);
     TEST_CHECK(manager.m_statusMessage == "Could not open link in default browser");
     openShouldSucceed = true;
 

@@ -236,6 +236,7 @@ namespace filemanager::shortcuts {
           define("Menus & Help", "tools-menu", "Open Tools Menu", Route::Window, ToolsMenu, "Alt+t"),
           define("Menus & Help", "help-menu", "Open Help Menu", Route::Window, HelpMenu, "Alt+h"),
           define("Menus & Help", "keyboard-shortcuts", "Keyboard Shortcuts", Route::Help, kKeyboardShortcuts),
+          define("Menus & Help", "patch-notes", "Patch Notes", Route::Help, kPatchNotes),
           define("Menus & Help", "report-bug", "Report a Bug", Route::Help, kReportBug),
           define("Menus & Help", "github", "Nythera Files on GitHub", Route::Help, kGitHub),
           define("Menus & Help", "about", "About Nythera Files", Route::Help, kAboutFiles),

@@ -1432,11 +1432,12 @@ public:
 
   static void runHelpMenuRetentionTest() {
     const auto helpEntries = HelpDialogController::menuEntries();
-    TEST_CHECK(helpEntries.size() == 6);
+    TEST_CHECK(helpEntries.size() == 7);
     TEST_CHECK(helpEntries[0].id == menu_id::kKeyboardShortcuts);
-    TEST_CHECK(helpEntries[2].id == menu_id::kReportBug);
-    TEST_CHECK(helpEntries[3].id == menu_id::kGitHub);
-    TEST_CHECK(helpEntries[5].id == menu_id::kAboutFiles);
+    TEST_CHECK(helpEntries[2].id == menu_id::kPatchNotes);
+    TEST_CHECK(helpEntries[3].id == menu_id::kReportBug);
+    TEST_CHECK(helpEntries[4].id == menu_id::kGitHub);
+    TEST_CHECK(helpEntries[6].id == menu_id::kAboutFiles);
   }
 };
 
