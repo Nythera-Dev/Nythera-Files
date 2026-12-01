@@ -17,6 +17,7 @@
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
 #include "ui/controls/scroll_view.h"
+#include "ui/controls/standard_toggle.h"
 #include "ui/controls/virtual_grid_view.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -311,6 +312,9 @@ public:
     FileManager manager(dir.string());
     GridHarness grid(manager);
     Flex status;
+    status.setDirection(FlexDirection::Vertical);
+    status.setAlign(FlexAlign::Stretch);
+    status.setSize(720.0F, 0.0F);
     manager.m_patternBar.attach(status);
     status.addChild(manager.buildStatusRow(12.0F));
     const auto detach = nythera::test::makeScopeExit([&] {
@@ -360,6 +364,48 @@ public:
     TEST_CHECK(input);
     input->textInputApplyEdit({.commitText = "*.txt", .hasCommitText = true});
     check({alpha, beta});
+    pumpMs(170);
+    manager.m_menuAnimations.tick(0);
+    status.layout(grid.renderer);
+    auto& dispatcher = manager.m_dispatcher;
+    InputArea* caseArea = nullptr;
+    for (int step = 0; step < 6; ++step) {
+      TEST_CHECK(dispatcher.cycleTabFocus(false));
+      if (dispatcher.focusedArea()->tabFocusKey() == "pattern-case-sensitive") {
+        caseArea = dispatcher.focusedArea();
+        break;
+      }
+    }
+    TEST_CHECK(caseArea != nullptr);
+    auto* toggle = dynamic_cast<StandardToggle*>(caseArea->parent());
+    TEST_CHECK(toggle && toggle->variant() == StandardToggleVariant::Horizontal);
+    const auto& housing = *toggle->children().front();
+    TEST_CHECK(housing.width() == 40.0F && housing.height() == 22.0F);
+    TEST_CHECK(caseArea->width() == toggle->width() && caseArea->height() == toggle->height());
+    TEST_CHECK(dispatcher.firstTabFocusUnder(toggle) == caseArea);
+    TEST_CHECK(dispatcher.lastTabFocusUnder(toggle) == caseArea);
+    const auto* caption = dynamic_cast<Label*>(toggle->children()[1].get());
+    TEST_CHECK(caption && caption->text() == "Case sensitive");
+
+    auto click = [&](const Node& node) {
+      float x = 0;
+      float y = 0;
+      Node::mapToScene(&node, node.width() * .5F, node.height() * .5F, x, y);
+      TEST_CHECK(dispatcher.inputAreaAt(x, y) == caseArea);
+      TEST_CHECK(dispatcher.pointerButton(x, y, BTN_LEFT, true, 1, 1, false));
+      TEST_CHECK(dispatcher.pointerButton(x, y, BTN_LEFT, false, 2, 2, false));
+      TEST_CHECK(dispatcher.focusedArea() == caseArea);
+      TEST_CHECK(toggle->checked() == pattern.options().caseSensitive);
+    };
+    click(*caption);
+    TEST_CHECK(pattern.options().caseSensitive);
+    check({beta});
+    click(housing);
+    TEST_CHECK(!pattern.options().caseSensitive);
+    check({alpha, beta});
+    key(XKB_KEY_space);
+    TEST_CHECK(pattern.options().caseSensitive && toggle->checked());
+    check({beta});
     set("[ab]*.txt", Pattern::Mode::Replace, Pattern::Syntax::Wildcard, true);
     check({beta});
     set("beta.txt", Pattern::Mode::Add);

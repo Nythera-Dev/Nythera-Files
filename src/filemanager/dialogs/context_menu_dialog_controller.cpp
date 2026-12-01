@@ -4,6 +4,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
 #include "filemanager/file_manager_settings.h"
+#include "filemanager/standard_toggle.h"
 #include "render/scene/input_area.h"
 #include "ui/builders.h"
 #include "ui/controls/label.h"
@@ -170,16 +171,14 @@ namespace filemanager {
               })
           );
         } else {
-          row->addChild(
-              ui::toggle({
-                  .checked = entry.shown,
-                  .toggleSize = ToggleSize::Small,
-                  .onChange = [this, i](bool shown) {
-                    if (!rebuilding)
-                      layout[i].shown = shown;
-                  },
-              })
-          );
+          row->addChild(makeStandardToggle({
+              .checked = entry.shown,
+              .size = StandardToggleSize::Compact,
+              .onChange = [this, i](bool shown) {
+                if (!rebuilding)
+                  layout[i].shown = shown;
+              },
+          }));
         }
         row->addChild(
             ui::button({

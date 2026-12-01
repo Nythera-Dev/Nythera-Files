@@ -4,6 +4,7 @@
 #include "core/ui_phase.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/settings/settings_async.h"
+#include "filemanager/standard_toggle.h"
 #include "render/core/renderer.h"
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
@@ -15,7 +16,6 @@
 #include "ui/controls/roving_list_nav.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/separator.h"
-#include "ui/controls/toggle.h"
 #include "ui/palette.h"
 #include "ui/scroll_into_view.h"
 #include "ui/settings_layout.h"
@@ -723,9 +723,9 @@ namespace filemanager {
                 .fontSize = Style::fontSizeBody * scale,
                 .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
             }),
-            ui::toggle({
+            makeStandardToggle({
                 .checked = m_modifiedOnly,
-                .scale = scale,
+                .size = StandardToggleSize::Compact,
                 .onChange =
                     [this](bool checked) {
                       m_modifiedOnly = checked;
@@ -734,7 +734,7 @@ namespace filemanager {
                       m_contentScrollState.offset = 0.0F;
                       requestRebuild();
                     },
-                .configure = [](Toggle& toggle) { toggle.setTabFocusKey("preferences:modified-only"); },
+                .tabFocusKey = "preferences:modified-only",
             })
         )
     );

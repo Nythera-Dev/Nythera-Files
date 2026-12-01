@@ -2,11 +2,11 @@
 
 #include "render/scene/input_area.h"
 #include "ui/controls/button.h"
-#include "ui/controls/checkbox.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
 #include "ui/controls/select.h"
+#include "ui/controls/standard_toggle.h"
 #include "ui/style.h"
 
 #include <memory>
@@ -14,8 +14,8 @@
 
 namespace filemanager {
   namespace {
-    const float kPanelHeight = 2.0F * Style::controlHeight + 3.0F * Style::spaceXs;
-  }
+    constexpr float kPanelHeight = 2.0F * Style::controlHeight + 3.0F * Style::spaceXs;
+  } // namespace
 
   PatternSelectionBar::PatternSelectionBar(AnimationManager& animations, Callbacks callbacks)
       : m_animations(animations), m_callbacks(std::move(callbacks)) {}
@@ -68,21 +68,13 @@ namespace filemanager {
     m_syntax = select({"Wildcard", "Regex"});
     m_mode = select({"Replace", "Add", "Deselect"});
 
-    auto caseOption = std::make_unique<Flex>();
-    caseOption->setAlign(FlexAlign::Center);
-    auto checkbox = std::make_unique<Checkbox>();
-    checkbox->setOnChange([this](bool) { edit(); });
-    m_caseSensitive = static_cast<Checkbox*>(caseOption->addChild(std::move(checkbox)));
-    auto caption = std::make_unique<Button>();
-    caption->setVariant(ButtonVariant::Ghost);
-    caption->setFontSize(Style::fontSizeCaption);
-    caption->setText("Case sensitive");
-    caption->setPadding(Style::spaceSm, 0.0F);
-    caption->setOnClick([this] {
-      m_caseSensitive->setChecked(!m_caseSensitive->checked());
-      edit();
-    });
-    caseOption->addChild(std::move(caption));
+    auto caseOption = std::make_unique<StandardToggle>(StandardToggleVariant::Horizontal, StandardToggleSize::Compact);
+    caseOption->setMinHeight(Style::controlHeight);
+    caseOption->setLabel("Case sensitive");
+    caseOption->setAnimationManager(&m_animations);
+    caseOption->setOnChange([this](bool) { edit(); });
+    caseOption->setTabFocusKey("pattern-case-sensitive");
+    m_caseSensitive = caseOption.get();
     optionsRow.addChild(std::move(caseOption));
 
     setHeight(0.0F);
@@ -137,7 +129,10 @@ namespace filemanager {
       m_input->setInvalid(pattern.invalid());
       m_syntax->setSelectedIndexSilently(static_cast<std::size_t>(options.syntax));
       m_mode->setSelectedIndexSilently(static_cast<std::size_t>(options.mode));
-      m_caseSensitive->setChecked(options.caseSensitive);
+      if (animate && m_open)
+        m_caseSensitive->setChecked(options.caseSensitive);
+      else
+        m_caseSensitive->setCheckedImmediate(options.caseSensitive);
     }
     if (m_open == open)
       return;

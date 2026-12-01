@@ -23,8 +23,8 @@
 #include "ui/controls/label.h"
 #include "ui/controls/select.h"
 #include "ui/controls/slider.h"
+#include "ui/controls/standard_toggle.h"
 #include "ui/controls/stepper.h"
-#include "ui/controls/toggle.h"
 #include "wayland/wayland_connection.h"
 
 #include <algorithm>
@@ -280,7 +280,7 @@ public:
     TEST_CHECK(!windowA.alwaysShowTabBar());
     win.selectCategory(SettingsCategory::Navigation);
     win.buildSceneForTesting(renderer, 860, 620);
-    std::vector<const Toggle*> toggles;
+    std::vector<const StandardToggle*> toggles;
     collectNodes(win.m_contentScroll, toggles);
     TEST_CHECK(toggles.size() == 9);
     TEST_CHECK(!toggles[0]->checked());
@@ -508,6 +508,19 @@ public:
     };
 
     rebuild();
+    TEST_CHECK(!window.m_modifiedOnly);
+    const auto* filter = window.m_input.firstTabFocusUnder(window.m_modifiedFilter);
+    TEST_CHECK(filter && filter->tabFocusKey() == "preferences:modified-only");
+    float filterX = 0.0F;
+    float filterY = 0.0F;
+    Node::mapToScene(filter, filter->width() * .5F, filter->height() * .5F, filterX, filterY);
+    TEST_CHECK(window.m_input.inputAreaAt(filterX, filterY) == filter);
+    TEST_CHECK(window.m_input.pointerButton(filterX, filterY, BTN_LEFT, true, 1, 1, false));
+    TEST_CHECK(window.m_input.pointerButton(filterX, filterY, BTN_LEFT, false, 2, 2, false));
+    TEST_CHECK(window.m_modifiedOnly && !window.m_input.focusedArea());
+    rebuild();
+    TEST_CHECK(!window.m_input.focusedArea());
+    toggleFilter();
     TEST_CHECK(!window.m_modifiedOnly);
     toggleFilter();
     TEST_CHECK(window.m_modifiedOnly);
@@ -991,14 +1004,14 @@ public:
         TEST_CHECK(element != children.end() && std::next(element) != children.end());
         return std::next(element)->get();
       };
-      const auto titleColumn = [&](const Node* container) -> const Toggle* {
+      const auto titleColumn = [&](const Node* container) -> const StandardToggle* {
         std::vector<const Label*> labels;
         collectNodes(container, labels);
         const auto label = std::ranges::find_if(labels, [](const auto* item) { return item->text() == "Title"; });
         TEST_CHECK(label != labels.end());
         const Node* row = *label;
         while (row && row != container) {
-          std::vector<const Toggle*> switches;
+          std::vector<const StandardToggle*> switches;
           collectNodes(row, switches);
           if (switches.size() == 1)
             return switches.front();
@@ -1007,7 +1020,7 @@ public:
         TEST_CHECK(false);
         return nullptr;
       };
-      const auto activateToggle = [](const Toggle* toggle) {
+      const auto activateToggle = [](const StandardToggle* toggle) {
         auto* input = dynamic_cast<InputArea*>(toggle->children().back().get());
         TEST_CHECK(input);
         input->dispatchKey(XKB_KEY_Return, 0, 0, true);
@@ -1037,7 +1050,7 @@ public:
       TEST_CHECK(category("Documents")->visible());
       const auto* enabled = titleColumn(editor.m_contentScroll);
       TEST_CHECK(enabled->checked());
-      std::vector<const Toggle*> disabledRows;
+      std::vector<const StandardToggle*> disabledRows;
       collectNodes(category("Documents"), disabledRows);
       TEST_CHECK(!std::ranges::contains(disabledRows, enabled));
       std::vector<const Button*> reorder;
@@ -1085,7 +1098,7 @@ public:
             },
         }
     );
-    window.selectCategory(SettingsCategory::Advanced);
+    window.selectCategory(SettingsCategory::MaintenanceAndDiagnostics);
     const auto click = [&](std::string_view name, std::size_t index = 0) {
       window.buildSceneForTesting(renderer, 860, 620);
       std::vector<const Button*> buttons;
@@ -1138,7 +1151,7 @@ public:
 
     window.m_modifiedOnly = true;
     window.showOptionalDependencies();
-    TEST_CHECK(window.selectedCategory() == SettingsCategory::Advanced && !window.m_modifiedOnly);
+    TEST_CHECK(window.selectedCategory() == SettingsCategory::Integrations && !window.m_modifiedOnly);
     window.buildSceneForTesting(renderer, 860, 520);
     TEST_CHECK(window.m_optionalDependenciesSection && window.m_contentScrollState.offset > 0);
     TEST_CHECK(window.m_dependencyRefreshPending);
@@ -1230,7 +1243,7 @@ public:
     auto& settings = manager.m_settings;
     settings.setReloadCallback([&](const auto& previous) { manager.applyFilesPreferences(previous); });
     auto& window = manager.settingsWindow();
-    window.selectCategory(SettingsCategory::Advanced);
+    window.selectCategory(SettingsCategory::MaintenanceAndDiagnostics);
     StubRenderer renderer;
     window.buildSceneForTesting(renderer, 860, 620);
 
@@ -1244,9 +1257,11 @@ public:
     TEST_CHECK(reloaded.diskLogLevel() == LogLevel::Warn);
     const auto configPath = settings.configDir() / "config.toml";
     TEST_CHECK(readText(configPath).contains("warn"));
-    TEST_CHECK(std::ranges::any_of(categoryResettableKeys(SettingsCategory::Advanced), [](const auto& item) {
-      return item == nythera::config::ConfigKeyPath{"files", "log_level"};
-    }));
+    TEST_CHECK(
+        std::ranges::any_of(categoryResettableKeys(SettingsCategory::MaintenanceAndDiagnostics), [](const auto& item) {
+          return item == nythera::config::ConfigKeyPath{"files", "log_level"};
+        })
+    );
     window.resetCurrentPage();
     window.resetCurrentPage();
     TEST_CHECK(settings.diskLogLevel() == LogLevel::Debug);
@@ -1287,7 +1302,7 @@ public:
       status = std::move(message);
     };
     Flex page;
-    buildAdvancedSettingsPage(page, ctx);
+    buildMaintenanceSettingsPage(page, ctx);
     std::vector<const Button*> buttons;
     collectNodes(&page, buttons);
     const auto click = [&](std::string_view title, std::size_t index = 0) {

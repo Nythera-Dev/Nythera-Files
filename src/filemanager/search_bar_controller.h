@@ -19,12 +19,12 @@
 #include <string>
 
 class Button;
-class Checkbox;
 class FileManagerTestAccess;
 class Flex;
 class Input;
 class InputArea;
 class Label;
+class StandardToggle;
 class Node;
 class Renderer;
 class Spinner;
@@ -112,7 +112,7 @@ namespace filemanager {
       std::array<Button*, 6> choices{};
       std::array<Input*, 4> values{};
       std::array<Button*, 2> dates{};
-      std::array<Checkbox*, 2> checks{};
+      std::array<StandardToggle*, 2> contentOptions{};
       Button* clear = nullptr;
       Button* submit = nullptr;
       ContentBackends backends;

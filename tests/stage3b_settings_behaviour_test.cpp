@@ -67,10 +67,10 @@ namespace {
     TEST_CHECK(settings.setShowFolderItemCount(false));
     const auto fmt = settings.displayFormat();
 
-    TEST_CHECK(FileEntryRow::columnText(fileEntry, ViewColumn::Size, std::nullopt, {}, true, fmt) == "2.0 kB");
+    TEST_CHECK(FileEntryRow::columnText(fileEntry, FileColumn::Size, std::nullopt, {}, true, fmt) == "2.0 kB");
     const std::optional<std::uint64_t> suppressedCount =
         settings.showFolderItemCount() ? std::optional<std::uint64_t>{42} : std::nullopt;
-    TEST_CHECK(FileEntryRow::columnText(dirEntry, ViewColumn::Size, suppressedCount, {}, true, fmt) == "—");
+    TEST_CHECK(FileEntryRow::columnText(dirEntry, FileColumn::Size, suppressedCount, {}, true, fmt) == "—");
   }
 
   void testDateFormattingConsistencyAndSorting() {
@@ -117,7 +117,7 @@ namespace {
       if (mode == DateTimeFormat::Custom)
         TEST_CHECK(settings.setDateCustomFormat("%Y/%m/%d %H:%M"));
       const auto fmt = settings.displayFormat();
-      const auto viewCreated = FileEntryRow::columnText(newer, ViewColumn::Created, std::nullopt, {}, true, fmt);
+      const auto viewCreated = FileEntryRow::columnText(newer, FileColumn::Created, std::nullopt, {}, true, fmt);
       const auto propCreated = nythera::files::formatUnixTimestamp(createdSec, fmt);
       TEST_CHECK(viewCreated == propCreated);
 

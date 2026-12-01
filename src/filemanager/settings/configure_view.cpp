@@ -1,12 +1,12 @@
 #include "filemanager/settings/configure_view.h"
 
 #include "filemanager/settings/settings_presentation.h"
+#include "filemanager/standard_toggle.h"
 #include "ui/controls/button.h"
 #include "ui/controls/input.h"
 #include "ui/controls/select.h"
 #include "ui/controls/slider.h"
 #include "ui/controls/stepper.h"
-#include "ui/controls/toggle.h"
 #include "util/string_utils.h"
 
 #include <algorithm>
@@ -94,7 +94,7 @@ namespace filemanager {
       }
 
       std::unique_ptr<Node> toggle(bool value, std::function<void(bool)> change, bool enabled = true) const {
-        return ui::toggle({.checked = value, .enabled = enabled, .scale = ctx.scale, .onChange = std::move(change)});
+        return makeStandardToggle({.checked = value, .enabled = enabled, .onChange = std::move(change)});
       }
 
       std::unique_ptr<Stepper>
@@ -274,17 +274,15 @@ namespace filemanager {
           controls->addChild(ui.moveButton(column, pos > 0 ? pos - 1 : 0, true, pos > 0));
           controls->addChild(ui.moveButton(column, pos + 1, false, pos + 1 < displayed.size()));
         }
-        controls->addChild(
-            ::ui::toggle({
-                .checked = position.has_value(),
-                .enabled = column != ViewColumn::Name,
-                .scale = ctx.scale,
-                .onChange = [edit = target.edit, index](
-                                bool checked
-                            ) { edit([=](TabViewState& next) { next.columns.visible[index] = checked; }); },
-                .configure = [index](Toggle& toggle) { toggle.setTabFocusKey("list-column:" + std::to_string(index)); },
-            })
-        );
+        controls->addChild(makeStandardToggle({
+            .checked = position.has_value(),
+            .enabled = column != ViewColumn::Name,
+            .size = StandardToggleSize::Compact,
+            .onChange = [edit = target.edit, index](
+                            bool checked
+                        ) { edit([=](TabViewState& next) { next.columns.visible[index] = checked; }); },
+            .tabFocusKey = "list-column:" + std::to_string(index),
+        }));
         (void)::ui::makeSettingsRow(
             section,
             {.title = std::string(target.columnLabels[index]),

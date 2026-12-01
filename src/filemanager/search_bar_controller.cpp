@@ -5,10 +5,10 @@
 #include "filemanager/menu_ids.h"
 #include "filemanager/settings/inline_settings_hint.h"
 #include "filemanager/settings/optional_dependencies.h"
+#include "filemanager/standard_toggle.h"
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
 #include "ui/controls/button.h"
-#include "ui/controls/checkbox.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
@@ -31,7 +31,7 @@ namespace filemanager {
 
     enum Choice : std::size_t { SizeOp, SizeFirstUnit, SizeSecondUnit, DateOp, RelativeUnit, TextMode };
     enum Value : std::size_t { SizeFirst, SizeSecond, RelativeAmount, ContentText };
-    enum Check : std::size_t { CaseSensitive, Regex };
+    enum ContentOption : std::size_t { CaseSensitive, Regex };
 
     constexpr float kNumericWidth = 98.0F;
     constexpr float kContentInputMinWidth = 140.0F;
@@ -293,31 +293,21 @@ namespace filemanager {
       label->setColor(colorSpecFromRole(ColorRole::OnSurface));
       return static_cast<Label*>(parent.addChild(std::move(label)));
     };
-    const auto checkbox = [&](Flex& parent, Check field, std::string_view text, std::string_view tooltip,
-                              bool ContentFilter::* member) {
-      auto& group = row(parent, Style::spaceSm);
-      const auto change = [this, member](bool checked) {
-        m_tabs.activeTab().session.searchFilters().content.*member = checked;
-        syncFilters();
-      };
-      auto control = std::make_unique<Checkbox>();
-      ui.checks[field] = control.get();
-      control->setOnChange(change);
-      group.addChild(std::move(control));
-
-      auto label = std::make_unique<Button>();
-      label->setVariant(ButtonVariant::Ghost);
-      label->setText(text);
-      label->setFontSize(Style::fontSizeCaption);
-      label->setContentAlign(ButtonContentAlign::Start);
-      label->setPadding(Style::spaceXs);
-      label->setTooltip(tooltip);
-      label->setOnClick([this, field, change] {
-        const auto& toggle = *m_searchFilterUi.checks[field];
-        if (toggle.enabled())
-          change(!toggle.checked());
+    const auto contentOption = [&](Flex& parent, ContentOption field, std::string_view text, std::string_view tooltip,
+                                   bool ContentFilter::* member) {
+      auto control = makeStandardToggle({
+          .out = &ui.contentOptions[field],
+          .size = StandardToggleSize::Compact,
+          .onChange =
+              [this, member](bool checked) {
+                m_tabs.activeTab().session.searchFilters().content.*member = checked;
+                syncFilters();
+              },
+          .tooltip = tooltip,
       });
-      group.addChild(std::move(label));
+      control->setLabel(text);
+      control->setAnimationManager(&m_animations);
+      parent.addChild(std::move(control));
     };
     const auto choose = [&](Flex& parent, Choice field, float width) {
       auto control = std::make_unique<Button>();
@@ -417,8 +407,10 @@ namespace filemanager {
     ui.options = &options;
     options.setWrap(true);
     choose(options, TextMode, 164.0F);
-    checkbox(options, CaseSensitive, "Case sensitive", "", &ContentFilter::caseSensitive);
-    checkbox(options, Regex, "Regex", "Regular expression", &ContentFilter::regex);
+    auto& caseOption = row(options);
+    caseOption.setPadding(0.0F, Style::spaceSm, 0.0F, 0.0F);
+    contentOption(caseOption, CaseSensitive, "Case sensitive", "", &ContentFilter::caseSensitive);
+    contentOption(options, Regex, "Regex", "Regular expression", &ContentFilter::regex);
     auto submit = std::make_unique<Button>();
     submit->setText("Search");
     submit->setOnClick([this] { submitFilters(); });
@@ -535,9 +527,8 @@ namespace filemanager {
       if (ui.values[index]->value() != values[index])
         ui.values[index]->setValue(values[index]);
     }
-    const std::array checks{draft.content.caseSensitive, draft.content.regex};
-    for (std::size_t index = 0; index < checks.size(); ++index)
-      ui.checks[index]->setChecked(checks[index]);
+    ui.contentOptions[CaseSensitive]->setChecked(draft.content.caseSensitive);
+    ui.contentOptions[Regex]->setChecked(draft.content.regex);
 
     const bool sizeBetween = draft.sizeComparison == SizeComparison::Between;
     show(*ui.values[SizeSecond]->parent(), sizeBetween);
@@ -567,8 +558,8 @@ namespace filemanager {
         hint = "Extended document search unavailable —";
     }
     ui.dependencyHint->setMessage(hint);
-    ui.checks[CaseSensitive]->setEnabled(rg);
-    ui.checks[Regex]->setEnabled(rg);
+    ui.contentOptions[CaseSensitive]->setEnabled(rg);
+    ui.contentOptions[Regex]->setEnabled(rg);
     ui.choices[TextMode]->setEnabled(rg);
     ui.values[ContentText]->setEnabled(rg);
     const bool queryValid = validContentQuery(draft.content.query);

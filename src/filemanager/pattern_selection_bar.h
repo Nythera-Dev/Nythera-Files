@@ -5,7 +5,7 @@
 
 #include <functional>
 
-class Checkbox;
+class StandardToggle;
 class Flex;
 class Input;
 class InputArea;
@@ -40,7 +40,7 @@ namespace filemanager {
     Input* m_input = nullptr;
     Select* m_syntax = nullptr;
     Select* m_mode = nullptr;
-    Checkbox* m_caseSensitive = nullptr;
+    StandardToggle* m_caseSensitive = nullptr;
     float m_height = 0.0F;
     bool m_open = false;
   };

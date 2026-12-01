@@ -1,11 +1,11 @@
 #include "filemanager/settings/configure_view.h"
 #include "filemanager/settings/preference_rows.h"
 #include "filemanager/settings/settings_presentation.h"
+#include "filemanager/standard_toggle.h"
 #include "ui/controls/button.h"
 #include "ui/controls/input.h"
 #include "ui/controls/select.h"
 #include "ui/controls/stepper.h"
-#include "ui/controls/toggle.h"
 
 #include <algorithm>
 #include <chrono>
@@ -84,9 +84,8 @@ namespace filemanager {
           {
               .title = "Automatically save folder views",
               .subtitle = "Remember view changes made while browsing a folder.",
-              .control = ui::toggle({
+              .control = makeStandardToggle({
                   .checked = ctx.settings.autoSaveFolderView(),
-                  .scale = ctx.scale,
                   .onChange =
                       [mutate = ctx.mutate](bool enabled) {
                         mutate([=](FileManagerSettings& settings) { return settings.setAutoSaveFolderView(enabled); });
@@ -161,9 +160,8 @@ namespace filemanager {
         {
             .title = "Include subfolders",
             .subtitle = "Apply this folder’s configured defaults to its descendants.",
-            .control = ui::toggle({
+            .control = makeStandardToggle({
                 .checked = ctx.settings.includeSubfolders(folder.id),
-                .scale = ctx.scale,
                 .onChange =
                     [mutate = ctx.mutate, id = folder.id](bool enabled) {
                       mutate([&](FileManagerSettings& settings) { return settings.setIncludeSubfolders(id, enabled); });

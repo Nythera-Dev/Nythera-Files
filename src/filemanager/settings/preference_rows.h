@@ -2,12 +2,12 @@
 
 #include "filemanager/settings/settings_pages.h"
 #include "filemanager/settings/settings_presentation.h"
+#include "filemanager/standard_toggle.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/input.h"
 #include "ui/controls/select.h"
-#include "ui/controls/toggle.h"
 #include "ui/dialogs/file_dialog.h"
 
 #include <algorithm>
@@ -41,10 +41,9 @@ namespace filemanager {
   ) {
     preferenceRow(
         card, ctx, std::move(title), std::move(subtitle), key,
-        ui::toggle({
+        makeStandardToggle({
             .checked = checked,
             .enabled = enabled,
-            .scale = ctx.scale,
             .onChange = [mutate = ctx.mutate, set](
                             bool value
                         ) { mutate([set, value](FileManagerSettings& settings) { return (settings.*set)(value); }); },

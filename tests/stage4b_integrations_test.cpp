@@ -107,7 +107,7 @@ namespace {
     action.id = "a-new-id";
     TEST_CHECK(shared.setCustomAction(action));
     TEST_CHECK(shared.customAction(action.id) == action);
-    TEST_CHECK(shared.resetKeys(categoryResettableKeys(SettingsCategory::Integrations)));
+    TEST_CHECK(shared.resetKeys(categoryResettableKeys(SettingsCategory::Customisation)));
     TEST_CHECK(shared.customActions().empty());
     TEST_CHECK(!shared.hasPreferenceKey({"files", "custom_actions"}));
   }

@@ -18,6 +18,7 @@
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/separator.h"
 #include "ui/controls/spinner.h"
+#include "ui/controls/standard_toggle.h"
 #include "ui/controls/virtual_grid_view.h"
 #include "ui/dialogs/file_entry_row.h"
 
@@ -1196,6 +1197,10 @@ class FileManagerTestAccess {
       TEST_CHECK(ui.size->y() == ui.date->y() && ui.dates[0]->visible() && ui.dates[1]->visible());
       TEST_CHECK(ui.values[0]->width() >= 80.0F && ui.values[1]->width() == ui.values[0]->width());
       TEST_CHECK(ui.values.back()->width() > 140.0F && labelsAligned());
+      float caseX = 0, regexX = 0, y = 0;
+      Node::absolutePosition(ui.contentOptions[0], caseX, y);
+      Node::absolutePosition(ui.contentOptions[1], regexX, y);
+      TEST_CHECK(regexX - (caseX + ui.contentOptions[0]->width()) == Style::spaceMd);
       TEST_CHECK(ui.choices[0]->x() - ui.sizeCaption->width() == Style::spaceSm);
       TEST_CHECK(ui.separator->x() - (ui.size->x() + ui.size->width()) == Style::spaceLg);
       TEST_CHECK(ui.date->x() - (ui.separator->x() + ui.separator->width()) == Style::spaceLg);
@@ -1211,6 +1216,40 @@ class FileManagerTestAccess {
     TEST_CHECK(firstBound->y() > sizeHeading->y() || secondBound->y() > firstBound->y());
     TEST_CHECK(firstBound->x() + firstBound->width() <= ui.size->width());
     TEST_CHECK(secondBound->x() + secondBound->width() <= ui.size->width());
+
+    ui.backends = {"/fixture/rg", ""};
+    search.syncFilters();
+    InputArea* caseArea = manager.m_dispatcher.firstTabFocusUnder(ui.contentOptions[0]);
+    InputArea* regexArea = manager.m_dispatcher.firstTabFocusUnder(ui.contentOptions[1]);
+    TEST_CHECK(caseArea && caseArea == manager.m_dispatcher.lastTabFocusUnder(ui.contentOptions[0]));
+    TEST_CHECK(regexArea && regexArea == manager.m_dispatcher.lastTabFocusUnder(ui.contentOptions[1]));
+    const auto* caseLabel = dynamic_cast<Label*>(ui.contentOptions[0]->children()[1].get());
+    const auto* regexLabel = dynamic_cast<Label*>(ui.contentOptions[1]->children()[1].get());
+    TEST_CHECK(caseLabel && caseLabel->text() == "Case sensitive");
+    TEST_CHECK(regexLabel && regexLabel->text() == "Regex");
+    TEST_CHECK(!draft.content.caseSensitive && !draft.content.regex);
+    manager.m_dispatcher.setFocus(caseArea);
+    key(manager, XKB_KEY_space);
+    TEST_CHECK(draft.content.caseSensitive && ui.contentOptions[0]->checked());
+    manager.m_dispatcher.setFocus(regexArea);
+    key(manager, XKB_KEY_Return);
+    TEST_CHECK(draft.content.regex && ui.contentOptions[1]->checked());
+    float caseX = 0, caseY = 0;
+    Node::mapToScene(caseLabel, caseLabel->width() * .5F, caseLabel->height() * .5F, caseX, caseY);
+    TEST_CHECK(manager.m_dispatcher.inputAreaAt(caseX, caseY) == caseArea);
+    TEST_CHECK(manager.m_dispatcher.pointerButton(caseX, caseY, BTN_LEFT, true, 1, 1, false));
+    TEST_CHECK(manager.m_dispatcher.pointerButton(caseX, caseY, BTN_LEFT, false, 2, 2, false));
+    TEST_CHECK(!draft.content.caseSensitive && !ui.contentOptions[0]->checked());
+    manager.m_dispatcher.setFocus(regexArea);
+    key(manager, XKB_KEY_space);
+    TEST_CHECK(!draft.content.regex && !ui.contentOptions[1]->checked());
+    TEST_CHECK(!draft.submitted && !session.search().active());
+    ui.backends = {};
+    search.syncFilters();
+    TEST_CHECK(!caseArea->enabled() && !regexArea->enabled());
+    ui.backends = backends;
+    search.syncFilters();
+
     const auto* addressBar = scene->children().front().get();
     float addressX = 0, addressY = 0, searchX = 0, searchY = 0;
     Node::absolutePosition(addressBar, addressX, addressY);

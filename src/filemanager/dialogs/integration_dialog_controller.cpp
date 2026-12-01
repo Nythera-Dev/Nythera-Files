@@ -6,13 +6,13 @@
 #include "filemanager/file_launch_controller.h"
 #include "filemanager/file_manager_settings.h"
 #include "filemanager/property_operations.h"
+#include "filemanager/standard_toggle.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
 #include "ui/controls/scroll_view.h"
-#include "ui/controls/toggle.h"
 #include "ui/style.h"
 
 #include <algorithm>
@@ -241,7 +241,8 @@ namespace filemanager {
                       ui::row(
                           {.out = &view->filter, .align = FlexAlign::Center, .gap = Style::spaceXs},
                           detail("Files overrides only"),
-                          ui::toggle({
+                          makeStandardToggle({
+                              .size = StandardToggleSize::Compact,
                               .onChange = [view, schedule](bool checked) {
                                 view->overridesOnly = checked;
                                 view->page = 0;

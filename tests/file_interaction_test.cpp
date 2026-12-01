@@ -3,7 +3,9 @@
 #include "filemanager/file_creation.h"
 #include "filemanager/file_interaction.h"
 #include "filemanager/file_view_menu.h"
+#include "filemanager/menu_ids.h"
 #include "filemanager/place_metadata.h"
+#include "filemanager/view_columns.h"
 #include "test_isolation.h"
 #include "ui/dialogs/file_artwork.h"
 #include "ui/dialogs/file_entry_appearance.h"
@@ -146,26 +148,63 @@ int main() {
     TEST_CHECK(!filemanager::pointerOutsideRect(10, 10, 10, 10, 40, 20));
     TEST_CHECK(!filemanager::pointerOutsideRect(49, 29, 10, 10, 40, 20));
 
-    const auto verifyContextSortEntry = [](std::vector<ContextMenuControlEntry> entries,
-                                           filemanager::FileMenuContext context) {
+    const auto verifySortMenu = [](const ContextMenuControlEntry& menu, bool search, int selectedField) {
+      using namespace filemanager;
+      using namespace menu_id;
+      TEST_CHECK(menu.id == kSortBySubmenu && menu.label == "Sort By" && menu.hasSubmenu);
+      const auto& entries = menu.submenuEntries;
+      const auto metadataId = [](ViewColumn column) { return kFirstMetadataSort + static_cast<int>(column); };
+
+      std::vector expected{kSortName};
+      if (search)
+        expected.push_back(kSortLocation);
+      expected.insert(expected.end(), {kSortSize, kSortType, kSortModified});
+      if (!search)
+        expected.insert(expected.end(), {kSortCreated, kSortAccessed});
+      expected.push_back(metadataId(ViewColumn::MimeType));
+      for (std::size_t index = 0; index < kMetadataColumnGroups.size(); ++index)
+        expected.push_back(kFirstMetadataSortGroup + static_cast<int>(index));
+      expected.insert(expected.end(), {kSortAscending, kSortDescending, kFoldersFirst, kHiddenLast});
+      TEST_CHECK(std::ranges::equal(entries, expected, {}, &ContextMenuControlEntry::id));
+
+      const auto checkField = [selectedField](const ContextMenuControlEntry& entry) {
+        TEST_CHECK(entry.radio && !entry.checkmark && !entry.hasSubmenu);
+        TEST_CHECK(entry.toggleState == (entry.id == selectedField ? 1 : 0));
+      };
+      const std::size_t mimeIndex = search ? 5 : 6;
+      for (std::size_t index = 0; index <= mimeIndex; ++index)
+        checkField(entries[index]);
+      TEST_CHECK(entries[mimeIndex].label == "MIME Type");
+      for (std::size_t index = 0; index < kMetadataColumnGroups.size(); ++index) {
+        const auto& group = kMetadataColumnGroups[index];
+        const auto& submenu = entries[mimeIndex + 1 + index];
+        TEST_CHECK(submenu.label == group.label && submenu.hasSubmenu && !submenu.radio && !submenu.checkmark);
+        const auto first = viewColumnIndex(group.first);
+        TEST_CHECK(submenu.submenuEntries.size() == viewColumnIndex(group.last) - first + 1);
+        for (std::size_t member = 0; member < submenu.submenuEntries.size(); ++member) {
+          const auto column = kViewColumns[first + member];
+          const auto& field = submenu.submenuEntries[member];
+          TEST_CHECK(field.id == metadataId(column) && field.label == kViewColumnLabels[first + member]);
+          checkField(field);
+        }
+      }
+      const auto order = entries.size() - 4;
+      TEST_CHECK(entries[order].radio && entries[order].toggleState == 0);
+      TEST_CHECK(entries[order + 1].radio && entries[order + 1].toggleState == 1);
+      TEST_CHECK(entries[order + 2].checkmark && entries[order + 2].toggleState == 0);
+      TEST_CHECK(entries[order + 3].checkmark && entries[order + 3].toggleState == 1);
+    };
+    const auto verifyContextSortEntry = [&](std::vector<ContextMenuControlEntry> entries,
+                                            filemanager::FileMenuContext context) {
+      using namespace filemanager::menu_id;
       filemanager::appendFileMenuEntries(
           entries, context, true, false, FileDialogSortField::Name, FileDialogSortOrder::Descending, false, true
       );
-      TEST_CHECK(entries.back().id == 100 && entries.back().hasSubmenu);
-      TEST_CHECK(std::ranges::count(entries, 100, &ContextMenuControlEntry::id) == 1);
+      TEST_CHECK(std::ranges::count(entries, kSortBySubmenu, &ContextMenuControlEntry::id) == 1);
       const bool hasViewActions = context == filemanager::FileMenuContext::Empty;
-      TEST_CHECK((std::ranges::find(entries, 14, &ContextMenuControlEntry::id) != entries.end()) == hasViewActions);
-      TEST_CHECK((std::ranges::find(entries, 50, &ContextMenuControlEntry::id) != entries.end()) == hasViewActions);
-      const auto& sortEntries = entries.back().submenuEntries;
-      TEST_CHECK(sortEntries.size() == 10);
-      const auto control = [&sortEntries](int id) -> const ContextMenuControlEntry& {
-        const auto found = std::ranges::find(sortEntries, id, &ContextMenuControlEntry::id);
-        TEST_CHECK(found != sortEntries.end());
-        return *found;
-      };
-      TEST_CHECK(control(53).toggleState == 1);
-      TEST_CHECK(control(62).toggleState == 1);
-      TEST_CHECK(control(52).toggleState == 1);
+      TEST_CHECK(std::ranges::contains(entries, kToggleViewMode, &ContextMenuControlEntry::id) == hasViewActions);
+      TEST_CHECK(std::ranges::contains(entries, kShowHidden, &ContextMenuControlEntry::id) == hasViewActions);
+      verifySortMenu(entries.back(), false, kSortName);
     };
     verifyContextSortEntry({{.id = 10, .label = "Open"}}, filemanager::FileMenuContext::File);
     verifyContextSortEntry({{.id = 10, .label = "Open folder"}}, filemanager::FileMenuContext::Folder);
@@ -174,6 +213,13 @@ int main() {
     const auto sortMenuEntry =
         filemanager::fileSortByMenuEntry(FileDialogSortField::Name, FileDialogSortOrder::Ascending, false, false);
     TEST_CHECK(sortMenuEntry.actionGlyph == "arrows-sort");
+    constexpr auto title = filemanager::ViewColumn::Title;
+    verifySortMenu(
+        filemanager::fileSortByMenuEntry(
+            filemanager::viewSortField(title), FileDialogSortOrder::Descending, false, true, true
+        ),
+        true, filemanager::menu_id::kFirstMetadataSort + static_cast<int>(title)
+    );
     std::vector<ContextMenuControlEntry> toolbarEntries;
     filemanager::appendFileMenuEntries(
         toolbarEntries, filemanager::FileMenuContext::Toolbar, true, false, FileDialogSortField::Name,

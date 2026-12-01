@@ -2,11 +2,11 @@
 
 #include "filemanager/dialogs/modal_dialog_host.h"
 #include "filemanager/file_manager_settings.h"
+#include "filemanager/standard_toggle.h"
 #include "ui/builders.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
-#include "ui/controls/toggle.h"
 
 #include <array>
 #include <glib.h>
@@ -45,7 +45,7 @@ namespace filemanager {
 
     struct Editor {
       std::array<Input*, textFields.size()> inputs{};
-      std::array<Toggle*, toggleFields.size()> toggles{};
+      std::array<StandardToggle*, toggleFields.size()> toggles{};
       Label* error = nullptr;
     };
   } // namespace
@@ -96,7 +96,11 @@ namespace filemanager {
                       row->addChild(
                           ui::row(
                               {.align = FlexAlign::Center, .gap = Style::spaceXs},
-                              ui::toggle({.out = &editor->toggles[i], .checked = initial.*field.member}),
+                              makeStandardToggle(
+                                  {.out = &editor->toggles[i],
+                                   .checked = initial.*field.member,
+                                   .size = StandardToggleSize::Compact}
+                              ),
                               ui::label({.text = field.label, .fontSize = Style::fontSizeCaption})
                           )
                       );

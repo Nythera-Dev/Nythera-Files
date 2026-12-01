@@ -160,7 +160,7 @@ namespace {
 
     TEST_CHECK(other.saveContextMenuLayout(Menu::Folder, context_menus::defaults(Menu::Folder, {})));
     TEST_CHECK(!other.hasPreferenceKey({"files", context_menus::info(Menu::Folder).key}));
-    TEST_CHECK(other.resetKeys(categoryResettableKeys(SettingsCategory::Integrations)));
+    TEST_CHECK(other.resetKeys(categoryResettableKeys(SettingsCategory::Customisation)));
     for (const auto& menu : context_menus::menuInfos)
       TEST_CHECK(other.contextMenuLayout(menu.menu).empty());
     TEST_CHECK(other.saveContextMenuLayout(Menu::Tab, {{"tab_new", false}}));
