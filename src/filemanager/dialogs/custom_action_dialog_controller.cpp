@@ -93,17 +93,12 @@ namespace filemanager {
                     auto row = ui::row({.align = FlexAlign::Center, .gap = Style::spaceMd});
                     for (std::size_t i = first; i < first + 3; ++i) {
                       const auto& field = toggleFields[i];
-                      row->addChild(
-                          ui::row(
-                              {.align = FlexAlign::Center, .gap = Style::spaceXs},
-                              makeStandardToggle(
-                                  {.out = &editor->toggles[i],
-                                   .checked = initial.*field.member,
-                                   .size = StandardToggleSize::Compact}
-                              ),
-                              ui::label({.text = field.label, .fontSize = Style::fontSizeCaption})
-                          )
-                      );
+                      row->addChild(makeStandardToggle({
+                          .out = &editor->toggles[i],
+                          .checked = initial.*field.member,
+                          .size = StandardToggleSize::Compact,
+                          .label = field.label,
+                      }));
                     }
                     root.addChild(std::move(row));
                   }

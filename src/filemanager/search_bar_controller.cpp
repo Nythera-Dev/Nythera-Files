@@ -298,6 +298,7 @@ namespace filemanager {
       auto control = makeStandardToggle({
           .out = &ui.contentOptions[field],
           .size = StandardToggleSize::Compact,
+          .label = text,
           .onChange =
               [this, member](bool checked) {
                 m_tabs.activeTab().session.searchFilters().content.*member = checked;
@@ -305,7 +306,6 @@ namespace filemanager {
               },
           .tooltip = tooltip,
       });
-      control->setLabel(text);
       control->setAnimationManager(&m_animations);
       parent.addChild(std::move(control));
     };

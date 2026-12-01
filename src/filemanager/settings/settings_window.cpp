@@ -150,7 +150,7 @@ namespace filemanager {
       }
     });
     m_input.setFocusChangeCallback([this](InputArea*, InputArea* next) {
-      if (next != nullptr && m_contentScroll != nullptr) {
+      if (next != nullptr) {
         if (auto* scroll = findEnclosingScrollView(next))
           scrollNodeIntoScrollView(*scroll, nullptr, *next, Style::spaceSm);
       }
@@ -207,6 +207,7 @@ namespace filemanager {
       m_dropdown->closeSelectDropdown();
     m_dropdown.reset();
     m_input.setTextInputContext(nullptr, nullptr);
+    m_input.pointerLeave();
     m_input.setSceneRoot(nullptr);
     m_background = nullptr;
     m_sidebar = nullptr;
@@ -715,29 +716,23 @@ namespace filemanager {
             .flexGrow = 1.0F,
         })
     );
-    headerRow->addChild(
-        ui::row(
-            {.out = &m_modifiedFilter, .align = FlexAlign::Center, .gap = Style::spaceXs * scale},
-            ui::label({
-                .text = "Modified",
-                .fontSize = Style::fontSizeBody * scale,
-                .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-            }),
-            makeStandardToggle({
-                .checked = m_modifiedOnly,
-                .size = StandardToggleSize::Compact,
-                .onChange =
-                    [this](bool checked) {
-                      m_modifiedOnly = checked;
-                      m_confirmingPageReset = false;
-                      m_confirmingGlobalReset = false;
-                      m_contentScrollState.offset = 0.0F;
-                      requestRebuild();
-                    },
-                .tabFocusKey = "preferences:modified-only",
-            })
-        )
-    );
+    auto modifiedFilter = makeStandardToggle({
+        .checked = m_modifiedOnly,
+        .size = StandardToggleSize::Compact,
+        .label = "Modified",
+        .onChange =
+            [this](bool checked) {
+              m_modifiedOnly = checked;
+              m_confirmingPageReset = false;
+              m_confirmingGlobalReset = false;
+              m_contentScrollState.offset = 0.0F;
+              requestRebuild();
+            },
+        .tabFocusKey = "preferences:modified-only",
+        .tooltip = "Show modified settings only.",
+    });
+    m_modifiedFilter = modifiedFilter.get();
+    headerRow->addChild(std::move(modifiedFilter));
     if (currentPageHasOverrides()) {
       headerRow->addChild(
           ui::button({
@@ -807,7 +802,6 @@ namespace filemanager {
     );
 
     auto contentScroll = ui::scrollView({
-        .out = &m_contentScroll,
         .state = &m_contentScrollState,
         .contentScale = scale,
         .scrollbarVisible = true,
@@ -878,17 +872,25 @@ namespace filemanager {
         if (card != nullptr && body != nullptr && body->children().empty())
           pageBody->removeChild(card);
       }
-      if (pageBody->children().empty())
-        pageBody->addChild(
-            ui::label({
-                .text = "No modified preferences on this page.",
-                .fontSize = Style::fontSizeBody * scale,
-                .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-            })
-        );
+    }
+    if (m_modifiedOnly && pageBody->children().empty()) {
+      contentCol->addChild(
+          ui::column(
+              {.align = FlexAlign::Stretch, .justify = FlexJustify::Center, .flexGrow = 1.0F},
+              ui::label({
+                  .text = "No settings have been modified in this category.",
+                  .fontSize = Style::fontSizeHeader * scale,
+                  .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                  .maxLines = 0,
+                  .textAlign = TextAlign::Center,
+              })
+          )
+      );
+    } else {
+      m_contentScroll = contentScroll.get();
+      contentCol->addChild(std::move(contentScroll));
     }
 
-    contentCol->addChild(std::move(contentScroll));
     root->addChild(std::move(contentCol));
 
     addResizeEdges(*root);
@@ -948,6 +950,8 @@ namespace filemanager {
       return false;
     const float x = static_cast<float>(event.sx);
     const float y = static_cast<float>(event.sy);
+    if (event.type == PointerEvent::Type::Enter || event.type == PointerEvent::Type::Motion)
+      TooltipManager::instance().setPointerPosition(x, y);
     switch (event.type) {
     case PointerEvent::Type::Enter:
       m_input.pointerEnter(x, y, event.serial);

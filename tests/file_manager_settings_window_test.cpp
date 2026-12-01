@@ -25,6 +25,7 @@
 #include "ui/controls/slider.h"
 #include "ui/controls/standard_toggle.h"
 #include "ui/controls/stepper.h"
+#include "ui/style.h"
 #include "wayland/wayland_connection.h"
 
 #include <algorithm>
@@ -495,6 +496,21 @@ public:
       collectNodes(window.m_contentScroll, labels);
       return std::ranges::any_of(labels, [text](const Label* label) { return label->text() == text; });
     };
+    const auto checkEmptyState = [&] {
+      TEST_CHECK(window.m_contentScroll == nullptr);
+      std::vector<const Label*> labels;
+      collectNodes(window.m_root.get(), labels);
+      const auto message = std::ranges::find_if(labels, [](const Label* label) {
+        return label->text() == "No settings have been modified in this category.";
+      });
+      TEST_CHECK(message != labels.end());
+      const Label& label = **message;
+      const Node& body = *label.parent();
+      TEST_CHECK(label.fontSize() > Style::fontSizeBody);
+      TEST_CHECK(label.textAlign() == TextAlign::Center);
+      TEST_CHECK(std::abs(label.width() - body.width()) < 1.0F);
+      TEST_CHECK(std::abs(label.y() + label.height() * .5F - body.height() * .5F) < 1.0F);
+    };
     const auto toggleFilter = [&] {
       std::vector<const InputArea*> inputs;
       collectNodes(window.m_modifiedFilter, inputs);
@@ -511,6 +527,14 @@ public:
     TEST_CHECK(!window.m_modifiedOnly);
     const auto* filter = window.m_input.firstTabFocusUnder(window.m_modifiedFilter);
     TEST_CHECK(filter && filter->tabFocusKey() == "preferences:modified-only");
+    const auto tooltip = filter->tooltipContent();
+    const auto* tooltipText = std::get_if<std::string>(&tooltip);
+    TEST_CHECK(tooltipText && *tooltipText == "Show modified settings only.");
+    std::vector<const Label*> filterLabels;
+    collectNodes(window.m_modifiedFilter, filterLabels);
+    TEST_CHECK(filterLabels.size() == 1 && filterLabels.front()->text() == "Modified");
+    const auto* switchVisual = window.m_modifiedFilter->children()[1].get();
+    TEST_CHECK(filterLabels.front()->x() + filterLabels.front()->width() < switchVisual->x());
     float filterX = 0.0F;
     float filterY = 0.0F;
     Node::mapToScene(filter, filter->width() * .5F, filter->height() * .5F, filterX, filterY);
@@ -527,7 +551,7 @@ public:
     for (const auto& page : kSettingsCategories) {
       window.selectCategory(page.category);
       rebuild();
-      TEST_CHECK(labelVisible("No modified preferences on this page."));
+      checkEmptyState();
     }
 
     window.selectCategory(SettingsCategory::General);
@@ -556,7 +580,7 @@ public:
     window.resetCurrentPage();
     window.resetCurrentPage();
     rebuild();
-    TEST_CHECK(labelVisible("No modified preferences on this page."));
+    checkEmptyState();
 
     const auto folder = env.work().string();
     TEST_CHECK(window.mutatePreferences([&](FileManagerSettings& value) {
@@ -588,7 +612,7 @@ public:
     TEST_CHECK(settings.loadDirectoryView(folder) == settings.loadDirectoryView());
     window.onPreferencesReloaded();
     rebuild();
-    TEST_CHECK(labelVisible("No modified preferences on this page."));
+    checkEmptyState();
 
     window.selectCategory(SettingsCategory::Search);
     TEST_CHECK(window.mutateSearchPreferences([&](FileManagerSettings& value) {
@@ -601,7 +625,7 @@ public:
       return value.saveSearchExclusions({});
     }));
     rebuild();
-    TEST_CHECK(labelVisible("No modified preferences on this page."));
+    checkEmptyState();
     toggleFilter();
     TEST_CHECK(!window.m_modifiedOnly);
     TEST_CHECK(labelVisible("Custom Search Scopes"));

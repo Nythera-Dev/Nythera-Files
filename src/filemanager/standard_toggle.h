@@ -15,6 +15,7 @@ namespace filemanager {
     bool checked = false;
     bool enabled = true;
     StandardToggleSize size = StandardToggleSize::Standard;
+    std::string_view label{};
     std::function<void(bool)> onChange = nullptr;
     std::string tabFocusKey{};
     std::string_view tooltip{};
@@ -22,6 +23,9 @@ namespace filemanager {
 
   inline std::unique_ptr<StandardToggle> makeStandardToggle(StandardToggleProps props) {
     auto control = std::make_unique<StandardToggle>(StandardToggleVariant::Horizontal, props.size);
+    if (!props.label.empty()) {
+      control->setLabel(props.label);
+    }
     control->setCheckedImmediate(props.checked);
     control->setEnabled(props.enabled);
     control->setOnChange(std::move(props.onChange));

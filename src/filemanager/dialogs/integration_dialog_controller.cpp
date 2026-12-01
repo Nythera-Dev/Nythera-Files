@@ -97,7 +97,7 @@ namespace filemanager {
     bool overridesOnly = false;
     bool refreshPending = false;
     Input* search = nullptr;
-    Flex* filter = nullptr;
+    StandardToggle* filter = nullptr;
     Button* back = nullptr;
     Button* previous = nullptr;
     Button* next = nullptr;
@@ -237,20 +237,16 @@ namespace filemanager {
                           },
                       })
                   );
-                  searchBar->addChild(
-                      ui::row(
-                          {.out = &view->filter, .align = FlexAlign::Center, .gap = Style::spaceXs},
-                          detail("Files overrides only"),
-                          makeStandardToggle({
-                              .size = StandardToggleSize::Compact,
-                              .onChange = [view, schedule](bool checked) {
-                                view->overridesOnly = checked;
-                                view->page = 0;
-                                schedule();
-                              },
-                          })
-                      )
-                  );
+                  searchBar->addChild(makeStandardToggle({
+                      .out = &view->filter,
+                      .size = StandardToggleSize::Compact,
+                      .label = "Files overrides only",
+                      .onChange = [view, schedule](bool checked) {
+                        view->overridesOnly = checked;
+                        view->page = 0;
+                        schedule();
+                      },
+                  }));
                   root.addChild(std::move(searchBar));
 
                   auto scroll = std::make_unique<ScrollView>();
