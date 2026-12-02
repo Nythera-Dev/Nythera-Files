@@ -105,7 +105,7 @@ namespace {
 
     auto before = resolve(custom);
     auto inPlace = before;
-    inPlace.gridMode = true;
+    inPlace.setMode(filemanager::BrowseViewMode::Column);
     inPlace.gridScale = 1.45F;
     TEST_CHECK(settings.setAutoSaveFolderView(false));
     {
@@ -120,6 +120,14 @@ namespace {
     TEST_CHECK(!settings.preferences()["files"]["auto_save_folder_view"]);
     TEST_CHECK(runtime.saveFolderView(custom / ".", settings.directoryViewPatch(inPlace, before)));
     TEST_CHECK(resolve(custom) == inPlace && resolve(custom / "child") == before);
+    filemanager::FilesRuntimeState reopenedState(state);
+    const auto remembered = reopenedState.loadFolderView(custom);
+    TEST_CHECK(remembered["view_mode"].value_or<std::string>("") == "column");
+    const auto legacy = toml::parse("[files]\nview_mode = 'column'\n[files.folder_views.home]\ngrid_view = true");
+    TEST_CHECK(
+        FileManagerSettings::resolveDirectoryView(legacy, env.home()).mode() == filemanager::BrowseViewMode::Grid
+    );
+    TEST_CHECK(FileManagerSettings::resolveDirectoryView(legacy, custom).mode() == filemanager::BrowseViewMode::Column);
     TEST_CHECK(!settings.preferences()["files"]["folder_views"][custom.string()]);
     TEST_CHECK(!std::ranges::contains(settings.folderViewOverrides(), custom.string()));
     TEST_CHECK(fs::exists(state));
@@ -194,6 +202,8 @@ namespace {
 
     TEST_CHECK(settings.saveDirectoryView(custom.string(), inPlace, filemanager::TabViewState{}));
     TEST_CHECK(settings.setAutoSaveFolderView(false));
+    TEST_CHECK(resolve(custom).mode() == filemanager::BrowseViewMode::Column);
+    TEST_CHECK(resolve(custom / "child").mode() == filemanager::BrowseViewMode::List);
     const auto globalKeys = filemanager::allResettablePreferenceKeys();
     TEST_CHECK(settings.resetKeys(globalKeys));
     TEST_CHECK(settings.folderViewOverrides().empty() && settings.showApplicationMenuBar());

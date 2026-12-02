@@ -18,8 +18,11 @@ namespace filemanager {
   inline constexpr TabId kInvalidTabId = 0;
   inline constexpr ColorRole kAdminWarningColorRole = ColorRole::Error;
 
+  enum class BrowseViewMode : std::uint8_t { List, Grid, Column };
+
   struct TabViewState {
     bool gridMode = false;
+    bool columnMode = false;
     bool showHidden = false;
     bool foldersFirst = true;
     bool hiddenLast = true;
@@ -31,12 +34,19 @@ namespace filemanager {
     ViewColumns widths;
     float sidePadding = Style::spaceSm;
 
+    [[nodiscard]] BrowseViewMode mode() const {
+      return columnMode ? BrowseViewMode::Column : gridMode ? BrowseViewMode::Grid : BrowseViewMode::List;
+    }
+    void setMode(BrowseViewMode mode) {
+      gridMode = mode == BrowseViewMode::Grid;
+      columnMode = mode == BrowseViewMode::Column;
+    }
+
     [[nodiscard]] float scale() const { return gridMode ? gridScale : viewScale; }
   };
 
   // Shared by configuration, live updates and Configure View.
   inline void visitDirectoryViewFields(auto&& visit) {
-    visit("grid_view", &TabViewState::gridMode);
     visit("show_hidden", &TabViewState::showHidden);
     visit("folders_first", &TabViewState::foldersFirst);
     visit("hidden_last", &TabViewState::hiddenLast);
@@ -71,7 +81,7 @@ namespace filemanager {
   inline bool sameViewField(const auto& a, const auto& b) { return a == b; }
 
   inline bool operator==(const TabViewState& a, const TabViewState& b) {
-    bool same = true;
+    bool same = a.mode() == b.mode();
     visitDirectoryViewFields([&](auto, auto member) { same = same && sameViewField(a.*member, b.*member); });
     return same;
   }

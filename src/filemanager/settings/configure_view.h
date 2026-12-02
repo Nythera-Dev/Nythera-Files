@@ -11,6 +11,7 @@ namespace filemanager {
     std::span<const ViewColumn> availableColumns = kViewColumns;
     bool inherited = false;
     bool includeShowHidden = true;
+    bool includeColumnView = true;
     bool extraViewModified = false;
     std::function<nythera::config::ConfigKeyPath(std::string_view)> keyPath;
     std::function<void(std::function<void(TabViewState&)>)> edit;

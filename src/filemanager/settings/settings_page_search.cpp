@@ -339,6 +339,7 @@ namespace filemanager {
             .columnLabels = kSearchViewColumnLabels,
             .availableColumns = searchColumns,
             .includeShowHidden = false,
+            .includeColumnView = false,
             .extraViewModified = ctx.settings.hasPreferenceKey({"files", "search_thumbnail_policy"}),
             .keyPath = [](std::string_view key) { return FileManagerSettings::searchViewKey(key); },
             .edit =

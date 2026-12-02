@@ -117,6 +117,7 @@ _nythera_files_sources = files(
   'src/filemanager/file_manager_quick_look.cpp',
   'src/filemanager/file_manager_settings.cpp',
   'src/filemanager/file_manager_split.cpp',
+  'src/filemanager/folder_columns.cpp',
   'src/filemanager/application_shortcuts.cpp',
   'src/filemanager/custom_actions.cpp',
   'src/filemanager/context_menu_layout.cpp',

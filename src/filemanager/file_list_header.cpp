@@ -29,8 +29,21 @@ namespace filemanager {
     constexpr float kResizeMarkerIdleOpacity = 0.58F;
     constexpr float kDraggedColumnBorderOpacity = 0.7F;
     constexpr float kResizeMarkerHoveredOpacity = 0.82F;
+    constexpr float kColumnMarkerWidth = 2.0F;
+    constexpr float kColumnMarkerHeight = 20.0F;
 
   } // namespace
+
+  std::unique_ptr<Separator> makeColumnMarker(ColorSpec color) {
+    auto node = std::make_unique<Separator>();
+    node->setHitTestVisible(false);
+    node->setOrientation(SeparatorOrientation::VerticalRule);
+    node->setThickness(kColumnMarkerWidth);
+    node->setGradientEdges(true);
+    node->setColor(color);
+    node->setSize(kColumnMarkerWidth, kColumnMarkerHeight);
+    return node;
+  }
 
   FileListHeaderController::FileListHeaderController(
       FileManagerSettings& settings, WaylandConnection& wayland, InputDispatcher& dispatcher, Callbacks callbacks
@@ -38,8 +51,8 @@ namespace filemanager {
       : m_settings(settings), m_wayland(wayland), m_dispatcher(dispatcher), m_callbacks(std::move(callbacks)) {}
 
   void FileListHeaderController::loadInitialState() {
-    const auto viewSettings = m_settings.loadFileView();
-    m_gridMode = viewSettings.gridMode;
+    const auto viewSettings = m_settings.loadDirectoryView();
+    m_mode = viewSettings.mode();
     m_sortField = viewSettings.sortField;
     m_sortOrder = viewSettings.sortOrder;
     m_settings.loadListColumnWidths(m_preferredColumns, m_searchView);
@@ -50,9 +63,9 @@ namespace filemanager {
   std::unique_ptr<Flex> FileListHeaderController::buildHeader() {
     auto fileHeader = std::make_unique<Flex>();
     m_header = fileHeader.get();
-    fileHeader->setVisible(!m_gridMode);
-    fileHeader->setParticipatesInLayout(!m_gridMode);
-    fileHeader->setExcludeSubtreeFromTabOrder(m_gridMode);
+    fileHeader->setVisible(m_mode == BrowseViewMode::List);
+    fileHeader->setParticipatesInLayout(m_mode == BrowseViewMode::List);
+    fileHeader->setExcludeSubtreeFromTabOrder(m_mode != BrowseViewMode::List);
     fileHeader->setMinHeight(kFileListHeaderHeight);
     auto viewport = std::make_unique<Flex>();
     viewport->setParticipatesInLayout(false);
@@ -97,24 +110,18 @@ namespace filemanager {
       header->setMaxWidth(listColumnWidth(column, m_listColumns[column]));
       m_strip->addChild(std::move(header));
     }
-    const auto makeColumnMarker = [](ColorSpec color) {
-      auto node = std::make_unique<Separator>();
+    const auto makeHeaderMarker = [](ColorSpec color) {
+      auto node = makeColumnMarker(color);
       node->setParticipatesInLayout(false);
-      node->setHitTestVisible(false);
       node->setZIndex(1);
-      node->setOrientation(SeparatorOrientation::VerticalRule);
-      node->setThickness(2.0F);
-      node->setGradientEdges(true);
-      node->setColor(color);
-      node->setSize(2.0F, 20.0F);
       return node;
     };
     for (auto& marker : m_markers) {
-      auto node = makeColumnMarker(colorSpecFromRole(ColorRole::Primary, kResizeMarkerIdleOpacity));
+      auto node = makeHeaderMarker(colorSpecFromRole(ColorRole::Primary, kResizeMarkerIdleOpacity));
       marker = node.get();
       m_strip->addChild(std::move(node));
     }
-    auto dropMarker = makeColumnMarker(colorSpecFromRole(ColorRole::Primary));
+    auto dropMarker = makeHeaderMarker(colorSpecFromRole(ColorRole::Primary));
     m_dropMarker = dropMarker.get();
     dropMarker->setZIndex(2);
     dropMarker->setVisible(false);
@@ -176,7 +183,7 @@ namespace filemanager {
 
   void FileListHeaderController::applyTabViewState(const TabViewState& state, bool search) {
     cancelGesture();
-    m_gridMode = state.gridMode;
+    m_mode = state.mode();
     m_sortField = state.sortField;
     m_sortOrder = state.sortOrder;
     m_viewScale = state.scale();
@@ -256,12 +263,12 @@ namespace filemanager {
     m_directoryGridScale = grid;
   }
 
-  void FileListHeaderController::setGridMode(bool gridMode) {
-    if (m_gridMode == gridMode)
+  void FileListHeaderController::setViewMode(BrowseViewMode mode) {
+    if (m_mode == mode)
       return;
     cancelGesture();
-    m_gridMode = gridMode;
-    m_viewScale = gridMode ? m_directoryGridScale : m_directoryListScale;
+    m_mode = mode;
+    m_viewScale = gridMode() ? m_directoryGridScale : m_directoryListScale;
     m_pendingFit.clear();
     m_dividerClick.reset();
     if (m_callbacks.onViewStateChanged)
@@ -278,7 +285,7 @@ namespace filemanager {
     if (scale == m_viewScale)
       return;
     m_viewScale = scale;
-    if (m_gridMode) {
+    if (gridMode()) {
       m_directoryGridScale = scale;
     } else {
       m_directoryListScale = scale;
@@ -293,7 +300,7 @@ namespace filemanager {
     if (!m_header)
       return;
     cancelGesture();
-    const bool showHeader = !m_gridMode;
+    const bool showHeader = m_mode == BrowseViewMode::List;
     m_header->setVisible(showHeader);
     m_header->setParticipatesInLayout(showHeader);
     m_header->setExcludeSubtreeFromTabOrder(!showHeader);
@@ -301,8 +308,9 @@ namespace filemanager {
       m_horizontalTrack->setVisible(false);
       m_horizontalTrack->setParticipatesInLayout(false);
     }
-    m_visibleColumns = m_gridMode ? std::vector<ViewColumn>(kDefaultViewColumns.begin(), kDefaultViewColumns.end())
-                                  : m_columnLayout.displayed();
+    m_visibleColumns = m_mode != BrowseViewMode::List
+        ? std::vector<ViewColumn>(kDefaultViewColumns.begin(), kDefaultViewColumns.end())
+        : m_columnLayout.displayed();
     for (auto column : kViewColumns) {
       const auto index = viewColumnIndex(column);
       const bool visible = showHeader && std::ranges::contains(m_visibleColumns, column);
@@ -349,7 +357,7 @@ namespace filemanager {
 
   std::optional<ViewColumn> FileListHeaderController::columnAt(float x) const {
     const float local = x - stripOrigin();
-    if (m_gridMode || local < 0 || local >= availableWidth())
+    if (m_mode != BrowseViewMode::List || local < 0 || local >= availableWidth())
       return std::nullopt;
     for (auto column : m_visibleColumns) {
       const auto bounds =
@@ -371,18 +379,18 @@ namespace filemanager {
   }
 
   bool FileListHeaderController::scrollHorizontally(float delta) {
-    if (m_gridMode || contentWidth() <= availableWidth())
+    if (m_mode != BrowseViewMode::List || contentWidth() <= availableWidth())
       return false;
     setScrollOffset(m_scrollOffset + delta);
     return true;
   }
 
   bool FileListHeaderController::headerAt(float x, float y) const {
-    return m_header && !m_gridMode && m_header->containsScenePoint(x, y);
+    return m_header && m_mode == BrowseViewMode::List && m_header->containsScenePoint(x, y);
   }
 
   void FileListHeaderController::revealColumn(ViewColumn column) {
-    if (m_gridMode || !std::ranges::contains(m_visibleColumns, column))
+    if (m_mode != BrowseViewMode::List || !std::ranges::contains(m_visibleColumns, column))
       return;
     const auto bounds =
         listColumnBounds(column, m_listColumns, m_visibleColumns, Style::spaceSm, m_scrollOffset, m_sidePadding);
@@ -391,7 +399,7 @@ namespace filemanager {
   }
 
   bool FileListHeaderController::applyColumnWidths() {
-    if (!m_header || m_gridMode || m_visibleColumns.empty())
+    if (!m_header || m_mode != BrowseViewMode::List || m_visibleColumns.empty())
       return false;
     float leftGutter = 0.0F;
     float viewportWidth = m_header->width();
@@ -432,7 +440,7 @@ namespace filemanager {
   }
 
   void FileListHeaderController::arrangeAfterWidthChange(Renderer& renderer) {
-    if (!m_header || m_gridMode)
+    if (!m_header || m_mode != BrowseViewMode::List)
       return;
     m_viewport->setSize(m_viewportWidth, m_header->height());
     m_viewport->setPosition(std::max(0.0F, m_leftGutter), 0.0F);
@@ -455,13 +463,15 @@ namespace filemanager {
   }
 
   void FileListHeaderController::positionColumnMarkers() {
-    if (!m_header || m_gridMode)
+    if (!m_header || m_mode != BrowseViewMode::List)
       return;
     for (const auto column : m_visibleColumns) {
       const auto bounds =
           listColumnBounds(column, m_listColumns, m_visibleColumns, Style::spaceSm, 0.0F, m_sidePadding);
       const auto edge = bounds.right + (column == m_visibleColumns.back() ? 0.0F : Style::spaceSm * 0.5F);
-      m_markers[viewColumnIndex(column)]->setPosition(edge - 1.0F, (m_header->height() - 20.0F) * 0.5F);
+      m_markers[viewColumnIndex(column)]->setPosition(
+          edge - kColumnMarkerWidth * 0.5F, (m_header->height() - kColumnMarkerHeight) * 0.5F
+      );
     }
   }
 
@@ -485,7 +495,7 @@ namespace filemanager {
   }
 
   void FileListHeaderController::requestFit(std::optional<ViewColumn> column) {
-    if (m_gridMode)
+    if (m_mode != BrowseViewMode::List)
       return;
     m_pendingFit = column ? std::vector<ViewColumn>{*column} : m_visibleColumns;
     if (m_callbacks.onRequestLayout)
@@ -493,7 +503,7 @@ namespace filemanager {
   }
 
   void FileListHeaderController::applyPendingFit(Renderer& renderer) {
-    if (m_pendingFit.empty() || m_gridMode || !m_callbacks.measureColumn)
+    if (m_pendingFit.empty() || m_mode != BrowseViewMode::List || !m_callbacks.measureColumn)
       return;
     const auto columns = std::exchange(m_pendingFit, {});
     if (std::ranges::contains(columns, ViewColumn::Name) && m_preferredColumns[ViewColumn::Name] == 0.0F)
@@ -511,7 +521,7 @@ namespace filemanager {
   }
 
   void FileListHeaderController::layoutVisibleMarkers(Renderer& renderer) {
-    if (!m_header || m_gridMode)
+    if (!m_header || m_mode != BrowseViewMode::List)
       return;
     // Markers are positioned overlays: keep them out of Flex sizing, but still
     // lay out each Separator's internal gradient rectangles explicitly.
@@ -550,7 +560,7 @@ namespace filemanager {
   }
 
   bool FileListHeaderController::handlePointer(const PointerEvent& event, float x, float y) {
-    if (m_gridMode
+    if (m_mode != BrowseViewMode::List
         || !m_header
         || m_visibleColumns.empty()
         || (m_callbacks.canHandlePointer && !m_callbacks.canHandlePointer()))

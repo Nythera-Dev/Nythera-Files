@@ -769,6 +769,14 @@ list_column_widths = "0,110,150,144,152,152"
     directoryViewRoundTrip("list_view_scale", &TabViewState::viewScale, 1.15F);
     directoryViewRoundTrip("grid_view_scale", &TabViewState::gridScale, 1.45F);
     directoryViewRoundTrip("list_side_padding", &TabViewState::sidePadding, 16.0F);
+    auto columnDefault = settings.loadDirectoryView();
+    columnDefault.setMode(BrowseViewMode::Column);
+    TEST_CHECK(settings.saveDirectoryView({}, columnDefault, settings.loadDirectoryView()));
+    TEST_CHECK(reopened.reload());
+    TEST_CHECK(reopened.loadDirectoryView().mode() == BrowseViewMode::Column);
+    checkReset({"files", "view_mode"});
+    TEST_CHECK(reopened.loadDirectoryView().mode() == BrowseViewMode::List);
+
     const auto inherited = settings.loadDirectoryView();
     auto homeView = inherited;
     homeView.gridMode = !inherited.gridMode;

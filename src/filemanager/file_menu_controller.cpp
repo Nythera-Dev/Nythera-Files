@@ -611,22 +611,31 @@ namespace filemanager {
   std::vector<ContextMenuControlEntry> FileMenuController::viewMenuEntries() const {
     const auto& session = m_tabs.activeTab().session;
     const bool renaming = m_callbacks.isRenaming && m_callbacks.isRenaming();
-    const bool gridMode = listHeader().gridMode();
+    const auto mode = listHeader().mode();
     const auto previewMode = m_settings.previewMode();
     const auto thumbnailPolicy = m_settings.thumbnailPolicy();
     std::vector<ContextMenuControlEntry> entries{
         {.id = menu_id::kListView,
          .label = "List View",
          .radio = true,
-         .toggleState = gridMode ? 0 : 1,
+         .toggleState = mode == BrowseViewMode::List ? 1 : 0,
          .actionGlyph = "layout-list"},
         {.id = menu_id::kGridView,
          .label = "Grid View",
          .radio = true,
-         .toggleState = gridMode ? 1 : 0,
+         .toggleState = mode == BrowseViewMode::Grid ? 1 : 0,
          .actionGlyph = "layout-grid"},
     };
-    if (!gridMode) {
+    if (!session.search().active()) {
+      entries.push_back(
+          {.id = menu_id::kColumnView,
+           .label = "Column View",
+           .radio = true,
+           .toggleState = mode == BrowseViewMode::Column ? 1 : 0,
+           .actionGlyph = "columns-3"}
+      );
+    }
+    if (mode == BrowseViewMode::List) {
       entries.push_back(
           {.id = menu_id::kShowColumns,
            .label = "Show Columns",
@@ -1564,7 +1573,7 @@ namespace filemanager {
     }
     const int command = shortcut.command;
     if (command >= menu_id::kFirstFitColumn && command <= menu_id::kFitAllColumns) {
-      if (!listHeader().gridMode())
+      if (listHeader().mode() == BrowseViewMode::List)
         activateEntry({.id = command});
       return;
     }
@@ -2305,13 +2314,26 @@ namespace filemanager {
         m_callbacks.enumerate(session.path());
       return true;
     }
-    if (entry.id == menu_id::kToggleViewMode || entry.id == menu_id::kListView || entry.id == menu_id::kGridView) {
+    std::optional<BrowseViewMode> mode;
+    switch (entry.id) {
+    case menu_id::kListView:
+      mode = BrowseViewMode::List;
+      break;
+    case menu_id::kGridView:
+      mode = BrowseViewMode::Grid;
+      break;
+    case menu_id::kColumnView:
+      mode = BrowseViewMode::Column;
+      break;
+    case menu_id::kToggleViewMode:
+      mode = listHeader().gridMode() ? BrowseViewMode::List : BrowseViewMode::Grid;
+      break;
+    }
+    if (mode) {
       if (m_callbacks.recordAdminTabUserActivity)
         m_callbacks.recordAdminTabUserActivity(tab);
-      if (m_callbacks.setGridMode)
-        m_callbacks.setGridMode(
-            entry.id == menu_id::kToggleViewMode ? !listHeader().gridMode() : entry.id == menu_id::kGridView
-        );
+      if (m_callbacks.setViewMode)
+        m_callbacks.setViewMode(*mode);
       return true;
     }
     if (entry.id >= menu_id::kZoomIn && entry.id <= menu_id::kResetZoom) {
@@ -2355,7 +2377,7 @@ namespace filemanager {
               tabPtr->session.clearFolderCounts();
           }
         }
-        if (!listHeader().gridMode())
+        if (listHeader().mode() == BrowseViewMode::List)
           listHeader().updateColumnHeaders();
         listHeader().persistColumnLayout();
       }

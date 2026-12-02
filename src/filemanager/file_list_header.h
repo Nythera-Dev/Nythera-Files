@@ -27,6 +27,8 @@ class WaylandConnection;
 namespace filemanager {
   inline constexpr float kFileListHeaderHeight = 36.0F;
 
+  std::unique_ptr<Separator> makeColumnMarker(ColorSpec color);
+
   class FileManagerSettings;
 
   class FileListHeaderController {
@@ -59,7 +61,7 @@ namespace filemanager {
     void setSortField(FileDialogSortField field);
     void toggleSortOrder();
     void syncSortControls();
-    void setGridMode(bool gridMode);
+    void setViewMode(BrowseViewMode mode);
     void adjustViewScale(float value);
     void ensureViewScaleLoaded();
     void reloadColumnPreferences();
@@ -87,7 +89,9 @@ namespace filemanager {
     [[nodiscard]] bool headerAt(float x, float y) const;
     bool handlePointer(const PointerEvent& event, float x, float y);
 
-    [[nodiscard]] bool gridMode() const noexcept { return m_gridMode; }
+    [[nodiscard]] bool gridMode() const noexcept { return m_mode == BrowseViewMode::Grid; }
+    [[nodiscard]] bool columnMode() const noexcept { return m_mode == BrowseViewMode::Column; }
+    [[nodiscard]] BrowseViewMode mode() const noexcept { return m_mode; }
     [[nodiscard]] float viewScale() const noexcept { return m_viewScale; }
     [[nodiscard]] FileDialogSortField sortField() const noexcept { return m_sortField; }
     [[nodiscard]] FileDialogSortOrder sortOrder() const noexcept { return m_sortOrder; }
@@ -157,7 +161,7 @@ namespace filemanager {
 
     FileDialogSortField m_sortField = FileDialogSortField::Name;
     FileDialogSortOrder m_sortOrder = FileDialogSortOrder::Ascending;
-    bool m_gridMode = false;
+    BrowseViewMode m_mode = BrowseViewMode::List;
     float m_viewScale = 1.0F;
     float m_directoryListScale = 1.0F;
     float m_directoryGridScale = 1.0F;

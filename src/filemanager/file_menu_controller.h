@@ -112,7 +112,7 @@ namespace filemanager {
       std::function<void()> trashSelection;
       std::function<void()> confirmPermanentDelete;
       std::function<void(int id)> createNewItem;
-      std::function<void(bool grid)> setGridMode;
+      std::function<void(BrowseViewMode)> setViewMode;
       std::function<void(float scale)> adjustViewScale;
       std::function<void(FileDialogSortField)> setSortField;
       std::function<void()> toggleSortOrder;

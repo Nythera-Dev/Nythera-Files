@@ -865,6 +865,16 @@ namespace filemanager {
       view.gridScale = view.viewScale = files["view_scale"].value_or(1.0F);
       const auto apply = [&](const auto& table) {
         visitDirectoryViewFields([&](auto key, auto member) { readViewField(table[key], view.*member); });
+        // An explicit legacy Grid/List setting also overrides an inherited Column mode.
+        const auto mode = table["view_mode"].template value<std::string_view>();
+        if (mode == "column")
+          view.setMode(BrowseViewMode::Column);
+        else if (mode == "grid")
+          view.setMode(BrowseViewMode::Grid);
+        else if (mode == "list")
+          view.setMode(BrowseViewMode::List);
+        else if (const auto legacyGrid = table["grid_view"].template value<bool>())
+          view.setMode(*legacyGrid ? BrowseViewMode::Grid : BrowseViewMode::List);
       };
       apply(files);
       apply(remembered);
@@ -990,11 +1000,33 @@ namespace filemanager {
     return readDirectoryView(preferences, folderViewId(preferences, directory), directory, remembered);
   }
 
+  namespace {
+    std::string modeLiteral(BrowseViewMode mode) {
+      switch (mode) {
+      case BrowseViewMode::Grid:
+        return literal(std::string("grid"));
+      case BrowseViewMode::Column:
+        return literal(std::string("column"));
+      case BrowseViewMode::List:
+        return literal(std::string("list"));
+      }
+      return literal(std::string("list"));
+    }
+
+    void visitDirectoryViewChanges(const TabViewState& next, const TabViewState& previous, auto&& emit) {
+      if (next.mode() != previous.mode())
+        emit("view_mode", modeLiteral(next.mode()));
+      visitDirectoryViewFields([&](std::string_view key, auto member) {
+        if (!sameViewField(next.*member, previous.*member))
+          emit(key, viewLiteral(next.*member));
+      });
+    }
+  } // namespace
+
   toml::table FileManagerSettings::directoryViewPatch(const TabViewState& next, const TabViewState& previous) {
     std::string assignments;
-    visitDirectoryViewFields([&](auto key, auto member) {
-      if (!sameViewField(next.*member, previous.*member))
-        assignments += std::format("{} = {}\n", key, viewLiteral(next.*member));
+    visitDirectoryViewChanges(next, previous, [&](std::string_view key, const std::string& value) {
+      assignments += std::format("{} = {}\n", key, value);
     });
     return toml::parse(assignments);
   }
@@ -1029,9 +1061,8 @@ namespace filemanager {
   bool
   FileManagerSettings::saveDirectoryView(std::string_view id, const TabViewState& next, const TabViewState& previous) {
     std::vector<Change> changes;
-    visitDirectoryViewFields([&](auto key, auto member) {
-      if (!sameViewField(next.*member, previous.*member))
-        changes.emplace_back(directoryViewKey(id, key), viewLiteral(next.*member));
+    visitDirectoryViewChanges(next, previous, [&](std::string_view key, const std::string& value) {
+      changes.emplace_back(directoryViewKey(id, key), value);
     });
     return save(std::move(changes));
   }

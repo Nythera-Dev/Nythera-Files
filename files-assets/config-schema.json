@@ -175,6 +175,11 @@
           "default": "30d",
           "category": "navigation"
         },
+        "view_mode": {
+          "type": "enum",
+          "values": ["list", "grid", "column"],
+          "category": "files_and_folders"
+        },
         "grid_view": {
           "type": "bool",
           "default": false,
@@ -261,6 +266,7 @@
           "key_rule": "literal_or_normalized_absolute_path",
           "allowed_literals": ["home", "desktop", "documents", "downloads", "music", "pictures", "videos"],
           "field_refs": [
+            "view_mode",
             "grid_view",
             "show_hidden",
             "folders_first",

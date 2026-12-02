@@ -48,7 +48,10 @@ namespace filemanager {
       row(Flex& card, std::string_view key, std::string title, std::unique_ptr<Node> control,
           std::string subtitle = {}) const {
         const auto path = target.keyPath(key);
-        const bool changed = ctx.settings.hasPreferenceKey(path);
+        const bool directoryMode = key == "view_mode";
+        const auto legacyMode = directoryMode ? target.keyPath("grid_view") : nythera::config::ConfigKeyPath{};
+        const bool changed =
+            ctx.settings.hasPreferenceKey(path) || (directoryMode && ctx.settings.hasPreferenceKey(legacyMode));
         if (target.inherited && !changed) {
           if (!subtitle.empty())
             subtitle += " ";
@@ -64,8 +67,14 @@ namespace filemanager {
                 .showReset = changed,
                 .onReset = key == "list_column_widths"
                     ? target.resetWidths
-                    : std::function<void()>([mutate = ctx.mutate, path] {
-                        mutate([&](FileManagerSettings& settings) { return settings.reset(path); });
+                    : std::function<void()>([mutate = ctx.mutate, path, legacyMode, directoryMode] {
+                        mutate([&](FileManagerSettings& settings) {
+                          if (directoryMode) {
+                            const std::array keys{path, legacyMode};
+                            return settings.resetKeys(keys);
+                          }
+                          return settings.reset(path);
+                        });
                       }),
             }
         );
@@ -203,14 +212,27 @@ namespace filemanager {
     constexpr std::array viewKeys{"grid_view",   "sort_field",      "sort_descending", "folders_first",
                                   "hidden_last", "list_view_scale", "grid_view_scale"};
     const bool anyViewModified = target.extraViewModified
+        || (target.includeColumnView && ui.modified("view_mode"))
         || (target.includeShowHidden && ui.modified("show_hidden"))
         || std::ranges::any_of(viewKeys, [&](auto key) { return ui.modified(key); });
     if (!ctx.modifiedOnly || anyViewModified) {
       auto& card = *addPreferenceCard(parent, title, "layout-grid", ctx.scale, ctx.cards);
-      ui.row(
-          card, "grid_view", "Default view",
-          ui.choice({"List", "Grid"}, view.gridMode, ui.setter(&TabViewState::gridMode))
-      );
+      if (target.includeColumnView) {
+        ui.row(
+            card, "view_mode", "Default view",
+            ui.choice(
+                {"List", "Grid", "Column"}, static_cast<std::size_t>(view.mode()),
+                [edit = target.edit](std::size_t selected) {
+                  edit([mode = static_cast<BrowseViewMode>(selected)](TabViewState& next) { next.setMode(mode); });
+                }
+            )
+        );
+      } else {
+        ui.row(
+            card, "grid_view", "Default view",
+            ui.choice({"List", "Grid"}, view.gridMode, ui.setter(&TabViewState::gridMode))
+        );
+      }
       std::vector<std::string> sorts;
       std::ranges::transform(target.sortFields, std::back_inserter(sorts), sortLabel);
       const auto selected = std::ranges::find(target.sortFields, view.sortField);

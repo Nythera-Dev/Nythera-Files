@@ -57,7 +57,7 @@ filemanager::FileListHeaderController::Callbacks FileManager::makeListHeaderCall
             if (pane == nullptr || headerPtr == nullptr)
               return;
             const auto& header = *headerPtr;
-            if (header.gridMode()) {
+            if (header.gridMode() || header.columnMode()) {
               if (pane->session.search().active())
                 pane->session.updateVisibleSearchFolders({});
               else
@@ -223,7 +223,20 @@ void FileManager::buildSplitWorkspace(Flex& fileViewRow) {
       }
       m_selection.handleGridSelectionChanged(index);
     });
-    container->addChild(std::move(grid));
+    auto listingRow = std::make_unique<Flex>();
+    listingRow->setAlign(FlexAlign::Stretch);
+    listingRow->setGap(2.0F);
+    listingRow->setFlexGrow(1.0F);
+    slot.folderColumns = std::make_unique<filemanager::FolderColumns>(
+        *listingRow, [this, i](const auto& directory, const auto& entry) { selectColumnEntry(i, directory, entry); },
+        [this] {
+          if (m_surface)
+            m_surface->requestLayout();
+        }
+    );
+    listingRow->addChild(std::move(grid));
+    slot.folderColumns->attachPreview(*listingRow);
+    container->addChild(std::move(listingRow));
     container->addChild(slot.listHeader->buildHorizontalScrollbar());
 
     slot.container = static_cast<Flex*>(m_splitContainer->addChild(std::move(container)));
@@ -316,6 +329,7 @@ void FileManager::detachSplitWorkspace() {
     slot.activeBar = nullptr;
     slot.adminBadge = nullptr;
     slot.adminShield = nullptr;
+    slot.folderColumns.reset();
     slot.grid = nullptr;
     if (slot.listHeader != nullptr)
       slot.listHeader->detachUi();
@@ -381,11 +395,11 @@ void FileManager::applyPaneViewState(std::size_t slotIndex) {
     return;
   const bool search = pane->session.search().active();
   const auto& state = pane->displayedViewState();
-  const bool oldGridMode = slot.listHeader->gridMode();
+  const auto oldMode = slot.listHeader->mode();
   const float oldScale = slot.listHeader->viewScale();
   const bool oldSearch = slot.listHeader->searchView();
   slot.listHeader->applyTabViewState(state, search);
-  if (oldGridMode != state.gridMode || oldScale != state.scale() || oldSearch != search) {
+  if (oldMode != state.mode() || oldScale != state.scale() || oldSearch != search) {
     slot.grid->setAdapter(nullptr);
     slot.grid->setAdapter(slot.adapter.get());
   }
@@ -469,9 +483,11 @@ void FileManager::syncPaneBindings() {
     }
     if (nextId != filemanager::kInvalidTabId && changed)
       applyPaneViewState(i);
-    else if (nextId == filemanager::kInvalidTabId && changed && slot.grid != nullptr)
+    else if (nextId == filemanager::kInvalidTabId && changed && slot.grid != nullptr) {
+      if (slot.folderColumns)
+        slot.folderColumns->clear();
       slot.grid->notifyDataChanged();
-    else if (nextId != filemanager::kInvalidTabId && slot.grid != nullptr) {
+    } else if (nextId != filemanager::kInvalidTabId && slot.grid != nullptr) {
       if (auto* pane = m_tabs.findTab(nextId))
         slot.grid->bindScrollState(&pane->displayedScrollState());
     }
@@ -502,6 +518,8 @@ void FileManager::syncSplitLayout(Renderer& renderer) {
       return;
     if (node->isLeaf()) {
       if (auto* slot = findPaneSlot(node->paneId); slot != nullptr && slot->container != nullptr) {
+        if (auto* pane = m_tabs.findTab(node->paneId); pane != nullptr && slot->folderColumns != nullptr)
+          slot->folderColumns->synchronize(renderer, *pane, rect.width, rect.height - 4.0F);
         slot->container->arrange(renderer, rect);
         if (slot->listHeader != nullptr) {
           slot->listHeader->applyPendingFit(renderer);
@@ -518,7 +536,7 @@ void FileManager::syncSplitLayout(Renderer& renderer) {
           slot->activeBar->arrange(renderer, {0.0F, 0.0F, rect.width, 2.0F});
         if (slot->adminBadge != nullptr && slot->adminBadge->visible()) {
           constexpr float kBadgeSize = 22.0F;
-          const float badgeY = (slot->grid != nullptr ? slot->grid->y() : 0.0F) + 6.0F;
+          const float badgeY = (slot->grid != nullptr ? slot->grid->parent()->y() + slot->grid->y() : 0.0F) + 6.0F;
           const float badgeX = std::max(4.0F, rect.width - kBadgeSize - 14.0F);
           slot->adminBadge->arrange(renderer, {badgeX, badgeY, kBadgeSize, kBadgeSize});
         }

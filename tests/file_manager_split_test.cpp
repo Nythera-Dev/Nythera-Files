@@ -188,7 +188,7 @@ public:
     nythera::test::ScopedTestEnv env({.prefix = "nythera-files-split-render"});
     const auto dirA = env.root() / "dir-a";
     const auto subFolder = dirA / "SubFolder";
-    std::filesystem::create_directories(subFolder);
+    std::filesystem::create_directories(subFolder / "NestedFolder");
     {
       std::ofstream out(dirA / "alpha.txt");
       out << "hello world";
@@ -258,6 +258,63 @@ public:
     TEST_CHECK(tile->boundIndex() == 1);
     auto tileTexts = collectLabelTexts(*tileNode);
     TEST_CHECK(std::ranges::find(tileTexts, "alpha.txt") != tileTexts.end());
+
+    tab.viewState.setMode(filemanager::BrowseViewMode::Column);
+    tab.selectSingle(subFolder);
+    manager.applyPaneViewState(0);
+    manager.m_splitContainer->setSize(root.width(), root.height());
+    const auto listingGrids = [&] {
+      std::vector<const VirtualGridView*> result;
+      const auto visit = [&](auto& self, const Node& node) -> void {
+        if (!node.visible())
+          return;
+        if (const auto* grid = dynamic_cast<const VirtualGridView*>(&node))
+          result.push_back(grid);
+        for (const auto& child : node.children())
+          self(self, *child);
+      };
+      visit(visit, *slot0.container);
+      return result;
+    };
+    const auto containsEntry = [&](const VirtualGridView& grid, std::string_view name) {
+      bool found = false;
+      grid.visitVisibleTiles([&](Node& tile, std::size_t) {
+        const auto labels = collectLabelTexts(tile);
+        found |= std::ranges::find(labels, name) != labels.end();
+      });
+      return found;
+    };
+    const auto sceneX = [](const Node* node) {
+      float x = 0.0F, y = 0.0F;
+      Node::absolutePosition(node, x, y);
+      return x;
+    };
+    bool sawParent = false;
+    bool sawChild = false;
+    for (int attempt = 0; attempt < 200 && !(sawParent && sawChild); ++attempt) {
+      manager.syncSplitLayout(renderer);
+      for (const auto* grid : listingGrids()) {
+        if (grid == slot0.grid)
+          continue;
+        sawParent |= grid->width() >= 200.0F
+            && sceneX(grid) >= sceneX(slot0.container)
+            && sceneX(grid) + grid->width() <= sceneX(slot0.grid)
+            && containsEntry(*grid, "dir-a");
+        sawChild |= grid->width() >= 200.0F && containsEntry(*grid, "NestedFolder");
+      }
+      if (!(sawParent && sawChild)) {
+        while (g_main_context_iteration(nullptr, FALSE)) {
+        }
+        g_usleep(1000);
+      }
+    }
+    TEST_CHECK(sawParent && sawChild);
+    TEST_CHECK(slot0.listHeader->columnMode());
+
+    tab.clearSelection();
+    manager.syncSplitLayout(renderer);
+    const auto grids = listingGrids();
+    TEST_CHECK(std::ranges::none_of(grids, [&](const auto* grid) { return containsEntry(*grid, "NestedFolder"); }));
   }
 
   static void runFocusInvarianceAndHeaderRemovalTest() {

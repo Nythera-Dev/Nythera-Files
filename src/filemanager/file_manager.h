@@ -29,6 +29,7 @@
 #include "filemanager/file_transfer_controller.h"
 #include "filemanager/files_appearance_controller.h"
 #include "filemanager/files_runtime_state.h"
+#include "filemanager/folder_columns.h"
 #include "filemanager/gio_poll_source.h"
 #include "filemanager/instance_coordinator.h"
 #include "filemanager/path_resolution_cache.h"
@@ -251,6 +252,9 @@ private:
   void applyViewScale();
   void adjustViewScale(float value);
   void setGridMode(bool gridMode);
+  void setViewMode(filemanager::BrowseViewMode mode);
+  void syncViewSelector();
+  void selectColumnEntry(std::size_t slot, const std::filesystem::path& directory, const std::filesystem::path& entry);
   std::optional<std::filesystem::path> dropDestination(float x, float y, bool incoming = false) const {
     return m_transfers.dropDestination(x, y, incoming);
   }
@@ -701,6 +705,7 @@ private:
     filemanager::FileListHeaderController* listHeader = nullptr;
     VirtualGridView* grid = nullptr;
     std::unique_ptr<VirtualGridAdapter> adapter;
+    std::unique_ptr<filemanager::FolderColumns> folderColumns;
   };
 
   struct SplitDividerSlot {
@@ -819,6 +824,7 @@ private:
   Button* m_upButton = nullptr;
   Button* m_refreshButton = nullptr;
   Button* m_splitButton = nullptr;
+  std::array<Button*, 3> m_viewButtons{};
   std::unique_ptr<Adapter> m_adapter;
   filemanager::TabManager m_tabs;
   filemanager::ProtectedFileManager m_protectedFiles{
