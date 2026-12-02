@@ -8,6 +8,7 @@
 #include "render/core/texture_manager.h"
 #include "test_check.h"
 #include "test_isolation.h"
+#include "ui/controls/button.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/glyph.h"
 #include "ui/controls/label.h"
@@ -21,6 +22,7 @@
 #include <fstream>
 #include <gio/gio.h>
 #include <glib.h>
+#include <linux/input-event-codes.h>
 #include <print>
 
 class FileManagerTestAccess {
@@ -206,6 +208,7 @@ public:
 
     StubRenderer renderer;
     Flex root;
+    root.setAlign(FlexAlign::Stretch);
     manager.buildSplitWorkspace(root);
     const auto detach = nythera::test::makeScopeExit([&] { manager.detachSplitWorkspace(); });
     manager.setPaneAdapterRenderers(&renderer);
@@ -330,6 +333,7 @@ public:
 
     StubRenderer renderer;
     Flex root;
+    root.setAlign(FlexAlign::Stretch);
     manager.buildSplitWorkspace(root);
     const auto detach = nythera::test::makeScopeExit([&] { manager.detachSplitWorkspace(); });
     manager.setPaneAdapterRenderers(&renderer);
@@ -438,6 +442,7 @@ public:
 
     StubRenderer renderer;
     Flex root;
+    root.setAlign(FlexAlign::Stretch);
     manager.buildSplitWorkspace(root);
     const auto detach = nythera::test::makeScopeExit([&] { manager.detachSplitWorkspace(); });
     manager.setPaneAdapterRenderers(&renderer);
@@ -662,6 +667,131 @@ public:
     (void)manager.m_tabBar.rebuildIfDirty();
     TEST_CHECK(!manager.m_tabBar.m_slots[0].paneCountBadge->visible());
   }
+
+  static void runHoverCloseButtonTest() {
+    nythera::test::ScopedTestEnv env({.prefix = "nythera-files-split-hover-close"});
+    const auto dirA = env.root() / "dir-a";
+    std::filesystem::create_directories(dirA);
+
+    FileManager manager(FileManager::StartupOptions{.explicitPath = dirA});
+    const auto pane1 = manager.m_tabs.activeTabId();
+
+    StubRenderer renderer;
+    Flex root;
+    root.setAlign(FlexAlign::Stretch);
+    manager.buildSplitWorkspace(root);
+    const auto detach = nythera::test::makeScopeExit([&] { manager.detachSplitWorkspace(); });
+    manager.setPaneAdapterRenderers(&renderer);
+    root.setSize(960.0F, 640.0F);
+    root.layout(renderer);
+    manager.syncSplitLayout(renderer);
+
+    auto& slot0 = manager.m_paneSlots[0];
+    auto& slot1 = manager.m_paneSlots[1];
+    TEST_CHECK(slot0.closeButton != nullptr);
+    TEST_CHECK(!slot0.closeButton->participatesInLayout());
+    TEST_CHECK(slot0.closeButton->label() != nullptr && slot0.closeButton->label()->text() == "\xC3\x97");
+
+    // Single pane: hovering must never reveal the close button.
+    PointerEvent motion{.type = PointerEvent::Type::Motion};
+    (void)manager.handleSplitPointer(motion, 100.0F, 100.0F);
+    TEST_CHECK(!slot0.closeButton->visible());
+    TEST_CHECK(!slot0.closeButton->hitTestVisible());
+    TEST_CHECK(std::abs(slot0.closeButton->opacity()) < 0.001F);
+
+    // Split into 2 panes (pane2 is focused).
+    manager.splitActivePane(filemanager::SplitDirection::Right);
+    const auto pane2 = manager.m_tabs.activeTabId();
+    TEST_CHECK(pane2 != pane1);
+    root.layout(renderer);
+    manager.syncSplitLayout(renderer);
+    TEST_CHECK(!slot0.closeButton->visible());
+    TEST_CHECK(!slot1.closeButton->visible());
+
+    // Hover over pane1 (slot0) -> only slot0 close button reveals; focus remains on pane2.
+    const float p0x = slot0.container->x() + 40.0F;
+    const float p0y = slot0.container->y() + 40.0F;
+    (void)manager.handleSplitPointer(motion, p0x, p0y);
+    root.layout(renderer);
+    manager.syncSplitLayout(renderer);
+    TEST_CHECK(slot0.closeButton->visible());
+    TEST_CHECK(slot0.closeButton->hitTestVisible());
+    TEST_CHECK(std::abs(slot0.closeButton->opacity() - 1.0F) < 0.001F);
+    TEST_CHECK(!slot1.closeButton->visible());
+    TEST_CHECK(manager.activeTab().id == pane2);
+
+    // Clicking over slot0's close button must NOT switch focus to pane1 before closing,
+    // and delivering the click through InputDispatcher must close pane1 via closeButton->onClick.
+    const float closeCenterX = slot0.closeButton->x() + slot0.closeButton->width() * 0.5F;
+    const float closeCenterY = slot0.closeButton->y() + slot0.closeButton->height() * 0.5F;
+    TEST_CHECK(manager.isPointOverSplitCloseButton(closeCenterX, closeCenterY));
+    PointerEvent press{.type = PointerEvent::Type::Button, .button = BTN_LEFT, .pressed = true};
+    (void)manager.handleSplitPointer(press, closeCenterX, closeCenterY);
+    TEST_CHECK(manager.activeTab().id == pane2);
+
+    InputDispatcher clickDispatcher;
+    clickDispatcher.setSceneRoot(&root);
+    clickDispatcher.pointerMotion(closeCenterX, closeCenterY, 1);
+    TEST_CHECK(clickDispatcher.pointerButton(closeCenterX, closeCenterY, BTN_LEFT, true, 2, 100, false));
+    TEST_CHECK(clickDispatcher.pointerButton(closeCenterX, closeCenterY, BTN_LEFT, false, 3, 120, false));
+    TEST_CHECK(manager.m_tabs.totalPaneCount() == 1);
+    TEST_CHECK(manager.activeTab().id == pane2);
+
+    // Re-split for remaining hover tests.
+    manager.splitActivePane(filemanager::SplitDirection::Right);
+    root.layout(renderer);
+    manager.syncSplitLayout(renderer);
+
+    // Move pointer to pane2 (slot1) -> slot0 hides, slot1 reveals; focus unchanged.
+    const float p1x = slot1.container->x() + 40.0F;
+    const float p1y = slot1.container->y() + 40.0F;
+    (void)manager.handleSplitPointer(motion, p1x, p1y);
+    root.layout(renderer);
+    manager.syncSplitLayout(renderer);
+    TEST_CHECK(!slot0.closeButton->visible());
+    TEST_CHECK(slot1.closeButton->visible());
+
+    // Move pointer over divider -> all close buttons hide.
+    const auto& div0 = manager.m_splitDividers[0];
+    const float divX = div0.area->x() + div0.area->width() * 0.5F;
+    const float divY = div0.area->y() + div0.area->height() * 0.5F;
+    (void)manager.handleSplitPointer(motion, divX, divY);
+    TEST_CHECK(!slot0.closeButton->visible());
+    TEST_CHECK(!slot1.closeButton->visible());
+
+    // Re-hover slot1, then PointerEvent::Type::Leave -> hides all close buttons.
+    (void)manager.handleSplitPointer(motion, p1x, p1y);
+    TEST_CHECK(slot1.closeButton->visible());
+    PointerEvent leave{.type = PointerEvent::Type::Leave};
+    (void)manager.handleSplitPointer(leave, 0.0F, 0.0F);
+    TEST_CHECK(!slot0.closeButton->visible());
+    TEST_CHECK(!slot1.closeButton->visible());
+
+    // Close button sits in top-right corner with room to the left for the admin shield in split mode.
+    (void)manager.handleSplitPointer(motion, p1x, p1y);
+    root.layout(renderer);
+    manager.syncSplitLayout(renderer);
+    TEST_CHECK(slot1.closeButton->visible());
+    TEST_CHECK(slot1.closeButton->width() == 22.0F && slot1.closeButton->height() == 22.0F);
+    TEST_CHECK(slot1.closeButton->x() >= 26.0F);
+
+    // Split up to 4 panes and verify closing via closeSplitPane hides buttons when down to 1.
+    manager.splitActivePane(filemanager::SplitDirection::Down);
+    manager.splitActivePane(filemanager::SplitDirection::Left);
+    TEST_CHECK(manager.m_tabs.totalPaneCount() == 4);
+    root.layout(renderer);
+    manager.syncSplitLayout(renderer);
+    const auto paneToClose = manager.m_paneSlots[2].paneId;
+    manager.closeSplitPane(paneToClose);
+    TEST_CHECK(manager.m_tabs.totalPaneCount() == 3);
+    manager.closeSplitPane(manager.activeTab().id);
+    manager.closeSplitPane(manager.activeTab().id);
+    TEST_CHECK(manager.m_tabs.totalPaneCount() == 1);
+    root.layout(renderer);
+    manager.syncSplitLayout(renderer);
+    TEST_CHECK(!slot0.closeButton->visible());
+    TEST_CHECK(!slot1.closeButton->visible());
+  }
 };
 
 namespace {
@@ -818,6 +948,7 @@ int main() {
   FileManagerTestAccess::runFolderColumnsAndNarrowPaneTest();
   FileManagerTestAccess::runDirectionalSplitAndContextMenuTest();
   FileManagerTestAccess::runTabMoveAndPaneCountBadgeTest();
+  FileManagerTestAccess::runHoverCloseButtonTest();
   std::println("file_manager_split_test: all checks passed");
   return 0;
 }

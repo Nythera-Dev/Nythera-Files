@@ -4864,7 +4864,8 @@ void FileManager::dispatchPointer(const PointerEvent& event) {
   }
   if (m_places.handleActiveReorderPointer(event, x, y, m_pointerSerial))
     return;
-  if (m_transfers.handleFileDragPointer(event, x, y))
+  if ((!isPointOverSplitCloseButton(x, y) || m_transfers.isDraggingFiles() || m_transfers.isDragPending())
+      && m_transfers.handleFileDragPointer(event, x, y))
     return;
   if (!m_resizingSidebar && handlePreviewDivider(event, x, y))
     return;
@@ -4937,11 +4938,13 @@ void FileManager::dispatchPointer(const PointerEvent& event) {
   if (event.type == PointerEvent::Type::Button
       && event.button == BTN_LEFT
       && event.pressed
+      && !isPointOverSplitCloseButton(x, y)
       && m_selection.handleDragPressSelection(x, y, event.serial))
     return;
   if (event.type == PointerEvent::Type::Button
       && event.button == BTN_LEFT
       && event.pressed
+      && !isPointOverSplitCloseButton(x, y)
       && m_selection.tryBeginRubberBand(x, y))
     return;
   switch (event.type) {

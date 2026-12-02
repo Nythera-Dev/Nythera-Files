@@ -27,6 +27,31 @@ namespace {
   constexpr float kMinSplitPaneWidth = 180.0F;
   constexpr float kMinSplitPaneHeight = 140.0F;
   constexpr std::uint32_t kSplitDividerDoubleClickMs = 400;
+  constexpr float kPaneOverlaySize = 22.0F;
+  constexpr float kPaneOverlayGap = 4.0F;
+  constexpr float kPaneOverlayRightInset = 14.0F;
+  constexpr float kPaneOverlayTopInset = 6.0F;
+  constexpr float kPaneCloseFadeMs = 140.0F;
+
+  auto makePaneCloseButtonPalette() {
+    auto palette = Button::defaultPalette(ButtonVariant::Ghost);
+    palette.normal = {
+        .bg = colorSpecFromRole(ColorRole::SurfaceContainerHigh, 0.85F),
+        .border = colorSpecFromRole(ColorRole::Primary, 0.50F),
+        .label = colorSpecFromRole(ColorRole::Primary),
+    };
+    palette.hover = {
+        .bg = colorSpecFromRole(ColorRole::PrimaryContainer, 0.94F),
+        .border = colorSpecFromRole(ColorRole::Primary, 0.85F),
+        .label = colorSpecFromRole(ColorRole::OnPrimaryContainer),
+    };
+    palette.pressed = {
+        .bg = colorSpecFromRole(ColorRole::Primary),
+        .border = colorSpecFromRole(ColorRole::Primary),
+        .label = colorSpecFromRole(ColorRole::OnPrimary),
+    };
+    return palette;
+  }
 
 } // namespace
 
@@ -168,6 +193,32 @@ void FileManager::buildSplitWorkspace(Flex& fileViewRow) {
     shield->setHitTestVisible(false);
     slot.adminShield = static_cast<Glyph*>(adminBadge->addChild(std::move(shield)));
     slot.adminBadge = static_cast<Flex*>(container->addChild(std::move(adminBadge)));
+
+    auto closeBtn = std::make_unique<Button>();
+    closeBtn->setVariant(ButtonVariant::Ghost);
+    closeBtn->setCustomPalette(makePaneCloseButtonPalette());
+    closeBtn->setText("\xC3\x97");
+    closeBtn->setFontSize(Style::fontSizeBody);
+    if (closeBtn->label() != nullptr)
+      closeBtn->label()->setFontWeight(FontWeight::SemiBold);
+    closeBtn->setControlHeight(kPaneOverlaySize);
+    closeBtn->setMinWidth(kPaneOverlaySize);
+    closeBtn->setMaxWidth(kPaneOverlaySize);
+    closeBtn->setPadding(0.0F);
+    closeBtn->setRadius(Style::scaledRadiusSm(1.0F));
+    closeBtn->setTabStop(false);
+    closeBtn->setFocusHighlightEnabled(false);
+    closeBtn->setTooltip("Close Pane");
+    closeBtn->setParticipatesInLayout(false);
+    closeBtn->setZIndex(30);
+    closeBtn->setVisible(false);
+    closeBtn->setHitTestVisible(false);
+    closeBtn->setOpacity(0.0F);
+    closeBtn->setOnClick([this, i] {
+      if (const auto* pane = paneForSlot(i))
+        closeSplitPane(pane->id);
+    });
+    slot.closeButton = static_cast<Button*>(container->addChild(std::move(closeBtn)));
 
     container->addChild(slot.listHeader->buildHeader());
     container->addChild(
@@ -320,10 +371,16 @@ void FileManager::buildSplitWorkspace(Flex& fileViewRow) {
 void FileManager::detachSplitWorkspace() {
   m_activeSplitResize.reset();
   m_lastSplitDividerClick.reset();
+  m_hoveredSplitPaneId = filemanager::kInvalidTabId;
   m_splitContainer = nullptr;
   m_grid = nullptr;
   for (std::size_t i = 0; i < m_paneSlots.size(); ++i) {
     auto& slot = m_paneSlots[i];
+    m_menuAnimations.cancel(slot.closeButtonAnimId);
+    slot.closeButtonAnimId = 0;
+    slot.closeButtonOpacity = 0.0F;
+    slot.closeButtonTargetVisible = false;
+    slot.closeButton = nullptr;
     slot.paneId = filemanager::kInvalidTabId;
     slot.container = nullptr;
     slot.activeBar = nullptr;
@@ -416,12 +473,101 @@ void FileManager::applyPaneViewState(std::size_t slotIndex) {
   slot.grid->notifyDataChanged();
 }
 
+void FileManager::setPaneCloseButtonVisible(std::size_t slotIndex, bool show, bool animate) {
+  if (slotIndex >= m_paneSlots.size())
+    return;
+  auto& slot = m_paneSlots[slotIndex];
+  if (slot.closeButton == nullptr)
+    return;
+  const float target = show ? 1.0F : 0.0F;
+  if (slot.closeButtonTargetVisible == show
+      && (animate || slot.closeButtonAnimId == 0)
+      && std::abs(slot.closeButtonOpacity - target) <= 1e-3F)
+    return;
+
+  slot.closeButtonTargetVisible = show;
+  m_menuAnimations.cancel(slot.closeButtonAnimId);
+  slot.closeButtonAnimId = 0;
+
+  if (!animate || m_surface == nullptr) {
+    slot.closeButtonOpacity = target;
+    slot.closeButton->setOpacity(target);
+    slot.closeButton->setVisible(show);
+    slot.closeButton->setHitTestVisible(show);
+    if (m_surface != nullptr) {
+      m_surface->requestLayout();
+      m_surface->requestRedraw();
+    }
+    return;
+  }
+
+  if (show) {
+    slot.closeButton->setVisible(true);
+    slot.closeButton->setHitTestVisible(true);
+    m_surface->requestLayout();
+  } else {
+    slot.closeButton->setHitTestVisible(false);
+  }
+
+  slot.closeButtonAnimId = m_menuAnimations.animate(
+      slot.closeButtonOpacity, target, kPaneCloseFadeMs, Easing::EaseOutCubic,
+      [this, slotIndex](float value) {
+        auto& s = m_paneSlots[slotIndex];
+        s.closeButtonOpacity = value;
+        if (s.closeButton != nullptr)
+          s.closeButton->setOpacity(value);
+        if (m_surface != nullptr)
+          m_surface->requestRedraw();
+      },
+      [this, slotIndex, show, target] {
+        auto& s = m_paneSlots[slotIndex];
+        s.closeButtonAnimId = 0;
+        s.closeButtonOpacity = target;
+        if (s.closeButton != nullptr) {
+          s.closeButton->setOpacity(target);
+          if (!show)
+            s.closeButton->setVisible(false);
+        }
+        if (m_surface != nullptr)
+          m_surface->requestRedraw();
+      },
+      slot.closeButton
+  );
+}
+
+void FileManager::updateSplitPaneHover(filemanager::TabId hoveredPaneId) {
+  if (!m_tabs.isSplit(m_tabs.activeTabId()))
+    hoveredPaneId = filemanager::kInvalidTabId;
+  if (hoveredPaneId == m_hoveredSplitPaneId)
+    return;
+  m_hoveredSplitPaneId = hoveredPaneId;
+  for (std::size_t i = 0; i < m_paneSlots.size(); ++i) {
+    const bool show =
+        m_paneSlots[i].paneId != filemanager::kInvalidTabId && m_paneSlots[i].paneId == m_hoveredSplitPaneId;
+    setPaneCloseButtonVisible(i, show, true);
+  }
+}
+
+bool FileManager::isPointOverSplitCloseButton(float x, float y) const {
+  if (m_splitContainer == nullptr)
+    return false;
+  for (const auto& slot : m_paneSlots) {
+    if (slot.paneId == filemanager::kInvalidTabId || slot.closeButton == nullptr)
+      continue;
+    if (slot.closeButton->visible() && slot.closeButton->hitTestVisible() && slot.closeButton->containsScenePoint(x, y))
+      return true;
+  }
+  return false;
+}
+
 void FileManager::updateSplitPaneHeaderStyles() {
   if (m_splitContainer == nullptr)
     return;
   const auto panes = m_tabs.panesInTab(m_tabs.activeTabId());
   const bool split = panes.size() > 1;
   const auto activeId = m_tabs.activeTabId();
+  if (!split || !std::ranges::contains(panes, m_hoveredSplitPaneId))
+    m_hoveredSplitPaneId = filemanager::kInvalidTabId;
 
   for (std::size_t i = 0; i < m_paneSlots.size(); ++i) {
     auto& slot = m_paneSlots[i];
@@ -430,11 +576,18 @@ void FileManager::updateSplitPaneHeaderStyles() {
     auto* pane = paneForSlot(i);
     const bool used = pane != nullptr;
     slot.container->setVisible(used);
+    if (!used || !split)
+      setPaneCloseButtonVisible(i, false, false);
     if (!used)
       continue;
 
     const bool focused = pane->id == activeId;
     const bool admin = pane->hasActiveAdminSession();
+    if (slot.closeButton != nullptr) {
+      slot.closeButton->setCustomPalette(makePaneCloseButtonPalette());
+      if (split && pane->id != m_hoveredSplitPaneId && !slot.closeButtonTargetVisible)
+        setPaneCloseButtonVisible(i, false, false);
+    }
     if (slot.activeBar != nullptr) {
       slot.activeBar->setVisible(split && focused);
       slot.activeBar->setFill(colorSpecFromRole(admin ? filemanager::kAdminWarningColorRole : ColorRole::Primary));
@@ -534,11 +687,15 @@ void FileManager::syncSplitLayout(Renderer& renderer) {
         }
         if (slot->activeBar != nullptr && slot->activeBar->visible())
           slot->activeBar->arrange(renderer, {0.0F, 0.0F, rect.width, 2.0F});
+        const float listingTop = slot->grid != nullptr ? slot->grid->parent()->y() + slot->grid->y() : 0.0F;
+        const float overlayY = listingTop + kPaneOverlayTopInset;
+        const float closeX = std::max(4.0F, rect.width - kPaneOverlaySize - kPaneOverlayRightInset);
+        if (slot->closeButton != nullptr && slot->closeButton->visible())
+          slot->closeButton->arrange(renderer, {closeX, overlayY, kPaneOverlaySize, kPaneOverlaySize});
         if (slot->adminBadge != nullptr && slot->adminBadge->visible()) {
-          constexpr float kBadgeSize = 22.0F;
-          const float badgeY = (slot->grid != nullptr ? slot->grid->parent()->y() + slot->grid->y() : 0.0F) + 6.0F;
-          const float badgeX = std::max(4.0F, rect.width - kBadgeSize - 14.0F);
-          slot->adminBadge->arrange(renderer, {badgeX, badgeY, kBadgeSize, kBadgeSize});
+          const bool split = m_tabs.isSplit(m_tabs.activeTabId());
+          const float adminX = split ? std::max(4.0F, closeX - kPaneOverlaySize - kPaneOverlayGap) : closeX;
+          slot->adminBadge->arrange(renderer, {adminX, overlayY, kPaneOverlaySize, kPaneOverlaySize});
         }
       }
       return;
@@ -647,12 +804,39 @@ bool FileManager::handleSplitPointer(const PointerEvent& event, float x, float y
     }
   }
 
+  if (event.type == PointerEvent::Type::Leave) {
+    updateSplitPaneHover(filemanager::kInvalidTabId);
+    return false;
+  }
+
+  if (event.type == PointerEvent::Type::Enter || event.type == PointerEvent::Type::Motion) {
+    if (hasActiveGesture(true, true, true) || m_menus.isContextMenuOpen() || m_modalDialog.isOpen()) {
+      updateSplitPaneHover(filemanager::kInvalidTabId);
+    } else {
+      bool overDivider = false;
+      for (const auto& div : m_splitDividers) {
+        if (div.node != nullptr && div.area != nullptr && div.area->visible() && div.area->containsScenePoint(x, y)) {
+          overDivider = true;
+          break;
+        }
+      }
+      if (overDivider) {
+        updateSplitPaneHover(filemanager::kInvalidTabId);
+      } else {
+        const auto [hitPaneId, hitGrid] = paneAt(x, y);
+        (void)hitGrid;
+        updateSplitPaneHover(hitPaneId);
+      }
+    }
+  }
+
   if (event.type == PointerEvent::Type::Button
       && event.pressed
       && event.button != BTN_MIDDLE
       && !hasActiveGesture(true, true, true)
       && !m_menus.isContextMenuOpen()
-      && !m_modalDialog.isOpen()) {
+      && !m_modalDialog.isOpen()
+      && !isPointOverSplitCloseButton(x, y)) {
     const auto [hitPaneId, hitGrid] = paneAt(x, y);
     (void)hitGrid;
     if (hitPaneId != filemanager::kInvalidTabId && hitPaneId != m_tabs.activeTabId()) {

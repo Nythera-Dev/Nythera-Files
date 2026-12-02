@@ -701,6 +701,10 @@ private:
     Flex* activeBar = nullptr;
     Flex* adminBadge = nullptr;
     Glyph* adminShield = nullptr;
+    Button* closeButton = nullptr;
+    float closeButtonOpacity = 0.0F;
+    bool closeButtonTargetVisible = false;
+    AnimationManager::Id closeButtonAnimId = 0;
     std::unique_ptr<filemanager::FileListHeaderController> ownedListHeader;
     filemanager::FileListHeaderController* listHeader = nullptr;
     VirtualGridView* grid = nullptr;
@@ -738,6 +742,9 @@ private:
   void syncPaneBindings();
   void syncSplitLayout(Renderer& renderer);
   void updateSplitPaneHeaderStyles();
+  void updateSplitPaneHover(filemanager::TabId hoveredPaneId);
+  void setPaneCloseButtonVisible(std::size_t slotIndex, bool show, bool animate);
+  [[nodiscard]] bool isPointOverSplitCloseButton(float x, float y) const;
   void applyPaneViewState(std::size_t slotIndex);
   bool handleSplitPointer(const PointerEvent& event, float x, float y);
   [[nodiscard]] std::pair<filemanager::TabId, VirtualGridView*> paneAt(float x, float y) const;
@@ -759,6 +766,7 @@ private:
   std::optional<ActiveSplitResize> m_activeSplitResize;
   std::optional<SplitDividerClick> m_lastSplitDividerClick;
   std::size_t m_activePaneSlot = 0;
+  filemanager::TabId m_hoveredSplitPaneId = filemanager::kInvalidTabId;
   std::uint64_t m_splitLayoutRevision = 0;
 
   std::unique_ptr<Flex> m_root;
