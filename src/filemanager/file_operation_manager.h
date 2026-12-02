@@ -90,6 +90,7 @@ public:
     bool progressRevealed = false;
     std::chrono::steady_clock::time_point startedAt = std::chrono::steady_clock::now();
     bool undoUnavailable = false;
+    bool temporaryArchiveExport = false;
   };
   struct AutoCleanupOptions {
     int maxAgeDays = 30;
@@ -133,9 +134,11 @@ public:
       filemanager::archive_backend::Extraction mode = filemanager::archive_backend::Extraction::Direct
   );
   using ArchivePassword = std::function<std::optional<std::string>(bool, GCancellable*)>;
+  enum class ArchiveExtractionTarget { Directory, TemporaryExport };
   std::uint64_t extractSelected(
       filemanager::archive_backend::Selection selection, std::string destination, ArchivePassword password,
-      std::function<void(const Operation&)> completion = {}
+      std::function<void(const Operation&)> completion = {},
+      ArchiveExtractionTarget target = ArchiveExtractionTarget::Directory
   );
   void setArchivePasswordResolver(
       std::function<std::optional<std::string>(const std::string&, bool, GCancellable*)> resolver
@@ -231,6 +234,7 @@ private:
     std::optional<filemanager::archive_backend::Selection> selection;
     ArchivePassword password;
     std::function<void(const Operation&)> completion;
+    ArchiveExtractionTarget target = ArchiveExtractionTarget::Directory;
   };
   using HistoryEntry = filemanager::OperationHistory::Entry;
   std::uint64_t start(

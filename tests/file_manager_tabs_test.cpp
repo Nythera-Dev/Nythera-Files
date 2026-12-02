@@ -40,6 +40,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
+#include <wayland-client-protocol.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace {
@@ -1185,6 +1186,7 @@ public:
     const auto archiveFile = here / "project.tar";
     std::filesystem::create_directories(source);
     writeFile(source / "sample.txt", "archive member");
+    writeFile(source / "nested folder" / "child.txt", "archive child");
     TEST_CHECK(archive::compress(std::array{source}, archiveFile, archive::Format::Tar, archive::Level::Balanced).ok);
     std::filesystem::remove_all(source);
 
@@ -1224,7 +1226,7 @@ public:
     TEST_CHECK(!manager.enterAdministratorMode(manager.activeTab().id));
     manager.activatePath("project");
     TEST_CHECK(session.archiveDirectory() == std::optional<std::string>{"project"});
-    TEST_CHECK(session.entries().size() == 1 && session.entries().front().name == "sample.txt");
+    TEST_CHECK(session.entries().size() == 2);
     TEST_CHECK(session.backHistory().back() == (filemanager::BrowserLocation{archiveFile, std::string{}}));
 
     std::filesystem::path temporary;
@@ -1238,6 +1240,81 @@ public:
         filemanager::decodeFileTransfer(uris.at("text/uri-list"), false).paths
         == std::vector<std::string>{temporary.native()}
     );
+    auto readDragUris = manager.m_transfers.prepareArchiveDrag(
+        {session.archiveCatalogue(), {"project/sample.txt", "project/nested folder"}}, session.archivePassword()
+    );
+    TEST_CHECK(manager.m_operations.active());
+    manager.m_transfers.m_draggingFiles = true;
+    std::string dragUris;
+    std::string secondReply;
+    readDragUris([&](std::string data) {
+      dragUris = std::move(data);
+      return true;
+    });
+    readDragUris([&](std::string data) {
+      secondReply = std::move(data);
+      return true;
+    });
+    TEST_CHECK(dragUris.empty() && secondReply.empty() && manager.m_operations.active());
+    pumpUntil([&] { return !manager.m_operations.active(); });
+    const auto dragPaths = filemanager::decodeFileTransfer(dragUris, false).paths;
+    TEST_CHECK(dragPaths.size() == 2);
+    const auto dragDirectory = std::filesystem::path(dragPaths.front()).parent_path();
+    TEST_CHECK(dragDirectory.filename().native().starts_with("nythera-archive-drag-"));
+    const auto cleanupDrag = nythera::test::makeScopeExit([&] { std::filesystem::remove_all(dragDirectory); });
+    TEST_CHECK(dragUris == secondReply);
+    std::string readyReply;
+    readDragUris([&](std::string data) {
+      readyReply = std::move(data);
+      return true;
+    });
+    TEST_CHECK(readyReply == dragUris && !manager.m_operations.active());
+    TEST_CHECK(manager.m_transfers.isDraggingFiles());
+    manager.m_transfers.cancelFileGesture();
+    readDragUris = {};
+    TEST_CHECK((
+        dragPaths
+        == std::vector<std::string>{(dragDirectory / "nested folder").native(), (dragDirectory / "sample.txt").native()}
+    ));
+    auto readExport = [](const auto& path) {
+      std::ifstream stream(path);
+      return std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+    };
+    TEST_CHECK(readExport(dragDirectory / "sample.txt") == "archive member");
+    TEST_CHECK(readExport(dragDirectory / "nested folder" / "child.txt") == "archive child");
+
+    const auto otherWindowFolder = here / "other-window";
+    std::filesystem::create_directory(otherWindowFolder);
+    {
+      FileManager target(otherWindowFolder.native());
+      target.navigate(otherWindowFolder, false);
+      pumpUntil([&] { return !target.activeSession().loading(); });
+      target.m_transfers.m_protocolDropDestination = otherWindowFolder;
+      target.m_transfers.m_dragTargetValid = true;
+      auto receive = target.m_transfers.receiveProtocolDrop(WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
+      TEST_CHECK(receive);
+      std::optional<bool> finished;
+      receive(NativeDataTransfer::Payload{{"text/uri-list", dragUris}}, [&](bool success) { finished = success; });
+      pumpUntil([&] { return finished.has_value(); });
+      TEST_CHECK(*finished);
+    }
+    TEST_CHECK(readExport(otherWindowFolder / "sample.txt") == "archive member");
+    TEST_CHECK(readExport(otherWindowFolder / "nested folder" / "child.txt") == "archive child");
+
+    auto cancelledDrag = manager.m_transfers.prepareArchiveDrag(
+        {session.archiveCatalogue(), {"project/sample.txt"}}, session.archivePassword()
+    );
+    std::filesystem::path cancelledDirectory;
+    cancelledDrag([&](std::string data) {
+      const auto paths = filemanager::decodeFileTransfer(data, false).paths;
+      if (!paths.empty())
+        cancelledDirectory = std::filesystem::path(paths.front()).parent_path();
+      return false;
+    });
+    cancelledDrag = {};
+    pumpUntil([&] { return !manager.m_operations.active(); });
+    TEST_CHECK(!cancelledDirectory.empty() && !std::filesystem::exists(cancelledDirectory));
+
     const auto drop = here / "drop";
     std::filesystem::create_directory(drop);
     const auto archiveTab = manager.activeTab().id;

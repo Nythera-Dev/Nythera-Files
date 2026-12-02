@@ -651,7 +651,7 @@ std::uint64_t FileOperationManager::extract(
 }
 std::uint64_t FileOperationManager::extractSelected(
     filemanager::archive_backend::Selection selection, std::string destination, ArchivePassword password,
-    std::function<void(const Operation&)> completion
+    std::function<void(const Operation&)> completion, ArchiveExtractionTarget target
 ) {
   if (!selection.catalogue || selection.members.empty() || !archivePath(destination))
     return 0;
@@ -661,7 +661,10 @@ std::uint64_t FileOperationManager::extractSelected(
   return start(
       Kind::Extract, {std::move(source)}, std::move(destination), {}, 0, {}, {}, {}, false, std::nullopt,
       ArchiveOptions{
-          .selection = std::move(selection), .password = std::move(password), .completion = std::move(completion)
+          .selection = std::move(selection),
+          .password = std::move(password),
+          .completion = std::move(completion),
+          .target = target
       }
   );
 }
@@ -837,7 +840,8 @@ std::uint64_t FileOperationManager::start(
       .status = "Queued",
       .verificationAlgorithm =
           isTransfer(kind) ? (retryTargets.empty() ? m_verificationAlgorithm : retryAlgorithm) : std::nullopt,
-      .requestedItemCount = std::max<std::size_t>(1, sources.size())
+      .requestedItemCount = std::max<std::size_t>(1, sources.size()),
+      .temporaryArchiveExport = archiveOptions && archiveOptions->target == ArchiveExtractionTarget::TemporaryExport
   };
   if (kind == Kind::Properties)
     operation.status = "Preparing property changes / authorisation…";

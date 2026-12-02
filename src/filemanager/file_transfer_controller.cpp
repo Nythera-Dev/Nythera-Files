@@ -17,6 +17,7 @@
 #include <cmath>
 #include <linux/input-event-codes.h>
 #include <ranges>
+#include <stdexcept>
 #include <utility>
 #include <wayland-client-protocol.h>
 
@@ -68,6 +69,41 @@ namespace filemanager {
 
   } // namespace
 
+  struct FileTransferController::ArchiveDragExport {
+    std::filesystem::path directory;
+    std::vector<NativeDataTransfer::SendFileUris> pending;
+    std::optional<std::string> uris;
+    std::uint64_t operationId = 0;
+    bool exported = false;
+
+    ~ArchiveDragExport() {
+      if (!directory.empty() && !exported) {
+        std::error_code error;
+        std::filesystem::remove_all(directory, error);
+      }
+    }
+
+    void send(const NativeDataTransfer::SendFileUris& reply) {
+      // Recipients may read the files after finishing the protocol or after
+      // Files exits. Handed-off data belongs to the system temp lifetime.
+      exported |= reply(*uris);
+    }
+
+    void complete(std::string result = {}) {
+      uris = std::move(result);
+      for (const auto& reply : pending)
+        send(reply);
+      pending.clear();
+    }
+
+    void request(NativeDataTransfer::SendFileUris reply) {
+      if (uris)
+        send(reply);
+      else
+        pending.push_back(std::move(reply));
+    }
+  };
+
   FileTransferController::FileTransferController(
       WaylandConnection& wayland, RenderContext& renderContext, InputDispatcher& dispatcher,
       NativeDataTransfer& transfer, FileOperationManager& operations, TabManager& tabs, PlacesSidebarController& places,
@@ -78,6 +114,58 @@ namespace filemanager {
         m_callbacks(std::move(callbacks)) {}
 
   FileTransferController::~FileTransferController() { shutdown(); }
+
+  NativeDataTransfer::ReadFileUris FileTransferController::prepareArchiveDrag(
+      archive_backend::Selection selection, FileOperationManager::ArchivePassword password
+  ) {
+    auto state = std::make_shared<ArchiveDragExport>();
+    m_archiveDragExport = state;
+    const std::weak_ptr<bool> alive = m_alive;
+    try {
+      g_autoptr(GError) directoryError = nullptr;
+      g_autofree gchar* directory = g_dir_make_tmp("nythera-archive-drag-XXXXXX", &directoryError);
+      if (!directory)
+        throw std::runtime_error(
+            directoryError ? directoryError->message : "Could not create a temporary archive directory."
+        );
+      state->directory = directory;
+      state->operationId = m_operations.extractSelected(
+          std::move(selection), state->directory.native(), std::move(password),
+          [state, this, alive](const auto& operation) {
+            std::string uris;
+            try {
+              if (operation.succeeded && !operation.completedEntries.empty()) {
+                std::vector<std::string> paths;
+                paths.reserve(operation.completedEntries.size());
+                for (const auto& entry : operation.completedEntries)
+                  paths.push_back(entry.path);
+                uris = encodeFileTransfer(std::move(paths), false).at("text/uri-list");
+              }
+            } catch (const std::exception& error) {
+              if (const auto life = alive.lock(); life && *life && m_callbacks.onStatus)
+                m_callbacks.onStatus(std::string("Cannot prepare archive drag: ") + error.what());
+            }
+            state->complete(std::move(uris));
+            if (const auto life = alive.lock(); life && *life && m_archiveDragExport.lock() == state)
+              scheduleNativeDragPreview();
+          },
+          FileOperationManager::ArchiveExtractionTarget::TemporaryExport
+      );
+      if (!state->operationId)
+        throw std::runtime_error("Could not start extracting the archive selection.");
+    } catch (const std::exception& error) {
+      state->complete();
+      if (m_callbacks.onStatus)
+        m_callbacks.onStatus(std::string("Cannot prepare archive drag: ") + error.what());
+    }
+    return [state = std::move(state)](auto reply) { state->request(std::move(reply)); };
+  }
+
+  void FileTransferController::cancelArchiveDragPreparation() {
+    const auto state = std::exchange(m_archiveDragExport, {}).lock();
+    if (state && !state->uris && state->operationId)
+      m_operations.cancel(state->operationId);
+  }
 
   void FileTransferController::setupDragHandlers() {
     m_transfer.setSelectionChangedCallback([this] { m_clipboard.syncCutStateFromClipboard(); });
@@ -121,6 +209,7 @@ namespace filemanager {
     stopHoverDropTab();
     stopDragScroll();
     cancelDropValidation();
+    cancelArchiveDragPreparation();
     m_transfer.cancelDrag();
     m_previewRenderer.shutdown();
   }
@@ -160,7 +249,11 @@ namespace filemanager {
     if (m_callbacks.fileDropTabAt) {
       const auto id = m_callbacks.fileDropTabAt(x, y);
       if (archiveDrag || id == activeTab.id) {
-        if (const auto* target = m_tabs.findTab(id))
+        if (const auto* target = m_tabs.findTab(id); target
+            && (!archiveDrag
+                || (target->capabilities().canAcceptDrop
+                    && !target->administratorBrowsing
+                    && !target->hasActiveAdminSession())))
           return target->session.path();
       }
     }
@@ -518,6 +611,8 @@ namespace filemanager {
     auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr;
     const bool windowOpen = m_callbacks.isWindowOpen && m_callbacks.isWindowOpen();
     const bool renaming = m_callbacks.isRenaming && m_callbacks.isRenaming();
+    const bool own = m_transfer.dragging() && !m_transfer.dragDropped() && !m_dragSources.empty();
+    const bool archiveDrag = own && m_archiveDrag.catalogue;
     clearDragFeedback();
     m_pinBefore.reset();
     m_places.showPlaceInsertion(std::nullopt);
@@ -545,7 +640,7 @@ namespace filemanager {
         || surface != mainSurface->wlSurface()
         || !grid
         || activeSession.browsingTrash()
-        || !activeTab.capabilities().canAcceptDrop
+        || (!archiveDrag && !activeTab.capabilities().canAcceptDrop)
         || m_places.hasActiveDeviceOperations()
         || m_operations.replaying()
         || renaming
@@ -559,14 +654,13 @@ namespace filemanager {
       m_dispatcher.cancelPointerCapture();
     recordDragScrollOffsets();
     updateDragScroll();
-    const bool own = m_transfer.dragging() && !m_transfer.dragDropped() && !m_dragSources.empty();
-    const bool folders = own && dragSourcesAreFolders();
+    const bool folders = own && !archiveDrag && dragSourcesAreFolders();
     m_pinBefore = folders ? m_places.placeInsertionAt(x, y, "Personal", true) : std::nullopt;
     m_places.showPlaceInsertion(m_pinBefore);
     auto rawDestination = m_pinBefore ? std::nullopt : dropDestination(x, y, !own);
     std::optional<std::filesystem::path> destination = rawDestination;
     bool copyDefault = true;
-    if (own && rawDestination) {
+    if (own && !archiveDrag && rawDestination) {
       if (!(m_dropValidation
             && m_dropValidation->sources == m_dragSources
             && m_dropValidation->rawDestination == *rawDestination)) {
@@ -592,7 +686,7 @@ namespace filemanager {
     }
     const auto modifiers = m_callbacks.keyboardModifiers ? m_callbacks.keyboardModifiers() : 0U;
     std::uint32_t action = copy;
-    if (!m_pinBefore) {
+    if (!m_pinBefore && actions != copy) {
       if (modifiers & KeyMod::Ctrl)
         action = copy;
       else if (modifiers & KeyMod::Shift)
@@ -609,7 +703,7 @@ namespace filemanager {
     }
     m_dragTargetValid = true;
     m_protocolDropDestination = destination;
-    if (own)
+    if (own && !archiveDrag)
       m_protocolDropSources = m_dragSources;
     const auto [paneId, paneGrid] =
         m_callbacks.paneAt ? m_callbacks.paneAt(x, y) : std::pair{m_tabs.activeTabId(), grid};
@@ -836,8 +930,12 @@ namespace filemanager {
     m_archiveDragPassword = {};
     ++m_dragSessionGeneration;
     cancelDropValidation();
-    if (!m_transfer.dragDropped())
+    if (!m_transfer.dragDropped()) {
+      cancelArchiveDragPreparation();
       m_transfer.cancelDrag();
+    } else {
+      m_archiveDragExport.reset();
+    }
     clearNativeDragPreview();
     if (auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr)
       grid->endRubberBand(true);
@@ -893,7 +991,10 @@ namespace filemanager {
     const auto previewEntry = std::ranges::find(sourceSession.entries(), path, &FileEntry::absPath);
     const auto destination = dropDestination(m_dragPointerX, m_dragPointerY);
     const bool externalTarget = nativeIcon && m_transfer.dragging() && !m_protocolDragInside;
-    const bool targetValid = externalTarget ? m_transfer.dragAction() != 0 : m_dragTargetValid;
+    const auto archiveExport = m_archiveDragExport.lock();
+    const bool preparing = archiveExport && !archiveExport->uris;
+    const bool ready = !archiveExport || (archiveExport->uris && !archiveExport->uris->empty());
+    const bool targetValid = ready && (externalTarget ? m_transfer.dragAction() != 0 : m_dragTargetValid);
     const bool cachedCopyDefault = destination
             && m_dropValidation
             && m_dropValidation->sources == m_dragSources
@@ -913,10 +1014,11 @@ namespace filemanager {
             .allowFilesystemQueries = !m_archiveDrag.catalogue && !sourceSession.search().active(),
             .itemCount = m_dragSources.size(),
             .targetValid = targetValid,
-            .actionLabel = m_pinBefore ? "Pin in Places"
-                : !targetValid         ? "Cannot drop here"
-                : copy                 ? "Copy here"
-                                       : "Move here",
+            .actionLabel = preparing ? "Preparing files…"
+                : m_pinBefore        ? "Pin in Places"
+                : !targetValid       ? "Cannot drop here"
+                : copy               ? "Copy here"
+                                     : "Move here",
             .pointerX = m_dragPointerX,
             .pointerY = m_dragPointerY,
         }
@@ -1274,25 +1376,32 @@ namespace filemanager {
         if (origin.session.browsingArchive()) {
           m_archiveDrag = {origin.session.archiveCatalogue(), m_dragSources};
           m_archiveDragPassword = origin.session.archivePassword();
-          updateLocalDragTarget(x, y);
-          return true;
         }
         try {
-          auto payload = filemanager::encodeFileTransfer(m_dragSources, false);
-          // Clipboard cut metadata is not drag action negotiation.
-          payload.erase("application/x-kde-cutselection");
-          payload.erase("x-special/gnome-copied-files");
           m_dragPointerX = x;
           m_dragPointerY = y;
           clearNativeDragPreview();
           m_previewRenderer.setNativeSurface(
               m_wayland.compositor() ? wl_compositor_create_surface(m_wayland.compositor()) : nullptr
           );
-          if (surface
-              && m_transfer.startDrag(
-                  std::move(payload), surface->wlSurface(), m_dragPressSerial, nullptr,
-                  m_previewRenderer.nativeSurface()
-              )) {
+          bool started = false;
+          if (surface && m_archiveDrag.catalogue && m_transfer.available()) {
+            started = m_transfer.startFileDrag(
+                prepareArchiveDrag(m_archiveDrag, m_archiveDragPassword), surface->wlSurface(), m_dragPressSerial,
+                m_previewRenderer.nativeSurface()
+            );
+            if (!started)
+              cancelArchiveDragPreparation();
+          } else if (surface && !m_archiveDrag.catalogue) {
+            auto payload = filemanager::encodeFileTransfer(m_dragSources, false);
+            // Clipboard cut metadata is not drag action negotiation.
+            payload.erase("application/x-kde-cutselection");
+            payload.erase("x-special/gnome-copied-files");
+            started = m_transfer.startDrag(
+                std::move(payload), surface->wlSurface(), m_dragPressSerial, nullptr, m_previewRenderer.nativeSurface()
+            );
+          }
+          if (started) {
             scheduleNativeDragPreview();
             return true;
           }

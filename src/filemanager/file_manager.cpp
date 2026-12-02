@@ -909,7 +909,10 @@ FileManager::FileManager(StartupOptions options)
                 }
             );
           }
-          const bool dirtyChange = operation.succeeded || operation.mutated || wastebinOperation || pastedEntries;
+          // A drop target can request an archive export while the pointer is
+          // still held. Refreshing the view here would cancel the source drag.
+          const bool dirtyChange = !operation.temporaryArchiveExport
+              && (operation.succeeded || operation.mutated || wastebinOperation || pastedEntries);
           if (dirtyChange && m_windowOpen) {
             if (wastebinOperation || operation.undoUnavailable || !operation.succeeded)
               activeTab().operationResultAfterRefresh = operation.status;

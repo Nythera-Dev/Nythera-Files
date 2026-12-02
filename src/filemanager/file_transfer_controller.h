@@ -130,6 +130,10 @@ namespace filemanager {
     void updateLocalDragTarget(float x, float y);
     void updateHoverDropTab();
     void stopHoverDropTab();
+    struct ArchiveDragExport;
+    NativeDataTransfer::ReadFileUris
+    prepareArchiveDrag(archive_backend::Selection selection, FileOperationManager::ArchivePassword password);
+    void cancelArchiveDragPreparation();
 
     WaylandConnection& m_wayland;
     RenderContext& m_renderContext;
@@ -159,6 +163,7 @@ namespace filemanager {
     TabId m_dragOriginTab = kInvalidTabId;
     archive_backend::Selection m_archiveDrag;
     FileOperationManager::ArchivePassword m_archiveDragPassword;
+    std::weak_ptr<ArchiveDragExport> m_archiveDragExport;
     TabId m_hoverDropTab = kInvalidTabId;
     Timer m_hoverDropTabTimer;
     bool m_switchingDragTab = false;
