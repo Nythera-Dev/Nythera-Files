@@ -2,22 +2,11 @@
 
 Repository-specific guidance supplementing global agent instructions. Follow global rules alongside this document; do not treat this file as replacing them.
 
-## Engineering Philosophy
+See the [Nythera Knowledge Base](https://github.com/Nythera-Dev/NytheraKnowledgeBase) for shared decisions and context. This file remains authoritative for this repository’s agent workflow.
 
-**Practical engineering and acceptable risk.**
+## Engineering philosophy
 
-Nythera is designed to be lightweight, responsive, reliable and maintainable. It is not an enterprise-grade security product.
-
-- Prefer established, proven approaches over unnecessarily complex custom solutions.
-- Evaluate safeguards against realistic risks, not every theoretically possible edge case.
-- Balance safety against performance, compatibility, complexity and maintenance costs.
-- Prefer stronger guarantees where readily available, with practical fallbacks where appropriate.
-- Do not sacrifice everyday functionality to eliminate exceedingly rare risks without clear justification.
-- Treat explicitly accepted risks as settled engineering decisions, not outstanding defects.
-- Benchmark potentially expensive safeguards before recommending or implementing them.
-- Do not expand agreed safety requirements without approval.
-
-The objective is reliable software for everyday use, not absolute guarantees at any cost.
+Keep Nythera lightweight, responsive, reliable and maintainable. Prefer proven approaches and practical fallbacks to unnecessary complexity. Judge safeguards against realistic risks and their costs to performance, compatibility, usability and maintenance; benchmark potentially expensive ones. Respect accepted risks and do not expand agreed safeguards without approval.
 
 ## Common development rules
 
@@ -40,7 +29,7 @@ The objective is reliable software for everyday use, not absolute guarantees at 
 
 - **Runtime compatibility during coordinated changes:** Before changing shared assets, resource layouts, public library interfaces or other files consumed at runtime, account for currently running applications and any subprocesses/helpers they may launch. Preserve compatibility with the active runtime until the coordinated build, installation and authorised restart are complete. If compatibility cannot be maintained, stop before the incompatible change and agree a safe transition and recovery plan with the maintainer. Validate affected runtime paths, including security-critical helpers where relevant, before removing temporary compatibility measures. Never weaken authentication or other safety checks to conceal a deployment mismatch.
 
-- **Shell restart safety (NoNewPrivs):** Before any authorised live Nythera Shell restart, including coordinated downstream restarts, check `NoNewPrivs` in `/proc/<pid>/status` for the actual launching process/environment. Never launch or restart live Shell from an environment with `NoNewPrivs: 1`; this restriction is inherited and cannot be cleared by exec or disown. If the launch environment is restricted or cannot be verified, leave the restart to the maintainer from an unrestricted terminal or use an explicitly authorised, verified unrestricted launch mechanism. After restarting, verify `NoNewPrivs: 0` in `/proc/<nythera-pid>/status` for the actual running Shell before declaring deployment successful or asking the maintainer to test locking. On 26 November 2026, an agent-launched Shell with `NoNewPrivs: 1` failed lock-screen PAM authentication with “Authentication service cannot access authentication info”; restarting from the maintainer's unrestricted terminal restored `NoNewPrivs: 0` and successful lock/unlock. Do not change PAM or authentication permissions to work around this deployment problem.
+- **Shell restart safety (NoNewPrivs):** Before any authorised live Nythera Shell restart, including coordinated downstream restarts, check `NoNewPrivs` in `/proc/<pid>/status` for the actual launching process/environment. Never launch or restart live Shell from an environment with `NoNewPrivs: 1`; this restriction is inherited and cannot be cleared by exec or disown. If the launch environment is restricted or cannot be verified, leave the restart to the maintainer from an unrestricted terminal or use an explicitly authorised, verified unrestricted launch mechanism. After restarting, verify `NoNewPrivs: 0` in `/proc/<nythera-pid>/status` for the actual running Shell before declaring deployment successful or asking the maintainer to test locking. Do not change PAM or authentication permissions to work around this deployment problem.
 
 ### Authorisation and Git safety
 
@@ -60,11 +49,12 @@ The objective is reliable software for everyday use, not absolute guarantees at 
 - If a push fails, investigate the failure before retrying. Preserve history and use the same commit on both remotes; never force-push without explicit authorisation.
 - Keep manual acceptance testing and release approval separate from `dev` publication. The maintainer manually promotes approved NytheraLib and Nythera Files snapshots to `testing` for the existing AUR workflow. Update `main` or `testing` only with separate release authorisation.
 
-### Baseline test isolation and data safety
+### Test isolation and data safety
 
-- All tests involving filesystem mutations or user/system services must operate exclusively on isolated, disposable fixtures—never touching live user config, home directory contents, or the live session bus.
-- Any test constructing `ConfigService` or application services must isolate `HOME`, `NYTHERA_{CONFIG,STATE,DATA}_HOME`, `XDG_{CONFIG,STATE,DATA,CACHE}_HOME`, set `GIO_USE_VFS=local`, and disable or privately isolate `DBUS_SESSION_BUS_ADDRESS` before instantiation; never fall back silently to the live session bus.
-- Create fixture roots exclusively (`mkdtemp` or exclusive `create_directory`) and clean up by exact owned path only—never via prefix or wildcard sweeps.
+- Use only isolated, disposable fixtures for tests that mutate files or use user/system services. Do not use live configuration, home directory contents, existing files, mounted data or the actual Wastebin as destructive test targets, or use the live session bus. Isolate or mock any GIO, GVfs, D-Bus or other system backend that can modify live user data.
+- Before constructing `ConfigService`, `FileManager`, `FileOperationManager` or other application services in tests, fully isolate `HOME` and the relevant `NYTHERA_*` and `XDG_*` paths (including `NYTHERA_{CONFIG,STATE,DATA}_HOME` and `XDG_{CONFIG,STATE,DATA,CACHE}_HOME`), set `GIO_USE_VFS=local`, and disable or privately isolate `DBUS_SESSION_BUS_ADDRESS`. Never fall back silently to the live session bus.
+- Wastebin tests must use an injected isolated `WastebinBackend` or a fully isolated Trash environment with fail-closed production Wastebin guards enabled. Changing `XDG_DATA_HOME` alone does not isolate mounted Wastebins. Automated tests must never inspect or delete entries under a live mount's `.Trash-*` directory.
+- For fixtures, including real filesystem and network mount tests, create uniquely named disposable roots using `mkdtemp` or exclusive `create_directory`. Clean up only artefacts created by the test, by exact owned path, never via prefix or wildcard sweeps. Before running unfamiliar destructive tests, verify isolation of targets and backends. If it cannot be guaranteed, skip the test and report the limitation.
 - **Mandatory temporary artefact cleanup:** Before finishing any task, remove all temporary build trees, worktrees, test fixtures, profiling artefacts, logs, screenshots and disposable environments created solely for that task, including those from failed or interrupted attempts. Track exact owned paths as they are created. Retain only explicitly requested artefacts or those necessary for review, diagnostics or rollback; report retained paths and reasons, and any cleanup failures. Never remove pre-existing files, user data, active build/install directories or unrelated work. Verify cleanup before reporting completion.
 - Drain asynchronous workers and helper sessions cleanly before teardown; avoid `std::exit()` or unguarded paths that skip fixture disposal. Immediately stop and report any unintended user-data modification or isolation gap.
 
@@ -77,7 +67,7 @@ The objective is reliable software for everyday use, not absolute guarantees at 
 - Maintain strict independence from **Nythera Shell**: do not introduce build-time or mandatory runtime dependencies on `nythera-shell` sources, IPC, or Shell-owned assets (`FileManager` reads shared Shell config read-only and falls back to built-in palettes).
 - **Asset ownership and GVfs:** `files-assets/` owns Files-specific templates, dialogue artwork, and icons; shared fonts, Tabler glyph metadata, and library translations come from **NytheraLib**. Require GVfs and its AFC, DNS-SD, GPhoto2, SMB, MTP and NFS backends, UDisks2, FFmpeg and Poppler in Arch packaging. Keep graceful runtime fallbacks when tools or services are unavailable. Keep fzf, ripgrep, ripgrep-all, Pandoc, 7zip and ffmpegthumbnailer optional. Require Polkit itself, but remain authentication-agent agnostic; do not prescribe a specific agent.
 - Preserve Polkit action IDs (`data/polkit/dev.nythera.Files.*.policy.in`), helper IPC contracts, and root-ownership security checks. Do not run privileged installs (`sudo just install`, `makepkg -si`), modify host Polkit files, or mix `/usr/local/libexec/` and `/usr/lib/` helper prefixes without explicit authorisation.
-- Launch or restart `nythera-file-manager` only after successful build/applicable tests, when necessary and explicitly authorised.
+- **Visual and manual acceptance is maintainer-only.** Do not launch Files or a separate desktop preview for acceptance. Use the normal Dev build and applicable automated tests, then report what ran and whether the Dev launcher points to the rebuilt executable. Any launch or restart for another purpose still requires explicit authorisation and a successful build and applicable tests.
 
 ### Architectural guardrails
 
@@ -98,19 +88,10 @@ The objective is reliable software for everyday use, not absolute guarantees at 
 | Change                                                                                      | Default validation                                                                                                                                                              |
 | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Documentation or comments only                                                              | `git diff --check`. No C++ build/tests.                                                                                                                                         |
-| Pure UI styling, spacing, geometry or animations                                            | Incremental `just build` if C++ changed; visual inspection only if an appropriate working session is available and it adds value. Do not run the entire test suite needlessly.   |
+| Pure UI styling, spacing, geometry or animations                                            | Incremental `just build` if C++ changed. Leave visual acceptance to the maintainer. Do not run the entire test suite needlessly.   |
 | Normal C++ behaviour changes                                                                | Incremental `just build`; run only directly related Meson tests using `meson test -C build-debug <test-name> --print-errorlogs`.                                                 |
 | File operations, Wastebin, Polkit protocols, configuration, persistence or state transitions | Incremental `just build` and directly relevant tests; add a focused isolated regression test when protecting a deterministic contract not already covered.                      |
 | Internal shared headers, event loop, or `meson.build` changes                               | Incremental `just build` plus a reasoned selection of affected tests; expand to full suite only when impact cannot be bounded.                                                  |
-
-## Files-specific test isolation and data safety
-
-- Never use the user's actual Wastebin, home directory contents, existing files, or mounted data as destructive test targets.
-- Wastebin tests must use an injected isolated `WastebinBackend` or fully isolated Trash environment with fail-closed production Wastebin guards enabled; changing `XDG_DATA_HOME` alone must not be assumed to isolate mounted filesystem Wastebins, and automated tests must never inspect or delete entries under a live mount's `.Trash-*` directory.
-- Tests involving GIO, GVfs, D-Bus, or other system services must isolate or mock any backend capable of modifying live user data.
-- Any test constructing `FileManager` or `FileOperationManager` must enforce full `HOME`, `NYTHERA_*`, `XDG_*`, `GIO_USE_VFS=local`, and `DBUS_SESSION_BUS_ADDRESS` isolation before instantiation.
-- Real filesystem and network mount acceptance tests are permitted only using uniquely named disposable fixtures (`mkdtemp` / exclusive `create_directory`); clean up only artefacts created by the test.
-- Before running unfamiliar tests that perform destructive operations, verify that their targets and backends are safely isolated; if isolation cannot be guaranteed, do not run the test and report the limitation instead.
 
 ## Working with project documentation
 
