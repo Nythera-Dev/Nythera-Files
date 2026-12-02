@@ -1,3 +1,4 @@
+#include "core/log.h"
 #include "filemanager/polkit_helper_launch.h"
 #include "filemanager/property_operations.h"
 #include "property_helper_paths.h"
@@ -72,14 +73,20 @@ namespace filemanager {
       g_output_stream_close(input, nullptr, nullptr);
       if (!final) {
         const auto code = g_subprocess_get_if_exited(process) ? g_subprocess_get_exit_status(process) : -1;
-        if (code == 126 || code == 127)
+        if (code == 126 || code == 127) {
+          (void)classifyPolkitExitStatus(code, g_cancellable_is_cancelled(cancellable));
           result = propertyAuthorizationFailure(code, g_cancellable_is_cancelled(cancellable));
-        else {
+        } else {
           result.cancelled = g_cancellable_is_cancelled(cancellable);
           result.error = "The helper stopped without a final result. Counts may be incomplete; changes may already "
                          "have been applied.";
-          if (!result.cancelled)
+          if (!result.cancelled) {
+            Logger("files-polkit")
+                .error(
+                    "Properties helper '{}' terminated unexpectedly (exit={})", kPropertiesHelperTarget.helperPath, code
+                );
             ++result.failed;
+          }
         }
       }
       g_object_unref(output);

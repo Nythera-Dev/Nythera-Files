@@ -1,6 +1,7 @@
 #pragma once
 
 #include "config/state_store.h"
+#include "filemanager/split_layout.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -19,9 +20,23 @@ namespace filemanager {
     bool maximized = false;
   };
 
+  struct SavedSplitNodeData {
+    std::filesystem::path path;
+    SplitOrientation orientation = SplitOrientation::Horizontal;
+    float fraction = kDefaultSplitFraction;
+    int first = -1;
+    int second = -1;
+  };
+
+  struct SavedTabLayout {
+    std::vector<SavedSplitNodeData> nodes;
+    std::size_t activeLeafIndex = 0;
+  };
+
   struct SavedTabsState {
     std::vector<std::filesystem::path> paths;
     std::size_t activeIndex = 0;
+    std::vector<SavedTabLayout> layouts;
   };
 
   struct WastebinAutoCleanupRecord {

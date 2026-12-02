@@ -116,6 +116,7 @@ _nythera_files_sources = files(
   'src/filemanager/file_manager_preview_pane.cpp',
   'src/filemanager/file_manager_quick_look.cpp',
   'src/filemanager/file_manager_settings.cpp',
+  'src/filemanager/file_manager_split.cpp',
   'src/filemanager/application_shortcuts.cpp',
   'src/filemanager/custom_actions.cpp',
   'src/filemanager/context_menu_layout.cpp',
@@ -500,7 +501,7 @@ if build_tests
   property_operations_test_exe = executable('property_operations_test',
     sources: files('tests/property_operations_test.cpp', 'src/filemanager/property_operations.cpp',
       'src/filemanager/property_operation_client.cpp', 'src/filemanager/polkit_helper_launch.cpp'),
-    dependencies: [gio_dep, gio_unix_dep, polkit_gobject_dep],
+    dependencies: [nythera_lib_dep, gio_dep, gio_unix_dep, polkit_gobject_dep],
     include_directories: [include_directories('src'), include_directories('.')],
     override_options: ['b_ndebug=false'],
   )
@@ -842,6 +843,14 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   test('file_manager_tabs', file_manager_tabs_test_exe, timeout: 20)
+
+  file_manager_split_test_exe = executable('file_manager_split_test',
+    sources: files('tests/file_manager_split_test.cpp'),
+    cpp_args: build_archives ? ['-DNYTHERA_FILES_ARCHIVES'] : [],
+    dependencies: nythera_files_test_dep,
+    override_options: ['b_ndebug=false'],
+  )
+  test('file_manager_split', file_manager_split_test_exe, timeout: 20)
 
   admin_session_stage1_test_exe = executable('admin_session_stage1_test',
     sources: files('tests/admin_session_stage1_test.cpp'),

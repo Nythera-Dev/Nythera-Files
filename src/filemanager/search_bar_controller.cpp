@@ -461,7 +461,7 @@ namespace filemanager {
   void SearchBarController::syncUi() {
     auto& tab = m_tabs.activeTab();
     const auto& session = tab.session;
-    if (m_listHeader.searchView() != session.search().active() && m_callbacks.applyActiveView)
+    if (listHeader().searchView() != session.search().active() && m_callbacks.applyActiveView)
       m_callbacks.applyActiveView();
     updateStatus();
     if (!m_searchBar)

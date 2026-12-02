@@ -1,6 +1,8 @@
 // Adapted from Luciole (noctalia-dev), MIT. See LICENSE.luciole.
 #include "filemanager/preview/provider_process.h"
 
+#include "core/log.h"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -126,6 +128,7 @@ std::expected<void, std::string> filemanager::preview::runProviderProcess(
   argv.push_back(nullptr);
   g_autoptr(GSubprocess) process = g_subprocess_launcher_spawnv(launcher, argv.data(), nullptr);
   if (!process) {
+    Logger("files-preview").warn("Failed to start preview worker '{}'", argv[0]);
     return std::unexpected("cannot start thumbnail provider");
   }
   // Waiting occurs only on a thumbnail worker. The child is also CPU, memory and output bounded.
@@ -157,6 +160,10 @@ std::expected<void, std::string> filemanager::preview::runProviderProcess(
   watchdog.join();
   if (canceled()) {
     return std::unexpected("thumbnail request cancelled");
+  }
+  if (!done && g_subprocess_get_if_signaled(process)) {
+    Logger("files-preview")
+        .error("Preview worker '{}' crashed with signal {}", argv[0], g_subprocess_get_term_sig(process));
   }
   if (!done) {
     return std::unexpected(failure);

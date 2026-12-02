@@ -31,6 +31,7 @@ The objective is reliable software for everyday use, not absolute guarantees at 
 ### Build, formatting and validation safeguards
 
 - Use the existing `build-debug/` directory (`debugoptimized` default) and incremental `just build` (which configures if necessary; do not run `just configure` before every build).
+- **Development deployment (`just build`, not `just install`):** `justfile` intentionally configures `build-debug/` with `--prefix /usr/local` so `nythera-file-manager` resolves the root-owned Polkit helpers in `/usr/local/libexec/`. For routine development, `just build` updates the live development executable (`build-debug/nythera-file-manager`, symlinked from `~/.local/bin/nythera-file-manager` and targeted by `dev.nythera.Files.Dev.desktop`) and refreshes `~/.local/share/nythera/config-schemas/files.json`. Do not run `just install` for routine development updates; `just install` targets `/usr/local` and `/usr/share/polkit-1/actions/` (requiring `sudo`, and only needed when updating Polkit helpers or policy files with explicit authorisation).
 - Do not run `just rebuild`, `just clean`, ASan, release builds, full `just lint`, or full `just test` by default.
 - Format **only touched C++ files** under `src/` and `tests/` with the project's configured `clang-format` version (22+). Do not run repo-wide `just format-code` for narrow changes.
 - Prefer focused `clang-tidy -p build-debug --warnings-as-errors='*' <touched-files>` when lint is warranted; whole-tree `just lint` is an explicit-request/CI operation.

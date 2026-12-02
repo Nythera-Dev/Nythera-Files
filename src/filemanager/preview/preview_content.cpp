@@ -2,6 +2,7 @@
 #include "filemanager/preview/preview_content.h"
 
 #include "core/files/display_text.h"
+#include "core/log.h"
 #include "filemanager/byte_size_format.h"
 #include "filemanager/folder_size.h"
 #include "filemanager/preview/thumbnail_provider.h"
@@ -149,6 +150,10 @@ namespace filemanager::preview {
         || ::fstat(source.fd, &before) != 0
         || !S_ISREG(before.st_mode)
         || (entry.hasIdentity && (entry.device != before.st_dev || entry.inode != before.st_ino))) {
+      if (knownText) {
+        Logger("files-preview")
+            .debug("Preview extraction failed for '{}': could not open regular file", entry.absPath.string());
+      }
       content.imageAllowed = false;
       if (knownText)
         content.notice = "Could not read this file.";

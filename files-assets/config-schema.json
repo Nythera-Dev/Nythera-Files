@@ -603,7 +603,7 @@
         "log_level": {
           "type": "enum",
           "values": ["debug", "info", "warn", "error"],
-          "default": "debug",
+          "default": "info",
           "category": "maintenance"
         },
         "admin_mode_enabled": {

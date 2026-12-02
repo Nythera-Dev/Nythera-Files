@@ -1,6 +1,7 @@
 // Password transport and private extraction adapted from Luciole archive_sevenzip.cpp
 // and archive_provider_process.cpp (26649c8264145ad527b3a13cf067f08cd4663f17), MIT.
 #include "archive_safety.h"
+#include "core/log.h"
 
 #include <algorithm>
 #include <charconv>
@@ -92,9 +93,13 @@ namespace filemanager::archive_backend::detail {
           systemError("Could not pass the held 7z input");
         g_subprocess_launcher_take_fd(launcher, input, 3);
       }
+      Logger("files-archive").debug("Invoking 7-Zip helper '{}'", argv.empty() || !argv[0] ? "7z" : argv[0]);
       g_autoptr(GSubprocess) child = g_subprocess_launcher_spawnv(launcher, argv.data(), nullptr);
-      if (!child)
+      if (!child) {
+        Logger("files-archive")
+            .warn("Failed to start optional 7-Zip helper '{}'", argv.empty() || !argv[0] ? "7z" : argv[0]);
         throw UnsupportedArchive("Could not start the optional 7-Zip executable.");
+      }
 
       struct Communication {
         bool done = false;
@@ -152,8 +157,10 @@ namespace filemanager::archive_backend::detail {
         g_subprocess_force_exit(child);
         g_subprocess_wait(child, nullptr, nullptr);
       }
-      if (!state.ok || !g_subprocess_get_if_exited(child))
+      if (!state.ok || !g_subprocess_get_if_exited(child)) {
+        Logger("files-archive").error("7-Zip helper terminated unexpectedly");
         throwFileError(FileErrorKind::Other, "7-Zip stopped before completing.");
+      }
       if (source
           && (!sameRevision(statFd(source->file.get()), source->revision)
               || !sameRevision(statAt(source->parent.get(), source->name), source->revision)))

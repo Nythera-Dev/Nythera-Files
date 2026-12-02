@@ -155,26 +155,33 @@ namespace filemanager {
   }
 
   std::optional<std::filesystem::path> FileTransferController::dropDestination(float x, float y, bool incoming) const {
-    const auto& tab = m_tabs.activeTab();
-    const auto& session = tab.session;
-    auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr;
+    const auto& activeTab = m_tabs.activeTab();
     const bool archiveDrag = !incoming && m_archiveDrag.catalogue != nullptr;
     if (m_callbacks.fileDropTabAt) {
       const auto id = m_callbacks.fileDropTabAt(x, y);
-      if (archiveDrag || id == tab.id) {
+      if (archiveDrag || id == activeTab.id) {
         if (const auto* target = m_tabs.findTab(id))
           return target->session.path();
       }
     }
-    if (archiveDrag && session.browsingArchive())
+    if (archiveDrag && activeTab.session.browsingArchive())
       return m_places.dropDestinationAt(x, y);
-    if (!grid
-        || session.browsingTrash()
-        || !tab.capabilities().canAcceptDrop
-        || (archiveDrag && (tab.administratorBrowsing || tab.hasActiveAdminSession())))
-      return std::nullopt;
     if (auto placeDest = m_places.dropDestinationAt(x, y))
       return placeDest;
+
+    const auto [paneId, paneGrid] = m_callbacks.paneAt
+        ? m_callbacks.paneAt(x, y)
+        : std::pair{activeTab.id, m_callbacks.grid ? m_callbacks.grid() : nullptr};
+    const auto* tab = m_tabs.findTab(paneId);
+    if (tab == nullptr)
+      tab = &activeTab;
+    const auto& session = tab->session;
+    VirtualGridView* grid = paneGrid != nullptr ? paneGrid : (m_callbacks.grid ? m_callbacks.grid() : nullptr);
+    if (!grid
+        || session.browsingTrash()
+        || !tab->capabilities().canAcceptDrop
+        || (archiveDrag && (tab->administratorBrowsing || tab->hasActiveAdminSession())))
+      return std::nullopt;
     float gx = 0, gy = 0;
     Node::absolutePosition(grid, gx, gy);
     if (x < gx || y < gy || x >= gx + grid->width() || y >= gy + grid->height())
@@ -406,12 +413,21 @@ namespace filemanager {
                 if (auto row = m_places.rowIndexAt(m_dragPointerX, m_dragPointerY)) {
                   m_dropPlace = m_places.placeRows()[*row].first;
                   m_dropPlace->setSelected(true);
-                } else if (auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr) {
-                  const auto& entries = tab->session.entries();
-                  if (auto index = grid->indexAtSurface(m_dragPointerX, m_dragPointerY);
-                      index && *index < entries.size() && entries[*index].isDir) {
-                    m_dropIndex = index;
-                    grid->notifyItemChanged(*index);
+                } else {
+                  const auto [paneId, paneGrid] = m_callbacks.paneAt
+                      ? m_callbacks.paneAt(m_dragPointerX, m_dragPointerY)
+                      : std::pair{tab->id, m_callbacks.grid ? m_callbacks.grid() : nullptr};
+                  const auto* targetTab = m_tabs.findTab(paneId);
+                  VirtualGridView* grid =
+                      paneGrid != nullptr ? paneGrid : (m_callbacks.grid ? m_callbacks.grid() : nullptr);
+                  if (targetTab != nullptr && grid != nullptr) {
+                    const auto& entries = targetTab->session.entries();
+                    if (auto index = grid->indexAtSurface(m_dragPointerX, m_dragPointerY);
+                        index && *index < entries.size() && entries[*index].isDir) {
+                      m_dropTargetPaneId = targetTab->id;
+                      m_dropIndex = index;
+                      grid->notifyItemChanged(*index);
+                    }
                   }
                 }
                 const bool copy = (modifiers & KeyMod::Ctrl) || (!(modifiers & KeyMod::Shift) && result.copyByDefault);
@@ -595,9 +611,18 @@ namespace filemanager {
     m_protocolDropDestination = destination;
     if (own)
       m_protocolDropSources = m_dragSources;
-    if (auto index = grid->indexAtSurface(x, y); destination && index && activeSession.entries()[*index].isDir) {
-      m_dropIndex = index;
-      grid->notifyItemChanged(*index);
+    const auto [paneId, paneGrid] =
+        m_callbacks.paneAt ? m_callbacks.paneAt(x, y) : std::pair{m_tabs.activeTabId(), grid};
+    const auto* targetTab = m_tabs.findTab(paneId);
+    VirtualGridView* targetGrid = paneGrid != nullptr ? paneGrid : grid;
+    const auto& targetSession = targetTab != nullptr ? targetTab->session : activeSession;
+    if (targetGrid != nullptr) {
+      if (auto index = targetGrid->indexAtSurface(x, y);
+          destination && index && *index < targetSession.entries().size() && targetSession.entries()[*index].isDir) {
+        m_dropTargetPaneId = targetTab != nullptr ? targetTab->id : m_tabs.activeTabId();
+        m_dropIndex = index;
+        targetGrid->notifyItemChanged(*index);
+      }
     }
     if (destination) {
       if (auto row = m_places.rowIndexAt(x, y)) {
@@ -903,10 +928,16 @@ namespace filemanager {
       m_dropPlace->setSelected(false);
     m_dropPlace = nullptr;
     auto old = m_dropIndex;
+    const auto oldPane = m_dropTargetPaneId;
     m_dropIndex.reset();
+    m_dropTargetPaneId = kInvalidTabId;
     if (old) {
-      if (auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr)
+      if (oldPane != kInvalidTabId && m_callbacks.gridForPane) {
+        if (auto* oldGrid = m_callbacks.gridForPane(oldPane))
+          oldGrid->notifyItemChanged(*old);
+      } else if (auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr) {
         grid->notifyItemChanged(*old);
+      }
     }
     if (m_callbacks.onUpdateNavigationControls)
       m_callbacks.onUpdateNavigationControls();
@@ -1155,10 +1186,16 @@ namespace filemanager {
       if (auto row = m_places.rowIndexAt(x, y)) {
         m_dropPlace = m_places.placeRows()[*row].first;
         m_dropPlace->setSelected(true);
-      } else if (grid) {
-        if (auto index = grid->indexAtSurface(x, y)) {
-          m_dropIndex = index;
-          grid->notifyItemChanged(*index);
+      } else {
+        const auto [paneId, paneGrid] =
+            m_callbacks.paneAt ? m_callbacks.paneAt(x, y) : std::pair{m_tabs.activeTabId(), grid};
+        VirtualGridView* targetGrid = paneGrid != nullptr ? paneGrid : grid;
+        if (targetGrid != nullptr) {
+          if (auto index = targetGrid->indexAtSurface(x, y)) {
+            m_dropTargetPaneId = paneId;
+            m_dropIndex = index;
+            targetGrid->notifyItemChanged(*index);
+          }
         }
       }
     }

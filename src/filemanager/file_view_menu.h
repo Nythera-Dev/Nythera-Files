@@ -31,8 +31,9 @@ namespace filemanager {
     constexpr int propertiesId = menu_id::kProperties;
     if (fileOrFolder) {
       groups = {
-          {menu_id::kOpen, menu_id::kOpenWithSubmenu, menu_id::kQuickLook, menu_id::kGoToLinkTarget,
-           menu_id::kOpenFolderInNewTab, menu_id::kOpenFolderNewWindow, menu_id::kOpenFolderAsAdministrator},
+          {menu_id::kOpen, menu_id::kOpenWithSubmenu, menu_id::kBrowseArchive, menu_id::kOpenInSplitSubmenu,
+           menu_id::kQuickLook, menu_id::kGoToLinkTarget, menu_id::kOpenFolderInNewTab, menu_id::kOpenFolderNewWindow,
+           menu_id::kOpenFolderAsAdministrator},
           {menu_id::kCut, menu_id::kCopy, menu_id::kPaste, menu_id::kCopyLocation},
           {menu_id::kCreateNewSubmenu},
           {menu_id::kDuplicate, menu_id::kRename, menu_id::kTrash, menu_id::kDeletePermanently},

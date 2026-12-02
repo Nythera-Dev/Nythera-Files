@@ -1,4 +1,5 @@
 #include "core/deferred_call.h"
+#include "core/log.h"
 #include "filemanager/file_manager.h"
 #include "filemanager/path_autocomplete.h"
 #include "filemanager/startup_path.h"
@@ -54,6 +55,7 @@ void FileManager::restoreWindowTabs() {
     const auto saved = m_runtimeState.loadLastWindowTabs();
     std::size_t insertion = 0;
     auto selected = m_tabs.activeTabId();
+    const bool hasLayouts = saved.layouts.size() == saved.paths.size();
     for (std::size_t i = 0; i < saved.paths.size(); ++i) {
       if (!filemanager::isExistingDirectory(saved.paths[i]))
         continue;
@@ -62,12 +64,54 @@ void FileManager::restoreWindowTabs() {
           : m_tabs.openTab(saved.paths[i], directoryViewForPath(saved.paths[i]), false, std::nullopt, false);
       if (insertion > 1)
         m_tabs.findTab(id)->needsRefresh = true;
+      filemanager::TabId activePaneInTab = id;
+      if (hasLayouts && !saved.layouts[i].nodes.empty()) {
+        const auto& layout = saved.layouts[i];
+        std::size_t leafCounter = 0;
+        auto restoreNode = [&](auto& self, int nodeIdx, filemanager::TabId currentPaneId) -> void {
+          if (nodeIdx < 0 || static_cast<std::size_t>(nodeIdx) >= layout.nodes.size())
+            return;
+          const auto& nodeData = layout.nodes[static_cast<std::size_t>(nodeIdx)];
+          if (nodeData.first < 0 || nodeData.second < 0) {
+            if (auto* pane = m_tabs.findTab(currentPaneId);
+                pane != nullptr && filemanager::isExistingDirectory(nodeData.path)) {
+              pane->session.navigateLocation(nodeData.path, false);
+              pane->needsRefresh = (i != saved.activeIndex || leafCounter != layout.activeLeafIndex);
+            }
+            if (leafCounter == layout.activeLeafIndex)
+              activePaneInTab = currentPaneId;
+            ++leafCounter;
+            return;
+          }
+          const auto newPaneId = m_tabs.splitPane(currentPaneId, nodeData.orientation, false);
+          if (newPaneId == filemanager::kInvalidTabId)
+            return;
+          if (auto* logical = m_tabs.findLogicalTab(currentPaneId)) {
+            auto findSplit = [&](auto& findSelf, filemanager::SplitNode* n) -> filemanager::SplitNode* {
+              if (n == nullptr || n->isLeaf())
+                return nullptr;
+              if (filemanager::splitContainsPane(n->first.get(), currentPaneId)
+                  && filemanager::splitContainsPane(n->second.get(), newPaneId))
+                return n;
+              if (auto* found = findSelf(findSelf, n->first.get()))
+                return found;
+              return findSelf(findSelf, n->second.get());
+            };
+            if (auto* splitNode = findSplit(findSplit, logical->root.get()))
+              (void)m_tabs.resizeSplit(splitNode, nodeData.fraction);
+          }
+          self(self, nodeData.first, currentPaneId);
+          self(self, nodeData.second, newPaneId);
+        };
+        restoreNode(restoreNode, 0, id);
+      }
       if (i == saved.activeIndex)
-        selected = id;
+        selected = activePaneInTab;
     }
     if (auto* selectedTab = m_tabs.findTab(selected))
       selectedTab->needsRefresh = false;
     (void)m_tabs.activateTab(selected);
+    syncPaneBindings();
   }
 }
 
@@ -97,11 +141,10 @@ std::filesystem::path FileManager::resolveNewTabPath() const {
 std::optional<std::size_t> FileManager::newTabInsertIndex() const {
   if (m_settings.newTabPosition() != filemanager::NewTabPosition::AfterCurrent)
     return std::nullopt;
-  const auto& tabs = m_tabs.tabs();
-  const auto it = std::ranges::find_if(tabs, [this](const auto& tab) { return tab->id == m_tabs.activeTabId(); });
-  if (it == tabs.end())
+  const auto idx = m_tabs.indexOf(m_tabs.activeTabId());
+  if (!idx)
     return std::nullopt;
-  return static_cast<std::size_t>(it - tabs.begin() + 1);
+  return *idx + 1;
 }
 
 void FileManager::openFolderWithMiddleClick(filemanager::BrowserLocation target) {
@@ -130,8 +173,12 @@ void FileManager::startInstanceCoordinator() {
     const std::weak_ptr<bool> alive = m_alive;
     DeferredCall::callLater([this, alive, token = std::string(activationToken)] {
       const auto life = alive.lock();
-      if (life && *life && m_windowOpen && m_surface)
+      if (life && *life && m_windowOpen && m_surface) {
+        Logger("files-wayland").debug("Activating main window (hasToken={})", !token.empty());
         m_wayland.activateSurface(m_surface->wlSurface(), token);
+      } else {
+        Logger("files-wayland").warn("Window activation request dropped: main window is unavailable");
+      }
     });
     return true;
   });
@@ -180,15 +227,63 @@ void FileManager::saveWindowSessionState() {
       (void)m_runtimeState.saveMainWindowGeometry({width, height, m_surface->isMaximized()});
   }
   filemanager::SavedTabsState saved;
-  for (const auto& tab : m_tabs.tabs()) {
-    if (tab->administratorBrowsing
-        || tab->hasActiveAdminSession()
-        || tab->session.browsingArchive()
-        || !isExistingDirectory(tab->session.path()))
+  const auto activeLogicalId = m_tabs.activeLogicalTabId();
+  for (const auto& logical : m_tabs.logicalTabs()) {
+    filemanager::SavedTabLayout layout;
+    std::filesystem::path fallbackPath;
+    std::size_t leafCount = 0;
+
+    auto collectNode = [&](auto& self, const filemanager::SplitNode* node) -> int {
+      if (node == nullptr)
+        return -1;
+      if (node->isLeaf()) {
+        const auto* pane = m_tabs.findTab(node->paneId);
+        if (pane == nullptr
+            || pane->administratorBrowsing
+            || pane->hasActiveAdminSession()
+            || pane->session.browsingArchive()
+            || !isExistingDirectory(pane->session.path())) {
+          return -1;
+        }
+        if (fallbackPath.empty() || pane->id == logical.activePaneId)
+          fallbackPath = pane->session.path();
+        if (pane->id == logical.activePaneId)
+          layout.activeLeafIndex = leafCount;
+        ++leafCount;
+        const int idx = static_cast<int>(layout.nodes.size());
+        layout.nodes.push_back(filemanager::SavedSplitNodeData{.path = pane->session.path()});
+        return idx;
+      }
+      const int idx = static_cast<int>(layout.nodes.size());
+      layout.nodes.push_back(
+          filemanager::SavedSplitNodeData{
+              .orientation = node->orientation,
+              .fraction = node->fraction,
+          }
+      );
+      const int firstIdx = self(self, node->first.get());
+      const int secondIdx = self(self, node->second.get());
+      if (firstIdx < 0 && secondIdx < 0)
+        return -1;
+      if (firstIdx < 0) {
+        layout.nodes[static_cast<std::size_t>(idx)] = layout.nodes[static_cast<std::size_t>(secondIdx)];
+        return idx;
+      }
+      if (secondIdx < 0) {
+        layout.nodes[static_cast<std::size_t>(idx)] = layout.nodes[static_cast<std::size_t>(firstIdx)];
+        return idx;
+      }
+      layout.nodes[static_cast<std::size_t>(idx)].first = firstIdx;
+      layout.nodes[static_cast<std::size_t>(idx)].second = secondIdx;
+      return idx;
+    };
+
+    if (collectNode(collectNode, logical.root.get()) < 0 || fallbackPath.empty())
       continue;
-    if (tab->id == m_tabs.activeTabId())
+    if (logical.id == activeLogicalId)
       saved.activeIndex = saved.paths.size();
-    saved.paths.push_back(tab->session.path());
+    saved.paths.push_back(fallbackPath);
+    saved.layouts.push_back(std::move(layout));
   }
   (void)m_runtimeState.saveLastWindowTabs(saved);
 }
@@ -199,7 +294,7 @@ bool FileManager::handleWindowCloseRequest() {
     return false;
   if (m_modalDialog.isOpen())
     return false;
-  if (m_tabs.tabs().size() > 1 && m_settings.confirmCloseMultipleTabs()) {
+  if (m_tabs.count() > 1 && m_settings.confirmCloseMultipleTabs()) {
     const auto activeId = m_tabs.activeTabId();
     showDialog(
         "Close window?", "This window has multiple tabs.",

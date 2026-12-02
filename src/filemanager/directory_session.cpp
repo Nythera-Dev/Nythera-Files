@@ -1,5 +1,6 @@
 #include "filemanager/directory_session.h"
 
+#include "core/log.h"
 #include "filemanager/file_breadcrumbs.h"
 #include "filemanager/file_columns.h"
 #include "filemanager/file_entry_info.h"
@@ -23,6 +24,8 @@ namespace filemanager {
   };
 
   namespace {
+
+    constexpr Logger kLog("files-nav");
 
     FileEntry makeFileEntryFromAdminRecord(const AdminDirEntryRecord& rec, const std::filesystem::path& dirPath) {
       FileEntry entry;
@@ -215,6 +218,7 @@ namespace filemanager {
     }
     sortFileEntries(m_entries);
     m_loading = false;
+    kLog.debug("Enumerated archive '{}' ({} entries)", m_path.string(), m_entries.size());
     const bool chooseFirst = std::exchange(m_chooseFirstAfterLoad, false);
     if (m_callbacks.onEnumerateCompletedStatus)
       m_callbacks.onEnumerateCompletedStatus(m_entries.empty());
@@ -267,8 +271,10 @@ namespace filemanager {
               session.navigateLocation(std::move(fallback->origin), false);
               return;
             }
+            const std::string detail = error ? error->message : "Could not read this archive.";
+            kLog.warn("Failed to enumerate archive '{}': {}", session.m_path.string(), detail);
             if (session.m_callbacks.onEnumerateFailed)
-              session.m_callbacks.onEnumerateFailed(error ? error->message : "Could not read this archive.");
+              session.m_callbacks.onEnumerateFailed(detail);
             return;
           }
           session.m_archiveCatalogue = std::move(*catalogue);
@@ -686,6 +692,7 @@ namespace filemanager {
     m_pendingMonitorChanges.clear();
     if (m_callbacks.onEnumerateStarted)
       m_callbacks.onEnumerateStarted(m_path, m_browsingTrash);
+    kLog.debug("Opening directory '{}'", m_path.string());
 
     if (m_browsingRecent) {
       if (m_callbacks.recentItems) {
@@ -719,6 +726,7 @@ namespace filemanager {
       }
       m_loading = false;
       m_entries = std::move(m_loadingEntries);
+      kLog.debug("Enumerated '{}' ({} entries)", m_path.string(), m_entries.size());
       const bool chooseFirst = m_chooseFirstAfterLoad;
       m_chooseFirstAfterLoad = false;
       if (m_callbacks.onEnumerateCompletedStatus)
@@ -759,6 +767,7 @@ namespace filemanager {
               m_loading = false;
               m_loadingEntries.clear();
               const std::string detail = errorDetail.empty() ? "Unable to open this folder" : errorDetail;
+              kLog.warn("Failed to enumerate '{}' (privileged): {}", enumPath.string(), detail);
               if (m_callbacks.onEnumerateFailed)
                 m_callbacks.onEnumerateFailed(detail);
               return;
@@ -771,6 +780,7 @@ namespace filemanager {
             m_loading = false;
             m_entries = std::move(m_loadingEntries);
             sortFileEntries(m_entries);
+            kLog.debug("Enumerated '{}' ({} entries, privileged)", enumPath.string(), m_entries.size());
             const bool chooseFirst = m_chooseFirstAfterLoad;
             m_chooseFirstAfterLoad = false;
             if (m_callbacks.onEnumerateCompletedStatus)
@@ -829,7 +839,10 @@ namespace filemanager {
           if (enumerator == nullptr) {
             self->m_loading = false;
             self->m_loadingEntries.clear();
+            const bool cancelled = g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) != FALSE;
             const std::string detail = self->unprivilegedEnumerationError(error);
+            if (!cancelled)
+              kLog.warn("Failed to enumerate '{}': {}", self->m_path.string(), detail);
             g_clear_error(&error);
             if (self->m_callbacks.onEnumerateFailed)
               self->m_callbacks.onEnumerateFailed(detail);
@@ -879,7 +892,10 @@ namespace filemanager {
           if (error != nullptr) {
             self->m_loading = false;
             self->m_loadingEntries.clear();
+            const bool cancelled = g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) != FALSE;
             const std::string detail = self->unprivilegedEnumerationError(error);
+            if (!cancelled)
+              kLog.warn("Failed to enumerate '{}': {}", self->m_path.string(), detail);
             g_clear_error(&error);
             g_list_free_full(infos, g_object_unref);
             g_object_unref(activeEnumerator);
@@ -915,6 +931,7 @@ namespace filemanager {
             self->m_loading = false;
             self->m_entries = std::move(self->m_loadingEntries);
             self->sortFileEntries(self->m_entries);
+            kLog.debug("Enumerated '{}' ({} entries)", self->m_path.string(), self->m_entries.size());
             const bool chooseFirst = self->m_chooseFirstAfterLoad;
             self->m_chooseFirstAfterLoad = false;
             if (self->m_callbacks.onEnumerateCompletedStatus)

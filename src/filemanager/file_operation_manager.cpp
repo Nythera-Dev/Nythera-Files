@@ -448,6 +448,8 @@ void FileOperationManager::updateProgress(
   }
 }
 void FileOperationManager::cancel(std::uint64_t id) {
+  if (const auto* op = find(id))
+    Logger("files-operations").debug("Cancelling {} (id={})", operationName(op->kind), id);
   if (const auto wait = m_adminResumeWaits.find(id); wait != m_adminResumeWaits.end()) {
     if (const auto slot = m_adminLeaseSlots.find(id); slot != m_adminLeaseSlots.end()) {
       std::lock_guard lock(slot->second->mutex);
@@ -490,6 +492,8 @@ void FileOperationManager::cancel(std::uint64_t id) {
     m_scheduler->notifyWaiters();
 }
 void FileOperationManager::pause(std::uint64_t id) {
+  if (const auto* op = find(id))
+    Logger("files-operations").debug("Pausing {} (id={})", operationName(op->kind), id);
   if (m_queuedTasks.contains(id)) {
     if (const auto slot = m_adminLeaseSlots.find(id); slot != m_adminLeaseSlots.end()) {
       std::lock_guard lock(slot->second->mutex);
@@ -521,6 +525,8 @@ void FileOperationManager::pause(std::uint64_t id) {
     state->second->pause();
 }
 void FileOperationManager::resume(std::uint64_t id) {
+  if (const auto* op = find(id))
+    Logger("files-operations").debug("Resuming {} (id={})", operationName(op->kind), id);
   if (m_queuedTasks.contains(id)) {
     if (const auto slot = m_adminLeaseSlots.find(id); slot != m_adminLeaseSlots.end()) {
       std::lock_guard lock(slot->second->mutex);
@@ -1112,6 +1118,13 @@ void FileOperationManager::finishJob(const Operation& operation) {
 
 void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCancellable* cancellable) {
   auto* data = static_cast<Task*>(taskData);
+  if (data != nullptr) {
+    Logger("files-operations")
+        .debug(
+            "Starting {} (id={}, administrator={}, items={})", operationName(data->kind), data->id,
+            static_cast<bool>(data->waitForAdminFrames), data->sources.size()
+        );
+  }
   struct DrainGuard {
     std::shared_ptr<WorkerDrain> drain;
     ~DrainGuard() {
@@ -1652,15 +1665,54 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
       operation->fraction = operation->succeeded ? 1.0 : operation->fraction;
       const std::string verb = operationName(data->kind);
       constexpr Logger log("files-operations");
-      if (operation->succeeded)
-        log.debug("{} completed (administrator={})", verb, operation->adminOrigin.has_value());
-      else if (operation->cancelled)
-        log.debug("{} cancelled (administrator={})", verb, operation->adminOrigin.has_value());
-      else
-        log.warn(
-            "{} failed (administrator={}, outcome uncertain={})", verb, operation->adminOrigin.has_value(),
-            operation->outcomeUncertain
+      const double durationMs =
+          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - operation->startedAt).count();
+      if (operation->succeeded) {
+        log.debug(
+            "{} completed (id={}, administrator={}, duration={:.1f}ms, files={}/{}, bytes={}/{})", verb, operation->id,
+            operation->adminOrigin.has_value(), durationMs, operation->processedFiles, operation->totalFiles,
+            operation->processedBytes, operation->totalBytes
         );
+      } else if (operation->cancelled) {
+        log.debug(
+            "{} cancelled (id={}, administrator={}, duration={:.1f}ms)", verb, operation->id,
+            operation->adminOrigin.has_value(), durationMs
+        );
+      } else {
+        const std::string detail = result && !result->message.empty() ? result->message
+            : error != nullptr && error->message != nullptr           ? error->message
+                                                                      : "unknown error";
+        const bool verificationFailed = result && std::ranges::any_of(result->verification, [](const auto& v) {
+                                          return v.outcome != filemanager::VerificationOutcome::Verified
+                                              && v.outcome != filemanager::VerificationOutcome::Cancelled;
+                                        });
+        if (operation->outcomeUncertain || verificationFailed) {
+          log.error(
+              "{} failed (id={}, administrator={}, outcomeUncertain={}, verificationFailed={}, duration={:.1f}ms, "
+              "destination='{}'): {}",
+              verb, operation->id, operation->adminOrigin.has_value(), operation->outcomeUncertain, verificationFailed,
+              durationMs, operation->destination, detail
+          );
+        } else {
+          log.warn(
+              "{} failed (id={}, administrator={}, duration={:.1f}ms, destination='{}'): {}", verb, operation->id,
+              operation->adminOrigin.has_value(), durationMs, operation->destination, detail
+          );
+        }
+        if (result) {
+          for (std::size_t i = 0; i < std::min<std::size_t>(result->failedTransfers.size(), 8); ++i) {
+            const auto& failed = result->failedTransfers[i];
+            log.warn("{} item failed (id={}): '{}' -> '{}'", verb, operation->id, failed.source, failed.destination);
+          }
+          for (std::size_t i = 0; i < std::min<std::size_t>(result->verification.size(), 8); ++i) {
+            const auto& v = result->verification[i];
+            if (v.outcome != filemanager::VerificationOutcome::Verified
+                && v.outcome != filemanager::VerificationOutcome::Cancelled) {
+              log.error("{} verification failed (id={}): '{}' ({})", verb, operation->id, v.destination, v.detail);
+            }
+          }
+        }
+      }
       operation->resultTitle = verb
           + (operation->succeeded       ? " completed"
                  : operation->cancelled ? " cancelled"

@@ -88,6 +88,7 @@ public:
     bool mutated = false;
     bool outcomeUncertain = false;
     bool progressRevealed = false;
+    std::chrono::steady_clock::time_point startedAt = std::chrono::steady_clock::now();
     bool undoUnavailable = false;
   };
   struct AutoCleanupOptions {

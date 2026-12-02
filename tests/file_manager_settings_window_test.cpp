@@ -1327,11 +1327,13 @@ public:
     StubRenderer renderer;
     window.buildSceneForTesting(renderer, 860, 620);
 
-    TEST_CHECK(settings.diskLogLevel() == LogLevel::Debug);
-    logDebug("debug before change");
+    TEST_CHECK(settings.diskLogLevel() == LogLevel::Info);
+    setDiskLogLevel(settings.diskLogLevel());
+    logDebug("suppressed at default info");
+    logInfo("info before change");
     TEST_CHECK(window.mutatePreferences([](auto& prefs) { return prefs.setDiskLogLevel(LogLevel::Warn); }));
     TEST_CHECK(currentLogLevel() == LogLevel::Info);
-    logDebug("suppressed after change");
+    logInfo("suppressed after change");
     logWarn("warn after change");
     FileManagerSettings reloaded(settings.shellConfig(), settings.configDir());
     TEST_CHECK(reloaded.diskLogLevel() == LogLevel::Warn);
@@ -1344,19 +1346,21 @@ public:
     );
     window.resetCurrentPage();
     window.resetCurrentPage();
-    TEST_CHECK(settings.diskLogLevel() == LogLevel::Debug);
-    logDebug("debug after page reset");
+    TEST_CHECK(settings.diskLogLevel() == LogLevel::Info);
+    logInfo("info after page reset");
     writeText(configPath, "[files]\nlog_level = 'error'\n# DIAGNOSTIC-SENTINEL\n");
     TEST_CHECK(settings.reload() && settings.diskLogLevel() == LogLevel::Error);
     logWarn("suppressed after reload");
     TEST_CHECK(currentLogLevel() == LogLevel::Info);
     window.resetAllPreferences();
     window.resetAllPreferences();
-    TEST_CHECK(settings.diskLogLevel() == LogLevel::Debug);
-    logDebug("debug after global reset DIAGNOSTIC-SENTINEL");
+    TEST_CHECK(settings.diskLogLevel() == LogLevel::Info);
+    logInfo("info after global reset DIAGNOSTIC-SENTINEL");
+    flushLogFile();
     const auto logText = readText(currentLogFilePath());
-    TEST_CHECK(logText.contains("debug before change") && logText.contains("warn after change"));
-    TEST_CHECK(logText.contains("debug after page reset") && logText.contains("debug after global reset"));
+    TEST_CHECK(!logText.contains("suppressed at default info"));
+    TEST_CHECK(logText.contains("info before change") && logText.contains("warn after change"));
+    TEST_CHECK(logText.contains("info after page reset") && logText.contains("info after global reset"));
     TEST_CHECK(!logText.contains("suppressed after change") && !logText.contains("suppressed after reload"));
 
     // Exercise the real actions without opening a Wayland window. The text application above records its argument.

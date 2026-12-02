@@ -174,6 +174,23 @@ namespace filemanager::menu_id {
   inline constexpr int kOpenArchiveMemberWith = 30430;
   inline constexpr int kBrowseArchive = 30431;
 
+  inline constexpr int kSplitViewMenu = 30600;
+  inline constexpr int kSplitLeft = 30601;
+  inline constexpr int kSplitRight = 30602;
+  inline constexpr int kSplitUp = 30603;
+  inline constexpr int kSplitDown = 30604;
+  inline constexpr int kCloseSplitPane = 30605;
+  inline constexpr int kFocusNextPane = 30606;
+  inline constexpr int kOpenInSplitSubmenu = 30610;
+  inline constexpr int kOpenInSplitLeft = 30611;
+  inline constexpr int kOpenInSplitRight = 30612;
+  inline constexpr int kOpenInSplitUp = 30613;
+  inline constexpr int kOpenInSplitDown = 30614;
+  inline constexpr int kTabContextSplitLeft = 30620;
+  inline constexpr int kTabContextSplitRight = 30621;
+  inline constexpr int kTabContextSplitUp = 30622;
+  inline constexpr int kTabContextSplitDown = 30623;
+
   inline constexpr int kFirstExternalToolApp = 40000;
 
   // Session-local rows. The persistent action identifier is the configuration table key.

@@ -1,5 +1,6 @@
 #include "filemanager/file_search_session.h"
 
+#include "core/log.h"
 #include "filemanager/file_entry_info.h"
 #include "filemanager/file_search_match.h"
 #include "filemanager/file_sort.h"
@@ -342,6 +343,9 @@ namespace filemanager {
       return;
     stopDiscovery();
     m_status = Status::Cancelled;
+    const double durationMs =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_startedAt).count();
+    Logger("files-search").debug("Search cancelled (duration={:.1f}ms, results={})", durationMs, m_entries.size());
     (void)applyOrder();
     m_changed(true);
   }
@@ -394,8 +398,10 @@ namespace filemanager {
       lane.cancel();
     m_error.clear();
     m_skipped = 0;
+    m_startedAt = std::chrono::steady_clock::now();
     const auto plan = std::make_shared<SearchPlan>(m_buildPlan());
     auto content = m_filters.content ? std::make_shared<ContentSearch>(*m_filters.content) : nullptr;
+    Logger("files-search").debug("Starting search (queryLength={}, content={})", m_query.size(), content != nullptr);
     using Worker = RecursiveFileDiscovery::Lane;
     const bool plain = !m_filters.content || m_filters.content->mode != ContentMode::Extracted;
     const bool extraction = m_filters.content && m_filters.content->mode != ContentMode::Plain;
@@ -514,6 +520,20 @@ namespace filemanager {
     if (m_completionPending && !m_sort) {
       m_completionPending = false;
       m_status = m_error.empty() ? Status::Finished : Status::Failed;
+      const double durationMs =
+          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_startedAt).count();
+      if (m_error.empty()) {
+        Logger("files-search")
+            .debug(
+                "Search completed (duration={:.1f}ms, results={}, skipped={})", durationMs, m_entries.size(), m_skipped
+            );
+      } else {
+        Logger("files-search")
+            .warn(
+                "Search failed (duration={:.1f}ms, results={}, skipped={}): {}", durationMs, m_entries.size(),
+                m_skipped, m_error
+            );
+      }
       m_changed(true);
     } else if (entriesChanged) {
       m_changed(false);

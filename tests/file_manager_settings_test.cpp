@@ -638,7 +638,7 @@ list_column_widths = "0,110,150,144,152,152"
     );
     TEST_CHECK(!settings.setTransferChecksumAlgorithm(Checksum::Md5));
     TEST_CHECK(!settings.setTransferChecksumAlgorithm(Checksum::Sha1));
-    TEST_CHECK(settings.diskLogLevel() == LogLevel::Debug);
+    TEST_CHECK(settings.diskLogLevel() == LogLevel::Info);
     roundTrip(
         {"files", "log_level"}, &FileManagerSettings::setDiskLogLevel, &FileManagerSettings::diskLogLevel,
         LogLevel::Warn

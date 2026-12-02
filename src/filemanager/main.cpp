@@ -10,12 +10,14 @@
 #include <string_view>
 
 int main(int argc, char** argv) {
+  initLogFile({.application = "files", .basename = "files", .dailyRetentionDays = 7});
+  setDiskLogLevel(LogLevel::Info);
+  initLogLevelFromEnvironment();
+  installCrashDiagnostics();
+  installGlibLogHandler();
   try {
     if (argc == 4 && std::string_view(argv[1]) == "--internal-preview-image")
       return filemanager::preview::runImageWorker(argv[2], argv[3]);
-
-    initLogFile({.application = "files", .basename = "files", .dailyRetentionDays = 7});
-    initLogLevelFromEnvironment();
 
     FileManager::StartupOptions options;
     for (int i = 1; i < argc; ++i) {
@@ -57,6 +59,11 @@ int main(int argc, char** argv) {
     return manager.run();
   } catch (const std::exception& error) {
     Logger("files").error("Startup or runtime failure: {}", error.what());
+    flushLogFile();
+    return 1;
+  } catch (...) {
+    Logger("files").error("Startup or runtime failure: unknown exception");
+    flushLogFile();
     return 1;
   }
 }

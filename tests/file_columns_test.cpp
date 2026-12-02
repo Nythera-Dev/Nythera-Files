@@ -171,5 +171,32 @@ int main() {
       !parseSearchFileColumnLayout("Name,Size,Modified,Type,-Accessed", searchRestored),
       "search layout accepted missing Location"
   );
+
+  ViewColumns wideSaved;
+  wideSaved[ViewColumn::Name] = 727.0F;
+  wideSaved[ViewColumn::Size] = 79.0F;
+  wideSaved[ViewColumn::Modified] = 140.0F;
+  wideSaved[ViewColumn::Type] = 68.0F;
+  wideSaved[ViewColumn::Created] = 147.0F;
+  const std::array fiveCols{
+      ViewColumn::Name, ViewColumn::Size, ViewColumn::Modified, ViewColumn::Type, ViewColumn::Created
+  };
+  const auto unsplitWidths = listDisplayWidths(wideSaved, 1220.0F, fiveCols, 6.0F);
+  ok &= expect(std::abs(unsplitWidths[ViewColumn::Name] - 727.0F) < 0.01F, "unsplit Name lost saved width");
+  const auto splitWidths = listDisplayWidths(wideSaved, 580.0F, fiveCols, 6.0F);
+  ok &= expect(
+      splitWidths[ViewColumn::Name] < 580.0F && splitWidths[ViewColumn::Name] <= 203.1F,
+      "split Name did not compress to leave room for other columns"
+  );
+  ok &= expect(
+      listColumnBounds(ViewColumn::Size, splitWidths, fiveCols, 6.0F).right <= 580.0F,
+      "Size column pushed off-screen in split pane"
+  );
+  ok &= expect(
+      listColumnBounds(ViewColumn::Modified, splitWidths, fiveCols, 6.0F).right <= 580.0F,
+      "Modified column pushed off-screen in split pane"
+  );
+  const auto uncompressed = listDisplayWidths(wideSaved, 580.0F, fiveCols, 6.0F, Style::spaceSm, false);
+  ok &= expect(std::abs(uncompressed[ViewColumn::Name] - 727.0F) < 0.01F, "compressName=false modified Name width");
   return ok ? 0 : 1;
 }

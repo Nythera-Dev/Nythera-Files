@@ -231,8 +231,9 @@ void FileManager::updateSearchFolderCounts() {
   if (!m_grid || !session.search().active())
     return;
   std::unordered_map<std::string, std::size_t> visible;
-  if (!m_listHeader.gridMode()
-      && m_listHeader.columnLayout().visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Size)]) {
+  const auto& header = activeListHeader();
+  if (!header.gridMode()
+      && header.columnLayout().visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Size)]) {
     const auto& entries = session.entries();
     m_grid->visitVisibleTiles([&](Node&, std::size_t index) {
       if (index < entries.size() && entries[index].isDir)
@@ -250,7 +251,7 @@ void FileManager::updateSearchThumbnails(Renderer& renderer) {
   }
 
   const auto& entries = activeSession().entries();
-  const bool gridMode = m_listHeader.gridMode();
+  const bool gridMode = activeListHeader().gridMode();
   std::vector<std::string> eligiblePaths;
   m_grid->visitVisibleTiles([&](Node&, std::size_t index) {
     if (index < entries.size() && filemanager::SearchThumbnails::eligible(entries[index]))

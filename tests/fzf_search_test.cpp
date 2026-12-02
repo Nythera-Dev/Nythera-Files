@@ -54,6 +54,8 @@ namespace {
     directory.setSearchQuery(R"(\^alpha)");
     TEST_CHECK(directory.searchMode() == Fuzzy);
     directory.setSearchQuery("");
+    TEST_CHECK(directory.searchMode() == Fuzzy);
+    directory.closeSearch();
     TEST_CHECK(directory.searchMode() == StartsWith);
   }
 

@@ -590,10 +590,28 @@ namespace filemanager {
     return entries;
   }
 
+  std::vector<ContextMenuControlEntry> FileMenuController::splitViewMenuEntries() const {
+    const auto activeId = m_tabs.activeTabId();
+    const bool canSplit = m_tabs.canSplit(activeId);
+    const bool isSplit = m_tabs.isSplit(activeId);
+    return {
+        {.id = menu_id::kSplitLeft, .label = "Split Left", .enabled = canSplit, .actionGlyph = "layout-sidebar"},
+        {.id = menu_id::kSplitRight,
+         .label = "Split Right",
+         .enabled = canSplit,
+         .actionGlyph = "layout-sidebar-right"},
+        {.id = menu_id::kSplitUp, .label = "Split Up", .enabled = canSplit, .actionGlyph = "layout-navbar"},
+        {.id = menu_id::kSplitDown, .label = "Split Down", .enabled = canSplit, .actionGlyph = "layout-bottombar"},
+        {.separator = true},
+        {.id = menu_id::kFocusNextPane, .label = "Focus Next Pane", .enabled = isSplit},
+        {.id = menu_id::kCloseSplitPane, .label = "Close Split Pane", .enabled = isSplit, .actionGlyph = "x"},
+    };
+  }
+
   std::vector<ContextMenuControlEntry> FileMenuController::viewMenuEntries() const {
     const auto& session = m_tabs.activeTab().session;
     const bool renaming = m_callbacks.isRenaming && m_callbacks.isRenaming();
-    const bool gridMode = m_listHeader.gridMode();
+    const bool gridMode = listHeader().gridMode();
     const auto previewMode = m_settings.previewMode();
     const auto thumbnailPolicy = m_settings.thumbnailPolicy();
     std::vector<ContextMenuControlEntry> entries{
@@ -627,8 +645,8 @@ namespace filemanager {
         {
             {.separator = true},
             filemanager::fileSortByMenuEntry(
-                m_listHeader.sortField(), m_listHeader.sortOrder(), session.foldersFirst(), session.hiddenLast(),
-                m_listHeader.searchView()
+                listHeader().sortField(), listHeader().sortOrder(), session.foldersFirst(), session.hiddenLast(),
+                listHeader().searchView()
             ),
             {.id = menu_id::kShowHidden,
              .label = "Show Hidden Files",
@@ -675,15 +693,15 @@ namespace filemanager {
             {.separator = true},
             {.id = menu_id::kZoomIn,
              .label = "Zoom In",
-             .enabled = !renaming && m_listHeader.viewScale() < filemanager::kFileViewMaxScale,
+             .enabled = !renaming && listHeader().viewScale() < filemanager::kFileViewMaxScale,
              .actionGlyph = "zoom-in"},
             {.id = menu_id::kZoomOut,
              .label = "Zoom Out",
-             .enabled = !renaming && m_listHeader.viewScale() > filemanager::kFileViewMinScale,
+             .enabled = !renaming && listHeader().viewScale() > filemanager::kFileViewMinScale,
              .actionGlyph = "zoom-out"},
             {.id = menu_id::kResetZoom,
              .label = "Reset Zoom",
-             .enabled = !renaming && m_listHeader.viewScale() != filemanager::kFileViewDefaultScale,
+             .enabled = !renaming && listHeader().viewScale() != filemanager::kFileViewDefaultScale,
              .actionGlyph = "zoom-reset"},
             {.separator = true},
             {.id = menu_id::kRefresh, .label = "Refresh", .actionGlyph = "refresh"},
@@ -699,6 +717,12 @@ namespace filemanager {
              .label = "Show Menu Bar",
              .checkmark = true,
              .toggleState = m_showApplicationMenuBar ? 1 : 0},
+            {.separator = true},
+            {.id = menu_id::kSplitViewMenu,
+             .label = "Split View",
+             .hasSubmenu = true,
+             .submenuEntries = splitViewMenuEntries(),
+             .actionGlyph = "layout-columns"},
         }
     );
     return entries;
@@ -1048,17 +1072,50 @@ namespace filemanager {
     const std::string path = session.entries()[index].absPath.string();
     const auto layout =
         m_settings.contextMenuLayout(targetIsDir ? context_menus::Menu::Folder : context_menus::Menu::File);
+    const bool canSplit = m_tabs.canSplit(tab.id);
+    const auto makeOpenInSplitSubmenu = [canSplit]() -> ContextMenuControlEntry {
+      return {
+          .id = menu_id::kOpenInSplitSubmenu,
+          .label = "Open in Split",
+          .enabled = canSplit,
+          .hasSubmenu = true,
+          .submenuEntries =
+              {
+                  {.id = menu_id::kOpenInSplitLeft,
+                   .label = "Split Left",
+                   .enabled = canSplit,
+                   .actionGlyph = "layout-sidebar"},
+                  {.id = menu_id::kOpenInSplitRight,
+                   .label = "Split Right",
+                   .enabled = canSplit,
+                   .actionGlyph = "layout-sidebar-right"},
+                  {.id = menu_id::kOpenInSplitUp,
+                   .label = "Split Up",
+                   .enabled = canSplit,
+                   .actionGlyph = "layout-navbar"},
+                  {.id = menu_id::kOpenInSplitDown,
+                   .label = "Split Down",
+                   .enabled = canSplit,
+                   .actionGlyph = "layout-bottombar"},
+              },
+          .actionGlyph = "layout-columns",
+      };
+    };
     if (session.browsingArchive()) {
       const auto& selected = session.entries()[index];
       std::vector<ContextMenuControlEntry> entries{
           {.id = menu_id::kOpen, .label = "Open", .enabled = !selected.isSymlink, .actionGlyph = "folder-open"},
+      };
+      if (selected.isDir && !selected.isSymlink)
+        entries.push_back(makeOpenInSplitSubmenu());
+      entries.push_back(
           {.id = menu_id::kOpenArchiveMemberWith,
            .label = "Open With…",
-           .enabled = !selected.isDir && !selected.isSymlink},
-          {.id = menu_id::kCopy, .label = "Copy", .actionGlyph = "copy"},
-          {.id = menu_id::kExtractSelected, .label = "Extract Selected…", .actionGlyph = "archive"},
-          {.id = menu_id::kProperties, .label = "Properties", .actionGlyph = "file-info"},
-      };
+           .enabled = !selected.isDir && !selected.isSymlink}
+      );
+      entries.push_back({.id = menu_id::kCopy, .label = "Copy", .actionGlyph = "copy"});
+      entries.push_back({.id = menu_id::kExtractSelected, .label = "Extract Selected…", .actionGlyph = "archive"});
+      entries.push_back({.id = menu_id::kProperties, .label = "Properties", .actionGlyph = "file-info"});
       if (applyLayout)
         context_menus::apply(entries, layout);
       return entries;
@@ -1139,6 +1196,8 @@ namespace filemanager {
              .actionIconNames = {"tab-new-symbolic", "tab-new"},
              .actionGlyph = "plus"}
         );
+      if (targetIsDir || canBrowseArchive(tab, session.entries()[index]))
+        entries.push_back(makeOpenInSplitSubmenu());
       if (targetIsDir)
         entries.push_back(
             {.id = menu_id::kOpenFolderNewWindow,
@@ -1197,8 +1256,8 @@ namespace filemanager {
         session.browsingTrash()              ? filemanager::FileMenuContext::Trash
             : session.entries()[index].isDir ? filemanager::FileMenuContext::Folder
                                              : filemanager::FileMenuContext::File,
-        m_listHeader.gridMode(), session.displayedHiddenItems(), m_listHeader.sortField(), m_listHeader.sortOrder(),
-        session.foldersFirst(), session.hiddenLast(), m_listHeader.searchView()
+        listHeader().gridMode(), session.displayedHiddenItems(), listHeader().sortField(), listHeader().sortOrder(),
+        session.foldersFirst(), session.hiddenLast(), listHeader().searchView()
     );
     if (!session.browsingTrash() && !targetIsDir) {
       const auto checksums = m_callbacks.checksumMenuEntries ? m_callbacks.checksumMenuEntries()
@@ -1297,8 +1356,8 @@ namespace filemanager {
     }
     filemanager::appendFileMenuEntries(
         entries, session.browsingTrash() ? filemanager::FileMenuContext::Trash : filemanager::FileMenuContext::Empty,
-        m_listHeader.gridMode(), session.displayedHiddenItems(), m_listHeader.sortField(), m_listHeader.sortOrder(),
-        session.foldersFirst(), session.hiddenLast(), m_listHeader.searchView()
+        listHeader().gridMode(), session.displayedHiddenItems(), listHeader().sortField(), listHeader().sortOrder(),
+        session.foldersFirst(), session.hiddenLast(), listHeader().searchView()
     );
     filemanager::groupFileMenuEntries(
         entries, session.browsingTrash() ? filemanager::FileMenuContext::Trash : filemanager::FileMenuContext::Empty
@@ -1344,7 +1403,9 @@ namespace filemanager {
             .parent =
                 PopupSurfaceParent{
                     .xdgSurface = surface->xdgSurface(),
-                    .output = m_wayland.outputs().empty() ? nullptr : m_wayland.outputs().front().output,
+                    .output = m_wayland.lastPointerOutput() != nullptr
+                        ? m_wayland.lastPointerOutput()
+                        : m_wayland.outputForSurface(surface->wlSurface()),
                     .wlSurface = surface->wlSurface()
                 },
             .inputSerial = m_callbacks.lastInputSerial ? m_callbacks.lastInputSerial() : 0
@@ -1357,41 +1418,50 @@ namespace filemanager {
 
   std::vector<ContextMenuControlEntry> FileMenuController::columnVisibilityEntries(bool keepOpen) const {
     std::vector<ContextMenuControlEntry> columns;
-    for (auto column : m_listHeader.columnLayout().order) {
-      if (m_listHeader.searchView() && column == ViewColumn::Accessed)
+    for (auto column : listHeader().columnLayout().order) {
+      if (listHeader().searchView() && column == ViewColumn::Accessed)
         continue;
       const auto index = viewColumnIndex(column);
       columns.push_back(
           {.id = menu_id::kFirstColumnAction + static_cast<int>(index),
-           .label = std::string(m_listHeader.columnLabel(column)),
+           .label = std::string(listHeader().columnLabel(column)),
            .enabled = column != ViewColumn::Name,
            .checkmark = true,
            .toggleState = keepOpen
-               ? (m_listHeader.columnLayout().visible[index] ? ContextMenuControlEntry::PersistentChecked
+               ? (listHeader().columnLayout().visible[index] ? ContextMenuControlEntry::PersistentChecked
                                                              : ContextMenuControlEntry::PersistentUnchecked)
-               : (m_listHeader.columnLayout().visible[index] ? 1 : 0)}
+               : (listHeader().columnLayout().visible[index] ? 1 : 0)}
       );
     }
-    if (keepOpen) {
-      for (std::size_t i = 0; i < kMetadataColumnGroups.size(); ++i) {
-        const auto& group = kMetadataColumnGroups[i];
-        ContextMenuControlEntry menu{
-            .id = menu_id::kFirstMetadataColumnGroup + static_cast<int>(i),
-            .label = std::string(group.label),
-            .hasSubmenu = true
-        };
-        for (const auto& entry : columns) {
-          const auto column = static_cast<ViewColumn>(entry.id - menu_id::kFirstColumnAction);
-          if (column >= group.first && column <= group.last)
-            menu.submenuEntries.push_back(entry);
-        }
-        std::erase_if(columns, [&](const auto& entry) {
-          const auto column = static_cast<ViewColumn>(entry.id - menu_id::kFirstColumnAction);
-          return column >= group.first && column <= group.last;
-        });
-        columns.push_back(std::move(menu));
+    std::vector<ContextMenuControlEntry> groupedMenus;
+    groupedMenus.reserve(kMetadataColumnGroups.size());
+    for (std::size_t i = 0; i < kMetadataColumnGroups.size(); ++i) {
+      const auto& group = kMetadataColumnGroups[i];
+      ContextMenuControlEntry menu{
+          .id = menu_id::kFirstMetadataColumnGroup + static_cast<int>(i),
+          .label = std::string(group.label),
+          .hasSubmenu = true
+      };
+      for (const auto& entry : columns) {
+        if (entry.separator || entry.hasSubmenu)
+          continue;
+        const auto column = static_cast<ViewColumn>(entry.id - menu_id::kFirstColumnAction);
+        if (column >= group.first && column <= group.last)
+          menu.submenuEntries.push_back(entry);
       }
+      std::erase_if(columns, [&](const auto& entry) {
+        if (entry.separator || entry.hasSubmenu)
+          return false;
+        const auto column = static_cast<ViewColumn>(entry.id - menu_id::kFirstColumnAction);
+        return column >= group.first && column <= group.last;
+      });
+      if (!menu.submenuEntries.empty())
+        groupedMenus.push_back(std::move(menu));
     }
+    if (!columns.empty() && !groupedMenus.empty())
+      columns.push_back({.separator = true});
+    for (auto& menu : groupedMenus)
+      columns.push_back(std::move(menu));
     return columns;
   }
 
@@ -1494,7 +1564,7 @@ namespace filemanager {
     }
     const int command = shortcut.command;
     if (command >= menu_id::kFirstFitColumn && command <= menu_id::kFitAllColumns) {
-      if (!m_listHeader.gridMode())
+      if (!listHeader().gridMode())
         activateEntry({.id = command});
       return;
     }
@@ -1780,6 +1850,27 @@ namespace filemanager {
         m_callbacks.browseArchive(*m_contextMenuTarget);
       return true;
     }
+    if (entry.id >= menu_id::kOpenInSplitLeft && entry.id <= menu_id::kOpenInSplitDown) {
+      if (!m_contextMenuTarget || session.browsingTrash() || !m_callbacks.openLocationInSplit)
+        return true;
+      const auto dir = entry.id == menu_id::kOpenInSplitLeft ? SplitDirection::Left
+          : entry.id == menu_id::kOpenInSplitRight           ? SplitDirection::Right
+          : entry.id == menu_id::kOpenInSplitUp              ? SplitDirection::Up
+                                                             : SplitDirection::Down;
+      const auto& entries = session.entries();
+      const auto found = std::ranges::find(entries, *m_contextMenuTarget, &FileEntry::absPath);
+      if (found == entries.end())
+        return true;
+      if (session.browsingArchive()) {
+        if (found->isDir && !found->isSymlink)
+          m_callbacks.openLocationInSplit({session.path(), found->absPath.native()}, dir);
+      } else if (found->isDir) {
+        m_callbacks.openLocationInSplit({found->absPath, std::nullopt}, dir);
+      } else if (canBrowseArchive(tab, *found)) {
+        m_callbacks.openLocationInSplit({found->absPath, std::string{}}, dir);
+      }
+      return true;
+    }
     if (entry.id == menu_id::kOpen) {
       if (m_contextMenuTarget && m_callbacks.activatePath)
         m_callbacks.activatePath(*m_contextMenuTarget);
@@ -1902,6 +1993,18 @@ namespace filemanager {
     case menu_id::kTabContextDuplicate:
       if (m_callbacks.duplicateTab && m_callbacks.contextMenuTabId)
         m_callbacks.duplicateTab(m_callbacks.contextMenuTabId());
+      return true;
+    case menu_id::kTabContextSplitLeft:
+    case menu_id::kTabContextSplitRight:
+    case menu_id::kTabContextSplitUp:
+    case menu_id::kTabContextSplitDown:
+      if (m_callbacks.moveTabToSplit && m_callbacks.contextMenuTabId) {
+        const auto dir = entry.id == menu_id::kTabContextSplitLeft ? SplitDirection::Left
+            : entry.id == menu_id::kTabContextSplitRight           ? SplitDirection::Right
+            : entry.id == menu_id::kTabContextSplitUp              ? SplitDirection::Up
+                                                                   : SplitDirection::Down;
+        m_callbacks.moveTabToSplit(m_callbacks.contextMenuTabId(), dir);
+      }
       return true;
     case menu_id::kTabContextClose:
       if (m_callbacks.closeTab && m_callbacks.contextMenuTabId)
@@ -2207,7 +2310,7 @@ namespace filemanager {
         m_callbacks.recordAdminTabUserActivity(tab);
       if (m_callbacks.setGridMode)
         m_callbacks.setGridMode(
-            entry.id == menu_id::kToggleViewMode ? !m_listHeader.gridMode() : entry.id == menu_id::kGridView
+            entry.id == menu_id::kToggleViewMode ? !listHeader().gridMode() : entry.id == menu_id::kGridView
         );
       return true;
     }
@@ -2218,7 +2321,7 @@ namespace filemanager {
         m_callbacks.adjustViewScale(
             entry.id == menu_id::kResetZoom
                 ? kFileViewDefaultScale
-                : m_listHeader.viewScale() + (entry.id == menu_id::kZoomIn ? kFileViewZoomStep : -kFileViewZoomStep)
+                : listHeader().viewScale() + (entry.id == menu_id::kZoomIn ? kFileViewZoomStep : -kFileViewZoomStep)
         );
       return true;
     }
@@ -2228,12 +2331,12 @@ namespace filemanager {
       return true;
     }
     if (entry.id == menu_id::kFitAllColumns) {
-      m_listHeader.requestFit(std::nullopt);
+      listHeader().requestFit(std::nullopt);
       return true;
     }
     if (entry.id >= menu_id::kFirstFitColumn
         && entry.id < menu_id::kFirstFitColumn + static_cast<int>(kViewColumns.size())) {
-      m_listHeader.requestFit(static_cast<ViewColumn>(entry.id - menu_id::kFirstFitColumn));
+      listHeader().requestFit(static_cast<ViewColumn>(entry.id - menu_id::kFirstFitColumn));
       return true;
     }
     if (entry.id >= menu_id::kFirstColumnAction
@@ -2241,8 +2344,8 @@ namespace filemanager {
       if (m_callbacks.recordAdminTabUserActivity)
         m_callbacks.recordAdminTabUserActivity(tab);
       const auto column = static_cast<ViewColumn>(entry.id - menu_id::kFirstColumnAction);
-      if (column != ViewColumn::Name && !(m_listHeader.searchView() && column == ViewColumn::Accessed)) {
-        auto& visible = m_listHeader.columnLayout().visible[viewColumnIndex(column)];
+      if (column != ViewColumn::Name && !(listHeader().searchView() && column == ViewColumn::Accessed)) {
+        auto& visible = listHeader().columnLayout().visible[viewColumnIndex(column)];
         visible = !visible;
         if (column == ViewColumn::Size && !visible) {
           if (session.search().active()) {
@@ -2252,9 +2355,9 @@ namespace filemanager {
               tabPtr->session.clearFolderCounts();
           }
         }
-        if (!m_listHeader.gridMode())
-          m_listHeader.updateColumnHeaders();
-        m_listHeader.persistColumnLayout();
+        if (!listHeader().gridMode())
+          listHeader().updateColumnHeaders();
+        listHeader().persistColumnLayout();
       }
       return true;
     }
@@ -2264,7 +2367,7 @@ namespace filemanager {
         return true;
       const auto column = static_cast<ViewColumn>(entry.id - menu_id::kFirstMetadataSort);
       const auto field = viewSortField(column);
-      if (metadataRole(column) && field != m_listHeader.sortField() && m_callbacks.setSortField)
+      if (metadataRole(column) && field != listHeader().sortField() && m_callbacks.setSortField)
         m_callbacks.setSortField(field);
       return true;
     }
@@ -2272,15 +2375,15 @@ namespace filemanager {
       if (m_callbacks.recordAdminTabUserActivity)
         m_callbacks.recordAdminTabUserActivity(tab);
       const auto field = static_cast<FileDialogSortField>(entry.id - menu_id::kSortName);
-      if (field != m_listHeader.sortField() && m_callbacks.setSortField)
+      if (field != listHeader().sortField() && m_callbacks.setSortField)
         m_callbacks.setSortField(field);
       return true;
     }
-    if (entry.id == menu_id::kSortType || (entry.id == menu_id::kSortLocation && m_listHeader.searchView())) {
+    if (entry.id == menu_id::kSortType || (entry.id == menu_id::kSortLocation && listHeader().searchView())) {
       if (m_callbacks.recordAdminTabUserActivity)
         m_callbacks.recordAdminTabUserActivity(tab);
       const auto field = entry.id == menu_id::kSortLocation ? FileDialogSortField::Location : FileDialogSortField::Type;
-      if (m_listHeader.sortField() != field && m_callbacks.setSortField)
+      if (listHeader().sortField() != field && m_callbacks.setSortField)
         m_callbacks.setSortField(field);
       return true;
     }
@@ -2289,7 +2392,7 @@ namespace filemanager {
         m_callbacks.recordAdminTabUserActivity(tab);
       const auto requested =
           entry.id == menu_id::kSortAscending ? FileDialogSortOrder::Ascending : FileDialogSortOrder::Descending;
-      if (m_listHeader.sortOrder() != requested && m_callbacks.toggleSortOrder)
+      if (listHeader().sortOrder() != requested && m_callbacks.toggleSortOrder)
         m_callbacks.toggleSortOrder();
       return true;
     }
@@ -2320,6 +2423,26 @@ namespace filemanager {
       session.sortEntries(true);
       if (m_callbacks.syncSortOrHiddenEntries)
         m_callbacks.syncSortOrHiddenEntries();
+      return true;
+    }
+    if (entry.id >= menu_id::kSplitLeft && entry.id <= menu_id::kSplitDown) {
+      if (m_callbacks.splitPane) {
+        const auto dir = entry.id == menu_id::kSplitLeft ? SplitDirection::Left
+            : entry.id == menu_id::kSplitRight           ? SplitDirection::Right
+            : entry.id == menu_id::kSplitUp              ? SplitDirection::Up
+                                                         : SplitDirection::Down;
+        m_callbacks.splitPane(dir);
+      }
+      return true;
+    }
+    if (entry.id == menu_id::kCloseSplitPane) {
+      if (m_callbacks.closeSplitPane)
+        m_callbacks.closeSplitPane();
+      return true;
+    }
+    if (entry.id == menu_id::kFocusNextPane) {
+      if (m_callbacks.focusNextPane)
+        m_callbacks.focusNextPane();
       return true;
     }
     return false;

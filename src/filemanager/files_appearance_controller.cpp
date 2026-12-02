@@ -54,7 +54,7 @@ namespace filemanager {
     setResolvedThemeLight(light);
     setPalette(light ? m_filesLightPalette : m_filesDarkPalette);
     if (inherit)
-      Logger("shell-inheritance").debug("Files applied inherited Shell appearance ({} mode)", light ? "light" : "dark");
+      Logger("shell-inheritance").info("Files applied inherited Shell appearance ({} mode)", light ? "light" : "dark");
   }
 
   void FilesAppearanceController::watchThemeFile() {
@@ -67,7 +67,8 @@ namespace filemanager {
     if (!path.empty()) {
       m_themeFileWatch = m_fileWatcher.watch(
           path,
-          [this] {
+          [this, path] {
+            Logger("files").info("Theme file '{}' reloaded", path.string());
             m_themeService.apply();
             if (m_onThemeFileChanged)
               m_onThemeFileChanged();

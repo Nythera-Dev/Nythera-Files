@@ -83,6 +83,7 @@ namespace filemanager {
     std::function<bool()> m_canReorder;
     Order m_order{};
     Order m_displayedOrder{};
+    std::chrono::steady_clock::time_point m_startedAt{};
     FzfSearch m_fzf;
     bool m_fzfFallback = false;
     bool m_completionPending = false;

@@ -11,6 +11,7 @@
 #include "ui/controls/box.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
+#include "ui/controls/glyph.h"
 #include "ui/controls/label.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/separator.h"
@@ -182,7 +183,8 @@ namespace filemanager {
     if (x < left || y < top || x >= left + m_scroll->width() || y >= top + m_scroll->height())
       return kInvalidTabId;
     for (const auto& slot : m_slots) {
-      const auto* tab = m_tabs.findTab(slot.tabId);
+      const auto* logical = m_tabs.findLogicalTab(slot.tabId);
+      const auto* tab = logical != nullptr ? m_tabs.findTab(logical->activePaneId) : nullptr;
       if (!tab
           || !slot.container
           || !tab->capabilities().canAcceptDrop
@@ -219,7 +221,7 @@ namespace filemanager {
     m_slots.clear();
 
     const std::filesystem::path home = m_callbacks.homePath ? m_callbacks.homePath() : std::filesystem::path{};
-    const TabId activeId = m_tabs.activeTabId();
+    const TabId activeId = m_tabs.activeLogicalTabId();
     if (activeId != m_lastActiveTabId) {
       m_pendingScrollToActive = true;
       m_lastActiveTabId = activeId;
@@ -227,11 +229,18 @@ namespace filemanager {
 
     const float initialWidth =
         m_lastTabWidth >= kMinTabWidth && m_lastTabWidth <= kMaxTabWidth ? m_lastTabWidth : kMaxTabWidth;
-    for (const auto& tabPtr : m_tabs.tabs()) {
-      const TabId tabId = tabPtr->id;
+    for (const auto& logical : m_tabs.logicalTabs()) {
+      const TabId tabId = logical.id;
+      const auto* tabPtr = m_tabs.findTab(logical.activePaneId);
+      if (tabPtr == nullptr)
+        continue;
       const auto path = tabPtr->session.path();
       const bool active = tabId == activeId;
-      const bool administrator = tabPtr->hasActiveAdminSession();
+      const auto panes = m_tabs.panesInTab(tabId);
+      const bool administrator = std::ranges::any_of(panes, [this](TabId paneId) {
+        const auto* pane = m_tabs.findTab(paneId);
+        return pane != nullptr && pane->hasActiveAdminSession();
+      });
 
       auto slotNode = std::make_unique<Flex>();
       slotNode->setDirection(FlexDirection::Horizontal);
@@ -263,6 +272,15 @@ namespace filemanager {
       auto* spinnerPtr = static_cast<Spinner*>(slotNode->addChild(std::move(spinner)));
       spinnerPtr->setAnimationManager(&m_animations);
 
+      auto shield = std::make_unique<Glyph>();
+      shield->setGlyph("shield");
+      shield->setGlyphSize(13.0F);
+      shield->setColor(colorSpecFromRole(kAdminWarningColorRole));
+      shield->setHitTestVisible(false);
+      shield->setVisible(administrator);
+      shield->setParticipatesInLayout(administrator);
+      auto* shieldPtr = static_cast<Glyph*>(slotNode->addChild(std::move(shield)));
+
       auto label = std::make_unique<Label>();
       label->setText(tabDisplayLabel(path, home));
       label->setFlexGrow(1.0F);
@@ -272,6 +290,27 @@ namespace filemanager {
       label->setFontWeight(FontWeight::Medium);
       label->setHitTestVisible(false);
       auto* labelPtr = static_cast<Label*>(slotNode->addChild(std::move(label)));
+
+      const std::size_t paneCount = panes.size();
+      const bool showPaneCount = paneCount > 1;
+      auto paneCountBadge = std::make_unique<Flex>();
+      paneCountBadge->setAlign(FlexAlign::Center);
+      paneCountBadge->setJustify(FlexJustify::Center);
+      paneCountBadge->setMinHeight(16.0F);
+      paneCountBadge->setMaxHeight(16.0F);
+      paneCountBadge->setMinWidth(16.0F);
+      paneCountBadge->setPadding(0.0F, 5.0F);
+      paneCountBadge->setRadius(Style::scaledRadiusSm(1.0F));
+      paneCountBadge->setHitTestVisible(false);
+      paneCountBadge->setVisible(showPaneCount);
+      paneCountBadge->setParticipatesInLayout(showPaneCount);
+      auto paneCountLabel = std::make_unique<Label>();
+      paneCountLabel->setText(std::to_string(paneCount));
+      paneCountLabel->setFontSize(Style::fontSizeCaption);
+      paneCountLabel->setFontWeight(FontWeight::SemiBold);
+      paneCountLabel->setHitTestVisible(false);
+      auto* paneCountLabelPtr = static_cast<Label*>(paneCountBadge->addChild(std::move(paneCountLabel)));
+      auto* paneCountBadgePtr = static_cast<Flex*>(slotNode->addChild(std::move(paneCountBadge)));
 
       auto hitArea = std::make_unique<InputArea>();
       hitArea->setParticipatesInLayout(false);
@@ -306,8 +345,12 @@ namespace filemanager {
           .hitArea = hitAreaPtr,
           .icon = iconPtr,
           .searchSpinner = spinnerPtr,
+          .adminShield = shieldPtr,
           .label = labelPtr,
+          .paneCountBadge = paneCountBadgePtr,
+          .paneCountLabel = paneCountLabelPtr,
           .closeButton = closeBtnPtr,
+          .paneCount = paneCount,
           .active = active,
           .hovered = false,
           .administrator = administrator,
@@ -333,10 +376,10 @@ namespace filemanager {
         }
       });
       hitAreaPtr->setOnPress([this, tabId](const InputArea::PointerData& data) {
-        if (m_tabs.findTab(tabId) == nullptr)
+        if (m_tabs.findLogicalTab(tabId) == nullptr)
           return;
         if (data.button == BTN_LEFT && data.pressed) {
-          if (m_tabs.activeTabId() != tabId && m_callbacks.onActivateTab)
+          if (m_tabs.activeLogicalTabId() != tabId && m_callbacks.onActivateTab)
             m_callbacks.onActivateTab(tabId);
           if (m_tabs.count() > 1 && (!m_callbacks.canHandlePointer || m_callbacks.canHandlePointer())) {
             m_dragArmed = true;
@@ -363,12 +406,18 @@ namespace filemanager {
   }
 
   void TabBarController::syncSearchActivity(TabId tabId) {
-    auto* slot = findSlot(tabId);
-    const auto* tab = m_tabs.findTab(tabId);
-    if (!slot || !tab)
+    const auto logicalId = m_tabs.logicalTabIdFor(tabId).value_or(tabId);
+    auto* slot = findSlot(logicalId);
+    if (!slot)
+      return;
+    const auto panes = m_tabs.panesInTab(logicalId);
+    if (panes.empty())
       return;
     // The spinner takes the place of the folder icon, so the label and close button stay in place.
-    const bool searching = tab->session.search().status() == FileSearchSession::Status::Searching;
+    const bool searching = std::ranges::any_of(panes, [this](TabId paneId) {
+      const auto* pane = m_tabs.findTab(paneId);
+      return pane != nullptr && pane->session.search().status() == FileSearchSession::Status::Searching;
+    });
     if (slot->searchSpinner->spinning() == searching)
       return;
     slot->icon->setVisible(!searching);
@@ -382,8 +431,16 @@ namespace filemanager {
   void TabBarController::applySlotVisualState(TabSlot& slot) {
     if (slot.container == nullptr)
       return;
-    if (const auto* tab = m_tabs.findTab(slot.tabId))
-      slot.administrator = tab->hasActiveAdminSession();
+    const auto panes = m_tabs.panesInTab(slot.tabId);
+    slot.administrator = std::ranges::any_of(panes, [this](TabId paneId) {
+      const auto* pane = m_tabs.findTab(paneId);
+      return pane != nullptr && pane->hasActiveAdminSession();
+    });
+    if (slot.adminShield != nullptr) {
+      slot.adminShield->setVisible(slot.administrator);
+      slot.adminShield->setParticipatesInLayout(slot.administrator);
+      slot.adminShield->setColor(colorSpecFromRole(kAdminWarningColorRole));
+    }
     if (slot.active)
       slot.container->setFill(colorSpecFromRole(ColorRole::Primary, kActiveTabTintAlpha));
     else if (slot.hovered)
@@ -398,6 +455,18 @@ namespace filemanager {
     }
     if (slot.icon != nullptr)
       slot.icon->setColor(colorForRole(slot.active ? ColorRole::OnSurface : ColorRole::OnSurfaceVariant));
+    if (slot.paneCountBadge != nullptr) {
+      const ColorRole bgRole = slot.administrator ? ColorRole::ErrorContainer
+          : slot.active                           ? ColorRole::PrimaryContainer
+                                                  : ColorRole::SurfaceContainerHigh;
+      slot.paneCountBadge->setFill(colorSpecFromRole(bgRole, 0.78F));
+    }
+    if (slot.paneCountLabel != nullptr) {
+      const ColorRole fgRole = slot.administrator ? kAdminWarningColorRole
+          : slot.active                           ? ColorRole::OnPrimaryContainer
+                                                  : ColorRole::OnSurfaceVariant;
+      slot.paneCountLabel->setColor(colorSpecFromRole(fgRole));
+    }
   }
 
   void TabBarController::syncLayout(Renderer& renderer) {
@@ -425,7 +494,8 @@ namespace filemanager {
 
     if (m_pendingScrollToActive) {
       m_pendingScrollToActive = false;
-      if (const auto* active = findSlot(m_tabs.activeTabId()); active != nullptr && active->container != nullptr) {
+      if (const auto* active = findSlot(m_tabs.activeLogicalTabId());
+          active != nullptr && active->container != nullptr) {
         m_scroll->requestScrollIntoView(active->container);
         needTabBarRelayout = true;
       }
@@ -449,7 +519,7 @@ namespace filemanager {
   void TabBarController::positionUnderline() {
     if (m_underline == nullptr || m_tabsRow == nullptr)
       return;
-    const auto* active = findSlot(m_tabs.activeTabId());
+    const auto* active = findSlot(m_tabs.activeLogicalTabId());
     if (active == nullptr || active->container == nullptr) {
       m_underline->setVisible(false);
       return;
@@ -629,6 +699,7 @@ namespace filemanager {
     const auto idx = m_tabs.indexOf(tabId);
     const bool canCloseOthers = count > 1 && idx.has_value();
     const bool canCloseRight = idx.has_value() && (*idx + 1 < count);
+    const bool canMoveToSplit = m_tabs.canMoveTabToSplit(tabId, m_tabs.activeTabId());
     std::vector<ContextMenuControlEntry> entries{
         {.id = menu_id::kTabContextNew,
          .label = "New Tab",
@@ -638,6 +709,23 @@ namespace filemanager {
          .label = "Duplicate Tab",
          .enabled = idx.has_value(),
          .actionGlyph = "copy"},
+        {.separator = true},
+        {.id = menu_id::kTabContextSplitLeft,
+         .label = "Split Left",
+         .enabled = canMoveToSplit,
+         .actionGlyph = "layout-sidebar"},
+        {.id = menu_id::kTabContextSplitRight,
+         .label = "Split Right",
+         .enabled = canMoveToSplit,
+         .actionGlyph = "layout-sidebar-right"},
+        {.id = menu_id::kTabContextSplitUp,
+         .label = "Split Up",
+         .enabled = canMoveToSplit,
+         .actionGlyph = "layout-navbar"},
+        {.id = menu_id::kTabContextSplitDown,
+         .label = "Split Down",
+         .enabled = canMoveToSplit,
+         .actionGlyph = "layout-bottombar"},
         {.separator = true},
         {.id = menu_id::kTabContextClose, .label = "Close Tab", .enabled = idx.has_value(), .actionGlyph = "x"},
         {.id = menu_id::kTabContextCloseOthers, .label = "Close Other Tabs", .enabled = canCloseOthers},

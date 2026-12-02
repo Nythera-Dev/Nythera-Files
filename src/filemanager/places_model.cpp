@@ -1,5 +1,6 @@
 #include "filemanager/places_model.h"
 
+#include "core/log.h"
 #include "filemanager/place_metadata.h"
 
 #include <algorithm>
@@ -843,6 +844,11 @@ namespace filemanager {
       operateManagedMount(place.managedMount, cancellable, std::move(completion));
       return;
     }
+    const auto operationName = [](PlaceOperation op) -> const char* {
+      return op == PlaceOperation::Mount ? "mount" : op == PlaceOperation::Unmount ? "unmount" : "eject";
+    };
+    const std::string placeLabel = !current->path.empty() ? current->path.string() : current->label;
+    Logger("files-mounts").debug("Starting {} for '{}'", operationName(operation), placeLabel);
     if (operation == PlaceOperation::Unmount && current->unixBackend != UnixUnmountBackend::None) {
       const auto arguments = unmountArguments(current->unixBackend, current->path);
       std::vector<const char*> argv;
@@ -850,16 +856,24 @@ namespace filemanager {
         argv.push_back(argument.c_str());
       argv.push_back(nullptr);
       GError* error = nullptr;
+      Logger("files-mounts").debug("Invoking unmount helper '{}' for '{}'", arguments[0], placeLabel);
       auto* process = g_subprocess_newv(
           argv.data(), GSubprocessFlags(G_SUBPROCESS_FLAGS_STDOUT_SILENCE | G_SUBPROCESS_FLAGS_STDERR_PIPE), &error
       );
       if (process == nullptr) {
         const std::string message = error == nullptr ? "Unable to start unmount helper." : error->message;
+        Logger("files-mounts").warn("Failed to start unmount helper for '{}': {}", placeLabel, message);
         g_clear_error(&error);
         completion(message);
         return;
       }
-      waitForUnmount(process, std::move(completion));
+      waitForUnmount(process, [placeLabel, completion = std::move(completion)](std::string message) mutable {
+        if (message.empty())
+          Logger("files-mounts").debug("Completed unmount for '{}'", placeLabel);
+        else
+          Logger("files-mounts").warn("Unmount failed for '{}': {}", placeLabel, message);
+        completion(std::move(message));
+      });
       g_object_unref(process);
       return;
     }
@@ -893,6 +907,15 @@ namespace filemanager {
       const bool alreadyMounted = completed->operation == PlaceOperation::Mount
           && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_ALREADY_MOUNTED);
       const std::string message = error != nullptr && !alreadyMounted ? error->message : "";
+      const char* opName = completed->operation == PlaceOperation::Mount ? "mount"
+          : completed->operation == PlaceOperation::Unmount              ? "unmount"
+                                                                         : "eject";
+      const std::string targetLabel =
+          !completed->place.path.empty() ? completed->place.path.string() : completed->place.label;
+      if (message.empty())
+        Logger("files-mounts").debug("Completed {} for '{}'", opName, targetLabel);
+      else
+        Logger("files-mounts").warn("Failed {} for '{}': {}", opName, targetLabel, message);
       g_clear_error(&error);
       completed->completion(message);
     };

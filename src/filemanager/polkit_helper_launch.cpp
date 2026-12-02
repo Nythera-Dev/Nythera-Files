@@ -1,5 +1,7 @@
 #include "filemanager/polkit_helper_launch.h"
 
+#include "core/log.h"
+
 #include <polkit/polkit.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -113,6 +115,7 @@ namespace filemanager {
     argv.push_back(nullptr);
 
     GError* error = nullptr;
+    Logger("files-polkit").debug("Invoking Polkit helper '{}' via pkexec", helperPath);
     auto* process = g_subprocess_newv(
         argv.data(),
         static_cast<GSubprocessFlags>(
@@ -122,6 +125,7 @@ namespace filemanager {
     );
     if (process == nullptr) {
       errorOut = error != nullptr ? error->message : "Could not start authorisation.";
+      Logger("files-polkit").warn("Failed to spawn Polkit helper '{}': {}", helperPath, errorOut);
       g_clear_error(&error);
       return nullptr;
     }
@@ -133,12 +137,16 @@ namespace filemanager {
     PolkitAuthFailure failure;
     failure.cancelled = cancelled || exitCode == 126;
     failure.denied = !failure.cancelled && exitCode == 127;
-    if (failure.cancelled)
+    if (failure.cancelled) {
+      Logger("files-polkit").debug("Polkit authorisation cancelled (exit={})", exitCode);
       failure.error = "Authorisation cancelled; no new changes will be started.";
-    else if (failure.denied)
+    } else if (failure.denied) {
+      Logger("files-polkit").warn("Polkit authorisation denied or unavailable (exit={})", exitCode);
       failure.error = "Authorisation was denied or unavailable.";
-    else
+    } else {
+      Logger("files-polkit").error("Polkit helper terminated unexpectedly (exit={})", exitCode);
       failure.error = "The authorised helper failed or returned no result.";
+    }
     return failure;
   }
 

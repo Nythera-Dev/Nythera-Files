@@ -30,6 +30,7 @@ namespace filemanager::context_menus {
         {kQuickLook, "quick_look", "Quick Look", target},
         {kGoToLinkTarget, "go_to_link_target", "Go to Link Target", target},
         {kOpenFolderInNewTab, "open_in_tab", "Open in New Tab", folder},
+        {kOpenInSplitSubmenu, "open_in_split", "Open in Split", target},
         {kOpenFolderNewWindow, "open_in_window", "Open in New Window", folder},
         {kOpenFolderAsAdministrator, "open_as_administrator", "Open as Administrator", folder},
         {kCut, "cut", "Cut", target},
@@ -72,6 +73,10 @@ namespace filemanager::context_menus {
         {kEmptyWastebin, "empty_wastebin", "Empty Wastebin…", places | empty},
         {kTabContextNew, "tab_new", "New Tab", tab},
         {kTabContextDuplicate, "tab_duplicate", "Duplicate Tab", tab},
+        {kTabContextSplitLeft, "tab_split_left", "Split Left", tab},
+        {kTabContextSplitRight, "tab_split_right", "Split Right", tab},
+        {kTabContextSplitUp, "tab_split_up", "Split Up", tab},
+        {kTabContextSplitDown, "tab_split_down", "Split Down", tab},
         {kTabContextClose, "tab_close", "Close Tab", tab},
         {kTabContextCloseOthers, "tab_close_others", "Close Other Tabs", tab},
         {kTabContextCloseRight, "tab_close_right", "Close Tabs to the Right", tab},
@@ -148,6 +153,7 @@ namespace filemanager::context_menus {
       break;
     case Menu::Tab:
       entries.insert(entries.begin() + 2, {.separator = true});
+      entries.insert(entries.begin() + 7, {.separator = true});
       break;
     }
 

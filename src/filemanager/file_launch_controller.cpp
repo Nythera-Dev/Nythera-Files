@@ -1,6 +1,7 @@
 #include "filemanager/file_launch_controller.h"
 
 #include "config/config_service.h"
+#include "core/log.h"
 #include "filemanager/application_associations.h"
 #include "filemanager/file_archive_actions.h"
 #include "filemanager/file_interaction.h"
@@ -559,8 +560,15 @@ namespace filemanager {
       TabId tabId;
       std::string success;
       std::function<void()> onSuccess;
+      std::string uriText;
 
       void finish(bool launched, const GError* error) {
+        if (launched) {
+          Logger("files-launch").debug("Application launch completed for '{}'", uriText);
+        } else {
+          Logger("files-launch")
+              .warn("Application launch failed for '{}': {}", uriText, error ? error->message : "unknown error");
+        }
         if (const auto locked = alive.lock(); locked && *locked) {
           if (launched && onSuccess)
             onSuccess();
@@ -582,10 +590,14 @@ namespace filemanager {
         }
         g_autofree char* uri = g_file_get_uri(file);
         g_autofree char* localPath = g_file_get_path(file);
+        pending->uriText = uri ? uri : "";
         const auto app = application_associations::installedApplication(
             pending->controller->m_settings.fileAssociation(mime), !localPath
         );
         if (app) {
+          const char* appId = g_app_info_get_id(app.get());
+          Logger("files-launch")
+              .debug("Launching '{}' with application '{}'", pending->uriText, appId ? appId : "unknown");
           GList uris{uri, nullptr, nullptr};
           g_app_info_launch_uris_async(
               app.get(), &uris, nullptr, nullptr,
@@ -599,6 +611,7 @@ namespace filemanager {
           );
           return;
         }
+        Logger("files-launch").debug("Launching '{}' with default application", pending->uriText);
         g_app_info_launch_default_for_uri_async(
             uri, nullptr, nullptr,
             [](GObject*, GAsyncResult* result, gpointer data) {
@@ -641,8 +654,17 @@ namespace filemanager {
     GList files{file, nullptr, nullptr};
     char* uri = g_file_get_uri(file);
     GList uris{uri, nullptr, nullptr};
+    const char* appId = g_app_info_get_id(app);
+    Logger("files-launch").debug("Launching '{}' with application '{}'", path.string(), appId ? appId : "unknown");
     const gboolean launched = g_app_info_supports_files(app) ? g_app_info_launch(app, &files, nullptr, error)
                                                              : g_app_info_launch_uris(app, &uris, nullptr, error);
+    if (launched == FALSE) {
+      Logger("files-launch")
+          .warn(
+              "Application launch failed for '{}' ({}): {}", path.string(), appId ? appId : "unknown",
+              (error && *error) ? (*error)->message : "unknown error"
+          );
+    }
     g_free(uri);
     g_object_unref(file);
     return launched == TRUE;

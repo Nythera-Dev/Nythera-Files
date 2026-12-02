@@ -75,6 +75,7 @@ namespace filemanager {
 
     void setFocusVisible(bool visible) noexcept { m_focusVisible = visible; }
     [[nodiscard]] bool focusVisible() const noexcept { return m_focusVisible; }
+    [[nodiscard]] bool isRestoringSelection() const noexcept { return m_restoringSelection; }
     void recordPointerClickTime(std::uint32_t clickTime) noexcept { m_pointerClickTime = clickTime; }
     void clearLastPointerIndex() noexcept { m_lastPointerIndex.reset(); }
 

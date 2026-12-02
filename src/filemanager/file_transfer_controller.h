@@ -64,6 +64,8 @@ namespace filemanager {
       std::function<void()> onUpdateNavigationControls;
       std::function<void(std::string)> onStatus;
       std::function<TabId(float, float)> fileDropTabAt;
+      std::function<std::pair<TabId, VirtualGridView*>(float, float)> paneAt;
+      std::function<VirtualGridView*(TabId)> gridForPane;
     };
 
     FileTransferController(
@@ -115,6 +117,7 @@ namespace filemanager {
     [[nodiscard]] bool isDragScrollActive() const noexcept { return m_dragScroll.active(); }
     [[nodiscard]] bool hasDragPreview() const noexcept { return m_previewRenderer.hasPreview(); }
     [[nodiscard]] const std::optional<std::size_t>& dropIndex() const noexcept { return m_dropIndex; }
+    [[nodiscard]] TabId dropTargetPaneId() const noexcept { return m_dropTargetPaneId; }
     void clearDropPlace() noexcept { m_dropPlace = nullptr; }
 
   private:
@@ -165,6 +168,7 @@ namespace filemanager {
     bool m_dragTargetValid = false;
     Button* m_dropPlace = nullptr;
     std::optional<std::size_t> m_dropIndex;
+    TabId m_dropTargetPaneId = kInvalidTabId;
 
     Timer m_dragScroll;
     float m_dragScrollDelta = 0.0F;

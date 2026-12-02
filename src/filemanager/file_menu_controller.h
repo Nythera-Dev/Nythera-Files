@@ -120,6 +120,12 @@ namespace filemanager {
       std::function<void()> persistFileViewState;
       std::function<void(bool reset)> saveFolderView;
       std::function<void()> syncSortOrHiddenEntries;
+      std::function<FileListHeaderController&()> activeListHeader;
+      std::function<void(SplitDirection direction)> splitPane;
+      std::function<void(const BrowserLocation& location, SplitDirection direction)> openLocationInSplit;
+      std::function<void(TabId sourceTabId, SplitDirection direction)> moveTabToSplit;
+      std::function<void()> closeSplitPane;
+      std::function<void()> focusNextPane;
     };
 
     FileMenuController(
@@ -178,6 +184,7 @@ namespace filemanager {
     [[nodiscard]] std::vector<ContextMenuControlEntry> toolsMenuEntries();
     [[nodiscard]] std::vector<ContextMenuControlEntry> archiveMenuEntries() const;
     [[nodiscard]] std::vector<ContextMenuControlEntry> helpMenuEntries() const;
+    [[nodiscard]] std::vector<ContextMenuControlEntry> splitViewMenuEntries() const;
     [[nodiscard]] std::optional<std::vector<ContextMenuControlEntry>> applicationMenuEntries(std::size_t menuIndex);
 
     [[nodiscard]] const std::optional<std::filesystem::path>& contextMenuTarget() const noexcept {
@@ -212,6 +219,9 @@ namespace filemanager {
     FileManagerSettings& m_settings;
     FileOperationManager& m_operations;
     TabManager& m_tabs;
+    [[nodiscard]] FileListHeaderController& listHeader() const noexcept {
+      return m_callbacks.activeListHeader ? m_callbacks.activeListHeader() : m_listHeader;
+    }
     FileListHeaderController& m_listHeader;
     PlacesSidebarController& m_places;
     ChecksumDialogController& m_checksumDialog;

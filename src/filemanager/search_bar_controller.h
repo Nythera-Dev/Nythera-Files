@@ -49,6 +49,7 @@ namespace filemanager {
       std::function<void(bool SearchOptions::*)> toggleSearchOption;
       std::function<std::string(std::size_t)> formatCount;
       std::function<void()> openOptionalDependencies;
+      std::function<FileListHeaderController&()> activeListHeader;
     };
 
     SearchBarController(
@@ -128,6 +129,9 @@ namespace filemanager {
     FileManagerSettings& m_settings;
     SearchHistoryStore& m_searchHistory;
     TabManager& m_tabs;
+    [[nodiscard]] FileListHeaderController& listHeader() const noexcept {
+      return m_callbacks.activeListHeader ? m_callbacks.activeListHeader() : m_listHeader;
+    }
     FileListHeaderController& m_listHeader;
     FileMenuController& m_menus;
     ModalDialogHost& m_modalDialog;

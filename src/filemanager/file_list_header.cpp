@@ -407,7 +407,7 @@ namespace filemanager {
     m_viewportWidth = viewportWidth;
     const auto widths = listDisplayWidths(
         m_resizingColumn ? m_listColumns : m_preferredColumns, viewportWidth, m_visibleColumns, Style::spaceSm,
-        m_sidePadding
+        m_sidePadding, !m_resizingColumn.has_value()
     );
     const bool changed = widths.widths != m_listColumns.widths;
     m_listColumns = widths;
@@ -468,7 +468,7 @@ namespace filemanager {
   ViewColumns FileListHeaderController::previewColumnWidths() const {
     auto widths = m_preferredColumns;
     if (m_resizingColumn && !m_dividerPress && m_listColumns[*m_resizingColumn] != m_columnStart[*m_resizingColumn]) {
-      if (widths[ViewColumn::Name] == 0.0F)
+      if (*m_resizingColumn == ViewColumn::Name && widths[ViewColumn::Name] == 0.0F)
         widths[ViewColumn::Name] = m_columnStart[ViewColumn::Name];
       widths[*m_resizingColumn] = m_listColumns[*m_resizingColumn];
     }
@@ -496,7 +496,7 @@ namespace filemanager {
     if (m_pendingFit.empty() || m_gridMode || !m_callbacks.measureColumn)
       return;
     const auto columns = std::exchange(m_pendingFit, {});
-    if (m_preferredColumns[ViewColumn::Name] == 0.0F)
+    if (std::ranges::contains(columns, ViewColumn::Name) && m_preferredColumns[ViewColumn::Name] == 0.0F)
       m_preferredColumns[ViewColumn::Name] = m_listColumns[ViewColumn::Name];
     for (const auto column : columns) {
       if (!std::ranges::contains(m_visibleColumns, column))

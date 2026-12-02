@@ -42,16 +42,31 @@ namespace filemanager {
 
   inline ViewColumns listDisplayWidths(
       ViewColumns widths, float viewport, std::span<const ViewColumn> visible, float gap,
-      float sidePadding = Style::spaceSm
+      float sidePadding = Style::spaceSm, bool compressName = true
   ) {
     const bool automaticName = widths[ViewColumn::Name] == 0.0F;
     for (const auto column : visible)
       widths[column] = listColumnWidth(column, widths[column]);
-    if (automaticName)
+    if (automaticName) {
       widths[ViewColumn::Name] = listColumnWidth(
           ViewColumn::Name,
           widths[ViewColumn::Name] + std::max(0.0F, viewport - listContentWidth(widths, visible, gap, sidePadding))
       );
+    } else if (
+        compressName
+        && viewport > 0.0F
+        && visible.size() > 1
+        && std::ranges::contains(visible, ViewColumn::Name)
+        && widths[ViewColumn::Name] >= viewport - listColumnWidth(ViewColumn::Size, 0.0F)
+    ) {
+      const float total = listContentWidth(widths, visible, gap, sidePadding);
+      if (total > viewport) {
+        const float otherWidth = total - widths[ViewColumn::Name];
+        const float availableForName = viewport - otherWidth;
+        const float minAdaptiveName = std::clamp(viewport * 0.35F, listColumnWidth(ViewColumn::Name, 0.0F), 180.0F);
+        widths[ViewColumn::Name] = std::min(widths[ViewColumn::Name], std::max(minAdaptiveName, availableForName));
+      }
+    }
     return widths;
   }
 

@@ -379,13 +379,13 @@ public:
     TEST_CHECK(caseArea != nullptr);
     auto* toggle = dynamic_cast<StandardToggle*>(caseArea->parent());
     TEST_CHECK(toggle && toggle->variant() == StandardToggleVariant::Horizontal);
-    const auto& housing = *toggle->children().front();
+    const auto* caption = dynamic_cast<Label*>(toggle->children()[0].get());
+    TEST_CHECK(caption && caption->text() == "Case sensitive");
+    const auto& housing = *toggle->children()[1];
     TEST_CHECK(housing.width() == 40.0F && housing.height() == 22.0F);
     TEST_CHECK(caseArea->width() == toggle->width() && caseArea->height() == toggle->height());
     TEST_CHECK(dispatcher.firstTabFocusUnder(toggle) == caseArea);
     TEST_CHECK(dispatcher.lastTabFocusUnder(toggle) == caseArea);
-    const auto* caption = dynamic_cast<Label*>(toggle->children()[1].get());
-    TEST_CHECK(caption && caption->text() == "Case sensitive");
 
     auto click = [&](const Node& node) {
       float x = 0;
@@ -1852,6 +1852,28 @@ public:
           (findMenuEntry(viewBefore, filemanager::menu_id::kShowColumns) != viewBefore.end()) == !initialGridMode
       );
 
+      auto countLeafColumns = [](const std::vector<ContextMenuControlEntry>& entries) {
+        std::size_t count = 0;
+        for (const auto& entry : entries) {
+          if (entry.separator)
+            continue;
+          if (entry.hasSubmenu)
+            count += entry.submenuEntries.size();
+          else
+            ++count;
+        }
+        return count;
+      };
+      auto hasAllColumnGroups = [](const std::vector<ContextMenuControlEntry>& entries) {
+        for (std::size_t i = 0; i < filemanager::kMetadataColumnGroups.size(); ++i) {
+          const int groupId = filemanager::menu_id::kFirstMetadataColumnGroup + static_cast<int>(i);
+          const auto it = std::ranges::find(entries, groupId, &ContextMenuControlEntry::id);
+          if (it == entries.end() || !it->hasSubmenu || it->submenuEntries.empty())
+            return false;
+        }
+        return true;
+      };
+
       manager.setGridMode(false);
       TEST_CHECK(!manager.m_listHeader.gridMode());
       TEST_CHECK(headerBar->visible());
@@ -1862,7 +1884,8 @@ public:
       TEST_CHECK(
           showColsDetails != viewDetails.end()
           && showColsDetails->hasSubmenu
-          && showColsDetails->submenuEntries.size() == filemanager::kViewColumns.size()
+          && countLeafColumns(showColsDetails->submenuEntries) == filemanager::kViewColumns.size()
+          && hasAllColumnGroups(showColsDetails->submenuEntries)
       );
       manager.setGridMode(true);
       TEST_CHECK(!headerBar->visible());
@@ -1879,7 +1902,8 @@ public:
       TEST_CHECK(
           showColsRestored != viewRestoredDetails.end()
           && showColsRestored->hasSubmenu
-          && showColsRestored->submenuEntries.size() == filemanager::kViewColumns.size()
+          && countLeafColumns(showColsRestored->submenuEntries) == filemanager::kViewColumns.size()
+          && hasAllColumnGroups(showColsRestored->submenuEntries)
       );
 
       // Tab switching updates header bar visibility to match each tab's view mode.
@@ -2100,6 +2124,188 @@ public:
     }
     manager.m_tabs.shutdownAll();
   }
+
+  static void testTabSwitchingAfterFileAndPlacesClicks(const std::filesystem::path& work) {
+    const std::filesystem::path dirA = work / "tab-click-a";
+    const std::filesystem::path dirB = work / "tab-click-b";
+    std::filesystem::create_directories(dirA);
+    std::filesystem::create_directories(dirB);
+    {
+      std::ofstream out(dirA / "alpha.txt");
+      out << "a";
+    }
+    {
+      std::ofstream out(dirB / "beta.txt");
+      out << "b";
+    }
+
+    FileManager manager(FileManager::StartupOptions{.explicitPath = dirA});
+    manager.activeTab().session.navigateLocation(dirA, false);
+    pumpUntil([&] { return !manager.activeSession().m_loading; });
+
+    const auto tabA = manager.activeTab().id;
+    const auto tabB = manager.openFolderInNewTab(dirB, false);
+    TEST_CHECK(tabB != filemanager::kInvalidTabId);
+    TEST_CHECK(manager.activeTab().id == tabA);
+    pumpUntil([&] { return !manager.m_tabs.findTab(tabB)->session.loading(); });
+
+    StubRenderer renderer;
+    auto root = std::make_unique<Flex>();
+    root->setDirection(FlexDirection::Horizontal);
+    root->setAlign(FlexAlign::Stretch);
+
+    auto placesScroll = std::make_unique<ScrollView>();
+    placesScroll->setMinWidth(180.0F);
+    placesScroll->setMaxWidth(180.0F);
+    auto* placesScrollPtr = placesScroll.get();
+    auto* placesContent = placesScroll->content();
+    placesContent->setAlign(FlexAlign::Stretch);
+    root->addChild(std::move(placesScroll));
+    manager.m_places.attachUi(placesScrollPtr, placesContent);
+    manager.m_places.rebuild();
+
+    auto mainPane = std::make_unique<Flex>();
+    mainPane->setDirection(FlexDirection::Vertical);
+    mainPane->setAlign(FlexAlign::Stretch);
+    mainPane->setFlexGrow(1.0F);
+    mainPane->addChild(manager.m_tabBar.buildUi());
+    manager.buildSplitWorkspace(*mainPane);
+    root->addChild(std::move(mainPane));
+
+    const auto cleanup = nythera::test::makeScopeExit([&] {
+      manager.m_dispatcher.setSceneRoot(nullptr);
+      manager.detachSplitWorkspace();
+      manager.m_places.detachUi();
+      manager.m_tabBar.detachUi();
+      manager.m_tabs.shutdownAll();
+    });
+
+    manager.setPaneAdapterRenderers(&renderer);
+    manager.m_dispatcher.setSceneRoot(root.get());
+    auto relayout = [&] {
+      (void)manager.m_tabBar.rebuildIfDirty();
+      root->setSize(1000.0F, 600.0F);
+      root->layout(renderer);
+      manager.m_tabBar.syncLayout(renderer);
+      manager.syncSplitLayout(renderer);
+    };
+    relayout();
+
+    auto sendWindowPointer = [&](const PointerEvent& event) {
+      const float x = static_cast<float>(event.sx);
+      const float y = static_cast<float>(event.sy);
+      if (manager.m_transfers.isDraggingFiles() && manager.m_transfers.handleFileDragPointer(event, x, y))
+        return;
+      if (manager.m_tabBar.handlePointer(event, x, y))
+        return;
+      if (manager.handleSplitPointer(event, x, y))
+        return;
+      if (manager.m_places.handleActiveReorderPointer(event, x, y, 1))
+        return;
+      if (manager.m_transfers.handleFileDragPointer(event, x, y))
+        return;
+      if (manager.m_places.tryBeginReorderPress(event, x, y))
+        return;
+      if (event.type == PointerEvent::Type::Button
+          && event.button == BTN_LEFT
+          && event.pressed
+          && manager.m_selection.handleDragPressSelection(x, y, event.serial))
+        return;
+      switch (event.type) {
+      case PointerEvent::Type::Motion:
+        manager.m_dispatcher.pointerMotion(x, y, event.serial);
+        break;
+      case PointerEvent::Type::Button:
+        manager.m_dispatcher.pointerButton(x, y, event.button, event.pressed, event.serial, event.time, false);
+        break;
+      default:
+        break;
+      }
+    };
+
+    auto clickAt = [&](float x, float y, std::uint32_t& serial, std::uint32_t& time) {
+      sendWindowPointer(PointerEvent{.type = PointerEvent::Type::Motion, .serial = serial++, .sx = x, .sy = y});
+      sendWindowPointer(
+          PointerEvent{
+              .type = PointerEvent::Type::Button,
+              .serial = serial++,
+              .sx = x,
+              .sy = y,
+              .time = time++,
+              .button = BTN_LEFT,
+              .pressed = true
+          }
+      );
+      sendWindowPointer(
+          PointerEvent{
+              .type = PointerEvent::Type::Button,
+              .serial = serial++,
+              .sx = x,
+              .sy = y,
+              .time = time++,
+              .button = BTN_LEFT,
+              .pressed = false
+          }
+      );
+    };
+
+    std::uint32_t serial = 1;
+    std::uint32_t time = 100;
+
+    // Step 2: Click a file in active tabA.
+    float gx = 0.0F, gy = 0.0F;
+    Node::absolutePosition(manager.m_grid, gx, gy);
+    clickAt(gx + 40.0F, gy + 16.0F, serial, time);
+    relayout();
+
+    // Step 3: Click inactive tabB -> must activate on the very first click.
+    TEST_CHECK(manager.m_tabBar.m_slots.size() == 2);
+    auto* slotB = manager.m_tabBar.m_slots[1].hitArea;
+    float bx = 0.0F, by = 0.0F;
+    Node::absolutePosition(slotB, bx, by);
+    const float tx = bx + slotB->width() * 0.5F;
+    const float ty = by + slotB->height() * 0.5F;
+    clickAt(tx, ty, serial, time);
+    TEST_CHECK(manager.activeTab().id == tabB);
+    relayout();
+
+    // Step 5: Click an item in the Places sidebar.
+    if (!manager.m_places.m_placeRows.empty()) {
+      float px = 0.0F, py = 0.0F;
+      Node::absolutePosition(manager.m_places.m_placeRows.front().first, px, py);
+      clickAt(px + 20.0F, py + 10.0F, serial, time);
+      relayout();
+    }
+
+    // Step 6: Click inactive tabA -> must activate on the very first click.
+    auto* slotA = manager.m_tabBar.m_slots[0].hitArea;
+    float ax = 0.0F, ay = 0.0F;
+    Node::absolutePosition(slotA, ax, ay);
+    const float tax = ax + slotA->width() * 0.5F;
+    const float tay = ay + slotA->height() * 0.5F;
+    clickAt(tax, tay, serial, time);
+    TEST_CHECK(manager.activeTab().id == tabA);
+
+    // Rapid consecutive tab clicks without intermediate relayout.
+    auto* slotBRapid = manager.m_tabBar.m_slots[1].hitArea;
+    float bRx = 0.0F, bRy = 0.0F;
+    Node::absolutePosition(slotBRapid, bRx, bRy);
+    const float tbx = bRx + slotBRapid->width() * 0.5F;
+    const float tby = bRy + slotBRapid->height() * 0.5F;
+    clickAt(tbx, tby, serial, time);
+    TEST_CHECK(manager.activeTab().id == tabB);
+    clickAt(tax, tay, serial, time);
+    TEST_CHECK(manager.activeTab().id == tabA);
+    clickAt(tbx, tby, serial, time);
+    TEST_CHECK(manager.activeTab().id == tabB);
+
+    // And with relayout between switches.
+    relayout();
+    auto* slotA2 = manager.m_tabBar.m_slots[0].hitArea;
+    Node::absolutePosition(slotA2, ax, ay);
+    clickAt(ax + slotA2->width() * 0.5F, ay + slotA2->height() * 0.5F, serial, time);
+    TEST_CHECK(manager.activeTab().id == tabA);
+  }
 };
 
 int main() {
@@ -2131,5 +2337,6 @@ int main() {
     FileManagerTestAccess::testTabKeyboardShortcutsAndEditingCancellation(work);
     FileManagerTestAccess::testTabMenusFolderPlacesMiddleClickAndBackgroundSetting(work);
     FileManagerTestAccess::testTabBarDragReorderAndEscapeCancel(work);
+    FileManagerTestAccess::testTabSwitchingAfterFileAndPlacesClicks(work);
   });
 }

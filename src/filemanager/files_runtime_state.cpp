@@ -293,6 +293,34 @@ namespace filemanager {
             result.paths.push_back(p);
         }
       }
+      if (const auto it = root.find("layouts"); it != root.end() && it->is_array()) {
+        for (const auto& layoutEntry : *it) {
+          if (!layoutEntry.is_object())
+            continue;
+          SavedTabLayout layout;
+          layout.activeLeafIndex = layoutEntry.value("activeLeaf", std::size_t{0});
+          if (const auto nodesIt = layoutEntry.find("nodes"); nodesIt != layoutEntry.end() && nodesIt->is_array()) {
+            for (const auto& nodeEntry : *nodesIt) {
+              if (!nodeEntry.is_object())
+                continue;
+              SavedSplitNodeData node;
+              if (const auto pathStr = nodeEntry.value("path", std::string{}); !pathStr.empty()) {
+                const fs::path p(pathStr);
+                if (p.is_absolute())
+                  node.path = p;
+              }
+              node.orientation = nodeEntry.value("orientation", std::string("horizontal")) == "vertical"
+                  ? SplitOrientation::Vertical
+                  : SplitOrientation::Horizontal;
+              node.fraction = clampSplitFraction(nodeEntry.value("fraction", kDefaultSplitFraction));
+              node.first = nodeEntry.value("first", -1);
+              node.second = nodeEntry.value("second", -1);
+              layout.nodes.push_back(std::move(node));
+            }
+          }
+          result.layouts.push_back(std::move(layout));
+        }
+      }
       result.activeIndex = root.value("active", std::size_t{0});
       if (!result.paths.empty() && result.activeIndex >= result.paths.size())
         result.activeIndex = 0;
@@ -308,8 +336,26 @@ namespace filemanager {
         if (!p.empty() && p.is_absolute())
           pathsJson.push_back(p.string());
       }
+      nlohmann::json layoutsJson = nlohmann::json::array();
+      for (const auto& layout : tabs.layouts) {
+        nlohmann::json nodesJson = nlohmann::json::array();
+        for (const auto& node : layout.nodes) {
+          nodesJson.push_back({
+              {"path", node.path.string()},
+              {"orientation", node.orientation == SplitOrientation::Vertical ? "vertical" : "horizontal"},
+              {"fraction", node.fraction},
+              {"first", node.first},
+              {"second", node.second},
+          });
+        }
+        layoutsJson.push_back({
+            {"activeLeaf", layout.activeLeafIndex},
+            {"nodes", std::move(nodesJson)},
+        });
+      }
       const nlohmann::json root = {
           {"paths", std::move(pathsJson)},
+          {"layouts", std::move(layoutsJson)},
           {"active", tabs.activeIndex},
       };
       return updateRuntimeState([&] { return m_state.setString(kOwner, "last_window_tabs", root.dump()); });

@@ -1094,8 +1094,8 @@ namespace filemanager {
   }
 
   LogLevel FileManagerSettings::diskLogLevel() const {
-    return parseLogLevel(m_preferences["files"]["log_level"].value_or<std::string_view>("debug"))
-        .value_or(LogLevel::Debug);
+    return parseLogLevel(m_preferences["files"]["log_level"].value_or<std::string_view>("info"))
+        .value_or(LogLevel::Info);
   }
 
   bool FileManagerSettings::setDiskLogLevel(LogLevel level) {

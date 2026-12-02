@@ -1,5 +1,7 @@
 #include "filemanager/instance_coordinator.h"
 
+#include "core/log.h"
+
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -188,8 +190,12 @@ namespace filemanager {
             if (parsed) {
               const std::filesystem::path directory(dirStr);
               std::error_code error;
+              Logger("files-ipc")
+                  .debug("Received IPC open request for '{}' (hasToken={})", directory.string(), !token.empty());
               if (directory.is_absolute() && std::filesystem::is_directory(directory, error))
                 ok = m_onOpenDirectory(directory, token);
+              if (!ok)
+                Logger("files-ipc").warn("IPC open request rejected for '{}'", directory.string());
             }
           }
         }
@@ -226,6 +232,8 @@ namespace filemanager {
       return false;
     }
     if (::connect(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0) {
+      if (errno != ENOENT && errno != ECONNREFUSED)
+        Logger("files-ipc").warn("IPC connect failed for '{}': {}", resolved.string(), std::strerror(errno));
       ::close(fd);
       return false;
     }
@@ -233,6 +241,7 @@ namespace filemanager {
         ? ("OPEN_TAB\t" + directory.string())
         : ("OPEN_TAB_V2\t" + std::string(activationToken) + "\t" + directory.string());
     if (payload.size() > kMaxRequest || !writeAll(fd, payload)) {
+      Logger("files-ipc").warn("IPC forward write failed for '{}'", directory.string());
       ::close(fd);
       return false;
     }
@@ -245,6 +254,11 @@ namespace filemanager {
         ok = true;
       }
     }
+    if (ok)
+      Logger("files-ipc").debug("Forwarded IPC open request for '{}'", directory.string());
+    else
+      Logger("files-ipc")
+          .warn("IPC open request for '{}' was not acknowledged by existing instance", directory.string());
     ::close(fd);
     return ok;
   }
