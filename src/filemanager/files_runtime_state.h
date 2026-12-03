@@ -50,6 +50,7 @@ namespace filemanager {
     explicit FilesRuntimeState(std::filesystem::path runtimeStatePath);
 
     [[nodiscard]] static std::filesystem::path defaultStatePath();
+    [[nodiscard]] static bool prepareStateLayout();
     [[nodiscard]] std::filesystem::path stateDir() const;
     [[nodiscard]] const std::filesystem::path& statePath() const noexcept { return m_state.path(); }
     [[nodiscard]] std::filesystem::path wastebinLockPath() const;

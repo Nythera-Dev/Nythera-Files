@@ -39,6 +39,7 @@ namespace filemanager {
     explicit RecentActivityStore(std::filesystem::path storagePath = {});
 
     void setStoragePath(std::filesystem::path storagePath);
+    void setLockPath(std::filesystem::path lockPath) { m_lockPath = std::move(lockPath); }
     [[nodiscard]] const std::filesystem::path& storagePath() const noexcept { return m_storagePath; }
 
     void setRetention(RecentRetention retention) noexcept { m_retention = retention; }
@@ -73,6 +74,7 @@ namespace filemanager {
     [[nodiscard]] const LocationActivityRecord* findLocation(const std::filesystem::path& path) const;
 
     std::filesystem::path m_storagePath;
+    std::filesystem::path m_lockPath;
     RecentRetention m_retention = RecentRetention::Days30;
     std::vector<RecentFileRecord> m_recentFiles;
     std::vector<LocationActivityRecord> m_locations;

@@ -1,6 +1,8 @@
+#include "config/application_paths.h"
 #include "core/files/resource_paths.h"
 #include "core/log_file.h"
 #include "filemanager/file_manager.h"
+#include "filemanager/files_runtime_state.h"
 #include "filemanager/preview/thumbnail_provider.h"
 #include "filemanager/startup_path.h"
 #include "net/http_client.h"
@@ -10,12 +12,19 @@
 #include <string_view>
 
 int main(int argc, char** argv) {
-  initLogFile({.application = "files", .basename = "files", .dailyRetentionDays = 7});
+  const bool stateLayoutReady = filemanager::FilesRuntimeState::prepareStateLayout();
+  const auto stateDir = FileUtils::applicationStateDir(FileUtils::Application::Files);
+  initLogFile(
+      {.application = "files", .basename = "files", .dailyRetentionDays = 7},
+      stateDir.empty() ? std::filesystem::path{} : std::filesystem::path(stateDir) / "logs"
+  );
   setDiskLogLevel(LogLevel::Info);
   initLogLevelFromEnvironment();
   installCrashDiagnostics();
   installGlibLogHandler();
   try {
+    if (!stateLayoutReady)
+      throw std::runtime_error("Could not prepare the Nythera Files state directory layout");
     if (argc == 4 && std::string_view(argv[1]) == "--internal-preview-image")
       return filemanager::preview::runImageWorker(argv[2], argv[3]);
 

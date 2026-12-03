@@ -15,8 +15,16 @@ namespace filemanager {
 
     explicit RuntimeFileLock(std::filesystem::path path) : RuntimeFileLock(std::move(path), true) {}
 
+    [[nodiscard]] static RuntimeFileLock acquireLockFile(std::filesystem::path path) {
+      return RuntimeFileLock(std::move(path), true, true);
+    }
+
     [[nodiscard]] static RuntimeFileLock tryAcquire(std::filesystem::path path) {
       return RuntimeFileLock(std::move(path), false);
+    }
+
+    [[nodiscard]] static RuntimeFileLock tryAcquireLockFile(std::filesystem::path path) {
+      return RuntimeFileLock(std::move(path), false, true);
     }
 
     RuntimeFileLock(const RuntimeFileLock&) = delete;
@@ -43,14 +51,15 @@ namespace filemanager {
     explicit operator bool() const noexcept { return locked(); }
 
   private:
-    RuntimeFileLock(std::filesystem::path path, bool blocking) {
+    RuntimeFileLock(std::filesystem::path path, bool blocking, bool exact = false) {
       if (path.empty())
         return;
       std::error_code error;
       std::filesystem::create_directories(path.parent_path(), error);
       if (error)
         return;
-      path += ".lock";
+      if (!exact)
+        path += ".lock";
       m_fd = ::open(path.c_str(), O_CREAT | O_CLOEXEC | O_NOFOLLOW | O_RDWR, 0600);
       if (m_fd < 0)
         return;

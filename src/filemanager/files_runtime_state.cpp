@@ -5,11 +5,13 @@
 #include "filemanager/tab_presentation.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <format>
 #include <nlohmann/json.hpp>
 #include <sstream>
+#include <stdexcept>
 
 namespace filemanager {
 
@@ -35,7 +37,100 @@ namespace filemanager {
   FilesRuntimeState::FilesRuntimeState() : FilesRuntimeState(defaultStatePath()) {}
 
   FilesRuntimeState::FilesRuntimeState(fs::path runtimeStatePath) : m_state(std::move(runtimeStatePath)) {
+    if (!prepareStateLayout())
+      throw std::runtime_error("Could not prepare the Nythera Files state directory layout");
     m_state.load();
+  }
+
+  bool FilesRuntimeState::prepareStateLayout() {
+    const fs::path root(FileUtils::applicationStateDir(FileUtils::Application::Files));
+    if (root.empty())
+      return true;
+    std::error_code ec;
+    bool layoutReady = true;
+    for (const auto* directory : {"databases", "history", "locks", "logs"}) {
+      const auto status = fs::status(root / directory, ec);
+      if (ec == std::errc::no_such_file_or_directory) {
+        ec.clear();
+        layoutReady = false;
+      } else if (ec) {
+        return false;
+      } else if (!fs::is_directory(status)) {
+        layoutReady = false;
+      }
+    }
+    bool hasLegacyFiles = false;
+    for (const auto* name :
+         {"checksums.sqlite3", "recent_activity.json", "search-history.json", "recent_activity.json.lock",
+          "search-history.json.lock", "state.toml.lock", "wastebin.lock"}) {
+      if (fs::exists(root / name, ec))
+        hasLegacyFiles = true;
+      else if (ec)
+        return false;
+    }
+    const auto rootStatus = fs::status(root, ec);
+    if (ec == std::errc::no_such_file_or_directory) {
+      ec.clear();
+      layoutReady = false;
+    } else if (ec) {
+      return false;
+    } else if (fs::is_directory(rootStatus)) {
+      for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+        const auto name = it->path().filename().string();
+        if (name.starts_with("files-") && name.ends_with(".log")) {
+          hasLegacyFiles = true;
+          break;
+        }
+      }
+      if (ec)
+        return false;
+    } else {
+      layoutReady = false;
+    }
+    if (layoutReady && !hasLegacyFiles)
+      return true;
+
+    for (const auto* directory : {"databases", "history", "locks", "logs"}) {
+      fs::create_directories(root / directory, ec);
+      if (ec)
+        return false;
+    }
+    const auto moveIfMissing = [&](const fs::path& from, const fs::path& to) {
+      ec.clear();
+      if (!fs::exists(from, ec))
+        return !ec;
+      if (ec)
+        return false;
+      if (fs::exists(to, ec))
+        return false;
+      if (ec)
+        return false;
+      fs::rename(from, to, ec);
+      return !ec;
+    };
+    for (const auto* name :
+         {"recent_activity.json.lock", "search-history.json.lock", "state.toml.lock", "wastebin.lock"}) {
+      if (!moveIfMissing(root / name, root / "locks" / name))
+        return false;
+    }
+    const RuntimeFileLock migrationLock = RuntimeFileLock::acquireLockFile(root / "locks/state.toml.lock");
+    if (!migrationLock)
+      return false;
+    for (const auto& [name, directory] : std::array<std::pair<const char*, const char*>, 3>{
+             {{"checksums.sqlite3", "databases"},
+              {"recent_activity.json", "history"},
+              {"search-history.json", "history"}}
+         }) {
+      if (!moveIfMissing(root / name, root / directory / name))
+        return false;
+    }
+    ec.clear();
+    for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+      const auto name = it->path().filename().string();
+      if (name.starts_with("files-") && name.ends_with(".log") && !moveIfMissing(it->path(), root / "logs" / name))
+        return false;
+    }
+    return !ec;
   }
 
   fs::path FilesRuntimeState::defaultStatePath() {
@@ -52,11 +147,11 @@ namespace filemanager {
 
   fs::path FilesRuntimeState::wastebinLockPath() const {
     const auto dir = stateDir();
-    return dir.empty() ? fs::path{} : dir / "wastebin";
+    return dir.empty() ? fs::path{} : dir / "locks" / "wastebin";
   }
 
   bool FilesRuntimeState::updateRuntimeState(const std::function<bool()>& update) {
-    const RuntimeFileLock lock(m_state.path());
+    const RuntimeFileLock lock = RuntimeFileLock::acquireLockFile(stateDir() / "locks" / "state.toml.lock");
     if (!lock)
       return false;
     m_state.loadReadOnly();

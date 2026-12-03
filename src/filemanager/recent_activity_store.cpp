@@ -37,10 +37,12 @@ namespace filemanager {
 
   } // namespace
 
-  RecentActivityStore::RecentActivityStore(std::filesystem::path storagePath) : m_storagePath(std::move(storagePath)) {}
+  RecentActivityStore::RecentActivityStore(std::filesystem::path storagePath)
+      : m_storagePath(std::move(storagePath)), m_lockPath(m_storagePath) {}
 
   void RecentActivityStore::setStoragePath(std::filesystem::path storagePath) {
     m_storagePath = std::move(storagePath);
+    m_lockPath = m_storagePath;
   }
 
   std::int64_t RecentActivityStore::currentEpochSeconds() {
@@ -132,7 +134,8 @@ namespace filemanager {
   }
 
   bool RecentActivityStore::update(const std::function<bool(RecentActivityStore&)>& mutate) {
-    const RuntimeFileLock lock(m_storagePath);
+    const RuntimeFileLock lock =
+        m_lockPath == m_storagePath ? RuntimeFileLock(m_storagePath) : RuntimeFileLock::acquireLockFile(m_lockPath);
     if (!lock)
       return false;
     if (!load()) {

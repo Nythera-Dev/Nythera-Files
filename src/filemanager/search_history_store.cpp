@@ -20,9 +20,13 @@ namespace filemanager {
     constexpr std::size_t kMaxSearchHistoryEntries = 100;
   } // namespace
 
-  SearchHistoryStore::SearchHistoryStore(std::filesystem::path storagePath) : m_storagePath(std::move(storagePath)) {}
+  SearchHistoryStore::SearchHistoryStore(std::filesystem::path storagePath)
+      : m_storagePath(std::move(storagePath)), m_lockPath(m_storagePath) {}
 
-  void SearchHistoryStore::setStoragePath(std::filesystem::path storagePath) { m_storagePath = std::move(storagePath); }
+  void SearchHistoryStore::setStoragePath(std::filesystem::path storagePath) {
+    m_storagePath = std::move(storagePath);
+    m_lockPath = m_storagePath;
+  }
 
   std::int64_t SearchHistoryStore::currentEpochSeconds() {
     return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
@@ -106,7 +110,8 @@ namespace filemanager {
   }
 
   bool SearchHistoryStore::update(const std::function<bool(SearchHistoryStore&)>& mutate) {
-    const RuntimeFileLock lock(m_storagePath);
+    const RuntimeFileLock lock =
+        m_lockPath == m_storagePath ? RuntimeFileLock(m_storagePath) : RuntimeFileLock::acquireLockFile(m_lockPath);
     if (!lock)
       return false;
     if (!load()) {

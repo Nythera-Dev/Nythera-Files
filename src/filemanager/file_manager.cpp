@@ -1182,8 +1182,10 @@ FileManager::FileManager(StartupOptions options)
           }
       ) {
   if (const auto stateDir = m_runtimeState.stateDir(); !stateDir.empty()) {
-    m_recentActivity.setStoragePath(stateDir / "recent_activity.json");
-    m_searchHistory.setStoragePath(stateDir / "search-history.json");
+    m_recentActivity.setStoragePath(stateDir / "history/recent_activity.json");
+    m_recentActivity.setLockPath(stateDir / "locks/recent_activity.json.lock");
+    m_searchHistory.setStoragePath(stateDir / "history/search-history.json");
+    m_searchHistory.setLockPath(stateDir / "locks/search-history.json.lock");
   }
   m_recentActivity.setRetention(m_settings.recentRetention());
   (void)m_recentActivity.load();

@@ -23,6 +23,7 @@ namespace filemanager {
     explicit SearchHistoryStore(std::filesystem::path storagePath = {});
 
     void setStoragePath(std::filesystem::path storagePath);
+    void setLockPath(std::filesystem::path lockPath) { m_lockPath = std::move(lockPath); }
     [[nodiscard]] const std::filesystem::path& storagePath() const noexcept { return m_storagePath; }
 
     void setRetention(RecentRetention retention) noexcept { m_retention = retention; }
@@ -45,6 +46,7 @@ namespace filemanager {
     [[nodiscard]] std::optional<std::int64_t> retentionWindowSeconds() const noexcept;
 
     std::filesystem::path m_storagePath;
+    std::filesystem::path m_lockPath;
     RecentRetention m_retention = RecentRetention::Days30;
     std::vector<SearchHistoryEntry> m_entries;
   };

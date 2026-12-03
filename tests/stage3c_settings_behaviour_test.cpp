@@ -323,6 +323,29 @@ namespace {
     TEST_CHECK(storeB.recentQueries(10, now).empty());
   }
 
+  void testFilesStateLayoutMigration() {
+    const nythera::test::ScopedTestEnv env({.prefix = "stage3c-state-layout"});
+    const auto root = env.state() / "nythera/files";
+    std::filesystem::create_directories(root);
+    for (const auto* name :
+         {"checksums.sqlite3", "recent_activity.json", "search-history.json", "recent_activity.json.lock",
+          "search-history.json.lock", "state.toml.lock", "wastebin.lock", "files-2026-12-03.log"}) {
+      std::ofstream(root / name) << name;
+    }
+    TEST_CHECK(FilesRuntimeState::prepareStateLayout());
+    TEST_CHECK(std::filesystem::exists(root / "databases/checksums.sqlite3"));
+    TEST_CHECK(std::filesystem::exists(root / "history/recent_activity.json"));
+    TEST_CHECK(std::filesystem::exists(root / "history/search-history.json"));
+    TEST_CHECK(std::filesystem::exists(root / "locks/recent_activity.json.lock"));
+    TEST_CHECK(std::filesystem::exists(root / "locks/search-history.json.lock"));
+    TEST_CHECK(std::filesystem::exists(root / "locks/state.toml.lock"));
+    TEST_CHECK(std::filesystem::exists(root / "locks/wastebin.lock"));
+    TEST_CHECK(std::filesystem::exists(root / "logs/files-2026-12-03.log"));
+    TEST_CHECK(!std::filesystem::exists(root / "checksums.sqlite3"));
+    TEST_CHECK(!std::filesystem::exists(root / "recent_activity.json"));
+    TEST_CHECK(FilesRuntimeState::prepareStateLayout());
+  }
+
   void testSettingsWindowSearchPageAndModifiedFilter() {
     const nythera::test::ScopedTestEnv env({.prefix = "stage3c-settings-ui"});
     ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
@@ -379,6 +402,7 @@ int main() {
     testGlobalInclusionAndCustomScopePolicies();
     testIndependentSearchPresentation();
     testSearchHistoryStoreAndCrossProcessConsistency();
+    testFilesStateLayoutMigration();
     testSettingsWindowSearchPageAndModifiedFilter();
   });
 }
