@@ -1,0 +1,113 @@
+{
+  "name": "Bug report",
+  "description": "Report something that is not working",
+  "labels": [
+    "bug"
+  ],
+  "assignees": [
+    "Kangy1103"
+  ],
+  "body": [
+    {
+      "type": "textarea",
+      "id": "description",
+      "attributes": {
+        "label": "Description",
+        "description": "What happened?"
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "reproduction",
+      "attributes": {
+        "label": "Steps to reproduce",
+        "description": "How can we reproduce it?"
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "expected",
+      "attributes": {
+        "label": "Expected behaviour",
+        "description": "What should happen?"
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "environment",
+      "attributes": {
+        "label": "Environment",
+        "description": "Nythera Files version, distribution and relevant environment details."
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "dropdown",
+      "id": "components",
+      "attributes": {
+        "label": "Affected components",
+        "options": [
+          "Archives",
+          "Network & mounts",
+          "Navigation",
+          "File views",
+          "File operations",
+          "Drag & drop",
+          "Search",
+          "Tabs & windows",
+          "Places & sidebar",
+          "Properties & permissions",
+          "Wastebin",
+          "Settings",
+          "User interface",
+          "Build & packaging",
+          "Performance",
+          "NytheraLib integration"
+        ],
+        "multiple": true
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "dropdown",
+      "id": "priority",
+      "attributes": {
+        "label": "Priority",
+        "options": [
+          "Critical",
+          "High",
+          "Normal",
+          "Low"
+        ],
+        "default": 2
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "additional",
+      "attributes": {
+        "label": "Additional context",
+        "description": "Logs, screenshots or other relevant details."
+      },
+      "validations": {
+        "required": false
+      }
+    }
+  ]
+}
