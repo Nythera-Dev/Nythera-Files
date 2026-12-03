@@ -1,0 +1,15 @@
+name: Version PRs
+
+on:
+  push:
+    branches: [dev]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  version:
+    uses: Nythera-Dev/NytheraLib/.github/workflows/release-please.yml@dev
+    secrets:
+      RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
