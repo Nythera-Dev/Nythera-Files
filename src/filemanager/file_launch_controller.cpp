@@ -636,9 +636,12 @@ namespace filemanager {
           auto* file = G_FILE(source);
           g_autoptr(GFileInfo) info = g_file_query_info_finish(file, result, nullptr);
           const char* mime = info ? g_file_info_get_content_type(info) : nullptr;
-          g_autofree char* basename = mime ? nullptr : g_file_get_basename(file);
+          const bool zeroSize = mime && g_str_equal(mime, "application/x-zerosize");
+          g_autofree char* basename = !mime || zeroSize ? g_file_get_basename(file) : nullptr;
           g_autofree char* guessed = basename ? g_content_type_guess(basename, nullptr, 0, nullptr) : nullptr;
-          LaunchRequest::launch(static_cast<LaunchRequest*>(data), file, mime ? mime : (guessed ? guessed : ""));
+          LaunchRequest::launch(
+              static_cast<LaunchRequest*>(data), file, !mime || zeroSize ? (guessed ? guessed : "") : mime
+          );
         },
         request
     );

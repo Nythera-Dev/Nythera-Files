@@ -211,19 +211,29 @@ namespace {
     TEST_CHECK(savePropertyDefaultApplication(updatedSystem.get(), "text/plain", &error));
     TEST_CHECK(settings.fileAssociation("text/plain") == "override.desktop");
 
-    const auto launch = [&](const std::string& expected) {
+    const auto launch = [&](const fs::path& target, const std::string& expected) {
       bool complete = false;
-      FileManagerTestAccess::launch(manager, source, [&] { complete = true; });
+      FileManagerTestAccess::launch(manager, target, [&] { complete = true; });
       waitFor([&] { return complete && read(marker).starts_with(expected + "\n"); });
-      TEST_CHECK(read(marker).ends_with(source.string() + "\n"));
+      TEST_CHECK(read(marker).ends_with(target.string() + "\n"));
       fs::remove(marker);
     };
-    launch("files-override");
+    const auto empty = env.work() / "empty file.txt";
+    write(empty, "");
+    g_autoptr(GFile) emptyFile = g_file_new_for_path(empty.c_str());
+    g_autoptr(GFileInfo) emptyInfo =
+        g_file_query_info(emptyFile, G_FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE, G_FILE_QUERY_INFO_NONE, nullptr, nullptr);
+    TEST_CHECK(emptyInfo);
+    TEST_CHECK(g_str_equal(g_file_info_get_content_type(emptyInfo), "application/x-zerosize"));
+    g_autofree gchar* emptyGuess = g_content_type_guess(empty.filename().c_str(), nullptr, 0, nullptr);
+    TEST_CHECK(emptyGuess && g_str_equal(emptyGuess, "text/plain"));
+    launch(empty, "files-override");
+    launch(source, "files-override");
     TEST_CHECK(settings.setFileAssociation("text/plain", "not-installed.desktop"));
-    launch("system-next");
+    launch(source, "system-next");
     TEST_CHECK(settings.fileAssociation("text/plain") == "not-installed.desktop");
     TEST_CHECK(settings.setFileAssociation("text/plain", {}));
-    launch("system-next");
+    launch(source, "system-next");
     TEST_CHECK(appId(associations::systemDefault("text/plain")) == "system-next.desktop");
 
     using Route = ArchiveOpenRoute;
