@@ -1424,6 +1424,7 @@ void FileManager::beginRenamePath(const std::filesystem::path& path) {
   const auto adminSessionGen = tab.adminSession.sessionGeneration();
   const auto navGen = session.navigationGeneration();
   const bool entryHasIdentity = found->hasIdentity;
+  const bool entryIsDirectory = found->isDir;
   const std::uint64_t entryDevice = found->device;
   const std::uint64_t entryInode = found->inode;
   const auto index = static_cast<std::size_t>(found - session.entries().begin());
@@ -1436,8 +1437,13 @@ void FileManager::beginRenamePath(const std::filesystem::path& path) {
   const auto stablePath = path.string();
   InputArea* editor = m_grid->beginInlineEdit(
       index, stablePath, path.filename().string(),
-      [this, path, tabId, isAdminTab, adminSessionGen, navGen, entryHasIdentity, entryDevice,
+      [this, path, tabId, isAdminTab, adminSessionGen, navGen, entryHasIdentity, entryIsDirectory, entryDevice,
        entryInode](const std::string& newName) {
+        if (newName.empty()) {
+          setStatus(entryIsDirectory ? "A folder name cannot be empty." : "A file name cannot be empty.");
+          cancelRename();
+          return;
+        }
         if (const auto reason = filemanager::invalidFileNameReason(newName); !reason.empty()) {
           setStatus(std::string(reason));
           return;
