@@ -582,7 +582,7 @@ namespace filemanager {
         }
       }
 
-      static void launch(LaunchRequest* pending, GFile* file, std::string mime = {}) {
+      static void launch(LaunchRequest* pending, GFile* file, std::string mime = {}, bool inferredMime = false) {
         const auto life = pending->alive.lock();
         if (!life || !*life) {
           delete pending;
@@ -591,13 +591,23 @@ namespace filemanager {
         g_autofree char* uri = g_file_get_uri(file);
         g_autofree char* localPath = g_file_get_path(file);
         pending->uriText = uri ? uri : "";
-        const auto app = application_associations::installedApplication(
+        const auto appOverride = application_associations::installedApplication(
             pending->controller->m_settings.fileAssociation(mime), !localPath
         );
+        const auto app = appOverride ? appOverride
+            : inferredMime           ? application_associations::systemDefault(mime, !localPath)
+                                     : application_associations::App{};
         if (app) {
           const char* appId = g_app_info_get_id(app.get());
           Logger("files-launch")
               .debug("Launching '{}' with application '{}'", pending->uriText, appId ? appId : "unknown");
+          if (!appOverride && inferredMime && localPath) {
+            g_autoptr(GError) error = nullptr;
+            const bool launched = pending->controller->launchApplicationForFile(app.get(), localPath, &error);
+            pending->finish(launched, error);
+            delete pending;
+            return;
+          }
           GList uris{uri, nullptr, nullptr};
           g_app_info_launch_uris_async(
               app.get(), &uris, nullptr, nullptr,
@@ -626,10 +636,6 @@ namespace filemanager {
     };
 
     auto* request = new LaunchRequest{this, m_alive, tabId, std::move(success), std::move(onSuccess)};
-    if (!m_settings.hasFileAssociations()) {
-      LaunchRequest::launch(request, target);
-      return;
-    }
     g_file_query_info_async(
         target, G_FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE, G_FILE_QUERY_INFO_NONE, G_PRIORITY_DEFAULT, nullptr,
         [](GObject* source, GAsyncResult* result, gpointer data) {
@@ -640,7 +646,7 @@ namespace filemanager {
           g_autofree char* basename = !mime || zeroSize ? g_file_get_basename(file) : nullptr;
           g_autofree char* guessed = basename ? g_content_type_guess(basename, nullptr, 0, nullptr) : nullptr;
           LaunchRequest::launch(
-              static_cast<LaunchRequest*>(data), file, !mime || zeroSize ? (guessed ? guessed : "") : mime
+              static_cast<LaunchRequest*>(data), file, !mime || zeroSize ? (guessed ? guessed : "") : mime, zeroSize
           );
         },
         request

@@ -233,6 +233,8 @@ namespace {
     launch(source, "system-next");
     TEST_CHECK(settings.fileAssociation("text/plain") == "not-installed.desktop");
     TEST_CHECK(settings.setFileAssociation("text/plain", {}));
+    TEST_CHECK(!settings.hasFileAssociations());
+    launch(empty, "system-next");
     launch(source, "system-next");
     TEST_CHECK(appId(associations::systemDefault("text/plain")) == "system-next.desktop");
 
