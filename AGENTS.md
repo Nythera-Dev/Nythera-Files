@@ -40,10 +40,10 @@ Keep Nythera lightweight, responsive, reliable and maintainable. Prefer proven a
 
 #### Publishing `dev`
 
-- GitHub (`origin`) is the canonical development remote. GitGud (`gitgud`) is the publishing mirror. Keep one push destination per remote.
+- GitHub (`github`) is the canonical development remote. GitGud (`gitgud`) is the publishing mirror. Keep one push destination per remote.
 - When authorised to publish, run commands individually rather than chaining them:
   1. Commit the approved changes to `dev`.
-  2. Run `git push origin dev`.
+  2. Run `git push github dev`.
   3. Run `git push gitgud dev`.
   4. Verify both remote `dev` branches match local `dev`.
 - If a push fails, investigate the failure before retrying. Preserve history and use the same commit on both remotes; never force-push without explicit authorisation.
