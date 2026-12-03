@@ -1,0 +1,91 @@
+{
+  "name": "Documentation issue",
+  "description": "Report missing or incorrect documentation",
+  "labels": [
+    "documentation"
+  ],
+  "assignees": [
+    "Kangy1103"
+  ],
+  "body": [
+    {
+      "type": "textarea",
+      "id": "description",
+      "attributes": {
+        "label": "Documentation issue",
+        "description": "What is missing or incorrect?"
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "location",
+      "attributes": {
+        "label": "Location",
+        "description": "Relevant page or section."
+      },
+      "validations": {
+        "required": false
+      }
+    },
+    {
+      "type": "dropdown",
+      "id": "components",
+      "attributes": {
+        "label": "Affected components",
+        "options": [
+          "Archives",
+          "Network & mounts",
+          "Navigation",
+          "File views",
+          "File operations",
+          "Drag & drop",
+          "Search",
+          "Tabs & windows",
+          "Places & sidebar",
+          "Properties & permissions",
+          "Wastebin",
+          "Settings",
+          "User interface",
+          "Build & packaging",
+          "Performance",
+          "NytheraLib integration"
+        ],
+        "multiple": true
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "dropdown",
+      "id": "priority",
+      "attributes": {
+        "label": "Priority",
+        "options": [
+          "Critical",
+          "High",
+          "Normal",
+          "Low"
+        ],
+        "default": 2
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "additional",
+      "attributes": {
+        "label": "Additional context",
+        "description": "Logs, screenshots or other relevant details."
+      },
+      "validations": {
+        "required": false
+      }
+    }
+  ]
+}
