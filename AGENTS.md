@@ -76,6 +76,6 @@ Repository-specific guidance supplementing global agent instructions. Follow glo
 
 ## Working with project documentation
 
-- `README.md`: standalone architecture, build/test workflow, optional GVfs behaviour, and NytheraLib relationship.
+- `README.md`: maintainer-owned public project introduction. Do not edit, expand, rewrite or add implementation notes to it without explicit maintainer authorisation for README changes. User-facing documentation belongs in the GitHub Wiki; internal engineering decisions belong in the appropriate existing project documentation or Knowledge Base.
 - `docs/FILE-MANAGER-CONFLICTS.md`, `docs/FILE-MANAGER-PLACES.md`, `docs/FILE-PROPERTIES.md`: subsystem design and behavioural invariants.
 - `../nythera-lib/README.md`: user-local NytheraLib installation and coordinated `0.1.x` rebuild discipline.
