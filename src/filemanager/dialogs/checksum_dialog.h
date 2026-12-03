@@ -5,7 +5,6 @@
 #include "filemanager/checksum.h"
 #include "ui/controls/context_menu_popup.h"
 
-#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -19,6 +18,7 @@ class Glyph;
 class Input;
 class Label;
 class NativeDataTransfer;
+class Node;
 class ProgressBar;
 class Select;
 class WaylandConnection;
@@ -29,9 +29,6 @@ namespace filemanager {
 
   class ChecksumDialogController {
   public:
-    static constexpr int kCalculateMenuId = 30104;
-    static constexpr int kVerifyMenuId = 30105;
-
     struct Callbacks {
       std::function<void(std::string text)> writeClipboardText;
       std::function<bool()> isPickerOpen;
@@ -43,20 +40,26 @@ namespace filemanager {
     );
     ~ChecksumDialogController();
 
-    [[nodiscard]] static std::array<ContextMenuControlEntry, 2> menuEntries(bool enabled);
+    [[nodiscard]] static ContextMenuControlEntry menuEntry(bool enabled);
     using ProtectedChecksum = std::function<std::optional<AdminSessionClient::OperationTransport>(checksum::Algorithm)>;
-    void show(const std::filesystem::path& target, bool verify, ProtectedChecksum protectedChecksum = {});
+    void show(const std::filesystem::path& target, ProtectedChecksum protectedChecksum = {});
     void dismiss();
     [[nodiscard]] bool isOpen() const noexcept { return m_dialog != nullptr; }
 
   private:
+    enum class Operation { Calculate, Verify, ReadManifest };
+    enum class ExpectedSource { None, Sidecar, User, Database, Export };
     struct ChecksumJob;
+    struct Request;
     struct DialogState {
       enum class StatusTone : std::uint8_t { Neutral, Error, Success, Mismatch };
       std::filesystem::path target;
       std::filesystem::path manifest;
+      std::string prefilledExpected;
       checksum::Algorithm algorithm = checksum::Algorithm::Sha256;
-      bool verify = false;
+      ExpectedSource expectedSource = ExpectedSource::None;
+      bool expectedAlgorithmKnown = false;
+      bool canSave = false;
       ProtectedChecksum protectedChecksum;
       StatusTone statusTone = StatusTone::Neutral;
       std::shared_ptr<ChecksumJob> job;
@@ -65,8 +68,11 @@ namespace filemanager {
       Select* algorithmSelect = nullptr;
       Button* browse = nullptr;
       Button* paste = nullptr;
-      Button* run = nullptr;
+      Button* calculate = nullptr;
+      Button* verify = nullptr;
       Button* copy = nullptr;
+      Button* save = nullptr;
+      Button* saveOptions = nullptr;
       Button* close = nullptr;
       Input* expectedInput = nullptr;
       Input* calculated = nullptr;
@@ -81,10 +87,15 @@ namespace filemanager {
     void setStatus(DialogState::StatusTone tone, std::string_view text);
     void chooseManifest();
     void pasteExpected();
+    void prefillSavedChecksum();
+    std::unique_ptr<Node> wrapSaveButton(int response, std::unique_ptr<Button> button);
+    void openSaveOptions();
+    void chooseOutputManifest(checksum::ManifestWrite mode, bool allFiles = false);
     void setInput(std::string_view value);
     void resetResult();
     void updateControls();
-    void start();
+    void start(Operation operation);
+    void save(const std::filesystem::path& destination, checksum::ManifestWrite mode);
     void stop();
     bool handleResponse(int response);
 

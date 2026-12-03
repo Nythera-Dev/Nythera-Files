@@ -40,7 +40,7 @@ namespace filemanager {
           {menu_id::kArchiveCompress, menu_id::kArchiveExtract},
           {menu_id::kPinTargetToPlaces, menu_id::kPlaceRemove, menu_id::kSortBySubmenu},
           {menu_id::kSaveProtectedChanges},
-          {menu_id::kCalculateChecksum, menu_id::kVerifyChecksum},
+          {menu_id::kChecksum},
       };
     } else if (context == FileMenuContext::Empty) {
       groups = {

@@ -3,6 +3,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -104,6 +105,47 @@ int main() {
       TEST_CHECK(!load(file));
       expectError(G_IO_ERROR_INVALID_DATA);
     }
+
+    const auto read = [](const auto& path) {
+      std::ifstream in(path, std::ios::binary);
+      return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    const auto manifests = dir / "manifests";
+    TEST_CHECK(std::filesystem::create_directory(manifests));
+    const auto newManifest = manifests / "checksums.md5";
+    TEST_CHECK(saveManifest(newManifest, special, Algorithm::Md5, md5, ManifestWrite::Create, nullptr, &error));
+    TEST_CHECK(loadExpected(newManifest, special, Algorithm::Md5, nullptr, expected, &error) && expected == md5);
+    const auto original = read(newManifest);
+    TEST_CHECK(!saveManifest(newManifest, file, Algorithm::Md5, md5, ManifestWrite::Create, nullptr, &error));
+    expectError(G_IO_ERROR_EXISTS);
+    TEST_CHECK(read(newManifest) == original);
+
+    const auto sums = manifests / "MD5SUMS";
+    const std::string otherEntries = "# Keep this comment\r\n" + std::string(md5) + " *file with spaces.txt\r\n";
+    const auto relativeEntry = std::string(md5) + "  ../file with spaces.txt";
+    const auto duplicate = std::string(md5) + "  .././file with spaces.txt";
+    write(sums, otherEntries + relativeEntry + "\r\n" + duplicate + "\r\n");
+    const std::string changed(32, '0');
+    TEST_CHECK(saveManifest(sums, file, Algorithm::Md5, changed, ManifestWrite::Update, nullptr, &error));
+    TEST_CHECK(read(sums) == otherEntries + changed + "  ../file with spaces.txt\r\n");
+    TEST_CHECK(loadExpected(sums, file, Algorithm::Md5, nullptr, expected, &error) && expected == changed);
+
+    const auto incompatible = manifests / "SHA256SUMS";
+    const std::string foreign = std::string(sha256) + "  file with spaces.txt\n";
+    write(incompatible, foreign);
+    TEST_CHECK(!saveManifest(incompatible, file, Algorithm::Blake3, sha256, ManifestWrite::Update, nullptr, &error));
+    expectError(G_IO_ERROR_INVALID_DATA);
+    TEST_CHECK(read(incompatible) == foreign);
+
+    const std::string malformed = otherEntries + "unexpected trailing line\n";
+    write(sums, malformed);
+    TEST_CHECK(!saveManifest(sums, file, Algorithm::Md5, md5, ManifestWrite::Update, nullptr, &error));
+    expectError(G_IO_ERROR_INVALID_DATA);
+    TEST_CHECK(read(sums) == malformed);
+
+    TEST_CHECK(!saveManifest(file, file, Algorithm::Md5, md5, ManifestWrite::Sidecar, nullptr, &error));
+    expectError(G_IO_ERROR_INVALID_DATA);
+    TEST_CHECK(read(file) == "abc");
 
     const auto link = dir / "link";
     const auto fifo = dir / "fifo";

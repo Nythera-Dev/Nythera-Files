@@ -114,6 +114,13 @@ namespace {
     TEST_CHECK(context_menus::decode(context_menus::encode(layout)) == layout);
     const auto duplicateTokens = std::vector<std::string>{"hide:open", "open", "", "|", "hide:|"};
     TEST_CHECK((context_menus::decode(duplicateTokens) == Layout{{"open", false}, {}}));
+    TEST_CHECK(
+        (context_menus::decode(std::vector<std::string>{"verify_checksum", "hide:calculate_checksum"})
+         == Layout{{"calculate_checksum", false}})
+    );
+    TEST_CHECK((
+        context_menus::decode(std::vector<std::string>{"hide:verify_checksum"}) == Layout{{"calculate_checksum", false}}
+    ));
 
     entries = {{.id = kOpen}};
     context_menus::apply(entries, {{}, {"open", false}, {}});
@@ -186,11 +193,15 @@ namespace {
     };
     tab.selectSingle(file);
     const auto defaultFile = FileManagerTestAccess::itemMenu(manager, file);
+    const auto* checksum = row(defaultFile, kChecksum);
+    TEST_CHECK(checksum && checksum->enabled && checksum->label == "Checksum…");
+    TEST_CHECK(std::ranges::count(defaultFile, kChecksum, &ContextMenuControlEntry::id) == 1);
     const auto defaultEmpty = FileManagerTestAccess::emptyMenu(manager);
     const auto defaultPlaces = FileManagerTestAccess::placeMenu(manager, place);
     const auto defaultTab = FileManagerTestAccess::tabMenu(manager);
     tab.selectSingle(folder);
     const auto defaultFolder = FileManagerTestAccess::itemMenu(manager, folder);
+    TEST_CHECK(!row(defaultFolder, kChecksum));
     for (const auto& [menu, baseline] :
          {std::pair{Menu::File, defaultFile}, std::pair{Menu::Folder, defaultFolder},
           std::pair{Menu::Empty, defaultEmpty}, std::pair{Menu::Places, defaultPlaces},

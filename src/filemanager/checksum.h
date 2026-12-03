@@ -29,6 +29,13 @@ namespace filemanager::checksum {
     std::string filename;
   };
 
+  enum class ManifestWrite { Sidecar, Create, Update };
+  [[nodiscard]] std::string_view sidecarExtension(Algorithm algorithm);
+  [[nodiscard]] bool saveManifest(
+      const std::filesystem::path& manifest, const std::filesystem::path& target, Algorithm algorithm,
+      std::string_view hash, ManifestWrite mode, GCancellable* cancel, GError** error
+  );
+
   enum class Comparison { Match, Mismatch };
 
   [[nodiscard]] bool eligibleSelection(const std::filesystem::path& path, std::size_t count, bool localSelection);

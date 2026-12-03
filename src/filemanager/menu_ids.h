@@ -132,8 +132,7 @@ namespace filemanager::menu_id {
 
   inline constexpr int kCompactToolsMenu = 30100;
   inline constexpr int kFirstToolMenuRow = 30101;
-  inline constexpr int kCalculateChecksum = 30104;
-  inline constexpr int kVerifyChecksum = 30105;
+  inline constexpr int kChecksum = 30104;
   inline constexpr int kExternalArchiveToolRow = 30106;
   inline constexpr int kActAsAdministrator = 30150;
   inline constexpr int kOpenFolderAsAdministrator = 30151;

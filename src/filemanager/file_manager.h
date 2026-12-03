@@ -339,8 +339,8 @@ private:
   void openFocusedContextMenu();
   void syncProgressWindow();
   [[nodiscard]] std::optional<std::filesystem::path> checksumTarget() const;
-  [[nodiscard]] std::array<ContextMenuControlEntry, 2> checksumMenuEntries() const;
-  void showChecksumDialog(bool verify);
+  [[nodiscard]] ContextMenuControlEntry checksumMenuEntry() const;
+  void showChecksumDialog();
 
   void requestQuit(ToplevelSurface* parent = nullptr);
   void showDialog(

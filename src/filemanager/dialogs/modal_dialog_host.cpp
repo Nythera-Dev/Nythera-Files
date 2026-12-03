@@ -962,7 +962,10 @@ namespace filemanager {
         m_customContent->bindChoiceButton(result, button.get());
       if (style == DialogChoiceStyle::Cancel)
         safeFocus = button->inputArea();
-      row->addChild(std::move(button));
+      if (m_customContent && m_customContent->wrapChoiceButton)
+        row->addChild(m_customContent->wrapChoiceButton(result, std::move(button)));
+      else
+        row->addChild(std::move(button));
     }
     auto spacer = std::make_unique<Flex>();
     if (sizeToContent || m_style == DialogStyle::Conflict || (m_customContent && m_customContent->fillContent)) {

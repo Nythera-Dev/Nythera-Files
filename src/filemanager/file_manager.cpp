@@ -1009,7 +1009,7 @@ FileManager::FileManager(StartupOptions options)
               },
               .selectedPathsOrdered = [this] { return selectedPaths(); },
               .symlinkSelection = [this] { return symlinkSelection(); },
-              .checksumMenuEntries = [this] { return checksumMenuEntries(); },
+              .checksumMenuEntry = [this] { return checksumMenuEntry(); },
               .onSelectSingleForContextMenu =
                   [this](std::size_t index) { m_selection.selectSingleForContextMenu(index); },
               .onClearSelectionForEmptyMenu = [this] { m_selection.clearSelectionForEmptyMenu(); },
@@ -1033,7 +1033,7 @@ FileManager::FileManager(StartupOptions options)
               .enterAdministratorMode = [this](
                                             filemanager::TabId tabId, std::optional<std::filesystem::path> target
                                         ) { (void)enterAdministratorMode(tabId, std::move(target)); },
-              .showChecksumDialog = [this](bool verify) { showChecksumDialog(verify); },
+              .showChecksumDialog = [this] { showChecksumDialog(); },
               .launchNewWindow = [this](const std::filesystem::path& path) { launchNewWindow(path); },
               .activateSelected = [this] { activateSelected(); },
               .activatePath = [this](const std::filesystem::path& path) { activatePath(path); },
@@ -4581,11 +4581,11 @@ std::optional<std::filesystem::path> FileManager::checksumTarget() const {
   return filemanager::checksum::eligibleSelection(*tab.selectedPath(), 1, true) ? tab.selectedPath() : std::nullopt;
 }
 
-std::array<ContextMenuControlEntry, 2> FileManager::checksumMenuEntries() const {
-  return filemanager::ChecksumDialogController::menuEntries(checksumTarget().has_value());
+ContextMenuControlEntry FileManager::checksumMenuEntry() const {
+  return filemanager::ChecksumDialogController::menuEntry(checksumTarget().has_value());
 }
 
-void FileManager::showChecksumDialog(bool verify) {
+void FileManager::showChecksumDialog() {
   const auto target = checksumTarget();
   if (!target)
     return;
@@ -4606,7 +4606,7 @@ void FileManager::showChecksumDialog(bool verify) {
       );
     };
   }
-  m_checksumDialog.show(*target, verify, std::move(protectedChecksum));
+  m_checksumDialog.show(*target, std::move(protectedChecksum));
 }
 
 void FileManager::showDialog(

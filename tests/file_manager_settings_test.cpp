@@ -364,6 +364,12 @@ namespace {
     TEST_CHECK(settings.exportShortcuts(noBindings, error));
     TEST_CHECK(second.reload() && second.importShortcuts(noBindings));
     TEST_CHECK(second.shortcutOverrides().empty());
+
+    write(included, "[files.shortcuts]\nchecksum = ['F6', '']\nverify-checksum = ['F7', '']\n");
+    drain(settings);
+    TEST_CHECK(resolve(settings, "F6") == "checksum" && resolve(settings, "F7") == "checksum");
+    TEST_CHECK(settings.resetShortcuts({}, "checksum"));
+    TEST_CHECK(resolve(settings, "F6").empty() && resolve(settings, "F7").empty());
   }
 
   void validatesWholeCandidate() {

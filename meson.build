@@ -91,6 +91,7 @@ gio_dep             = dependency('gio-2.0', version: '>=2.68')
 preview_pixbuf_dep  = dependency('gdk-pixbuf-2.0', required: false)
 gio_unix_dep        = dependency('gio-unix-2.0')
 polkit_gobject_dep  = dependency('polkit-gobject-1')
+sqlite_dep          = dependency('sqlite3', version: '>=3.31')
 
 jemalloc_option = get_option('jemalloc')
 is_glibc = cpp.get_define('__GLIBC__', prefix: '#include <features.h>') != ''
@@ -171,6 +172,7 @@ _nythera_files_sources = files(
   'src/filemanager/dialogs/conflict_dialog_controller.cpp',
   'src/filemanager/dialogs/symlink_dialog_controller.cpp',
   'src/filemanager/dialogs/checksum_dialog.cpp',
+  'src/filemanager/checksum_store.cpp',
   'src/filemanager/dialogs/help_dialog.cpp',
   'src/filemanager/file_transfer_payload.cpp',
   'src/filemanager/properties_window.cpp',
@@ -241,6 +243,7 @@ _nythera_files_dependencies = [
   gio_dep,
   gio_unix_dep,
   polkit_gobject_dep,
+  sqlite_dep,
 ] + jemalloc_deps
 if preview_pixbuf_dep.found()
   _nythera_files_dependencies += preview_pixbuf_dep
@@ -472,8 +475,8 @@ if build_tests
   test('file_sort', file_sort_test_exe, timeout: 10)
 
   checksum_test_exe = executable('checksum_test',
-    sources: files('tests/checksum_test.cpp', 'src/filemanager/checksum.cpp'),
-    dependencies: checksum_dep, include_directories: include_directories('src'),
+    sources: files('tests/checksum_test.cpp'),
+    dependencies: [file_operation_engine_dep, checksum_dep], include_directories: include_directories('src'),
     override_options: ['b_ndebug=false'])
   test('checksum', checksum_test_exe, timeout: 15)
 

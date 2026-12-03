@@ -1015,10 +1015,8 @@ private:
     }
 
     const auto toolsMenu = manager.toolsMenuEntries();
-    for (int id : {static_cast<int>(kCalculateChecksum), static_cast<int>(kVerifyChecksum)}) {
-      const auto* entry = findEntryById(toolsMenu, id);
-      TEST_CHECK(entry != nullptr && entry->enabled);
-    }
+    const auto* checksum = findEntryById(toolsMenu, kChecksum);
+    TEST_CHECK(checksum != nullptr && checksum->enabled && checksum->label == "Checksum…");
     TEST_CHECK(manager.checksumTarget() == regFile);
 
     // Paste with no clipboard offer must leave the directory unchanged.

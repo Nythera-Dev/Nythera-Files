@@ -78,6 +78,7 @@ namespace filemanager {
     struct CustomContent {
       std::function<void(Flex& root, float dialogWidth)> buildFields;
       std::function<void(int result, Button* button)> bindChoiceButton;
+      std::function<std::unique_ptr<Node>(int result, std::unique_ptr<Button>)> wrapChoiceButton;
       std::function<void()> afterBuild;
       std::function<InputArea*()> initialFocus;
       std::function<void()> onThemeUpdated;

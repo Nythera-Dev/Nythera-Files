@@ -47,8 +47,7 @@ namespace filemanager::context_menus {
         {kPinTargetToPlaces, "add_to_places", "Add to Places", folder},
         {kSortBySubmenu, "sort_by", "Sort By", target | empty},
         {kSaveProtectedChanges, "save_protected_changes", "Save Changes Back", target},
-        {kCalculateChecksum, "calculate_checksum", "Calculate Checksum", file},
-        {kVerifyChecksum, "verify_checksum", "Verify Checksum", file},
+        {kChecksum, "calculate_checksum", "Checksum", file},
         {kBrowseArchive, "browse_archive", "Browse Archive in Files", file},
         {kOpenArchiveMemberWith, "open_archive_member_with", "Open Archive Member With…", target},
         {kExtractSelected, "extract_selected", "Extract Selected…", target},
@@ -105,6 +104,9 @@ namespace filemanager::context_menus {
   Layout decode(std::span<const std::string> tokens) {
     Layout layout;
     std::unordered_set<std::string_view> seen;
+    const bool hasChecksum = std::ranges::any_of(tokens, [](std::string_view token) {
+      return token == "calculate_checksum" || token == "hide:calculate_checksum";
+    });
     for (std::string_view token : tokens) {
       if (token == separator) {
         layout.emplace_back();
@@ -113,6 +115,11 @@ namespace filemanager::context_menus {
       const bool shown = !token.starts_with(hiddenPrefix);
       if (!shown)
         token.remove_prefix(hiddenPrefix.size());
+      if (token == "verify_checksum") {
+        if (hasChecksum)
+          continue;
+        token = "calculate_checksum";
+      }
       if (!token.empty() && token != separator && seen.insert(token).second)
         layout.push_back({std::string(token), shown});
     }

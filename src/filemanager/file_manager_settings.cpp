@@ -84,6 +84,8 @@ namespace filemanager {
     }
 
     constexpr std::string_view kShortcutKey = "shortcuts";
+    constexpr auto kChecksumShortcut = "checksum";
+    constexpr auto kLegacyVerifyShortcut = "verify-checksum";
 
     std::vector<std::string> encodeBindings(const shortcuts::Bindings& bindings) {
       return {bindings[0] ? keyChordToString(*bindings[0]) : "", bindings[1] ? keyChordToString(*bindings[1]) : ""};
@@ -98,7 +100,9 @@ namespace filemanager {
         const bool custom = id.starts_with(shortcuts::kCustomPrefix) && id.size() > shortcuts::kCustomPrefix.size();
         if (custom)
           actions.push_back({id, id, "Custom Actions", shortcuts::Route::Custom, 0, {}});
-        else if (std::ranges::find(actions, id, &shortcuts::Definition::id) == actions.end())
+        else if (
+            id != kLegacyVerifyShortcut && std::ranges::find(actions, id, &shortcuts::Definition::id) == actions.end()
+        )
           return std::pair{id, "Unknown shortcut action " + id};
         const auto* slots = value.as_array();
         shortcuts::Bindings bindings;
@@ -112,6 +116,20 @@ namespace filemanager {
             return std::pair{id, "Invalid key combination for " + id};
         }
         overrides.emplace(id, bindings);
+      }
+      if (const auto legacy = overrides.find(kLegacyVerifyShortcut); legacy != overrides.end()) {
+        const auto bindings = legacy->second;
+        overrides.erase(legacy);
+        auto [checksum, inserted] = overrides.try_emplace(kChecksumShortcut, bindings);
+        if (!inserted) {
+          for (const auto& chord : bindings) {
+            if (!chord || std::ranges::find(checksum->second, chord) != checksum->second.end())
+              continue;
+            if (const auto slot = std::ranges::find_if(checksum->second, [](const auto& key) { return !key; });
+                slot != checksum->second.end())
+              *slot = chord;
+          }
+        }
       }
       for (const auto& action : actions) {
         const auto& bindings = shortcuts::effective(action, overrides);
@@ -210,6 +228,9 @@ namespace filemanager {
     for (const auto& [id, _] : m_shortcutOverrides)
       if (!next.contains(id))
         changes.emplace_back(ConfigKeyPath{"files", "shortcuts", id}, std::nullopt);
+    if (m_preferences["files"][kShortcutKey][kLegacyVerifyShortcut]
+        && std::ranges::any_of(changes, [](const auto& change) { return change.first.back() == kChecksumShortcut; }))
+      changes.emplace_back(ConfigKeyPath{"files", "shortcuts", kLegacyVerifyShortcut}, std::nullopt);
     return save(std::move(changes), true);
   }
 

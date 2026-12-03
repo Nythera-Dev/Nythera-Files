@@ -203,8 +203,7 @@ namespace filemanager::shortcuts {
           define("Tools", "disk-usage", "Analyse Disk Usage", Route::ExternalTool, 1),
           define("Tools", "compare", "Compare Files", Route::ExternalTool, 2),
           define("Tools", "archive-manager", "Open in Archive Manager", Route::ExternalTool, 3),
-          define("Tools", "checksum", "Calculate Checksum", Route::Tools, kCalculateChecksum),
-          define("Tools", "verify-checksum", "Verify Checksum", Route::Tools, kVerifyChecksum),
+          define("Tools", "checksum", "Checksum", Route::Tools, kChecksum),
           define("Tools", "administrator", "Act as Administrator", Route::Tools, kActAsAdministrator),
           define(
               "Tools", "open-as-administrator", "Open Folder as Administrator", Route::Item, kOpenFolderAsAdministrator

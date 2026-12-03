@@ -57,7 +57,7 @@ namespace filemanager {
       std::function<const std::unordered_set<std::string>&()> selectedPaths;
       std::function<std::vector<std::string>()> selectedPathsOrdered;
       std::function<std::optional<std::pair<std::filesystem::path, bool>>()> symlinkSelection;
-      std::function<std::array<ContextMenuControlEntry, 2>()> checksumMenuEntries;
+      std::function<ContextMenuControlEntry()> checksumMenuEntry;
       std::function<void(std::size_t index)> onSelectSingleForContextMenu;
       std::function<void()> onClearSelectionForEmptyMenu;
       std::function<void(std::string)> onStatus;
@@ -69,7 +69,7 @@ namespace filemanager {
       std::function<bool(const ContextMenuControlEntry&)> activateSearchHistoryEntry;
       std::function<void(SearchMode)> selectSearchMode;
       std::function<void(TabId, std::optional<std::filesystem::path>)> enterAdministratorMode;
-      std::function<void(bool verify)> showChecksumDialog;
+      std::function<void()> showChecksumDialog;
       std::function<void(const std::filesystem::path&)> launchNewWindow;
       std::function<void()> activateSelected;
       std::function<void(const std::filesystem::path&)> activatePath;

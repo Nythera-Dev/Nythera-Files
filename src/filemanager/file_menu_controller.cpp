@@ -888,10 +888,10 @@ namespace filemanager {
     rows.push_back(
         {.id = menu_id::kSelectByPattern, .label = "Select by Pattern", .enabled = tab.canSelectByPattern()}
     );
-    const auto checksums = m_callbacks.checksumMenuEntries ? m_callbacks.checksumMenuEntries()
-                                                           : ChecksumDialogController::menuEntries(false);
     rows.push_back({.separator = true});
-    rows.insert(rows.end(), checksums.begin(), checksums.end());
+    rows.push_back(
+        m_callbacks.checksumMenuEntry ? m_callbacks.checksumMenuEntry() : ChecksumDialogController::menuEntry(false)
+    );
     rows.push_back({.separator = true});
     rows.push_back({
         .id = menu_id::kActAsAdministrator,
@@ -1268,11 +1268,10 @@ namespace filemanager {
         listHeader().gridMode(), session.displayedHiddenItems(), listHeader().sortField(), listHeader().sortOrder(),
         session.foldersFirst(), session.hiddenLast(), listHeader().searchView()
     );
-    if (!session.browsingTrash() && !targetIsDir) {
-      const auto checksums = m_callbacks.checksumMenuEntries ? m_callbacks.checksumMenuEntries()
-                                                             : ChecksumDialogController::menuEntries(false);
-      entries.insert(entries.end(), checksums.begin(), checksums.end());
-    }
+    if (!session.browsingTrash() && !targetIsDir)
+      entries.push_back(
+          m_callbacks.checksumMenuEntry ? m_callbacks.checksumMenuEntry() : ChecksumDialogController::menuEntry(false)
+      );
     if (!session.browsingTrash()) {
       entries.push_back(
           {.id = menu_id::kDuplicate,
@@ -1745,9 +1744,9 @@ namespace filemanager {
         m_callbacks.enterAdministratorMode(tab.id, *m_contextMenuTarget);
       return true;
     }
-    if (entry.id == menu_id::kCalculateChecksum || entry.id == menu_id::kVerifyChecksum) {
+    if (entry.id == menu_id::kChecksum) {
       if (entry.enabled && caps.canChecksum && m_callbacks.showChecksumDialog)
-        m_callbacks.showChecksumDialog(entry.id == menu_id::kVerifyChecksum);
+        m_callbacks.showChecksumDialog();
       return true;
     }
     if (m_helpDialog.handleMenuAction(entry.id))
