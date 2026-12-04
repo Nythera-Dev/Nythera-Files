@@ -47,7 +47,15 @@ Keep Nythera lightweight, responsive, reliable and maintainable. Prefer proven a
   3. Run `git push gitgud dev`.
   4. Verify both remote `dev` branches match local `dev`.
 - If a push fails, investigate the failure before retrying. Preserve history and use the same commit on both remotes; never force-push without explicit authorisation.
-- Keep manual acceptance testing and release approval separate from `dev` publication. The maintainer manually promotes approved NytheraLib and Nythera Files snapshots to `testing` for the existing AUR workflow. Update `main` or `testing` only with separate release authorisation.
+- Use Conventional Commits for development changes: `fix` produces a patch increment, `feat` a minor increment, breaking changes a minor increment while pre-1.0, and documentation-only changes no increment. Release Please manages independent version checkpoints through PRs targeting `dev`; do not manually bump versions for routine releases.
+
+#### CI/CD and release authorisation
+
+- Follow the shared [release process in the Nythera Knowledge Base](https://github.com/Nythera-Dev/NytheraKnowledgeBase/blob/main/subsystems/release.md). Development validation runs on pushes and PRs targeting `dev`; AUR publication targets `testing`. Leave application `main` untouched.
+- Keep manual acceptance and release authorisation separate from ordinary development publication. A maintainer's explicit instruction to release a project is the release decision; normal development approval is not release approval.
+- The agreed automated release process must handle version-PR merging, validation, dependency coordination, promotion to `testing` and AUR publication after that single release authorisation. Independent releases are preferred where compatible; publish Lib before dependent consumers when required, and coordinate affected consumers when Lib changes break compatibility.
+- **Rollout status:** version PR creation, shared validation and dependency-aware publication are implemented on `dev`; automated version-PR merging and coordinated promotion are still outstanding. Do not assume a release entry point exists until verified. Do not substitute manual version-PR merges, branch promotions or AUR publication for the missing orchestration. Once implemented, invoke the verified release entry point only on explicit maintainer release authorisation.
+- Implementation validation must not publish to AUR or push to `testing`. Report actual hosted CI results separately from local checks and successful Git pushes.
 
 ### Test isolation and data safety
 
@@ -79,7 +87,7 @@ Keep Nythera lightweight, responsive, reliable and maintainable. Prefer proven a
 
 ## Cross-repository dependencies (NytheraLib)
 
-- `nythera-files` dynamically links `nythera-lib` (`>=0.1.0, <0.2.0`) via `pkg-config`.
+- `nythera-files` dynamically links `nythera-lib` (`>=0.1.1, <0.2.0`) via `pkg-config`.
 - `justfile` automatically discovers `$HOME/.local/opt/nythera-lib/lib/pkgconfig` when `nythera-lib` is not already found by system `pkg-config` or an explicit `PKG_CONFIG_PATH`, without permanently modifying the shell environment.
 - Follow the coordinated `0.1.x` rebuild discipline in `../nythera-lib/README.md`: build and install `nythera-lib` before building or testing `nythera-files` against library changes; rebuild `nythera-files` whenever `nythera-lib` public headers, inline/template implementations, or ABI-affecting build options (`debug`/`debugoptimized` vs `release`, sanitizers, toolchain/stdlib) change; restart running `nythera-file-manager` processes (only when authorised) to load reinstalled `.cpp`-only library updates.
 
