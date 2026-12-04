@@ -8,7 +8,7 @@ Dolphin has fantastic functionality, COSMIC Files has a lovely interface, and Th
 
 So naturally, instead of settling for one, I decided to build my own 🤣
 
-Originally developed as part of [Nythera Shell](https://github.com/Nythera-Dev/Nythera), Files has since grown into a standalone application using the shared [NytheraLib](https://github.com/Nythera-Dev/NytheraLib) rendering and UI infrastructure.
+Originally developed as part of [Nythera Shell](https://github.com/Nythera-Dev/Nythera-Shell), Files has since grown into a standalone application using the shared [NytheraLib](https://github.com/Nythera-Dev/NytheraLib) rendering and UI infrastructure.
 
 **Nythera Shell is not required to run it.**
 
@@ -34,42 +34,11 @@ And yes, it's already grown considerably beyond what I originally planned 😂
 
 ## What Can It Do?
 
-Nythera Files is already a usable file manager, rather than just a visual experiment.
+Nythera Files is designed to be a fully featured everyday file manager, combining a native Wayland interface with flexible browsing, powerful file management and extensive customisation.
 
-### Browsing & Navigation
+It supports list, grid and column views, tabbed and split-pane browsing, advanced search, archive management and integrated file tools.
 
-- List and grid views with adjustable scaling.
-- Multiple tabs, including tab reordering and reopening closed tabs.
-- Breadcrumb navigation and directory history.
-- Sorting, file selection and drag-and-drop.
-- Configurable details-view columns.
-- File and folder properties.
-
-### File Operations
-
-- Copy, move, rename, duplicate and delete.
-- File and folder creation, including templates.
-- Symlink creation and management.
-- Conflict resolution and directory merging.
-- Undo and redo for supported operations.
-- Background transfers with progress reporting.
-- Wastebin browsing and file restoration.
-- Administrator Mode for supported privileged operations.
-
-### Places & Devices
-
-- Personal Places and bookmarked directories.
-- Local devices, mounted volumes and network locations.
-- Mount management and filesystem capacity information.
-- GIO/GVfs-based filesystem integration.
-
-### Tools & Integration
-
-- File, Edit, View, Tools and Help menus.
-- Context-sensitive file and folder actions.
-- Open With and terminal integration.
-- Disk-usage and file-comparison integrations where suitable applications are available.
-- MIME-aware icons and file-type handling.
+The focus is on bringing useful functionality together in a cohesive application without compromising its visual identity.
 
 ## Appearance & Theming
 
@@ -79,7 +48,7 @@ The interface uses native rendering through NytheraLib rather than depending on 
 
 The aim is to make something visually distinctive without sacrificing the functionality expected from a file manager.
 
-**Independent theming is still in development.** Eventually, Files should support its own themes while optionally following Nythera Shell's appearance settings.
+Files can follow Nythera Shell's appearance settings or be themed independently.
 
 My colour scheme shouldn't have to be everyone else's 😁
 
@@ -87,7 +56,7 @@ My colour scheme shouldn't have to be everyone else's 😁
 
 Nythera is split into three related projects:
 
-- [Nythera Shell](https://github.com/Nythera-Dev/Nythera) — The desktop shell.
+- [Nythera Shell](https://github.com/Nythera-Dev/Nythera-Shell) — The desktop shell.
 - [NytheraLib](https://github.com/Nythera-Dev/NytheraLib) — Shared rendering, Wayland and UI infrastructure.
 - **Nythera Files** — The standalone file manager.
 
@@ -99,23 +68,33 @@ The applications are developed together, but Files does not need the Shell to be
 
 There's still quite a bit on the to-do list.
 
-Some areas I'm working towards include improved search, independent theming, further sidebar refinements, additional filesystem integrations and continued UI polish.
-
 The priority is making Files a reliable everyday application, not adding features simply for the sake of it.
-
-You can follow development and report issues through the [GitHub issue tracker](https://github.com/Nythera-Dev/Nythera-Files/issues).
 
 ## Building & Installation
 
 Nythera Files is currently experimental and primarily developed on **Arch Linux with Umbriel**.
 
-It uses Meson and C++23, and requires a compatible installed version of NytheraLib.
+### Arch Linux (AUR)
 
-An Arch `PKGBUILD` is provided in [`packaging/arch/`](packaging/arch/).
+Files and its shared library are available through the AUR.
 
-For development builds, use the repository's Meson configuration. Other environments have not been extensively tested.
+```bash
+# yay
+yay -S nythera-files-git
 
-There is no stable packaged release yet.
+# paru
+paru -S nythera-files-git
+```
+
+NytheraLib is installed automatically as a dependency.
+
+### Building from source
+
+Nythera Files uses Meson and C++23 and requires a compatible installed version of NytheraLib.
+
+An Arch `PKGBUILD` is also provided in [`packaging/arch/`](packaging/arch/).
+
+Other environments have not been extensively tested.
 
 ## Credits
 
