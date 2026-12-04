@@ -69,7 +69,7 @@ build m=mode: (_ensure-configured m)
         resolved_schema="$(realpath "$built_schema")"
         resolved_bin="$(realpath "$built_bin")"
         local_bin="$HOME/.local/bin/nythera-file-manager"
-        user_schema_dir="${XDG_DATA_HOME:-$HOME/.local/share}/nythera/config-schemas"
+        user_schema_dir="${NYTHERA_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}}/nythera/shared/config-schemas"
         user_schema="$user_schema_dir/files.json"
         if [[ ( -L "$local_bin" && "$(realpath -m "$local_bin")" == "$resolved_bin" ) || -e "$user_schema" || -L "$user_schema" ]]; then
             mkdir -p "$user_schema_dir"

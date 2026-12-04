@@ -1037,7 +1037,7 @@ list_column_widths = "0,110,150,144,152,152"
   void sharedThemeInheritanceAndStandaloneFallback() {
     const nythera::test::ScopedTestEnv env({.prefix = "files-shared-theme"});
     const auto nytheraDir = env.config() / "nythera";
-    const auto sharedTheme = nytheraDir / "theme.toml";
+    const auto sharedTheme = nytheraDir / "shared" / "theme.toml";
     const auto shellConfig = nytheraDir / "shell" / "config.toml";
     const auto filesTheme = nytheraDir / "files" / "theme.toml";
 
@@ -1069,10 +1069,10 @@ list_column_widths = "0,110,150,144,152,152"
     TEST_CHECK(resolvedPalette.dark.at("primary") == nytheraGen.dark.at("primary"));
     TEST_CHECK(settings.transparencyMode() == PanelTransparencyMode::Solid);
 
-    // Creating shared ~/.config/nythera/theme.toml + palettes/ updates standalone Files live via watchFd.
+    // Creating shared ~/.config/nythera/shared/theme.toml + palettes/ updates standalone Files live via watchFd.
     shell.addReloadCallback([&] { theme.apply(); }, "files-theme-test");
     TEST_CHECK(nythera::theme::saveCustomPaletteFromGenerated("files-shared", ayuGen));
-    TEST_CHECK(fs::exists(nytheraDir / "palettes" / "files-shared.json"));
+    TEST_CHECK(fs::exists(nytheraDir / "shared" / "palettes" / "files-shared.json"));
     TEST_CHECK(fs::create_directories(nytheraDir) || fs::is_directory(nytheraDir));
     write(sharedTheme, "[theme]\nmode = \"light\"\nsource = \"custom\"\ncustom_palette = \"files-shared\"\n");
 
