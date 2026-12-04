@@ -26,11 +26,15 @@ And yes, it's already grown considerably beyond what I originally planned 😂
 
 ### List View
 
-<img width="1513" height="853" alt="image" src="https://github.com/user-attachments/assets/b37a000b-7735-404b-b8f7-17e0714f8be4" />
+<img width="1686" height="1015" alt="image" src="https://github.com/user-attachments/assets/94e2bb35-80f4-45c8-a447-e3efb0bfd090" />
 
 ### Grid View
 
-<img width="1516" height="855" alt="image" src="https://github.com/user-attachments/assets/e5c72c5f-fc90-4136-8858-a29d879289ce" />
+<img width="1685" height="1015" alt="image" src="https://github.com/user-attachments/assets/f7a37ce5-c867-47f2-a6b5-0805077a0686" />
+
+### Column View
+
+<img width="1686" height="1015" alt="image" src="https://github.com/user-attachments/assets/25a10898-81ec-46ac-9981-ff44f3e473d4" />
 
 ## What Can It Do?
 
