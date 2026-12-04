@@ -51,11 +51,12 @@ Keep Nythera lightweight, responsive, reliable and maintainable. Prefer proven a
 
 #### CI/CD and release authorisation
 
-- Follow the shared [release process in the Nythera Knowledge Base](https://github.com/Nythera-Dev/NytheraKnowledgeBase/blob/main/subsystems/release.md). Development validation runs on pushes and PRs targeting `dev`; AUR publication targets `testing`. Leave application `main` untouched.
-- Keep manual acceptance and release authorisation separate from ordinary development publication. A maintainer's explicit instruction to release a project is the release decision; normal development approval is not release approval.
-- The agreed automated release process must handle version-PR merging, validation, dependency coordination, promotion to `testing` and AUR publication after that single release authorisation. Independent releases are preferred where compatible; publish Lib before dependent consumers when required, and coordinate affected consumers when Lib changes break compatibility.
-- **Rollout status:** version PR creation, shared validation and dependency-aware publication are implemented on `dev`; automated version-PR merging and coordinated promotion are still outstanding. Do not assume a release entry point exists until verified. Do not substitute manual version-PR merges, branch promotions or AUR publication for the missing orchestration. Once implemented, invoke the verified release entry point only on explicit maintainer release authorisation.
-- Implementation validation must not publish to AUR or push to `testing`. Report actual hosted CI results separately from local checks and successful Git pushes.
+- Follow the shared [release process in the Nythera Knowledge Base](https://github.com/Nythera-Dev/NytheraKnowledgeBase/blob/main/subsystems/release.md). Development validation and Release Please version PRs target `dev`. AUR publication targets `testing`. Leave application `main` untouched.
+- A maintainer's explicit instruction to release one or more projects authorises the release. Normal development publication and manual acceptance are separate.
+- After authorisation and once the entry point is deployed, dispatch `orchestrate-release.yml` on NytheraLib's `dev` using `gh workflow run orchestrate-release.yml -R Nythera-Dev/NytheraLib --ref dev -f projects=files`. Supply the authorised project keys as a comma-separated list from `lib`, `files` and `shell`. Follow the resulting run through publication.
+- The workflow resolves dependencies, merges applicable Release Please PRs, validates exact revisions and promotes them to `testing`. The existing AUR workflows publish each project. Dependent consumer promotions wait for confirmed Lib publication. Use the shared workflow for releases.
+- **Rollout status.** Orchestration is implemented in the workflow source. Deployment, default-branch registration, credentials and verification through a separately authorised release are tracked in the release guide.
+- Implementation validation must leave `testing` and AUR untouched. Report local checks, hosted CI and actual release verification separately.
 
 ### Test isolation and data safety
 
