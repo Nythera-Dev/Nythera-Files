@@ -1318,7 +1318,7 @@ public:
     initLogFile({.application = "files", .basename = "files", .dailyRetentionDays = 7});
     setLogLevel(LogLevel::Info);
     const auto log = currentLogFilePath();
-    TEST_CHECK(log.parent_path() == env.state() / "nythera/files");
+    TEST_CHECK(log.parent_path() == env.state() / "nythera/files/logs");
     FileManager manager(env.work().string());
     auto& settings = manager.m_settings;
     settings.setReloadCallback([&](const auto& previous) { manager.applyFilesPreferences(previous); });
