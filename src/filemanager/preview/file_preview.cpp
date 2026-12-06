@@ -353,7 +353,7 @@ namespace filemanager {
     }
     setShown(*m_details, !fields.empty());
     auto& body = *m_scroll->content();
-    const float viewportHeight = m_scroll->height();
+    const float viewportHeight = m_scroll->contentViewportHeight();
     body.setMinHeight(centeredSummary ? viewportHeight : 0.0F);
     body.setJustify(centeredSummary ? FlexJustify::Center : FlexJustify::Start);
 
@@ -370,6 +370,7 @@ namespace filemanager {
 
     // ScrollView owns the padding and the scrollbar gutter. Measure against its
     // actual content width and repeat if this update changes scrollbar visibility.
+    const LayoutRect paneBounds{root.x(), root.y(), root.width(), root.height()};
     std::optional<float> compactHeight;
     const auto layout = [&](float width) {
       width = std::max(1.0F, width);
@@ -402,7 +403,9 @@ namespace filemanager {
       }
       m_imageFrame->setMinHeight(extent);
       m_imageFrame->setMaxHeight(extent);
-      root.layout(renderer);
+      // Both the docked pane and Quick Look receive a fixed allocation from
+      // their host. Keep its footer boundary when new preview content arrives.
+      root.arrange(renderer, paneBounds);
       return extent;
     };
     const float width = body.width();

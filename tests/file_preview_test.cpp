@@ -1,10 +1,17 @@
+#include "filemanager/preview/file_preview.h"
 #include "filemanager/preview/preview_content.h"
 #include "filemanager/preview/thumbnail_provider.h"
 #include "render/core/image_encoder.h"
+#include "render/core/renderer.h"
+#include "render/scene/input_area.h"
 #include "test_isolation.h"
+#include "ui/controls/box.h"
+#include "ui/controls/scroll_view.h"
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdlib>
 #include <fcntl.h>
 #include <filesystem>
 #include <format>
@@ -16,6 +23,91 @@
 
 namespace {
   namespace fs = std::filesystem;
+
+  class PreviewRenderer final : public Renderer {
+  public:
+    TextMetrics measureText(
+        std::string_view text, float fontSize, const TextFont&, float, int, TextAlign, TextEllipsize, bool
+    ) override {
+      const float width = static_cast<float>(text.size()) * fontSize * 0.5F;
+      return {.width = width, .right = width, .bottom = fontSize};
+    }
+
+    TextMetrics measureFont(float fontSize, const TextFont&) override { return {.bottom = fontSize}; }
+    TextMetrics measureGlyph(char32_t, float) override { return {}; }
+    void measureTextCursorStops(
+        std::string_view, float, const std::vector<std::size_t>&, std::vector<float>&, const TextFont&
+    ) override {}
+    void measureTextCursorStopsWrapped(
+        std::string_view, float, const std::vector<std::size_t>&, float, std::vector<TextCursorStop>&, const TextFont&
+    ) override {}
+    TextureManager& textureManager() override { std::abort(); }
+    float renderScale() const noexcept override { return 1.0F; }
+  };
+
+  void checkDockedPreviewBounds() {
+    PreviewRenderer renderer;
+    ThumbnailService thumbnails;
+    filemanager::FilePreview preview(thumbnails, [] {});
+    auto pane = preview.build([] {}, [] {}, [] {}, 32.0F);
+    constexpr LayoutRect bounds{12.0F, 18.0F, 260.0F, 300.0F};
+    pane->arrange(renderer, bounds);
+    auto* viewport = dynamic_cast<ScrollView*>(pane->children()[1].get());
+    TEST_CHECK(viewport != nullptr);
+    const Node& actions = *pane->children().back();
+    const auto check = [&] {
+      TEST_CHECK(pane->x() == bounds.x && pane->y() == bounds.y && pane->height() == bounds.height);
+      TEST_CHECK(std::abs(actions.y() + actions.height() - bounds.height) < 1.0F);
+      TEST_CHECK(viewport->y() + viewport->height() <= actions.y() + 1.0F);
+    };
+    preview.render(renderer, *pane);
+    check();
+    auto tallContent = std::make_unique<Box>();
+    tallContent->setSize(1.0F, 2 * bounds.height);
+    viewport->content()->addChild(std::move(tallContent));
+    preview.render(renderer, *pane);
+    check();
+    TEST_CHECK(viewport->scrollable());
+  }
+
+  void checkQuickLookPreviewBounds() {
+    PreviewRenderer renderer;
+    ThumbnailService thumbnails;
+    filemanager::FilePreview preview(thumbnails, [] {});
+    Flex dialog;
+    dialog.setDirection(FlexDirection::Vertical);
+    dialog.setAlign(FlexAlign::Stretch);
+    auto content = preview.build();
+    content->setFlexGrow(1.0F);
+    auto* pane = static_cast<Flex*>(dialog.addChild(std::move(content)));
+    auto footer = std::make_unique<Box>();
+    footer->setSize(1.0F, 48.0F);
+    const auto* actions = dialog.addChild(std::move(footer));
+    dialog.arrange(renderer, {0.0F, 0.0F, 300.0F, 320.0F});
+
+    auto* scroll = dynamic_cast<ScrollView*>(pane->children().front().get());
+    TEST_CHECK(scroll && scroll->viewportArea()->clipChildren());
+    TEST_CHECK(scroll->content()->parent() == scroll->viewportArea());
+    const float footerTop = actions->y();
+    const auto check = [&] {
+      float x = 0.0F, y = 0.0F;
+      Node::absolutePosition(scroll->viewportArea(), x, y);
+      TEST_CHECK(std::abs(y + scroll->viewportArea()->height() - footerTop) < 0.01F);
+      TEST_CHECK(actions->y() == footerTop && actions->y() + actions->height() == dialog.height());
+    };
+    preview.render(renderer, *pane);
+    check();
+    auto longBody = std::make_unique<Box>();
+    longBody->setSize(1.0F, dialog.height() * 2.0F);
+    scroll->content()->addChild(std::move(longBody));
+    preview.render(renderer, *pane);
+    check();
+    TEST_CHECK(scroll->scrollable());
+    scroll->requestScrollToBottom();
+    preview.render(renderer, *pane);
+    check();
+    TEST_CHECK(scroll->scrollOffset() > 0.0F);
+  }
 
   void write(const fs::path& path, std::string_view bytes) {
     std::ofstream file(path, std::ios::binary);
@@ -60,6 +152,8 @@ namespace {
 int main() {
   return nythera::test::runTest([] {
     const nythera::test::ScopedTestEnv env({.prefix = "nythera-files-preview"});
+    checkDockedPreviewBounds();
+    checkQuickLookPreviewBounds();
     using namespace filemanager;
     using namespace filemanager::preview;
     const auto complete = previewText("\xEF\xBB\xBFline\tfirst\r\nline two", false);
