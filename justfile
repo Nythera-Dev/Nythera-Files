@@ -134,6 +134,10 @@ uninstall m: (_validate-mode m)
     fi
     ninja -C build-{{m}} uninstall
 
+# Validate staged, unstaged and untracked implementation files.
+validate-changes:
+    python3 tools/validate-changes.py "{{build-dir}}"
+
 _check_formatter:
     #!/usr/bin/env bash
     set -euo pipefail
