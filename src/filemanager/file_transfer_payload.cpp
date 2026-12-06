@@ -21,7 +21,7 @@ namespace filemanager {
     }
 
     [[nodiscard]] std::string toLocalPath(std::string_view uri) {
-      if (uri.empty() || uri.find('\0') != std::string_view::npos)
+      if (uri.empty() || uri.contains('\0'))
         throw std::invalid_argument("Empty or invalid file URI");
 
       const std::string uriString(uri);
@@ -72,11 +72,11 @@ namespace filemanager {
     }
   } // namespace
 
-  std::map<std::string, std::string> encodeFileTransfer(std::vector<std::string> paths, bool cut) {
+  std::map<std::string, std::string> encodeFileTransfer(const std::vector<std::string>& paths, bool cut) {
     std::string uriList;
     std::string gnomeList = cut ? "cut\n" : "copy\n";
     for (const auto& path : paths) {
-      if (path.find('\0') != std::string::npos)
+      if (path.contains('\0'))
         throw std::invalid_argument("Path contains a NUL byte");
       GError* error = nullptr;
       gchar* uri = g_filename_to_uri(path.c_str(), nullptr, &error);
@@ -97,7 +97,7 @@ namespace filemanager {
 
   FileTransferPayload decodeFileTransfer(std::string_view payload, bool gnome, bool kdeCut) {
     FileTransferPayload result{.cut = kdeCut};
-    if (payload.find('\0') != std::string_view::npos)
+    if (payload.contains('\0'))
       throw std::invalid_argument("Clipboard payload contains a NUL byte");
 
     if (gnome) {

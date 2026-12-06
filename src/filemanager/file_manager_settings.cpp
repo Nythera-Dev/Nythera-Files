@@ -39,7 +39,7 @@ namespace filemanager {
       return stream.str();
     }
 
-    std::string literal(toml::array array) {
+    std::string literal(const toml::array& array) {
       std::ostringstream stream;
       stream << array;
       return stream.str();
@@ -49,7 +49,7 @@ namespace filemanager {
       toml::array array;
       for (const auto& value : values)
         array.push_back(value);
-      return literal(std::move(array));
+      return literal(array);
     }
 
     std::vector<std::string> readStrings(toml::node_view<const toml::node> node) {
@@ -125,7 +125,7 @@ namespace filemanager {
           for (const auto& chord : bindings) {
             if (!chord || std::ranges::find(checksum->second, chord) != checksum->second.end())
               continue;
-            if (const auto slot = std::ranges::find_if(checksum->second, [](const auto& key) { return !key; });
+            if (auto* const slot = std::ranges::find_if(checksum->second, [](const auto& key) { return !key; });
                 slot != checksum->second.end())
               *slot = chord;
           }
@@ -193,7 +193,7 @@ namespace filemanager {
   FileManagerSettings::FileManagerSettings(const ConfigService& shellConfig)
       : FileManagerSettings(shellConfig, FileUtils::applicationConfigDir(FileUtils::Application::Files)) {}
 
-  FileManagerSettings::FileManagerSettings(const ConfigService& shellConfig, fs::path configDir)
+  FileManagerSettings::FileManagerSettings(const ConfigService& shellConfig, const fs::path& configDir)
       : m_shellConfig(shellConfig), m_configDir(configDir.empty() ? fs::path{} : fs::absolute(configDir)) {
     if (!m_configDir.empty()) {
       m_monitor.emplace(
@@ -988,7 +988,7 @@ namespace filemanager {
       return {};
     const auto path = normalizeTabPath(directory);
     const auto overrides = preferences["files"]["folder_views"];
-    const auto customId = path.string();
+    auto customId = path.string();
     if (const auto* custom = overrides[customId].as_table(); custom && !custom->empty())
       return customId;
     const auto folders = standardViewFolders();
@@ -1242,10 +1242,10 @@ namespace filemanager {
 
   bool FileManagerSettings::setToolPreference(external_tools::Tool tool, const external_tools::Preference& preference) {
     using Mode = external_tools::Preference::Mode;
-    const auto key = external_tools::preferenceKeys.at(static_cast<std::size_t>(tool));
+    const auto* const key = external_tools::preferenceKeys.at(static_cast<std::size_t>(tool));
     if (preference.mode == Mode::Automatic)
       return reset({"files", key});
-    const auto prefix = preference.mode == Mode::Application ? "desktop:" : "command:";
+    const auto* const prefix = preference.mode == Mode::Application ? "desktop:" : "command:";
     return save({{{"files", key}, literal(prefix + preference.value)}});
   }
 
@@ -1645,7 +1645,7 @@ namespace filemanager {
 
   std::optional<std::string> FileManagerSettings::fontFamilyOverride() const {
     if (const auto value = m_preferences["files"]["font_family"].value_exact<std::string_view>()) {
-      const auto trimmed = StringUtils::trim(*value);
+      auto trimmed = StringUtils::trim(*value);
       if (!trimmed.empty())
         return trimmed;
     }
@@ -1668,7 +1668,7 @@ namespace filemanager {
 
   std::optional<std::string> FileManagerSettings::iconThemeOverride() const {
     if (const auto value = m_preferences["files"]["icon_theme"].value_exact<std::string_view>()) {
-      const auto trimmed = StringUtils::trim(*value);
+      auto trimmed = StringUtils::trim(*value);
       if (!trimmed.empty())
         return trimmed;
     }

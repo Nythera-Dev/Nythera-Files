@@ -54,7 +54,7 @@ void FileManager::handleTransferReportAction(
       report += "Actual  " + entry.actual + "\n";
     if (!entry.detail.empty() && entry.detail != filemanager::verificationOutcomeText(entry.outcome))
       report += filemanager::sanitizeFilenameForDisplay(entry.detail) + "\n";
-    report += "\n";
+    report += '\n';
   }
   filemanager::ModalDialogHost::CustomContent content{
       .buildFields =

@@ -15,10 +15,10 @@ namespace filemanager {
     bool checked = false;
     bool enabled = true;
     StandardToggleSize size = StandardToggleSize::Compact;
-    std::string_view label{};
+    std::string_view label;
     std::function<void(bool)> onChange = nullptr;
-    std::string tabFocusKey{};
-    std::string_view tooltip{};
+    std::string tabFocusKey;
+    std::string_view tooltip;
   };
 
   inline std::unique_ptr<StandardToggle> makeStandardToggle(StandardToggleProps props) {

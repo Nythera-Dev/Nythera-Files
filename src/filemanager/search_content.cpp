@@ -83,6 +83,7 @@ namespace {
       return result;
 
     std::vector<char*> argv;
+    argv.reserve(arguments.size());
     for (const auto& argument : arguments)
       argv.push_back(const_cast<char*>(argument.c_str()));
     argv.push_back(nullptr);
@@ -100,7 +101,7 @@ namespace {
     const auto killOnCancel = g_cancellable_connect(
         cancel, G_CALLBACK(+[](GCancellable*, gpointer data) {
           auto& child = *static_cast<ChildGroup*>(data);
-          const std::lock_guard lock(child.spawn);
+          const std::scoped_lock lock(child.spawn);
           if (child.pid > 0) {
             kill(-child.pid, SIGKILL);
             kill(child.pid, SIGKILL);
@@ -161,7 +162,7 @@ namespace {
         if (length <= 0)
           return;
         if (stream) {
-          if (!(consume(std::string_view(buffer.data(), static_cast<std::size_t>(length))))) {
+          if (!consume(std::string_view(buffer.data(), static_cast<std::size_t>(length)))) {
             result.limited = true;
             return;
           }
@@ -194,7 +195,7 @@ namespace {
       if (ready < 0 || events[1].revents)
         break;
       if (events[2].revents)
-        read(output.read, result.output, bool(consume));
+        read(output.read, result.output, static_cast<bool>(consume));
       if (events[3].revents)
         read(errors.read, result.errors, false);
       if (events[0].revents & POLLIN) {
@@ -222,7 +223,7 @@ namespace {
     // A bounded plain batch can still emit complete, attributable records before
     // a timeout. Drain its pipe after stopping the group, even on that path.
     if (!result.limited && !g_cancellable_is_cancelled(cancel)) {
-      read(output.read, result.output, bool(consume));
+      read(output.read, result.output, static_cast<bool>(consume));
       if (!result.limited)
         read(errors.read, result.errors, false);
     }
@@ -589,7 +590,7 @@ namespace filemanager {
     );
     auto job = std::make_unique<Job>(
         [search, candidate = std::move(candidate),
-         cancellation = std::shared_ptr<GCancellable>(G_CANCELLABLE(g_object_ref(cancel)), g_object_unref)]() mutable {
+         cancellation = std::shared_ptr<GCancellable>(G_CANCELLABLE(g_object_ref(cancel)), g_object_unref)] mutable {
           return search->match(std::span(&candidate, 1), cancellation.get());
         }
     );
@@ -667,7 +668,7 @@ namespace filemanager {
         }
       }
     }
-    m_rgaReady = enabled == false && !m_adapters.empty();
+    m_rgaReady = !enabled && !m_adapters.empty();
   }
 
   const ContentSearch::Adapter* ContentSearch::adapterFor(const FileEntry& entry) const {
@@ -694,7 +695,7 @@ namespace filemanager {
       if (!m_missing.empty()) {
         std::string message = "Unavailable extraction adapters";
         for (const auto& [name, command] : m_missing)
-          message += " · " + name + " (requires " + command + ")";
+          message.append(" · ").append(name).append(" (requires ").append(command).append(")");
         return message;
       }
     }

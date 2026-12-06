@@ -194,10 +194,11 @@ void FileManager::copyArchiveMembers() {
     if (request != m_archiveCopyGeneration || generation != m_transfer.selectionGeneration())
       return;
     std::vector<std::string> paths;
+    paths.reserve(operation.completedEntries.size());
     for (const auto& entry : operation.completedEntries)
       paths.push_back(entry.path);
     try {
-      if (!m_transfer.setSelection(filemanager::encodeFileTransfer(std::move(paths), false), serial))
+      if (!m_transfer.setSelection(filemanager::encodeFileTransfer(paths, false), serial))
         setStatus("Could not publish the archive selection to the clipboard.");
     } catch (const std::exception& error) {
       setStatus(error.what());
@@ -366,7 +367,7 @@ void FileManager::showCompressDialog(std::vector<std::string> sources, const std
     return it != available.end() && it->create && (format != Format::Gzip || canGzip);
   };
   if (!writable(form->format)) {
-    const auto it = std::ranges::find_if(formatNames, [&](const auto& item) { return writable(item.first); });
+    const auto* const it = std::ranges::find_if(formatNames, [&](const auto& item) { return writable(item.first); });
     if (it == formatNames.end())
       return;
     form->format = it->first;

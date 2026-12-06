@@ -88,7 +88,7 @@ namespace filemanager {
       headerPalette.pressed = headerPalette.hover;
       headerPalette.selected =
           Button::ButtonStateColors{clearColorSpec(), clearColorSpec(), colorSpecFromRole(ColorRole::Primary)};
-      button.setCustomPalette(std::move(headerPalette));
+      button.setCustomPalette(headerPalette);
       button.setFontSize(Style::fontSizeCaption);
       button.setControlHeight(26.0F);
       button.setPadding(0.0F);
@@ -252,7 +252,7 @@ namespace filemanager {
           text += m_sortOrder == FileDialogSortOrder::Ascending ? "  ↑" : "  ↓";
         header->label()->setTextAlign(Style::rtl() ? TextAlign::End : TextAlign::Start);
         header->setText(text);
-        header->setTooltip(std::string(columnLabel(column)));
+        header->setTooltip(columnLabel(column));
         header->setSelected(selected);
       }
     }
@@ -705,7 +705,7 @@ namespace filemanager {
           && m_dividerClick->column == *boundary
           && event.time - m_dividerClick->time <= 500U
           && std::abs(x - m_dividerClick->x) <= 6.0F) {
-        requestFit(*boundary);
+        requestFit(boundary);
         m_dividerClick.reset();
         return true;
       }

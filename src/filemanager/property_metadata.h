@@ -20,8 +20,7 @@ namespace filemanager {
           const auto version = option.substr(key.size());
           const auto minor = version.starts_with("4.") ? version.substr(2) : std::string_view{};
           if (version == "4"
-              || (!minor.empty()
-                  && std::all_of(minor.begin(), minor.end(), [](unsigned char ch) { return g_ascii_isdigit(ch); })))
+              || (!minor.empty() && std::ranges::all_of(minor, [](unsigned char ch) { return g_ascii_isdigit(ch); })))
             return "NFSv4";
         }
       }
@@ -55,7 +54,7 @@ namespace filemanager {
     }
     return type == G_FILE_TYPE_REGULAR ? "File" : "Unknown item";
   }
-  inline bool propertyMountTarget(std::filesystem::path path, std::filesystem::path mount) {
+  inline bool propertyMountTarget(const std::filesystem::path& path, const std::filesystem::path& mount) {
     const auto normalize = [](std::filesystem::path value) {
       value = value.lexically_normal();
       while (value != value.root_path() && value.filename().empty())

@@ -72,14 +72,14 @@ namespace filemanager {
         gchar* relative = g_strescape(path.c_str(), nullptr);
         g_log(
             "folder-size", G_LOG_LEVEL_DEBUG,
-            "Folder size diagnostic: root=\"%s\" path=\"%s\" operation=\"%s\" errno=%d (%s) subtree=%s", root, relative,
+            R"(Folder size diagnostic: root="%s" path="%s" operation="%s" errno=%d (%s) subtree=%s)", root, relative,
             operation.c_str(), error, description.c_str(), subtree ? "yes/possible" : "no"
         );
         g_free(relative);
         g_free(root);
       }
     };
-    const auto fail = [&](std::string reason, const std::string& path = "", int error = 0, bool subtree = false,
+    const auto fail = [&](const std::string& reason, const std::string& path = "", int error = 0, bool subtree = false,
                           const std::string& operation = "scan") {
       ++result.errors;
       if (error == EACCES || error == EPERM)
@@ -156,8 +156,8 @@ namespace filemanager {
         result.allocatedBytes += static_cast<std::uint64_t>(blocks) * 512ULL;
     };
     addAllocated(rootState.st_blocks);
-    const auto opener = options.openChild ? options.openChild : openPropertyDescendant;
-    const auto readEntry = options.readEntry ? options.readEntry : readdir;
+    const auto opener = options.openChild ? std::move(options.openChild) : openPropertyDescendant;
+    const auto readEntry = options.readEntry ? std::move(options.readEntry) : readdir;
     push(root, "", rootState);
     std::uint64_t inspected = 0;
     while (!stack.empty() && !stop()) {

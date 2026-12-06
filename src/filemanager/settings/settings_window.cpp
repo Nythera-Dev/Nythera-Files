@@ -112,7 +112,7 @@ namespace filemanager {
     m_surface->setPrepareFrameCallback([this](bool update, bool layout) { prepareFrame(update, layout); });
     m_surface->setClosedCallback([this] { deferClose(); });
 
-    const auto parentOutput = parent ? m_wayland.outputForSurface(parent->wlSurface()) : nullptr;
+    auto* const parentOutput = parent ? m_wayland.outputForSurface(parent->wlSurface()) : nullptr;
     const auto foundOutput = std::ranges::find(m_wayland.outputs(), parentOutput, &WaylandOutput::output);
     const auto* outputInfo = foundOutput != m_wayland.outputs().end() ? &*foundOutput
         : m_wayland.outputs().empty()                                 ? nullptr
@@ -150,7 +150,7 @@ namespace filemanager {
         );
       }
     });
-    m_input.setFocusChangeCallback([this](InputArea*, InputArea* next) {
+    m_input.setFocusChangeCallback([](InputArea*, InputArea* next) {
       if (next != nullptr) {
         if (auto* scroll = findEnclosingScrollView(next))
           scrollNodeIntoScrollView(*scroll, nullptr, *next, Style::spaceSm);
@@ -448,8 +448,9 @@ namespace filemanager {
         .settings = m_settings,
         .scale = 1.0F,
         .modifiedOnly = m_modifiedOnly,
-        .mutate = [this](std::function<bool(FileManagerSettings&)> fn) { return mutatePreferences(fn); },
-        .mutateSearch = [this](std::function<bool(FileManagerSettings&)> fn) { return mutateSearchPreferences(fn); },
+        .mutate = [this](const std::function<bool(FileManagerSettings&)>& fn) { return mutatePreferences(fn); },
+        .mutateSearch =
+            [this](const std::function<bool(FileManagerSettings&)>& fn) { return mutateSearchPreferences(fn); },
         .manageCustomSearches = m_callbacks.onManageCustomSearches,
         .editCustomSearch = m_callbacks.onEditCustomSearch,
         .manageCaches = [this](auto cache, bool clear) { manageCaches(cache, clear); },
@@ -648,8 +649,8 @@ namespace filemanager {
   }
 
   void SettingsWindow::buildScene(Renderer& renderer, std::uint32_t width, std::uint32_t height) {
-    const float w = static_cast<float>(width);
-    const float h = static_cast<float>(height);
+    const auto w = static_cast<float>(width);
+    const auto h = static_cast<float>(height);
     constexpr float scale = 1.0F;
 
     if (m_dropdown)
@@ -941,8 +942,8 @@ namespace filemanager {
       return true;
     if (!m_surface || event.surface != m_surface->wlSurface())
       return false;
-    const float x = static_cast<float>(event.sx);
-    const float y = static_cast<float>(event.sy);
+    const auto x = static_cast<float>(event.sx);
+    const auto y = static_cast<float>(event.sy);
     if (event.type == PointerEvent::Type::Enter || event.type == PointerEvent::Type::Motion)
       TooltipManager::instance().setPointerPosition(x, y);
     switch (event.type) {

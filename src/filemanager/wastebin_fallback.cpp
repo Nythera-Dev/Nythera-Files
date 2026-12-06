@@ -527,10 +527,12 @@ namespace filemanager::wastebin_fallback {
     }
 
     for (unsigned suffix = 1; suffix < 10000; ++suffix) {
-      std::string candidate = suffix == 1 ? baseName : (stem + "." + std::to_string(suffix) + ext);
+      std::string candidate = suffix == 1 ? baseName : stem;
       if (suffix == 9999) {
         g_autofree char* uuid = g_uuid_string_random();
-        candidate = stem + "." + uuid + ext;
+        candidate.append(".").append(uuid).append(ext);
+      } else if (suffix != 1) {
+        candidate.append(".").append(std::to_string(suffix)).append(ext);
       }
       struct stat existingFileStat{};
       if (fstatat(filesDirFd, candidate.c_str(), &existingFileStat, AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT)

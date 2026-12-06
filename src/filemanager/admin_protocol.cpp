@@ -41,11 +41,7 @@ namespace filemanager {
     }
 
     bool hasDisallowedLineChars(std::string_view text) noexcept {
-      for (const unsigned char ch : text) {
-        if (ch < 0x20U || ch == 0x7FU)
-          return true;
-      }
-      return false;
+      return std::ranges::any_of(text, [](unsigned char ch) { return ch < 0x20U || ch == 0x7FU; });
     }
 
     bool splitTokensExact(std::string_view line, std::vector<std::string_view>& tokens) {
@@ -116,7 +112,7 @@ namespace filemanager {
     }
 
     bool validAbsoluteRequestPath(std::string_view rawPath) {
-      if (rawPath.empty() || rawPath.size() > kAdminMaxPathBytes || rawPath.find('\0') != std::string_view::npos)
+      if (rawPath.empty() || rawPath.size() > kAdminMaxPathBytes || rawPath.contains('\0'))
         return false;
       if (rawPath.starts_with("trash:"))
         return false;
@@ -131,12 +127,12 @@ namespace filemanager {
           && name.size() <= 1024
           && name != "."
           && name != ".."
-          && name.find('/') == std::string_view::npos
-          && name.find('\0') == std::string_view::npos;
+          && !name.contains('/')
+          && !name.contains('\0');
     }
 
     bool validOperationBegin(const AdminClientRequest& request) {
-      using Kind = file_operation_engine::Kind;
+      using file_operation_engine::Kind;
       if (request.verificationAlgorithm
           && (!checksum::automaticAlgorithm(*request.verificationAlgorithm)
               || !request.contentRevision.empty()
@@ -448,7 +444,7 @@ namespace filemanager {
     std::string line;
     switch (request.command) {
     case AdminClientCommand::Hello:
-      if (request.nonce.size() > kAdminMaxNonceBytes || request.nonce.find('\0') != std::string::npos)
+      if (request.nonce.size() > kAdminMaxNonceBytes || request.nonce.contains('\0'))
         return std::nullopt;
       if (request.inactivityTimeoutMs > 0) {
         line = "HELLO "
@@ -557,9 +553,7 @@ namespace filemanager {
         line += " " + encodeBase64OrDash(std::string("checksum:") + checksum::name(*request.verificationAlgorithm));
       break;
     case AdminClientCommand::OpSource:
-      if (request.path.empty()
-          || request.path.size() > kAdminMaxPathBytes
-          || request.path.find('\0') != std::string::npos)
+      if (request.path.empty() || request.path.size() > kAdminMaxPathBytes || request.path.contains('\0'))
         return std::nullopt;
       line = "OP_SOURCE " + std::to_string(request.requestId) + " " + encodeBase64OrDash(request.path);
       if (!request.retryTarget.empty()) {
@@ -748,7 +742,7 @@ namespace filemanager {
     if (cmd.starts_with("OP_")) {
       out.requestId = reqId;
       using Command = AdminClientCommand;
-      const auto operation = [&]() -> std::optional<Command> {
+      const auto operation = [&] -> std::optional<Command> {
         if (cmd == "OP_BEGIN") {
           unsigned kind = 0;
           if ((tokens.size() != 8 && tokens.size() != 9 && tokens.size() != 15)
@@ -844,7 +838,7 @@ namespace filemanager {
     std::string line;
     switch (frame.kind) {
     case AdminServerFrameKind::Ready:
-      if (frame.nonce.size() > kAdminMaxNonceBytes || frame.nonce.find('\0') != std::string::npos)
+      if (frame.nonce.size() > kAdminMaxNonceBytes || frame.nonce.contains('\0'))
         return std::nullopt;
       line = "READY "
           + std::to_string(frame.requestId)
@@ -874,7 +868,7 @@ namespace filemanager {
     case AdminServerFrameKind::Response: {
       const std::string_view truncatedDetail =
           std::string_view(frame.detail).substr(0, std::min(frame.detail.size(), kAdminMaxMessageBytes));
-      if (truncatedDetail.find('\0') != std::string_view::npos)
+      if (truncatedDetail.contains('\0'))
         return std::nullopt;
       line = "RESP "
           + std::to_string(frame.requestId)
@@ -889,9 +883,7 @@ namespace filemanager {
         return std::nullopt;
       line = "DIR_BATCH " + std::to_string(frame.requestId) + " " + std::to_string(frame.entries.size());
       for (const auto& entry : frame.entries) {
-        if (!validSingleEntryName(entry.name)
-            || entry.contentType.size() > 256
-            || entry.contentType.find('\0') != std::string::npos) {
+        if (!validSingleEntryName(entry.name) || entry.contentType.size() > 256 || entry.contentType.contains('\0')) {
           return std::nullopt;
         }
         line += " "
@@ -934,9 +926,9 @@ namespace filemanager {
       break;
     case AdminServerFrameKind::StatResult:
       if (frame.statInfo.contentType.size() > 256
-          || frame.statInfo.contentType.find('\0') != std::string::npos
+          || frame.statInfo.contentType.contains('\0')
           || frame.statInfo.symlinkTarget.size() > kAdminMaxPathBytes
-          || frame.statInfo.symlinkTarget.find('\0') != std::string::npos) {
+          || frame.statInfo.symlinkTarget.contains('\0')) {
         return std::nullopt;
       }
       line = "STAT_RESULT "
@@ -1300,7 +1292,7 @@ namespace filemanager {
     }
     if (kind.starts_with("OP_")) {
       using Kind = AdminServerFrameKind;
-      const auto operation = [&]() -> std::optional<Kind> {
+      const auto operation = [&] -> std::optional<Kind> {
         if (kind == "OP_CONFLICT"
             && tokens.size() == 17
             && parseUnsigned(tokens[2], out.conflictId)

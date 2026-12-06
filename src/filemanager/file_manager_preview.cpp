@@ -186,7 +186,7 @@ void FileManager::manageCache(filemanager::FilesCache cache, bool clear, std::fu
   case Extraction:
     filemanager::runSettingsWork(
         [clear] { return filemanager::inspectExtractionCache(clear); },
-        [clear, reply = std::move(onResult), size](auto info) {
+        [clear, reply = std::move(onResult), size](const auto& info) {
           const auto prefix = info.error.empty() ? (clear ? "Cleared. " : "") : info.error + ". ";
           reply(prefix + size(info.bytes) + " on disk");
         }

@@ -18,7 +18,7 @@ bool FileManager::openQuickLook() {
   using filemanager::ModalDialogHost;
   const auto layoutPreview = [this](Renderer& renderer, float dialogHeight, bool initialLayout) {
     const float width = m_quickLookContent->width();
-    const float height = static_cast<float>(m_modalDialog.normalHeight());
+    const auto height = static_cast<float>(m_modalDialog.normalHeight());
     const int pixels = std::clamp(
         static_cast<int>(std::ceil(std::max(width, height) * renderer.renderScale() / 128.0F)) * 128, 256, 2048
     );

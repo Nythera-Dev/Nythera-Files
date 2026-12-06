@@ -30,7 +30,7 @@ namespace {
         : m_filters(std::move(filters)), m_content(std::move(content)), m_lane(lane) {}
 
     const filemanager::SearchFilters& filters() const { return m_filters; }
-    bool readsContent() const { return bool(m_content); }
+    bool readsContent() const { return static_cast<bool>(m_content); }
 
     bool needsCandidate(const std::filesystem::path& path, GCancellable* cancel) {
       const auto candidate = m_content->lane(FileEntry{.absPath = path}, cancel);
@@ -373,7 +373,7 @@ namespace filemanager {
   FileSearchSession::publish(FileSearchSession* session, ContentResult results, std::string notice) {
     if (results.entries.empty() && !results.issues.partial() && results.issues.unsupported == 0 && notice.empty())
       return {};
-    return [session, results = std::move(results), notice = std::move(notice)]() mutable {
+    return [session, results = std::move(results), notice = std::move(notice)] mutable {
       session->m_pendingEntries.insert(
           session->m_pendingEntries.end(), std::make_move_iterator(results.entries.begin()),
           std::make_move_iterator(results.entries.end())
@@ -553,9 +553,7 @@ namespace filemanager {
         std::make_move_iterator(m_pendingEntries.end())
     );
     m_pendingEntries.clear();
-    std::inplace_merge(
-        m_entries.begin(), m_entries.begin() + static_cast<std::ptrdiff_t>(oldSize), m_entries.end(), less
-    );
+    std::ranges::inplace_merge(m_entries, m_entries.begin() + static_cast<std::ptrdiff_t>(oldSize), less);
   }
 
   void FileSearchSession::cancelSort() {

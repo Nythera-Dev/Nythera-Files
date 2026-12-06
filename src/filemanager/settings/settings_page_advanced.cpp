@@ -146,12 +146,13 @@ namespace filemanager {
     );
     const std::vector algorithms(std::begin(checksum::automaticAlgorithms), std::end(checksum::automaticAlgorithms));
     std::vector<std::string> labels;
+    labels.reserve(algorithms.size());
     for (const auto algorithm : algorithms)
       labels.emplace_back(checksum::label(algorithm));
     choicePreference(
         *transferCard, ctx, "Checksum algorithm", "XXH3-128 is non-cryptographic.",
-        {"files", "transfer_checksum_algorithm"}, std::move(labels), algorithms,
-        ctx.settings.transferChecksumAlgorithm(), &FileManagerSettings::setTransferChecksumAlgorithm
+        {"files", "transfer_checksum_algorithm"}, labels, algorithms, ctx.settings.transferChecksumAlgorithm(),
+        &FileManagerSettings::setTransferChecksumAlgorithm
     );
   }
 

@@ -7,7 +7,7 @@ namespace filemanager {
 
   void buildIntegrationsSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
     namespace tools = external_tools;
-    using Preference = tools::Preference;
+    using tools::Preference;
     using Mode = Preference::Mode;
     auto* toolsCard = addPreferenceCard(parent, "Preferred Applications", "apps", ctx);
     const auto available = tools::discover({}, true);

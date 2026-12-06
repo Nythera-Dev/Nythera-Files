@@ -418,10 +418,13 @@ namespace filemanager {
     const auto extension = directory ? std::string{} : std::filesystem::path(incomingName).extension().string();
     const bool checkDestination = m_data->pathAccess == ConflictPathAccess::Local;
     suggest->setOnClick([this, parentPath = destinationPath.parent_path(), stem, extension, checkDestination,
-                         clearNameError, nextSuffix = 1U]() mutable {
+                         clearNameError, nextSuffix = 1U] mutable {
       for (unsigned suffix = checkDestination ? 1U : nextSuffix; suffix < 10000; ++suffix) {
-        const auto candidate =
-            stem + " (copy" + (suffix == 1 ? std::string{} : " " + std::to_string(suffix)) + ")" + extension;
+        auto candidate = stem;
+        candidate.append(" (copy");
+        if (suffix != 1)
+          candidate.append(" ").append(std::to_string(suffix));
+        candidate.append(")").append(extension);
         if (!checkDestination) {
           nextSuffix = suffix + 1;
           m_alternativeNameInput->setValue(candidate);

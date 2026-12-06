@@ -10,7 +10,7 @@ namespace filemanager {
     namespace engine = file_operation_engine;
     using namespace engine;
     using Kind = FileOperationKind;
-    using Revision = engine::Revision;
+    using engine::Revision;
     std::string entryBasename(const std::string& path) { return std::filesystem::path(path).filename().string(); }
     bool isCopy(Kind kind) { return kind == Kind::Copy || kind == Kind::Duplicate; }
     bool isTransfer(Kind kind) { return isCopy(kind) || kind == Kind::Move; }
@@ -280,7 +280,7 @@ namespace filemanager {
 
   std::string OperationHistory::label(bool undoing) const {
     const auto& stack = undoing ? m_undo : m_redo;
-    const std::string action = undoing ? "Undo" : "Redo";
+    std::string action = undoing ? "Undo" : "Redo";
     if (stack.empty() || stack.back().blocked)
       return action;
     const auto& entry = stack.back();

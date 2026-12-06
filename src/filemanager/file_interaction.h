@@ -48,7 +48,7 @@ namespace filemanager {
   inline std::filesystem::path resolveSymlinkTargetPickerStartDirectory(
       std::string_view currentTarget, const std::filesystem::path& baseDirectory, const char* homeDir
   ) {
-    if (currentTarget.empty() || currentTarget.find('\0') != std::string_view::npos)
+    if (currentTarget.empty() || currentTarget.contains('\0'))
       return baseDirectory;
     const std::string_view home = homeDir != nullptr ? std::string_view(homeDir) : std::string_view{};
     const std::string expanded = expandHomePath(currentTarget, home);
@@ -66,27 +66,27 @@ namespace filemanager {
     return baseDirectory;
   }
 
-  inline constexpr bool locationEditCancelIsCurrent(bool editing, std::uint64_t current, std::uint64_t captured) {
+  constexpr bool locationEditCancelIsCurrent(bool editing, std::uint64_t current, std::uint64_t captured) {
     return editing && current == captured;
   }
 
-  inline constexpr bool pointerOutsideRect(float x, float y, float left, float top, float width, float height) {
+  constexpr bool pointerOutsideRect(float x, float y, float left, float top, float width, float height) {
     return x < left || y < top || x >= left + width || y >= top + height;
   }
 
-  inline constexpr std::string_view invalidFileNameReason(std::string_view name) {
+  constexpr std::string_view invalidFileNameReason(std::string_view name) {
     if (name.empty())
       return "A filename cannot be empty.";
     if (name == "." || name == "..")
       return "A filename cannot be . or ..";
-    if (name.find('/') != std::string_view::npos)
+    if (name.contains('/'))
       return "File and folder names cannot contain /.";
-    if (name.find('\0') != std::string_view::npos)
+    if (name.contains('\0'))
       return "A filename cannot contain a NUL character.";
     return {};
   }
 
-  inline constexpr bool validFileName(std::string_view name) { return invalidFileNameReason(name).empty(); }
+  constexpr bool validFileName(std::string_view name) { return invalidFileNameReason(name).empty(); }
 
   // Resolve only explicitly selected paths and the chosen drop target. Discovery
   // and recursive copy retain their existing no-follow policies.

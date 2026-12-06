@@ -310,7 +310,7 @@ namespace filemanager::shortcuts {
     return chord.sym != XKB_KEY_NoSymbol
         && !KeySymbol::isModifier(chord.sym)
         && (chord.modifiers & KeyMod::Super) == 0
-        && !(chord.sym == XKB_KEY_Tab && (chord.modifiers & ~KeyMod::Shift) == 0);
+        && (chord.sym != XKB_KEY_Tab || (chord.modifiers & ~KeyMod::Shift) != 0);
   }
 
   std::optional<KeyChord> parseChord(std::string_view spec) {

@@ -6,11 +6,11 @@
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <climits>
 #include <cmath>
 #include <cstring>
 #include <fcntl.h>
 #include <iomanip>
-#include <limits.h>
 #include <limits>
 #include <linux/fs.h>
 #include <mutex>
@@ -300,7 +300,7 @@ namespace filemanager::fs_compat {
   }
 
   void invalidateCapabilityCache() {
-    std::lock_guard lock(g_capabilityCacheMutex);
+    std::scoped_lock lock(g_capabilityCacheMutex);
     g_capabilityCache.clear();
   }
 
@@ -319,7 +319,7 @@ namespace filemanager::fs_compat {
     if (useCache) {
       cacheKey = queryDirectoryCacheKey(dirFd, directory);
       if (cacheKey) {
-        std::lock_guard lock(g_capabilityCacheMutex);
+        std::scoped_lock lock(g_capabilityCacheMutex);
         for (const auto& cached : g_capabilityCache) {
           if (cached.key == *cacheKey && cached.expires > now) {
             close(dirFd);
@@ -372,7 +372,7 @@ namespace filemanager::fs_compat {
     rmdir(probeDir.c_str());
 
     if (useCache && cacheKey && caps.renameNoReplace != CapabilitySupport::Unknown) {
-      std::lock_guard lock(g_capabilityCacheMutex);
+      std::scoped_lock lock(g_capabilityCacheMutex);
       std::erase_if(g_capabilityCache, [&](const auto& entry) {
         return entry.key == *cacheKey || entry.expires <= now;
       });
@@ -404,7 +404,7 @@ namespace filemanager::fs_compat {
   std::optional<std::uint64_t> queryAvailableBytes(const std::filesystem::path& path) {
     std::function<std::optional<std::uint64_t>(const char*)> hook;
     {
-      std::lock_guard lock(g_availableSpaceHookMutex);
+      std::scoped_lock lock(g_availableSpaceHookMutex);
       hook = g_availableSpaceTestHook;
     }
     if (hook)
@@ -431,7 +431,7 @@ namespace filemanager::fs_compat {
 
   std::string formatCapacityBytes(std::uint64_t bytes) {
     constexpr std::array<std::string_view, 6> kBinaryUnits{"B", "KiB", "MiB", "GiB", "TiB", "PiB"};
-    double value = static_cast<double>(bytes);
+    auto value = static_cast<double>(bytes);
     std::size_t index = 0;
     while (value >= 1024.0 && index + 1 < kBinaryUnits.size()) {
       value /= 1024.0;
@@ -484,7 +484,7 @@ namespace filemanager::fs_compat {
   int invokeCopyWriteHook(const char* sourcePath, const char* stagedPath) noexcept {
     std::function<int(const char*, const char*)> hook;
     {
-      std::lock_guard lock(g_copyWriteHookMutex);
+      std::scoped_lock lock(g_copyWriteHookMutex);
       hook = g_copyWriteTestHook;
     }
     if (!hook)
@@ -1190,12 +1190,12 @@ void setFileOperationDirectoryRenameHookForTesting(std::function<int(const char*
 }
 
 void setFileOperationAvailableSpaceHookForTesting(std::function<std::optional<std::uint64_t>(const char*)> hook) {
-  std::lock_guard lock(g_availableSpaceHookMutex);
+  std::scoped_lock lock(g_availableSpaceHookMutex);
   g_availableSpaceTestHook = std::move(hook);
 }
 
 void setFileOperationCopyWriteHookForTesting(std::function<int(const char*, const char*)> hook) {
-  std::lock_guard lock(g_copyWriteHookMutex);
+  std::scoped_lock lock(g_copyWriteHookMutex);
   g_copyWriteTestHook = std::move(hook);
   g_copyWriteHookActive.store(static_cast<bool>(g_copyWriteTestHook), std::memory_order_release);
 }

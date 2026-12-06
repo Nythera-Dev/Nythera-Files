@@ -98,7 +98,7 @@ namespace filemanager {
               },
           }
       );
-      const auto addFolder = [&](FolderViewTarget folder, std::string title, std::string subtitle) {
+      const auto addFolder = [&](const FolderViewTarget& folder, std::string title, std::string subtitle) {
         const bool modified = std::ranges::contains(overrides, folder.id);
         addPreferenceRow(
             card, ctx,

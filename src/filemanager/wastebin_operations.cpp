@@ -9,6 +9,7 @@
 #include <ctime>
 #include <filesystem>
 #include <iomanip>
+#include <ranges>
 #include <sstream>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -17,9 +18,9 @@ namespace filemanager::wastebin_operations {
   namespace {
     namespace engine = file_operation_engine;
     using Kind = FileOperationKind;
-    using ConflictAction = engine::ConflictAction;
-    using ConflictDecision = engine::ConflictDecision;
     using engine::cleanupStagedTree;
+    using engine::ConflictAction;
+    using engine::ConflictDecision;
     using engine::copyTree;
     using engine::entryExistsNoFollow;
     using engine::FileIdentity;
@@ -66,8 +67,8 @@ namespace filemanager::wastebin_operations {
       while (current != nullptr) {
         path.clear();
         if (queryTrashOriginalPath(current, cancellable, path, lastQueryError)) {
-          for (auto it = suffix.rbegin(); it != suffix.rend(); ++it)
-            path = (std::filesystem::path(path) / *it).string();
+          for (const auto& component : std::views::reverse(suffix))
+            path = (std::filesystem::path(path) / component).string();
           g_object_unref(current);
           g_object_unref(trashRoot);
           return true;
@@ -411,7 +412,7 @@ namespace filemanager::wastebin_operations {
                 destinationDirectory.empty() ? original : std::filesystem::path(destinationDirectory) / filename;
             if (const auto originalNameError = filemanager::invalidFileNameReason(filename); !originalNameError.empty())
               itemError = "Invalid original location metadata. " + std::string(originalNameError);
-            else if (originalPath.find('\0') != std::string::npos)
+            else if (originalPath.contains('\0'))
               itemError = "The original location contains a NUL character.";
             else if (
                 wastebin_fallback::productionWastebinForbidden()
@@ -470,11 +471,11 @@ namespace filemanager::wastebin_operations {
                     const auto extension =
                         incomingType == G_FILE_TYPE_DIRECTORY ? std::string{} : original.extension().string();
                     for (unsigned suffix = 1; suffix < 10000; ++suffix) {
-                      const std::string candidate = stem
-                          + " (restored"
-                          + (suffix == 1 ? std::string{} : " " + std::to_string(suffix))
-                          + ")"
-                          + extension;
+                      auto candidate = stem;
+                      candidate.append(" (restored");
+                      if (suffix != 1)
+                        candidate.append(" ").append(std::to_string(suffix));
+                      candidate.append(")").append(extension);
                       GFile* parent = g_file_get_parent(target);
                       GFile* next = g_file_get_child(parent, candidate.c_str());
                       g_object_unref(parent);
@@ -531,7 +532,7 @@ namespace filemanager::wastebin_operations {
         if (succeeded)
           ++restored;
         else if (
-            !itemError.empty() && !(kind == Kind::Restore && itemError == "Restore cancelled at the name conflict.")
+            !itemError.empty() && (kind != Kind::Restore || itemError != "Restore cancelled at the name conflict.")
         ) {
           noteFailure(uris[i], itemError);
         }

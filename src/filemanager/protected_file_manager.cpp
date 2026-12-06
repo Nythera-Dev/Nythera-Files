@@ -158,7 +158,7 @@ namespace filemanager {
       launch(copy->temporary);
       return;
     }
-    requestCopy(*tab, path, [this, tabId, launch = std::move(launch)](auto copy, const auto& error) {
+    requestCopy(*tab, path, [this, tabId, launch = std::move(launch)](const auto& copy, const auto& error) {
       if (!copy) {
         if (auto* origin = m_tabs.findTab(tabId); origin && !origin->active)
           origin->lastStatusMessage = error;

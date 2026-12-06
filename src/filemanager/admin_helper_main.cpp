@@ -8,7 +8,7 @@ namespace {
   volatile std::sig_atomic_t terminate = 0;
 
   void requestTermination(int) { terminate = 1; }
-}
+} // namespace
 
 int main(int argc, char** argv) {
   (void)argv;

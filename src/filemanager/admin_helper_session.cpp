@@ -7,6 +7,7 @@
 #include <cerrno>
 #include <charconv>
 #include <chrono>
+#include <climits>
 #include <condition_variable>
 #include <csignal>
 #include <cstdlib>
@@ -16,7 +17,6 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <iterator>
-#include <limits.h>
 #include <linux/openat2.h>
 #include <memory>
 #include <mutex>
@@ -179,7 +179,7 @@ namespace filemanager {
       int fd() const { return m_wakeup.fd; }
 
       SessionClock::time_point lastProgress() {
-        std::lock_guard lock(m_mutex);
+        std::scoped_lock lock(m_mutex);
         return m_lastProgress;
       }
 
@@ -188,7 +188,7 @@ namespace filemanager {
         m_pause.cancel();
         // Synchronize with the condition-variable predicate before notifying.
         {
-          std::lock_guard lock(m_mutex);
+          std::scoped_lock lock(m_mutex);
         }
         m_conflictChanged.notify_all();
       }
@@ -201,7 +201,7 @@ namespace filemanager {
       }
 
       bool answer(const AdminClientRequest& reply) {
-        std::lock_guard lock(m_mutex);
+        std::scoped_lock lock(m_mutex);
         if (m_pendingConflict != reply.conflictId || m_answer || g_cancellable_is_cancelled(m_cancel.get()))
           return false;
         m_answer = engine::ConflictDecision{
@@ -212,14 +212,14 @@ namespace filemanager {
       }
 
       void start(engine::Request request, const AdminHelperSessionConfig& config, bool reportVerification) {
-        m_worker = std::thread([this, request = std::move(request), &config, reportVerification]() mutable {
+        m_worker = std::thread([this, request = std::move(request), &config, reportVerification] mutable {
           const auto postResult = [&](AdminServerFrame frame) {
             post(std::move(frame));
             if (config.operationResultQueuedForTesting)
               config.operationResultQueuedForTesting();
           };
           try {
-            using Kind = engine::Kind;
+            using engine::Kind;
             if (((request.kind == Kind::Delete || request.kind == Kind::Move || request.kind == Kind::Rename)
                  && !std::ranges::all_of(request.sources, allowedMutationPath))
                 || (request.kind == Kind::Rename && !allowedMutationPath(request.destination))
@@ -236,7 +236,7 @@ namespace filemanager {
                                             auto bytes, auto totalBytes, auto items, auto totalItems, auto speed
                                         ) {
               const auto reportedAt = sessionNow(config);
-              std::lock_guard lock(m_mutex);
+              std::scoped_lock lock(m_mutex);
               if (renew && (bytes > m_progressBytes || items > m_progressItems)) {
                 m_progressBytes = std::max(m_progressBytes, bytes);
                 m_progressItems = std::max(m_progressItems, items);
@@ -253,7 +253,7 @@ namespace filemanager {
             };
             if (reportVerification) {
               callbacks.transfer.verificationProgress = [this, &config](bool active, auto bytes, auto total) {
-                std::lock_guard lock(m_mutex);
+                std::scoped_lock lock(m_mutex);
                 if (active && bytes > 0)
                   m_lastProgress = sessionNow(config);
                 postLocked(
@@ -344,13 +344,13 @@ namespace filemanager {
         std::uint64_t value = 0;
         while (::read(m_wakeup.fd, &value, sizeof(value)) < 0 && errno == EINTR) {
         }
-        std::lock_guard lock(m_mutex);
+        std::scoped_lock lock(m_mutex);
         return std::exchange(m_frames, {});
       }
 
     private:
       void post(AdminServerFrame frame) {
-        std::lock_guard lock(m_mutex);
+        std::scoped_lock lock(m_mutex);
         postLocked(std::move(frame));
       }
 
@@ -381,7 +381,7 @@ namespace filemanager {
       std::thread m_worker;
     };
 
-    std::string specialModeContentType(mode_t mode) {
+    std::string_view specialModeContentType(mode_t mode) {
       if (S_ISDIR(mode))
         return "inode/directory";
       if (S_ISFIFO(mode))
@@ -607,7 +607,7 @@ namespace filemanager {
         operation->cancel();
     };
 
-    auto remainingTimeMs = [&]() {
+    auto remainingTimeMs = [&] {
       if (config.terminate && *config.terminate != 0) {
         result.reason = AdminHelperSessionExitReason::CleanShutdown;
         result.detail = "Administrator helper was terminated.";
@@ -864,13 +864,11 @@ namespace filemanager {
           return sendResponseFrame(
               outFd, request.requestId, AdminStatusCode::InternalError, "Directory entry limit exceeded."
           );
-        if ((scannedEntries++ % batchLimit) == 0U) {
-          if (checkStreamingCancelled(request.requestId, shouldExit)) {
-            return !shouldExit
-                && sendResponseFrame(
-                    outFd, request.requestId, AdminStatusCode::Cancelled, "Directory enumeration cancelled."
-                );
-          }
+        if (((scannedEntries++ % batchLimit) == 0U) && checkStreamingCancelled(request.requestId, shouldExit)) {
+          return !shouldExit
+              && sendResponseFrame(
+                  outFd, request.requestId, AdminStatusCode::Cancelled, "Directory enumeration cancelled."
+              );
         }
 
         EntryMetadata meta;
@@ -928,13 +926,11 @@ namespace filemanager {
         }
       }
 
-      if (!batchFrame.entries.empty()) {
-        if (!sendServerFrame(outFd, batchFrame)) {
-          result.reason = AdminHelperSessionExitReason::IoError;
-          result.detail = "Failed to write final DIR_BATCH frame.";
-          shouldExit = true;
-          return false;
-        }
+      if ((!batchFrame.entries.empty()) && (!sendServerFrame(outFd, batchFrame))) {
+        result.reason = AdminHelperSessionExitReason::IoError;
+        result.detail = "Failed to write final DIR_BATCH frame.";
+        shouldExit = true;
+        return false;
       }
 
       AdminServerFrame endFrame;
@@ -1160,13 +1156,11 @@ namespace filemanager {
           return sendResponseFrame(
               outFd, request.requestId, AdminStatusCode::InternalError, "Directory entry limit exceeded."
           );
-        if ((count % 512ULL) == 0ULL) {
-          if (checkStreamingCancelled(request.requestId, shouldExit)) {
-            return !shouldExit
-                && sendResponseFrame(
-                    outFd, request.requestId, AdminStatusCode::Cancelled, "Directory item count cancelled."
-                );
-          }
+        if (((count % 512ULL) == 0ULL) && checkStreamingCancelled(request.requestId, shouldExit)) {
+          return !shouldExit
+              && sendResponseFrame(
+                  outFd, request.requestId, AdminStatusCode::Cancelled, "Directory item count cancelled."
+              );
         }
       }
 
@@ -1408,7 +1402,7 @@ namespace filemanager {
           return respond(AdminStatusCode::BadRequest, "Invalid source for the shared operation.");
         }
         if (!request.retryTarget.empty()) {
-          using Kind = engine::Kind;
+          using engine::Kind;
           const auto kind = upload->request.kind;
           if (protocolVersion == kAdminLegacyProtocolVersion
               || (kind != Kind::Copy && kind != Kind::Duplicate && kind != Kind::Move)

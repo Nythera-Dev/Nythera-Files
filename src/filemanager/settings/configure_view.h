@@ -21,7 +21,7 @@ namespace filemanager {
   };
 
   void buildConfigureView(
-      Flex& parent, const SettingsPageContext& ctx, const ConfigureViewContext& view, std::string_view title
+      Flex& parent, const SettingsPageContext& ctx, const ConfigureViewContext& target, std::string_view title
   );
 
 } // namespace filemanager

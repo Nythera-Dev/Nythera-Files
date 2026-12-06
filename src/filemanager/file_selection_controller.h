@@ -97,7 +97,7 @@ namespace filemanager {
     bool m_restoringSelection = false;
     bool m_focusVisible = false;
     std::string m_typeaheadQuery;
-    std::chrono::steady_clock::time_point m_typeaheadLastTime{};
+    std::chrono::steady_clock::time_point m_typeaheadLastTime;
     std::optional<std::size_t> m_lastPointerIndex;
     std::uint32_t m_lastPointerClickTime = 0;
     std::uint32_t m_pointerClickTime = 0;

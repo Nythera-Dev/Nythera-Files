@@ -50,7 +50,7 @@ namespace filemanager {
         for (auto* state : {&palette.normal, &palette.hover, &palette.pressed})
           state->label = colorSpecFromRole(ColorRole::OnSurfaceVariant);
       }
-      button.setCustomPalette(std::move(palette));
+      button.setCustomPalette(palette);
     }
 
     std::unique_ptr<Button> makeButton(std::string_view text, std::function<void()> action, Button** out = nullptr) {
@@ -252,6 +252,7 @@ namespace filemanager {
 
   void PlacesSidebarController::reorderPlace(const std::string& identity, const std::string& before) {
     std::vector<Place> places;
+    places.reserve(m_placeRows.size());
     for (const auto& [row, place] : m_placeRows)
       places.push_back(place);
     auto order = m_settings.loadPlaceOrder();
@@ -265,6 +266,7 @@ namespace filemanager {
       const std::vector<std::string>& paths, const std::string& before, bool verifiedDirectories
   ) {
     std::vector<Place> places;
+    places.reserve(m_placeRows.size());
     for (const auto& [row, place] : m_placeRows)
       places.push_back(place);
     if (before != "end:Personal"
@@ -302,6 +304,7 @@ namespace filemanager {
         if (--batch->remaining > 0)
           return;
         std::vector<Place> currentPlaces;
+        currentPlaces.reserve(m_placeRows.size());
         for (const auto& [row, place] : m_placeRows)
           currentPlaces.push_back(place);
         if (batch->before != "end:Personal" && std::ranges::none_of(currentPlaces, [&](const auto& place) {
@@ -787,10 +790,10 @@ namespace filemanager {
       const bool stillMounted = std::ranges::any_of(places, [&](const auto& place) {
         return place.mounted && !place.personal && place.path == previous.mountPath;
       });
-      if (!stillMounted && !previous.mountPath.empty()) {
-        if (seenRemovedMounts.insert(previous.mountPath.string()).second)
-          removedMounts.push_back(previous.mountPath);
-      }
+      if ((!stillMounted && !previous.mountPath.empty())
+          && seenRemovedMounts.insert(previous.mountPath.string()).second)
+        removedMounts.push_back(previous.mountPath);
+
       const auto relative = currentPath.lexically_relative(previous.mountPath);
       if (!stillMounted && !relative.empty() && *relative.begin() != "..")
         currentMountRemoved = true;

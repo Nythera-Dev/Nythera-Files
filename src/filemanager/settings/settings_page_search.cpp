@@ -37,7 +37,7 @@ namespace filemanager {
         scopeLabels.emplace_back(label);
       choicePreference(
           defaultsCard, ctx, "Default search scope", "Initial scope selected when opening Search in a folder.",
-          {"files", "search_default_scope"}, std::move(scopeLabels),
+          {"files", "search_default_scope"}, scopeLabels,
           {SearchScope::Recursive, SearchScope::Folder, SearchScope::Home, SearchScope::Local, SearchScope::All,
            SearchScope::Custom},
           ctx.settings.searchDefaultScope(), &FileManagerSettings::setSearchDefaultScope
@@ -91,7 +91,7 @@ namespace filemanager {
       choicePreference(
           defaultsCard, ctx, "Default matching mode",
           "Matching strategy used when fzf search starts without an explicit prefix operator.",
-          {"files", "search_default_mode"}, std::move(modeLabels),
+          {"files", "search_default_mode"}, modeLabels,
           {SearchMode::Contiguous, SearchMode::Fuzzy, SearchMode::StartsWith, SearchMode::EndsWith, SearchMode::Exclude,
            SearchMode::Exact, SearchMode::None},
           ctx.settings.searchDefaultMode(), &FileManagerSettings::setSearchDefaultMode
@@ -159,7 +159,7 @@ namespace filemanager {
       editor->setAddPlaceholder("/path/to/exclude");
       editor->setItems(exclusionItems);
       editor->setOnAddRequested([mutateSearch = ctx.mutateSearch, showStatus = ctx.showStatus,
-                                 exclusions = searchSettings.exclusions](std::string text) {
+                                 exclusions = searchSettings.exclusions](const std::string& text) {
         if (!validSearchLocation(text)) {
           if (showStatus)
             showStatus("Excluded paths must be non-empty absolute paths.", true);

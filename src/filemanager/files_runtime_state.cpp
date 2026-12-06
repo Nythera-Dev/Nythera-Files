@@ -302,7 +302,7 @@ namespace filemanager {
     if (!stored)
       return std::nullopt;
     std::uint32_t width = 0;
-    const auto end = stored->data() + stored->size();
+    const auto* const end = stored->data() + stored->size();
     const auto [parsed, error] = std::from_chars(stored->data(), end, width);
     if (error != std::errc{} || parsed != end || width == 0)
       return std::nullopt;

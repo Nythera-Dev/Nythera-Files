@@ -15,8 +15,12 @@ int main() {
   assert(denied.showDisclosure && denied.summary == "1 inaccessible path");
   assert(denied.details.size() == 2);
   assert((denied.details[0] == std::pair<std::string, std::string>{"Permission failures", "1"}));
-  assert((denied.details[1] == std::pair<std::string, std::string>{
-      "Path 1", "locked\nopen directory: Permission denied\nDescendants may be omitted"}));
+  assert(
+      (denied.details[1]
+       == std::pair<std::string, std::string>{
+           "Path 1", "locked\nopen directory: Permission denied\nDescendants may be omitted"
+       })
+  );
 
   FolderSizeResult mount;
   mount.excludedMounts = 1;
@@ -42,8 +46,10 @@ int main() {
   assert(details.summary == "2 other scan errors");
   assert(details.details.size() == 3);
   assert((details.details[0] == std::pair<std::string, std::string>{"Other scan errors", "2"}));
-  assert((details.details[1] == std::pair<std::string, std::string>{
-      "Path 1", ".\nopen root: I/O error\nDescendants may be omitted"}));
+  assert(
+      (details.details[1]
+       == std::pair<std::string, std::string>{"Path 1", ".\nopen root: I/O error\nDescendants may be omitted"})
+  );
   assert((details.details[2] == std::pair<std::string, std::string>{"Path 2", "nested/item\nstat: No such file"}));
 
   FolderSizeResult mixed;
@@ -52,7 +58,9 @@ int main() {
   const auto summary = propertyScanPresentation(mixed);
   assert(summary.summary == "3 inaccessible paths · 2 child mounts excluded");
   assert((summary.details[0] == std::pair<std::string, std::string>{"Permission failures", propertyScanCountText(3)}));
-  assert((summary.details[1] == std::pair<std::string, std::string>{"Excluded child mounts", propertyScanCountText(2)}));
+  assert(
+      (summary.details[1] == std::pair<std::string, std::string>{"Excluded child mounts", propertyScanCountText(2)})
+  );
 
   const auto root = propertyNamePresentation(true, "");
   assert(root.text == "/" && !root.editable);

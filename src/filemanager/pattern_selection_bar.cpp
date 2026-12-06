@@ -34,7 +34,7 @@ namespace filemanager {
     content->setPadding(Style::spaceXs, Style::spaceSm);
     content->setMinHeight(kPanelHeight);
     auto& panel = *static_cast<Flex*>(m_clip->addChild(std::move(content)));
-    const auto row = [&panel]() -> Flex& {
+    const auto row = [&panel] -> Flex& {
       auto line = std::make_unique<Flex>();
       line->setAlign(FlexAlign::Center);
       line->setGap(Style::spaceXs);

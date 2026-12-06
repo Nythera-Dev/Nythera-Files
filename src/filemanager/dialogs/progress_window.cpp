@@ -218,7 +218,7 @@ namespace filemanager {
   }
 
   void ProgressWindow::handlePointer(const PointerEvent& event) {
-    const float x = static_cast<float>(event.sx), y = static_cast<float>(event.sy);
+    const auto x = static_cast<float>(event.sx), y = static_cast<float>(event.sy);
     switch (event.type) {
     case PointerEvent::Type::Enter:
       m_dispatcher.pointerEnter(x, y, event.serial);

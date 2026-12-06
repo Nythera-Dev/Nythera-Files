@@ -429,6 +429,7 @@ bool FileManager::acceptLocationAutocompleteTab() {
   float x = 0.0F, y = 0.0F;
   Node::absolutePosition(m_locationInput, x, y);
   std::vector<ContextMenuControlEntry> entries;
+  entries.reserve(result.suggestions.size());
   for (std::size_t i = 0; i < result.suggestions.size(); ++i)
     entries.push_back({.id = static_cast<int>(i), .label = result.suggestions[i]});
   m_showingLocationSuggestions = true;

@@ -498,6 +498,8 @@ public:
       TEST_CHECK(waitFor([&] { return sameViaSymlink.has_value(); }));
       TEST_CHECK(*sameViaSymlink);
 
+      // A declining hook must leave the worker's completion callback intact.
+      manager.m_pathCache.setResolveHook([](const auto&, auto) { return false; });
       std::optional<bool> diffDirs;
       manager.m_pathCache.compareDirectoriesAsync(linkTarget, otherTarget, [&](bool eq) { diffDirs = eq; });
       TEST_CHECK(waitFor([&] { return diffDirs.has_value(); }));
@@ -573,6 +575,19 @@ public:
           FileManager::PlacePathResolution{.exists = true, .isDirectory = true, .canonicalPath = realTarget}
       );
       TEST_CHECK(delayedTab.m_selectedPaths.empty());
+
+      // A deferred paste still needs the destination when it takes ownership of the pending selection.
+      pendingCmp.clear();
+      delayed.m_pathCache.m_cache.clear();
+      delayedTab.pendingPasteSelection = FileManager::PasteSelection{
+          .request = {delayedTab.id, realTarget, delayedSession.m_navigationGeneration, std::nullopt},
+          .entries = op.completedEntries,
+      };
+      delayed.applyPendingPasteSelection();
+      TEST_CHECK(pendingCmp.size() == 2 && pendingCmp[0].first == realTarget && pendingCmp[1].first == linkTarget);
+      for (const auto& [path, complete] : pendingCmp)
+        complete(FileManager::PlacePathResolution{.exists = true, .isDirectory = true, .canonicalPath = realTarget});
+      TEST_CHECK(delayedTab.m_selectedPaths == std::unordered_set<std::string>{(linkTarget / "pasted.txt").string()});
 
       // Destruction while comparison is pending must not block or UAF.
       std::vector<std::function<void(FileManager::PlacePathResolution)>> lateCmp;
@@ -722,7 +737,9 @@ public:
 
       manager.goToLinkTarget(fileLink);
       TEST_CHECK(waitFor([&] { return session.path() == dirB && !session.loading(); }));
-      TEST_CHECK(tab.m_selectedPath == hiddenTarget && tab.m_selectedPaths == std::unordered_set{hiddenTarget.string()});
+      TEST_CHECK(
+          tab.m_selectedPath == hiddenTarget && tab.m_selectedPaths == std::unordered_set{hiddenTarget.string()}
+      );
       TEST_CHECK(std::ranges::find(session.entries(), hiddenTarget, &FileEntry::absPath) != session.entries().end());
       TEST_CHECK(std::ranges::find(session.entries(), otherHidden, &FileEntry::absPath) == session.entries().end());
       TEST_CHECK(!session.showHidden());

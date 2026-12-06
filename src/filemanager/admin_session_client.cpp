@@ -149,12 +149,12 @@ namespace filemanager {
       void push(AdminServerFrame frame) {
         const bool terminal = frame.kind == AdminServerFrameKind::OpResult;
         {
-          std::lock_guard lock(mutex);
+          std::scoped_lock lock(mutex);
           if (finished)
             return;
           finished = terminal;
           if (terminal && onComplete)
-            invokeOnMainContext([complete = std::move(onComplete), frame]() mutable { complete(std::move(frame)); });
+            invokeOnMainContext([complete = std::move(onComplete), frame] mutable { complete(std::move(frame)); });
           if (!frames.empty() && frame.kind == AdminServerFrameKind::OpProgress && frames.back().kind == frame.kind)
             frames.back() = std::move(frame);
           else
@@ -255,7 +255,7 @@ namespace filemanager {
 
     void requestStop(bool graceful, bool isCancelAuth) {
       {
-        std::lock_guard lock(mutex);
+        std::scoped_lock lock(mutex);
         stopRequested = true;
         gracefulStop = graceful && !isCancelAuth;
         if (isCancelAuth)
@@ -300,7 +300,7 @@ namespace filemanager {
 
   void AdminSessionClient::setInactivityTimeoutMs(std::uint32_t timeoutMs, bool isTestOverride) noexcept {
     constexpr std::uint32_t kMinMs = 10U;
-    constexpr std::uint32_t kMaxMs = static_cast<std::uint32_t>(kMaxAdminInactivityTimeoutSeconds * 1000);
+    constexpr auto kMaxMs = static_cast<std::uint32_t>(kMaxAdminInactivityTimeoutSeconds * 1000);
     m_inactivityTimeoutMs = std::clamp(timeoutMs, kMinMs, kMaxMs);
     if (isTestOverride)
       m_customTimeoutForTesting = true;
@@ -367,7 +367,7 @@ namespace filemanager {
 
     m_activeWorker = worker;
     {
-      std::lock_guard lock(m_workersMutex);
+      std::scoped_lock lock(m_workersMutex);
       reapCompletedWorkersLocked();
       m_allWorkers.push_back(worker);
     }
@@ -383,7 +383,7 @@ namespace filemanager {
     std::weak_ptr<bool> weakClientAlive = m_clientAlive;
 
     worker->thread = std::thread([this, worker, launcher, expectedTabId, generation, weakTabAlive, weakClientAlive,
-                                  startCb = std::move(onComplete)]() mutable {
+                                  startCb = std::move(onComplete)] mutable {
       auto postToClient = [this, expectedTabId, generation, weakTabAlive,
                            weakClientAlive](std::function<void(AdminSessionClient&)> fn) {
         invokeOnMainContext([this, expectedTabId, generation, weakTabAlive, weakClientAlive, fn = std::move(fn)] {
@@ -420,7 +420,7 @@ namespace filemanager {
       if (!launched.channel) {
         bool wasCancelled = launched.cancelled || (g_cancellable_is_cancelled(worker->cancellable) != FALSE);
         {
-          std::lock_guard lock(worker->mutex);
+          std::scoped_lock lock(worker->mutex);
           wasCancelled = wasCancelled || worker->cancelledAuth || worker->stopRequested;
         }
         const AdminSessionFailureReason reason = wasCancelled           ? AdminSessionFailureReason::AuthCancelled
@@ -464,7 +464,7 @@ namespace filemanager {
         const int exitCode = channel->waitForExit ? channel->waitForExit() : -1;
         bool cancelled = g_cancellable_is_cancelled(worker->cancellable) != FALSE;
         {
-          std::lock_guard lock(worker->mutex);
+          std::scoped_lock lock(worker->mutex);
           cancelled = cancelled || worker->cancelledAuth || worker->stopRequested;
         }
         const auto classified = classifyPolkitExitStatus(exitCode, cancelled);
@@ -485,7 +485,7 @@ namespace filemanager {
       while (!handshakeOk) {
         bool stopRequested;
         {
-          std::lock_guard lock(worker->mutex);
+          std::scoped_lock lock(worker->mutex);
           stopRequested = worker->stopRequested;
         }
         if (stopRequested) {
@@ -604,7 +604,7 @@ namespace filemanager {
           const int exitCode = channel->waitForExit ? channel->waitForExit() : -1;
           bool cancelled = g_cancellable_is_cancelled(worker->cancellable) != FALSE;
           {
-            std::lock_guard lock(worker->mutex);
+            std::scoped_lock lock(worker->mutex);
             cancelled = cancelled || worker->cancelledAuth || worker->stopRequested;
           }
           const auto classified = classifyPolkitExitStatus(exitCode, cancelled);
@@ -696,7 +696,7 @@ namespace filemanager {
           outgoing.reset();
         }
         {
-          std::lock_guard lock(worker->mutex);
+          std::scoped_lock lock(worker->mutex);
           worker->stopRequested = true;
           while (!worker->outgoingQueue.empty()) {
             pushQueued(std::move(worker->outgoingQueue.front()));
@@ -716,7 +716,7 @@ namespace filemanager {
         // Deliver failure callbacks even after stopSession() advances m_sessionGeneration;
         // still guard against client/tab destruction, explicit shutdown, or tab reassignment.
         invokeOnMainContext([this, expectedTabId, weakTabAlive, weakClientAlive, callbacks = std::move(callbacks), code,
-                             detail]() mutable {
+                             detail] mutable {
           const auto tabLocked = weakTabAlive.lock();
           const auto clientLocked = weakClientAlive.lock();
           if ((weakTabAlive.owner_before(std::weak_ptr<bool>{}) || std::weak_ptr<bool>{}.owner_before(weakTabAlive))
@@ -762,7 +762,7 @@ namespace filemanager {
         bool stopNow = false;
         bool graceful = false;
         {
-          std::lock_guard lock(worker->mutex);
+          std::scoped_lock lock(worker->mutex);
           if (written == 0 && worker->operationsDrained()) {
             worker->stopRequested = true;
             worker->gracefulStop = true;
@@ -914,7 +914,7 @@ namespace filemanager {
             }
             if (terminal) {
               frame.kind = Kind::OpResult;
-              std::lock_guard lock(worker->mutex);
+              std::scoped_lock lock(worker->mutex);
               for (auto& active : worker->activeOperations)
                 if (active == frame.requestId)
                   active = kInvalidAdminRequestId;
@@ -1036,7 +1036,7 @@ namespace filemanager {
 
         bool hasOutgoing = outgoing.has_value();
         {
-          std::lock_guard lock(worker->mutex);
+          std::scoped_lock lock(worker->mutex);
           if (!writeClosed && written == 0 && worker->operationsDrained())
             continue;
           hasOutgoing = hasOutgoing || !worker->outgoingQueue.empty();
@@ -1089,7 +1089,7 @@ namespace filemanager {
         if (sawEof) {
           bool requestedStop = false;
           {
-            std::lock_guard lock(worker->mutex);
+            std::scoped_lock lock(worker->mutex);
             requestedStop = worker->stopRequested;
           }
           if (channel->closeWrite)
@@ -1155,7 +1155,7 @@ namespace filemanager {
     auto worker = m_activeWorker;
     AdminRequestId reqId = kInvalidAdminRequestId;
     {
-      std::lock_guard lock(worker->mutex);
+      std::scoped_lock lock(worker->mutex);
       if (worker->stopRequested)
         return kInvalidAdminRequestId;
       reqId = worker->nextRequestId++;
@@ -1192,7 +1192,7 @@ namespace filemanager {
     auto worker = m_activeWorker;
     AdminRequestId reqId = kInvalidAdminRequestId;
     {
-      std::lock_guard lock(worker->mutex);
+      std::scoped_lock lock(worker->mutex);
       if (worker->stopRequested)
         return kInvalidAdminRequestId;
       reqId = worker->nextRequestId++;
@@ -1233,7 +1233,7 @@ namespace filemanager {
     auto worker = m_activeWorker;
     AdminRequestId reqId = kInvalidAdminRequestId;
     {
-      std::lock_guard lock(worker->mutex);
+      std::scoped_lock lock(worker->mutex);
       if (worker->stopRequested)
         return kInvalidAdminRequestId;
       reqId = worker->nextRequestId++;
@@ -1283,7 +1283,7 @@ namespace filemanager {
     auto worker = m_activeWorker;
     AdminRequestId reqId = kInvalidAdminRequestId;
     {
-      std::lock_guard lock(worker->mutex);
+      std::scoped_lock lock(worker->mutex);
       if (worker->stopRequested)
         return kInvalidAdminRequestId;
       reqId = worker->nextRequestId++;
@@ -1328,7 +1328,7 @@ namespace filemanager {
     auto worker = m_activeWorker;
     AdminRequestId reqId = kInvalidAdminRequestId;
     {
-      std::lock_guard lock(worker->mutex);
+      std::scoped_lock lock(worker->mutex);
       if (worker->stopRequested)
         return kInvalidAdminRequestId;
       reqId = worker->nextRequestId++;
@@ -1372,7 +1372,7 @@ namespace filemanager {
     auto worker = m_activeWorker;
     AdminRequestId reqId = kInvalidAdminRequestId;
     {
-      std::lock_guard lock(worker->mutex);
+      std::scoped_lock lock(worker->mutex);
       if (worker->stopRequested)
         return kInvalidAdminRequestId;
       reqId = worker->nextRequestId++;
@@ -1420,7 +1420,7 @@ namespace filemanager {
     auto worker = m_activeWorker;
     const auto slot = admin_operation_concurrency::operationSlot(request.kind, request.contentRevision);
     {
-      std::lock_guard lock(worker->mutex);
+      std::scoped_lock lock(worker->mutex);
       if (worker->stopRequested)
         return failure(AdminStatusCode::Cancelled, "Administrator session stopped.");
       if (worker->activeOperations[slot] != kInvalidAdminRequestId)
@@ -1476,7 +1476,7 @@ namespace filemanager {
       if (!session)
         return false;
       {
-        std::lock_guard lock(session->mutex);
+        std::scoped_lock lock(session->mutex);
         if (session->stopRequested || session->activeOperations[slot] != id || session->deferredOperations.contains(id))
           return false;
         control.requestId = session->nextRequestId++;
@@ -1499,7 +1499,7 @@ namespace filemanager {
         std::optional<WorkerContext::OutgoingItem> item;
         bool stopped = false;
         {
-          std::lock_guard lock(session->mutex);
+          std::scoped_lock lock(session->mutex);
           const auto found = session->deferredOperations.find(id);
           if (found == session->deferredOperations.end())
             return false;
@@ -1544,7 +1544,7 @@ namespace filemanager {
         std::optional<WorkerContext::OutgoingItem> deferred;
         bool drained = false;
         {
-          std::lock_guard lock(session->mutex);
+          std::scoped_lock lock(session->mutex);
           if (const auto found = session->deferredOperations.find(id); found != session->deferredOperations.end()) {
             deferred.emplace(std::move(found->second));
             session->deferredOperations.erase(found);
@@ -1591,7 +1591,7 @@ namespace filemanager {
     auto worker = m_activeWorker;
     AdminRequestId reqId = kInvalidAdminRequestId;
     {
-      std::lock_guard lock(worker->mutex);
+      std::scoped_lock lock(worker->mutex);
       if (worker->stopRequested)
         return kInvalidAdminRequestId;
       reqId = worker->nextRequestId++;
@@ -1620,7 +1620,7 @@ namespace filemanager {
       return false;
     auto worker = m_activeWorker;
     {
-      std::lock_guard lock(worker->mutex);
+      std::scoped_lock lock(worker->mutex);
       if (worker->stopRequested)
         return false;
       worker->outgoingQueue.push_back(
@@ -1644,7 +1644,7 @@ namespace filemanager {
     if (m_activeWorker) {
       if (finishOperations && m_state == AdminSessionState::Active) {
         {
-          std::lock_guard lock(m_activeWorker->mutex);
+          std::scoped_lock lock(m_activeWorker->mutex);
           m_activeWorker->stopAfterOperations = true;
         }
         m_activeWorker->signalWakeup();
@@ -1670,7 +1670,7 @@ namespace filemanager {
       m_activeWorker.reset();
     }
     {
-      std::lock_guard lock(m_workersMutex);
+      std::scoped_lock lock(m_workersMutex);
       for (const auto& worker : m_allWorkers) {
         if (worker->stopAfterOperations && !worker->finished.load(std::memory_order_acquire))
           worker->requestStop(false, false);
@@ -1688,7 +1688,7 @@ namespace filemanager {
   void AdminSessionClient::waitForSettled() {
     std::vector<std::shared_ptr<WorkerContext>> workers;
     {
-      std::lock_guard lock(m_workersMutex);
+      std::scoped_lock lock(m_workersMutex);
       workers = m_allWorkers;
     }
     for (const auto& worker : workers) {
@@ -1696,7 +1696,7 @@ namespace filemanager {
         worker->thread.join();
     }
     {
-      std::lock_guard lock(m_workersMutex);
+      std::scoped_lock lock(m_workersMutex);
       reapCompletedWorkersLocked();
     }
   }

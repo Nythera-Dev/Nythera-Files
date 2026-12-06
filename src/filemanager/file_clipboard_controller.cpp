@@ -106,7 +106,7 @@ namespace filemanager {
               remainingSet.insert(key);
             }
           }
-          m_activeCutOrdered = remainingOrdered;
+          m_activeCutOrdered = std::move(remainingOrdered);
           m_activeCutPaths = std::move(remainingSet);
           if (m_activeCutOrdered.empty()) {
             m_transfer.consumeSelection(cutGeneration);
@@ -384,8 +384,9 @@ namespace filemanager {
     } else {
       const TabId tabId = tab.id;
       const auto expectedPath = tab.session.path();
+      const auto destination = pending.request.destination;
       m_pathCache.compareDirectoriesAsync(
-          pending.request.destination, expectedPath,
+          destination, expectedPath,
           [this, alive = std::weak_ptr<bool>(m_alive), tabAlive = std::weak_ptr<bool>(tab.alive), tabId,
            pending = std::move(pending), expectedPath](bool equivalent) mutable {
             const auto locked = alive.lock();
@@ -711,14 +712,11 @@ namespace filemanager {
     const auto parent = path.parent_path();
     if (filename.empty() || parent.empty())
       return false;
-    for (const auto& cutRaw : m_activeCutOrdered) {
+    return std::ranges::any_of(m_activeCutOrdered, [&](const auto& cutRaw) {
       const std::filesystem::path cutPath(cutRaw);
-      if (cutPath.filename() == filename
-          && m_pathCache.sameDirectoryPathCached(cutPath.parent_path(), parent).value_or(false)) {
-        return true;
-      }
-    }
-    return false;
+      return cutPath.filename() == filename
+          && m_pathCache.sameDirectoryPathCached(cutPath.parent_path(), parent).value_or(false);
+    });
   }
 
 } // namespace filemanager

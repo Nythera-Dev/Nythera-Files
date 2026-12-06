@@ -45,6 +45,7 @@
 #include <iomanip>
 #include <linux/input-event-codes.h>
 #include <locale>
+#include <ranges>
 #include <sstream>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -452,7 +453,7 @@ bool PropertiesWindow::openTarget(
         pending
     );
   });
-  const auto parentOutput = parent ? m_wayland.outputForSurface(parent->wlSurface()) : nullptr;
+  auto* const parentOutput = parent ? m_wayland.outputForSurface(parent->wlSurface()) : nullptr;
   const auto foundOutput = std::ranges::find(m_wayland.outputs(), parentOutput, &WaylandOutput::output);
   const auto* outputInfo = foundOutput != m_wayland.outputs().end() ? &*foundOutput
       : m_wayland.outputs().empty()                                 ? nullptr
@@ -692,7 +693,7 @@ void PropertiesWindow::scanAdministratorSelectionItem(
                 total->reason = detail.empty() ? "Administrator metadata is unavailable." : detail;
               if (total->diagnostics.size() < 16)
                 total->diagnostics.push_back({path.string(), "inspect selected item", 0, true, total->reason});
-              scanAdministratorSelectionItem(index + 1, std::move(total));
+              scanAdministratorSelectionItem(index + 1, total);
               return;
             }
             const auto mode = g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_MODE);
@@ -742,7 +743,7 @@ void PropertiesWindow::scanAdministratorSelectionItem(
               } else
                 itemResult.allocatedSizeAvailable = false;
               mergeSelectionScan(*total, itemResult, path);
-              scanAdministratorSelectionItem(index + 1, std::move(total));
+              scanAdministratorSelectionItem(index + 1, total);
               return;
             }
             auto operation = currentTab->adminSession.runOperation(
@@ -750,7 +751,7 @@ void PropertiesWindow::scanAdministratorSelectionItem(
                  .destination = path.string(),
                  .renameIdentity = {{device, inode}}},
                 currentTab->adminSession.sessionGeneration(), nullptr,
-                [this, alive, generation, revision, index, path, total](filemanager::AdminServerFrame frame) {
+                [this, alive, generation, revision, index, path, total](const filemanager::AdminServerFrame& frame) {
                   const auto frameToken = alive.lock();
                   if (!frameToken
                       || !*frameToken
@@ -767,7 +768,7 @@ void PropertiesWindow::scanAdministratorSelectionItem(
                               }
                           );
                   mergeSelectionScan(*total, folder, path);
-                  scanAdministratorSelectionItem(index + 1, std::move(total));
+                  scanAdministratorSelectionItem(index + 1, total);
                 }
             );
             m_cancelProtectedFolderSize = std::move(operation.cancel);
@@ -810,7 +811,8 @@ void PropertiesWindow::ensureFolderSize() {
          .destination = target.path.string(),
          .renameIdentity = {{target.device, target.inode}}},
         tab->adminSession.sessionGeneration(), nullptr,
-        [this, alive = std::weak_ptr<bool>(m_alive), revision = m_folderRevision](filemanager::AdminServerFrame frame) {
+        [this, alive = std::weak_ptr<bool>(m_alive),
+         revision = m_folderRevision](const filemanager::AdminServerFrame& frame) {
           const auto token = alive.lock();
           if (!token || !*token || revision != m_folderRevision)
             return;
@@ -1294,7 +1296,7 @@ void PropertiesWindow::queryReady(GFileInfo* info, const std::string& error) {
           {PropertyRowId::None, "Reason", replaced ? "The item was replaced. Reopen Properties." : error}}}
     };
   } else {
-    const auto name = g_file_info_get_display_name(info);
+    const auto* const name = g_file_info_get_display_name(info);
     if (name)
       m_displayName = name;
     const bool link = g_file_info_get_is_symlink(info);
@@ -1308,7 +1310,7 @@ void PropertiesWindow::queryReady(GFileInfo* info, const std::string& error) {
     identity.rows.push_back({PropertyRowId::Location, "Location", m_path.parent_path().string()});
     identity.rows.push_back({PropertyRowId::FullPath, "Full path", m_path.string()});
     if (link) {
-      const auto target = g_file_info_get_symlink_target(info);
+      const auto* const target = g_file_info_get_symlink_target(info);
       if (target) {
         const std::filesystem::path targetPath(target);
         identity.rows.push_back(
@@ -1317,7 +1319,7 @@ void PropertiesWindow::queryReady(GFileInfo* info, const std::string& error) {
         );
       }
     }
-    const auto mime = g_file_info_get_content_type(info);
+    const auto* const mime = g_file_info_get_content_type(info);
     m_mime = mime && !link ? mime : "";
     if (!m_mime.empty())
       identity.rows.push_back({PropertyRowId::OpenWith, "Open with", "Loading applications…"});
@@ -1457,11 +1459,11 @@ void PropertiesWindow::queryReady(GFileInfo* info, const std::string& error) {
         icon = g_emblemed_icon_get_icon(G_EMBLEMED_ICON(icon));
       if (icon && G_IS_THEMED_ICON(icon)) {
         const gchar* const* names = g_themed_icon_get_names(G_THEMED_ICON(icon));
-        for (auto iconName = names; iconName && *iconName; ++iconName)
+        for (const auto* iconName = names; iconName && *iconName; ++iconName)
           iconNames.emplace_back(*iconName);
       }
       if (iconNames.empty())
-        iconNames.push_back(m_directory ? "folder" : "text-x-generic");
+        iconNames.emplace_back(m_directory ? "folder" : "text-x-generic");
       m_iconNames = std::move(iconNames);
       if (m_icon) {
         m_icon->setFile(m_path, m_directory);
@@ -2150,7 +2152,7 @@ std::unique_ptr<Input> PropertiesWindow::makeNameEditor() {
 
 void PropertiesWindow::buildGeneralTab() {
   const auto lastSection =
-      std::find_if(m_general.rbegin(), m_general.rend(), [](const auto& s) { return !s.rows.empty(); });
+      std::ranges::find_if(std::views::reverse(m_general), [](const auto& s) { return !s.rows.empty(); });
   if (lastSection == m_general.rend()) {
     m_body->addChild(makePropertyLabel("No metadata available for this item.", true));
     return;
@@ -2331,7 +2333,7 @@ void PropertiesWindow::buildGeneralTab() {
           state->label = colorSpecFromRole(ColorRole::OnSurfaceVariant);
         if (typography.selected)
           typography.selected->label = colorSpecFromRole(ColorRole::OnSurfaceVariant);
-        details->setCustomPalette(std::move(typography));
+        details->setCustomPalette(typography);
         details->setControlHeight(Style::controlHeightSm);
         details->setContentAlign(ButtonContentAlign::Start);
         details->setOnClick([this] {
@@ -2472,7 +2474,7 @@ void PropertiesWindow::buildPermissionsTab() {
         select->setFlexGrow(1.0F);
         select->setFontSize(Style::fontSizeBody * 0.92F);
         std::vector<std::string> options;
-        std::size_t selected = static_cast<std::size_t>(-1);
+        auto selected = static_cast<std::size_t>(-1);
         for (std::size_t i = 0; i < choices.size(); ++i) {
           options.push_back(
               choices[i].name + (groupChoice ? " (GID " : " (UID ") + std::to_string(choices[i].id) + ")"
@@ -3061,7 +3063,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
       m_tabViewport->removeChild(m_outgoingScroll);
       m_outgoingScroll = nullptr;
     }
-    const float w = static_cast<float>(m_surface->width()), h = static_cast<float>(m_surface->height());
+    const auto w = static_cast<float>(m_surface->width()), h = static_cast<float>(m_surface->height());
     if (m_filenameLabel)
       m_filenameLabel->setMaxWidth(std::max(1.0F, w - 160.0F));
     m_root->setSize(w, h);
@@ -3177,7 +3179,7 @@ void PropertiesWindow::handleKeyForRoot(const KeyboardEvent& event) {
       m_input.setFocus(m_tabButtons[static_cast<std::size_t>(nextTab)]->inputArea());
   };
   if (!event.repeat
-      && ((event.modifiers == KeyMod::Ctrl && (event.sym == XKB_KEY_Tab || event.sym == XKB_KEY_Page_Down)))) {
+      && (event.modifiers == KeyMod::Ctrl && (event.sym == XKB_KEY_Tab || event.sym == XKB_KEY_Page_Down))) {
     switchTab(1, false);
     return;
   }

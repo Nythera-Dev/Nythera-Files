@@ -176,7 +176,7 @@ namespace filemanager {
     return [credentials = m_archiveCredentials, prompt = m_callbacks.archivePassword,
             source = m_path.native()](bool retry, GCancellable* cancellable) -> std::optional<std::string> {
       {
-        std::lock_guard lock(credentials->mutex);
+        std::scoped_lock lock(credentials->mutex);
         if (!retry && !credentials->value.empty())
           return credentials->value;
         explicit_bzero(credentials->value.data(), credentials->value.size());
@@ -184,7 +184,7 @@ namespace filemanager {
       }
       auto answer = prompt(source, retry, cancellable);
       if (answer) {
-        std::lock_guard lock(credentials->mutex);
+        std::scoped_lock lock(credentials->mutex);
         explicit_bzero(credentials->value.data(), credentials->value.size());
         credentials->value = *answer;
       }
@@ -198,7 +198,7 @@ namespace filemanager {
     for (auto member = m_archiveCatalogue->entries.lower_bound(prefix);
          member != m_archiveCatalogue->entries.end() && member->first.starts_with(prefix); ++member) {
       const auto name = std::string_view(member->first).substr(prefix.size());
-      if (name.find('/') != std::string_view::npos || hideEntry(name))
+      if (name.contains('/') || hideEntry(name))
         continue;
       const auto& meta = member->second;
       FileEntry entry;
@@ -413,7 +413,7 @@ namespace filemanager {
               m_folderCountRunning = false;
               const auto found = m_folderCounts.find(targetPath.string());
               if (count && found != m_folderCounts.end() && found->second.id == id) {
-                found->second.items = *count;
+                found->second.items = count;
                 const auto row = std::ranges::find(m_entries, targetPath, &FileEntry::absPath);
                 if (row != m_entries.end() && m_callbacks.onEntryChangedAt)
                   m_callbacks.onEntryChangedAt(static_cast<std::size_t>(row - m_entries.begin()));

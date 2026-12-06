@@ -12,7 +12,7 @@ namespace filemanager::custom_actions {
 
     std::optional<std::vector<std::string>> parse(const std::string& command) {
       g_auto(GStrv) argv = nullptr;
-      if (command.find('\0') != std::string::npos
+      if (command.contains('\0')
           || !g_shell_parse_argv(command.c_str(), nullptr, &argv, nullptr)
           || !argv[0]
           || !*argv[0])
@@ -32,7 +32,7 @@ namespace filemanager::custom_actions {
       g_autofree char* mime = type ? g_content_type_get_mime_type(type) : nullptr;
       const std::string_view actual = mime ? mime : "application/octet-stream";
       g_auto(GStrv) entries = g_strsplit_set(filters.c_str(), ",; \t", -1);
-      for (auto entry = entries; *entry; ++entry) {
+      for (auto* entry = entries; *entry; ++entry) {
         const std::string_view filter(*entry);
         if (filter == actual
             || filter == "*/*"
@@ -45,7 +45,7 @@ namespace filemanager::custom_actions {
       if (patterns.empty())
         return true;
       g_auto(GStrv) entries = g_strsplit(patterns.c_str(), ";", -1);
-      for (auto entry = entries; *entry; ++entry) {
+      for (auto* entry = entries; *entry; ++entry) {
         if (**entry && fnmatch(*entry, name.c_str(), 0) == 0)
           return true;
       }

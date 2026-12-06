@@ -94,7 +94,7 @@ namespace filemanager {
     [[nodiscard]] bool isDirty() const noexcept { return m_dirty; }
     void rebuild();
 
-    void savePlace(const std::filesystem::path& path, bool verifiedDirectory = false);
+    void savePlace(const std::filesystem::path& requested, bool verifiedDirectory = false);
     void removeSavedPlace(std::string_view identity);
     void persistSavedPlaces();
     [[nodiscard]] bool isPersonalPlaceSaved(const std::filesystem::path& path) const;

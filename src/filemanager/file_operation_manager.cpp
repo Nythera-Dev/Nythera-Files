@@ -98,7 +98,7 @@ namespace {
     const auto count = hasFiles ? operation.processedFiles : operation.completedEntries.size();
     if (count == 0)
       return {};
-    const auto unit = hasFiles ? (count == 1 ? " file " : " files ") : (count == 1 ? " item " : " items ");
+    const auto* const unit = hasFiles ? (count == 1 ? " file " : " files ") : (count == 1 ? " item " : " items ");
     return std::to_string(count) + unit + transferVerb(operation.kind);
   }
 
@@ -145,7 +145,7 @@ namespace {
   }
 
   std::string failedDescription(const FileOperationManager::Operation& operation, std::string detail) {
-    if (detail.find("Cannot copy a directory into itself") != std::string::npos)
+    if (detail.contains("Cannot copy a directory into itself"))
       return "Cannot copy " + quotedBasename(operation.source) + " into itself";
     const auto replacePath = [&detail](const std::string& path) {
       if (path.empty() || path.size() < 2)
@@ -274,7 +274,7 @@ void FileOperationManager::shutdown() noexcept {
   }
   for (auto& [id, wait] : m_adminResumeWaits) {
     if (const auto slot = m_adminLeaseSlots.find(id); slot != m_adminLeaseSlots.end()) {
-      std::lock_guard lock(slot->second->mutex);
+      std::scoped_lock lock(slot->second->mutex);
       if (wait.cancelled)
         wait.cancelled->store(true);
     } else if (wait.cancelled) {
@@ -290,7 +290,7 @@ void FileOperationManager::shutdown() noexcept {
       if (queued.launched)
         queued.launched->store(true);
       if (m_workerDrain) {
-        std::lock_guard lock(m_workerDrain->mutex);
+        std::scoped_lock lock(m_workerDrain->mutex);
         if (m_workerDrain->active > 0)
           --m_workerDrain->active;
       }
@@ -452,7 +452,7 @@ void FileOperationManager::cancel(std::uint64_t id) {
     Logger("files-operations").debug("Cancelling {} (id={})", operationName(op->kind), id);
   if (const auto wait = m_adminResumeWaits.find(id); wait != m_adminResumeWaits.end()) {
     if (const auto slot = m_adminLeaseSlots.find(id); slot != m_adminLeaseSlots.end()) {
-      std::lock_guard lock(slot->second->mutex);
+      std::scoped_lock lock(slot->second->mutex);
       if (wait->second.cancelled)
         wait->second.cancelled->store(true);
     } else if (wait->second.cancelled) {
@@ -467,7 +467,7 @@ void FileOperationManager::cancel(std::uint64_t id) {
       if (queued->second.launched)
         queued->second.launched->store(true);
       if (m_workerDrain) {
-        std::lock_guard lock(m_workerDrain->mutex);
+        std::scoped_lock lock(m_workerDrain->mutex);
         if (m_workerDrain->active > 0 && --m_workerDrain->active == 0)
           m_workerDrain->cv.notify_all();
       }
@@ -496,7 +496,7 @@ void FileOperationManager::pause(std::uint64_t id) {
     Logger("files-operations").debug("Pausing {} (id={})", operationName(op->kind), id);
   if (m_queuedTasks.contains(id)) {
     if (const auto slot = m_adminLeaseSlots.find(id); slot != m_adminLeaseSlots.end()) {
-      std::lock_guard lock(slot->second->mutex);
+      std::scoped_lock lock(slot->second->mutex);
       slot->second->pendingPause = true;
     }
     return;
@@ -504,7 +504,7 @@ void FileOperationManager::pause(std::uint64_t id) {
   if (const auto wait = m_adminResumeWaits.find(id); wait != m_adminResumeWaits.end()) {
     bool alreadyDispatched = false;
     if (const auto slot = m_adminLeaseSlots.find(id); slot != m_adminLeaseSlots.end()) {
-      std::lock_guard lock(slot->second->mutex);
+      std::scoped_lock lock(slot->second->mutex);
       if (wait->second.cancelled)
         wait->second.cancelled->store(true);
       alreadyDispatched = wait->second.dispatched && wait->second.dispatched->load();
@@ -529,7 +529,7 @@ void FileOperationManager::resume(std::uint64_t id) {
     Logger("files-operations").debug("Resuming {} (id={})", operationName(op->kind), id);
   if (m_queuedTasks.contains(id)) {
     if (const auto slot = m_adminLeaseSlots.find(id); slot != m_adminLeaseSlots.end()) {
-      std::lock_guard lock(slot->second->mutex);
+      std::scoped_lock lock(slot->second->mutex);
       slot->second->pendingPause = false;
     }
     return;
@@ -545,7 +545,7 @@ void FileOperationManager::resume(std::uint64_t id) {
       bool hasLease = false;
       bool finished = false;
       {
-        std::lock_guard lock(slot->mutex);
+        std::scoped_lock lock(slot->mutex);
         hasLease = slot->lease.active();
         finished = slot->finished;
       }
@@ -566,22 +566,19 @@ void FileOperationManager::resume(std::uint64_t id) {
           slot->priority, slot->drives,
           [slot, setPaused = std::move(setPaused), cancelled, dispatched](nythera::files::WorkScheduler::Lease lease) {
             {
-              std::lock_guard lock(slot->mutex);
-              if (cancelled->load() || slot->finished) {
-                // Release outside slot->mutex below.
-              } else {
+              std::scoped_lock lock(slot->mutex);
+              if (!cancelled->load() && !slot->finished) {
                 dispatched->store(true);
                 slot->lease = std::move(lease);
               }
             }
-            if (!dispatched->load()) {
-              lease.release();
+            // An unclaimed lease releases when the callback returns, outside the mutex.
+            if (!dispatched->load())
               return;
-            }
             if (!setPaused(false)) {
               nythera::files::WorkScheduler::Lease released;
               {
-                std::lock_guard lock(slot->mutex);
+                std::scoped_lock lock(slot->mutex);
                 released = std::move(slot->lease);
               }
               released.release();
@@ -616,17 +613,17 @@ bool FileOperationManager::administratorOperationActive(filemanager::TabId tabId
 std::uint64_t FileOperationManager::copy(
     std::vector<std::string> sources, std::string destination, std::optional<AdminOperationContext> admin
 ) {
-  return start(Kind::Copy, std::move(sources), std::move(destination), {}, 0, {}, {}, {}, false, admin);
+  return start(Kind::Copy, std::move(sources), std::move(destination), {}, 0, {}, {}, {}, false, std::move(admin));
 }
 std::uint64_t FileOperationManager::duplicate(
     std::vector<std::string> sources, std::string destination, std::optional<AdminOperationContext> admin
 ) {
-  return start(Kind::Duplicate, std::move(sources), std::move(destination), {}, 0, {}, {}, {}, false, admin);
+  return start(Kind::Duplicate, std::move(sources), std::move(destination), {}, 0, {}, {}, {}, false, std::move(admin));
 }
 std::uint64_t FileOperationManager::move(
     std::vector<std::string> sources, std::string destination, std::optional<AdminOperationContext> admin
 ) {
-  return start(Kind::Move, std::move(sources), std::move(destination), {}, 0, {}, {}, {}, false, admin);
+  return start(Kind::Move, std::move(sources), std::move(destination), {}, 0, {}, {}, {}, false, std::move(admin));
 }
 std::uint64_t FileOperationManager::compress(
     std::vector<std::string> sources, std::string output, filemanager::archive_backend::Format format,
@@ -677,19 +674,21 @@ std::uint64_t FileOperationManager::renameChecked(
 ) {
   return start(
       Kind::Rename, {std::move(source)}, std::move(destination), {}, 0, {}, std::pair{device, inode},
-      std::move(completed), false, admin
+      std::move(completed), false, std::move(admin)
   );
 }
 
-std::uint64_t FileOperationManager::createFolder(std::string destination, std::optional<AdminOperationContext> admin) {
+std::uint64_t
+FileOperationManager::createFolder(std::string destination, const std::optional<AdminOperationContext>& admin) {
   return start(Kind::CreateFolder, {}, std::move(destination), {}, 0, {}, {}, {}, admin.has_value(), admin);
 }
-std::uint64_t FileOperationManager::createFile(std::string destination, std::optional<AdminOperationContext> admin) {
+std::uint64_t
+FileOperationManager::createFile(std::string destination, const std::optional<AdminOperationContext>& admin) {
   return start(Kind::CreateFile, {}, std::move(destination), {}, 0, {}, {}, {}, admin.has_value(), admin);
 }
 
 std::uint64_t FileOperationManager::createFileFromTemplate(
-    std::string templateSource, std::string destination, std::optional<AdminOperationContext> admin
+    std::string templateSource, std::string destination, const std::optional<AdminOperationContext>& admin
 ) {
   return start(
       Kind::CreateFile, {std::move(templateSource)}, std::move(destination), {}, 0, {}, {}, {}, admin.has_value(), admin
@@ -698,7 +697,9 @@ std::uint64_t FileOperationManager::createFileFromTemplate(
 std::uint64_t FileOperationManager::createSymlink(
     std::string target, std::string destination, bool keepBoth, std::optional<AdminOperationContext> admin
 ) {
-  return start(Kind::CreateSymlink, {std::move(target)}, std::move(destination), {}, 0, {}, {}, {}, keepBoth, admin);
+  return start(
+      Kind::CreateSymlink, {std::move(target)}, std::move(destination), {}, 0, {}, {}, {}, keepBoth, std::move(admin)
+  );
 }
 
 bool FileOperationManager::canUndo() const noexcept { return !active() && m_history.canReplay(true); }
@@ -743,7 +744,7 @@ bool FileOperationManager::hasActiveWastebinAutoCleanup() const noexcept {
 }
 std::uint64_t
 FileOperationManager::removePermanently(std::vector<std::string> sources, std::optional<AdminOperationContext> admin) {
-  return start(Kind::Delete, std::move(sources), {}, {}, 0, {}, {}, {}, false, admin);
+  return start(Kind::Delete, std::move(sources), {}, {}, 0, {}, {}, {}, false, std::move(admin));
 }
 
 std::uint64_t FileOperationManager::modifyProperties(
@@ -757,7 +758,8 @@ std::uint64_t FileOperationManager::modifyProperties(
       return 0;
   }
   const auto path = request.path.string();
-  const auto id = start(Kind::Properties, {path}, {}, request, uid, std::move(completed), {}, {}, false, admin);
+  const auto id =
+      start(Kind::Properties, {path}, {}, request, uid, std::move(completed), {}, {}, false, std::move(admin));
   if (id)
     m_metadataTargets[id] = identity;
   return id;
@@ -984,7 +986,7 @@ std::uint64_t FileOperationManager::start(
   g_task_set_return_on_cancel(task, false);
   g_task_set_task_data(task, taskData, [](gpointer data) { delete static_cast<Task*>(data); });
   {
-    std::lock_guard lock(m_workerDrain->mutex);
+    std::scoped_lock lock(m_workerDrain->mutex);
     ++m_workerDrain->active;
   }
   const bool scheduleTransfer = m_scheduler && filemanager::usesScheduledTransferPool(kind);
@@ -998,7 +1000,8 @@ std::uint64_t FileOperationManager::start(
                           .verificationAlgorithm = taskData->verificationAlgorithm, .retryTargets = taskData->retryTargets};
     filemanager::AdminSessionClient::OperationComplete onAdminComplete;
     if (scheduleTransfer) {
-      onAdminComplete = [this, weakAlive = std::weak_ptr<bool>(m_alive), id](filemanager::AdminServerFrame frame) {
+      onAdminComplete = [this, weakAlive = std::weak_ptr<bool>(m_alive),
+                         id](const filemanager::AdminServerFrame& frame) {
         const auto locked = weakAlive.lock();
         if (!locked || !*locked)
           return;
@@ -1044,15 +1047,13 @@ std::uint64_t FileOperationManager::start(
           if (taskData->leaseSlot) {
             bool finished = false;
             {
-              std::lock_guard lock(taskData->leaseSlot->mutex);
+              std::scoped_lock lock(taskData->leaseSlot->mutex);
               finished = taskData->leaseSlot->finished;
               if (!finished)
                 taskData->leaseSlot->lease = std::move(lease);
             }
-            if (finished) {
-              lease.release();
+            if (finished)
               return;
-            }
           } else {
             taskData->lease = std::move(lease);
           }
@@ -1082,7 +1083,7 @@ void FileOperationManager::completeQueuedAdminFromSession(
   if (queued->second.launched)
     queued->second.launched->store(true);
   if (m_workerDrain) {
-    std::lock_guard lock(m_workerDrain->mutex);
+    std::scoped_lock lock(m_workerDrain->mutex);
     if (m_workerDrain->active > 0 && --m_workerDrain->active == 0)
       m_workerDrain->cv.notify_all();
   }
@@ -1134,7 +1135,7 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
     ~DrainGuard() {
       if (!drain)
         return;
-      std::lock_guard lock(drain->mutex);
+      std::scoped_lock lock(drain->mutex);
       if (--drain->active == 0)
         drain->cv.notify_all();
     }
@@ -1148,7 +1149,7 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
       if (taskData->leaseSlot) {
         nythera::files::WorkScheduler::Lease released;
         {
-          std::lock_guard lock(taskData->leaseSlot->mutex);
+          std::scoped_lock lock(taskData->leaseSlot->mutex);
           taskData->leaseSlot->finished = true;
           released = std::move(taskData->leaseSlot->lease);
         }
@@ -1279,7 +1280,7 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
     if (data->startAdminOperation) {
       bool pendingPause = false;
       if (data->leaseSlot) {
-        std::lock_guard lock(data->leaseSlot->mutex);
+        std::scoped_lock lock(data->leaseSlot->mutex);
         pendingPause = data->leaseSlot->pendingPause;
       }
       if (data->startAdminOperation() && pendingPause && data->pauseAdminOperation)
@@ -1310,7 +1311,7 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
             if (frame.paused) {
               nythera::files::WorkScheduler::Lease released;
               {
-                std::lock_guard lock(data->leaseSlot->mutex);
+                std::scoped_lock lock(data->leaseSlot->mutex);
                 released = std::move(data->leaseSlot->lease);
               }
               released.release();
@@ -1318,7 +1319,7 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
               bool hasLease = false;
               bool finished = false;
               {
-                std::lock_guard lock(data->leaseSlot->mutex);
+                std::scoped_lock lock(data->leaseSlot->mutex);
                 hasLease = data->leaseSlot->lease.active();
                 finished = data->leaseSlot->finished;
               }
@@ -1326,16 +1327,11 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
                 auto lease = data->scheduler->acquireBlocking(data->priority, data->drives, [cancellable] {
                   return g_cancellable_is_cancelled(cancellable) != FALSE;
                 });
-                bool discard = false;
                 {
-                  std::lock_guard lock(data->leaseSlot->mutex);
-                  if (data->leaseSlot->finished)
-                    discard = true;
-                  else
+                  std::scoped_lock lock(data->leaseSlot->mutex);
+                  if (!data->leaseSlot->finished)
                     data->leaseSlot->lease = std::move(lease);
                 }
-                if (discard)
-                  lease.release();
               }
             }
             using Ack = std::tuple<FileOperationManager*, std::uint64_t, std::weak_ptr<bool>, bool>;
@@ -1438,7 +1434,7 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
               data->archiveProgress = {.bytes = bytes, .items = items};
               transferCallbacks.report(bytes, 0, items, 0, 0);
             },
-        .password = [&]() -> std::function<std::optional<std::string>(bool)> {
+        .password = [&] -> std::function<std::optional<std::string>(bool)> {
           if (data->archiveOptions->password)
             return [&](bool retry) { return data->archiveOptions->password(retry, cancellable); };
           if (data->archivePassword)
@@ -1608,7 +1604,7 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
     self->m_queuedTasks.erase(data->id);
     if (const auto wait = self->m_adminResumeWaits.find(data->id); wait != self->m_adminResumeWaits.end()) {
       if (const auto slot = self->m_adminLeaseSlots.find(data->id); slot != self->m_adminLeaseSlots.end()) {
-        std::lock_guard lock(slot->second->mutex);
+        std::scoped_lock lock(slot->second->mutex);
         if (wait->second.cancelled)
           wait->second.cancelled->store(true);
       } else if (wait->second.cancelled) {
@@ -1825,7 +1821,7 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
             const auto mismatch = std::ranges::any_of(operation->verification, [](const auto& entry) {
               return entry.outcome == filemanager::VerificationOutcome::ChecksumMismatch;
             });
-            if (mismatch && transferSummary.find("Checksum mismatch") == std::string::npos)
+            if (mismatch && !transferSummary.contains("Checksum mismatch"))
               verificationLine = "Checksum mismatch · ";
             verificationLine += std::to_string(verified) + "/" + std::to_string(total) + " verified";
             if (failed)

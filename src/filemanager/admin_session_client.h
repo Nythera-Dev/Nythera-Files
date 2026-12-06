@@ -217,7 +217,7 @@ namespace filemanager {
     std::uint32_t m_helperPid = 0;
     std::uint32_t m_invokingUid = 0;
     std::string m_lastMessage;
-    std::chrono::steady_clock::time_point m_lastRenewSentAt{};
+    std::chrono::steady_clock::time_point m_lastRenewSentAt;
 
     StateChangedCallback m_onStateChanged;
     AdminTransportLauncher m_launcher;

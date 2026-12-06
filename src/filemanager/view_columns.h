@@ -148,7 +148,7 @@ namespace filemanager {
     labels[static_cast<std::size_t>(kSearchViewLocationSlot)] = "Location";
     return labels;
   }();
-  inline constexpr bool viewColumnUsesTabularNumerals(ViewColumn column, bool searchView) noexcept {
+  constexpr bool viewColumnUsesTabularNumerals(ViewColumn column, bool searchView) noexcept {
     return column == ViewColumn::Size
         || column == ViewColumn::Modified
         || column == ViewColumn::Accessed
@@ -173,7 +173,7 @@ namespace filemanager {
         || column == ViewColumn::Deleted;
   }
 
-  inline constexpr std::size_t viewColumnIndex(ViewColumn column) noexcept { return static_cast<std::size_t>(column); }
+  constexpr std::size_t viewColumnIndex(ViewColumn column) noexcept { return static_cast<std::size_t>(column); }
 
   // Logical pixels, keyed by identity so moving or hiding a column retains its width.
   struct ViewColumns {

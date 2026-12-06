@@ -752,7 +752,7 @@ namespace filemanager {
     }
     if (event.surface != m_surface->wlSurface())
       return;
-    const float x = static_cast<float>(event.sx), y = static_cast<float>(event.sy);
+    const auto x = static_cast<float>(event.sx), y = static_cast<float>(event.sy);
     auto& tooltip = TooltipManager::instance();
     const bool tooltips = hoverTooltipsEnabled();
     if (tooltips

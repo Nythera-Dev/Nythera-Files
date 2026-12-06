@@ -77,7 +77,7 @@ namespace filemanager {
       std::function<std::vector<RecentActivityItem>()> recentItems;
     };
 
-    TabManager(std::filesystem::path initialPath, TabViewState initialViewState, Callbacks callbacks);
+    TabManager(const std::filesystem::path& initialPath, TabViewState initialViewState, Callbacks callbacks);
     ~TabManager();
 
     TabManager(const TabManager&) = delete;

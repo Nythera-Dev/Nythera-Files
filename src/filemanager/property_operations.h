@@ -5,6 +5,7 @@
 #include <functional>
 #include <gio/gio.h>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace filemanager {
@@ -54,7 +55,7 @@ namespace filemanager {
     bool inspectOnly = false;
   };
   // Both the unprivileged client and installed helper use this validator and engine.
-  std::string validatePropertyRequest(const PropertyRequest& request);
+  std::string_view validatePropertyRequest(const PropertyRequest& request);
   std::vector<std::string> propertyArguments(const PropertyRequest& request);
   bool parsePropertyArguments(const std::vector<std::string>& args, PropertyRequest& request);
   PropertyResult executePropertyRequest(
@@ -66,6 +67,6 @@ namespace filemanager {
   PropertyResult propertyAuthorizationFailure(int exitCode, bool cancelled);
   PropertyResult runPropertyRequest(
       const PropertyRequest& request, std::uint32_t uid, GCancellable* cancellable, PropertyProgress progress = {},
-      PropertyAuthorizer authorizer = {}
+      const PropertyAuthorizer& authorizer = {}
   );
 } // namespace filemanager

@@ -27,10 +27,10 @@ namespace filemanager::archive_backend::detail {
   };
   struct Error : std::runtime_error {
     FileErrorKind kind;
-    Error(FileErrorKind reason, std::string message) : std::runtime_error(std::move(message)), kind(reason) {}
+    Error(FileErrorKind reason, const std::string& message) : std::runtime_error(message), kind(reason) {}
   };
-  [[noreturn]] inline void throwFileError(FileErrorKind reason, std::string message) {
-    throw Error(reason, std::move(message));
+  [[noreturn]] inline void throwFileError(FileErrorKind reason, const std::string& message) {
+    throw Error(reason, message);
   }
 
   class Fd {
@@ -65,7 +65,7 @@ namespace filemanager::archive_backend::detail {
     std::exception_ptr failure;
     std::uint64_t bytes = 0;
     std::size_t count = 0;
-    std::chrono::steady_clock::time_point nextProgress{};
+    std::chrono::steady_clock::time_point nextProgress;
     void check() const;
     void item();
     void report(std::uint64_t amount);

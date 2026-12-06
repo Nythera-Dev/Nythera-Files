@@ -14,6 +14,7 @@
 #include <glib/gstdio.h>
 #include <limits>
 #include <map>
+#include <ranges>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -239,25 +240,25 @@ namespace filemanager::file_operation_engine {
   } // namespace
 
   void FileTransferPauseState::pause() {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
     m_requested = true;
   }
   void FileTransferPauseState::resume() {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
     m_requested = false;
     m_changed.notify_all();
   }
   void FileTransferPauseState::cancel() {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
     m_cancelled = true;
     m_changed.notify_all();
   }
   bool FileTransferPauseState::requested() const {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
     return m_requested;
   }
   std::chrono::steady_clock::duration FileTransferPauseState::pausedTime() const {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
     return m_pausedTime;
   }
   bool FileTransferPauseState::checkpoint(GCancellable* cancellable, const std::function<void(bool)>& acknowledge) {
@@ -464,11 +465,10 @@ namespace filemanager::file_operation_engine {
       const auto uid = g_file_info_get_attribute_uint32(sourceInfo, G_FILE_ATTRIBUTE_UNIX_UID);
       const auto gid = g_file_info_get_attribute_uint32(sourceInfo, G_FILE_ATTRIBUTE_UNIX_GID);
       const auto mode = g_file_info_get_attribute_uint32(sourceInfo, G_FILE_ATTRIBUTE_UNIX_MODE) & permissions;
-      if (state.st_uid != uid || state.st_gid != gid) {
-        // Ownership changes can clear set-ID bits. Restore the mode afterwards.
-        if (lchown(path, uid, gid) != 0 || lstat(path, &state) != 0)
-          return failMetadata();
-      }
+      // Re-read the mode after changing ownership because lchown can clear set-ID bits.
+      if ((state.st_uid != uid || state.st_gid != gid) && (lchown(path, uid, gid) != 0 || lstat(path, &state) != 0))
+        return failMetadata();
+
       if (!S_ISLNK(state.st_mode) && (state.st_mode & permissions) != mode && chmod(path, mode) != 0)
         return failMetadata();
       if (lstat(path, &state) != 0)
@@ -555,8 +555,7 @@ namespace filemanager::file_operation_engine {
         // Only remove entries observed during staging. A file added while cleanup
         // is in flight leaves its directory nonempty and remains at the source.
         std::map<FileIdentity, Revision> remainingLinks;
-        for (auto it = snapshots.rbegin(); it != snapshots.rend(); ++it) {
-          const auto& entry = *it;
+        for (const auto& entry : std::views::reverse(snapshots)) {
           if (g_cancellable_set_error_if_cancelled(cancellable, error))
             return false;
           if (const int injected = fs_compat::invokeRemoveEntryHook(entry.source.c_str()); injected != 0) {
@@ -1035,7 +1034,7 @@ namespace filemanager::file_operation_engine {
         // Preserve GError set by readBoundedTemplateFile.
       } else if (!nameError.empty()) {
         reject(&error, nameError.data());
-      } else if (symlink && (parent == FileIdentity{} || link.empty() || link.find('\0') != std::string::npos)) {
+      } else if (symlink && (parent == FileIdentity{} || link.empty() || link.contains('\0'))) {
         reject(&error, "Enter a valid name and target path.");
       } else if (symlink && request.keepBoth && (!source || (!S_ISREG(source->mode) && !S_ISDIR(source->mode)))) {
         reject(&error, "The selected file or folder is no longer available.");
@@ -1069,9 +1068,13 @@ namespace filemanager::file_operation_engine {
           g_object_unref(target);
         }
         for (unsigned number = 1; (stagedState || useDirectCreate) && number < 10000; ++number) {
-          destination = directory
-              / (symlink ? numberedName(stem, suffix, number, false)
-                         : stem + (number == 1 ? std::string{} : " " + std::to_string(number)) + suffix);
+          auto candidateName = symlink ? numberedName(stem, suffix, number, false) : stem;
+          if (!symlink) {
+            if (number != 1)
+              candidateName.append(" ").append(std::to_string(number));
+            candidateName.append(suffix);
+          }
+          destination = directory / candidateName;
           if (g_cancellable_set_error_if_cancelled(cancellable, &error))
             break;
           if (symlink && request.keepBoth) {
@@ -2031,12 +2034,12 @@ namespace filemanager::file_operation_engine {
             const std::string& remainingSource = mergedMoveDirectories[index - 1];
             result.cancelled |=
                 cleanupError != nullptr && g_error_matches(cleanupError, G_IO_ERROR, G_IO_ERROR_CANCELLED);
-            result.message = "Merged items remain at "
-                + mergedDestination
-                + "; source directory still exists at "
-                + remainingSource
-                + ": "
-                + (cleanupError == nullptr ? "could not remove source directory" : cleanupError->message);
+            result.message = "Merged items remain at ";
+            result.message.append(mergedDestination)
+                .append("; source directory still exists at ")
+                .append(remainingSource)
+                .append(": ")
+                .append(cleanupError == nullptr ? "could not remove source directory" : cleanupError->message);
             result.customDescription = result.message;
           }
           g_clear_error(&cleanupError);

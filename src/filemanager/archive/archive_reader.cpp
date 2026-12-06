@@ -9,6 +9,7 @@
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
+#include <ranges>
 #include <set>
 #include <unistd.h>
 #include <zlib.h>
@@ -529,9 +530,9 @@ namespace filemanager::archive_backend::detail {
     for (const auto& [output, target] : links)
       if (::symlink(target.c_str(), (stage.path / output).c_str()) != 0)
         systemError("Could not stage an archive symbolic link");
-    for (auto i = items.rbegin(); i != items.rend(); ++i) {
-      const auto& entry = catalogue.entries.at(i->first);
-      if (entry.kind == EntryKind::Directory && ::chmod((stage.path / i->second).c_str(), entry.mode) != 0)
+    for (const auto& item : std::views::reverse(items)) {
+      const auto& entry = catalogue.entries.at(item.first);
+      if (entry.kind == EntryKind::Directory && ::chmod((stage.path / item.second).c_str(), entry.mode) != 0)
         systemError("Could not set staged archive directory permissions");
     }
   }

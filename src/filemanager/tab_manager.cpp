@@ -7,12 +7,11 @@
 
 namespace filemanager {
 
-  TabManager::TabManager(std::filesystem::path initialPath, TabViewState initialViewState, Callbacks callbacks)
+  TabManager::TabManager(const std::filesystem::path& initialPath, TabViewState initialViewState, Callbacks callbacks)
       : m_callbacks(std::move(callbacks)) {
     const TabId initialId = m_nextTabId++;
-    auto tab = createPane(
-        initialId, initialPath.empty() ? std::filesystem::current_path() : std::move(initialPath), initialViewState
-    );
+    auto tab =
+        createPane(initialId, initialPath.empty() ? std::filesystem::current_path() : initialPath, initialViewState);
     tab->active = true;
     tab->session.setActive(true);
     m_activeTabId = initialId;
@@ -1031,7 +1030,7 @@ namespace filemanager {
                 m_callbacks.onActiveStatus(*tab, std::move(text));
             },
         .onEnumerateFailed =
-            [this, tabId](std::string detail) {
+            [this, tabId](const std::string& detail) {
               auto* tab = findTab(tabId);
               if (tab == nullptr)
                 return;

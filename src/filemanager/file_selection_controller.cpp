@@ -201,7 +201,7 @@ namespace filemanager {
       else if (paths.empty())
         primary.reset();
       const auto anchor = (finished && !ctrl && !shift) ? primary : tab.selectionAnchor();
-      tab.setSelection(std::move(paths), std::move(primary), std::move(anchor));
+      tab.setSelection(std::move(paths), std::move(primary), anchor);
     }
     m_restoringSelection = true;
     const auto selected =
@@ -545,7 +545,7 @@ namespace filemanager {
       m_callbacks.onAdminActivity(tab);
     tab.selectSingle(entries[*match].absPath);
     m_restoringSelection = true;
-    grid->setSelectedIndex(*match, true);
+    grid->setSelectedIndex(match, true);
     m_restoringSelection = false;
     grid->notifyDataChanged();
     if (m_callbacks.onUpdateSelectionSummary)

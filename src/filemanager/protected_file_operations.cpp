@@ -73,13 +73,9 @@ namespace filemanager::file_operation_engine {
       }
       // A staging directory can inherit a default ACL even when the original
       // had no access ACL.
-      if (fgetxattr(source, "system.posix_acl_access", nullptr, 0) < 0
-          && errno == ENODATA
-          && fremovexattr(destination, "system.posix_acl_access") != 0
-          && errno != ENODATA
-          && errno != EOPNOTSUPP)
-        return false;
-      return true;
+      if (fgetxattr(source, "system.posix_acl_access", nullptr, 0) >= 0 || errno != ENODATA)
+        return true;
+      return fremovexattr(destination, "system.posix_acl_access") == 0 || errno == ENODATA || errno == EOPNOTSUPP;
     }
 
   } // namespace

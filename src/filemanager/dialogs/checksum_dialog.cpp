@@ -157,7 +157,7 @@ namespace filemanager {
               updateControls();
               prefillSavedChecksum();
             },
-        .initialFocus = [this]() -> InputArea* {
+        .initialFocus = [this] -> InputArea* {
           return m_dialog && m_dialog->expectedInput ? m_dialog->expectedInput->inputArea() : nullptr;
         },
         .onThemeUpdated =
@@ -371,7 +371,7 @@ namespace filemanager {
     auto& dialog = *m_dialog;
     dialog.statusTone = tone;
     constexpr float kResultFontSize = 17.0F;
-    const auto statusColor = [tone]() -> ColorSpec {
+    const auto statusColor = [tone] -> ColorSpec {
       switch (tone) {
       case DialogState::StatusTone::Success:
         return fixedColorSpec(isResolvedLightTheme() ? hex("#16803C") : hex("#4ADE80"));
@@ -442,7 +442,7 @@ namespace filemanager {
       auto& dialog = *m_dialog;
       if (!text
           || text->size() > 4096
-          || text->find('\0') != std::string::npos
+          || text->contains('\0')
           || !g_utf8_validate(text->data(), static_cast<gssize>(text->size()), nullptr)) {
         setStatus(DialogState::StatusTone::Error, "The clipboard does not contain a usable checksum.");
         m_dialogHost.requestLayout();
@@ -704,7 +704,7 @@ namespace filemanager {
   void ChecksumDialogController::updateControls() {
     auto& dialog = *m_dialog;
     const bool busy = dialog.job != nullptr;
-    const auto selected = std::ranges::find(checksum::manualAlgorithms, dialog.algorithm);
+    const auto* const selected = std::ranges::find(checksum::manualAlgorithms, dialog.algorithm);
     const auto index = static_cast<std::size_t>(std::distance(std::begin(checksum::manualAlgorithms), selected));
     dialog.algorithmSelect->setSelectedIndexSilently(index);
     dialog.algorithmSelect->setEnabled(!busy);

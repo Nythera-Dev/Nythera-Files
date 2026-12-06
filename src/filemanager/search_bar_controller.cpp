@@ -805,6 +805,7 @@ namespace filemanager {
     const auto current = static_cast<std::size_t>(session.searchMode());
     const auto& labels = kSearchModeLabels;
     std::vector<ContextMenuControlEntry> entries;
+    entries.reserve(labels.size());
     for (std::size_t index = 0; index < labels.size(); ++index) {
       entries.push_back({
           .id = menu_id::kFirstSearchMode + static_cast<int>(index),
@@ -825,6 +826,7 @@ namespace filemanager {
     const auto& selection = session.searchSelection();
     const auto& labels = kSearchScopeLabels;
     std::vector<ContextMenuControlEntry> entries;
+    entries.reserve(static_cast<int>(SearchScope::Custom));
     for (auto index = 0; index < static_cast<int>(SearchScope::Custom); ++index) {
       entries.push_back({
           .id = menu_id::kFirstSearchScope + index,
@@ -888,6 +890,7 @@ namespace filemanager {
   void SearchBarController::openFilterMenu(std::size_t field) {
     const auto selected = selection(m_tabs.activeTab().session.searchFilters())[field];
     std::vector<ContextMenuControlEntry> entries;
+    entries.reserve(kChoices[field].size());
     for (std::size_t index = 0; index < kChoices[field].size(); ++index) {
       entries.push_back({
           .id = kFirstFilterChoice + static_cast<int>(field) * kChoiceStride + static_cast<int>(index),

@@ -295,7 +295,7 @@ namespace filemanager {
             const DirectoryIdentity key{identity.stx_dev_major, identity.stx_dev_minor, identity.stx_ino};
             bool inserted;
             {
-              const std::lock_guard lock(run->visitedMutex);
+              const std::scoped_lock lock(run->visitedMutex);
               inserted = run->visited.insert(key).second;
             }
             if (!inserted) {

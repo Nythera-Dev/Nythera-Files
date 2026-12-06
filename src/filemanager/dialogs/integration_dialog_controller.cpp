@@ -61,7 +61,7 @@ namespace filemanager {
         }
       };
       read(g_get_user_data_dir());
-      for (auto dir = g_get_system_data_dirs(); *dir; ++dir)
+      for (const auto* dir = g_get_system_data_dirs(); *dir; ++dir)
         read(*dir);
       return result;
     }
@@ -194,7 +194,7 @@ namespace filemanager {
     const auto installed = associations::applicationChoices({});
     for (const auto& [app, _] : installed) {
       const auto names = folded(appName(app) + " " + g_app_info_get_id(app.get()));
-      for (auto mime = g_app_info_get_supported_types(app.get()); mime && *mime; ++mime)
+      for (auto* mime = g_app_info_get_supported_types(app.get()); mime && *mime; ++mime)
         view->types[*mime].applicationNames += " " + names;
     }
     for (auto& [mime, type] : view->types) {

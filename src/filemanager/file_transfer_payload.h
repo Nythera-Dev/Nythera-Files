@@ -13,7 +13,7 @@ namespace filemanager {
   };
 
   // Throws std::invalid_argument if a path cannot be represented as a local file URI.
-  [[nodiscard]] std::map<std::string, std::string> encodeFileTransfer(std::vector<std::string> paths, bool cut);
+  [[nodiscard]] std::map<std::string, std::string> encodeFileTransfer(const std::vector<std::string>& paths, bool cut);
 
   // Decode either text/uri-list (gnome=false) or x-special/gnome-copied-files
   // (gnome=true). When kdeCut is set, KDE's cutselection metadata marks the

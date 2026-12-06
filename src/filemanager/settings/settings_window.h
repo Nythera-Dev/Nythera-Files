@@ -94,7 +94,7 @@ namespace filemanager {
     void requestRebuild();
     void updateScene(Renderer& renderer, std::uint32_t width, std::uint32_t height);
     void layoutScene(Flex& root, Renderer& renderer, float width, float height);
-    void addSidebar(Flex& root, float scale, PanelTransparencyMode mode, float backgroundOpacity);
+    void addSidebar(Flex& root, float scale, PanelTransparencyMode mode, float bgOpacity);
     void buildScene(Renderer& renderer, std::uint32_t width, std::uint32_t height);
     void buildSceneForTesting(Renderer& renderer, std::uint32_t width, std::uint32_t height);
     [[nodiscard]] bool mutatePreferences(const std::function<bool(FileManagerSettings&)>& fn);

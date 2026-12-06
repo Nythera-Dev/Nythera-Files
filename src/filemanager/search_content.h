@@ -52,7 +52,7 @@ namespace filemanager {
     FileEntry entry;
     int fd = -1;
 
-    ContentCandidate(FileEntry entry, int fd);
+    ContentCandidate(FileEntry result, int descriptor);
     ~ContentCandidate();
     ContentCandidate(ContentCandidate&& other) noexcept;
     ContentCandidate& operator=(ContentCandidate&&) = delete;

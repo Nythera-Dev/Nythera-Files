@@ -33,7 +33,7 @@ namespace filemanager::file_operation_engine {
     ProtectedChecksum,
     ProtectedFolderSize
   };
-  inline constexpr bool isProtectedRead(Kind kind) {
+  constexpr bool isProtectedRead(Kind kind) {
     return kind == Kind::ExportProtectedFile || kind == Kind::ProtectedChecksum || kind == Kind::ProtectedFolderSize;
   }
   enum class ConflictAction { Replace, Skip, Rename, Cancel, Merge };
@@ -193,7 +193,7 @@ namespace filemanager::file_operation_engine {
     ~PrivateStaging();
   };
 
-  void publishProgress(TransferProgress& progress, std::uint64_t currentBytes, bool force = false);
+  void publishProgress(TransferProgress& context, std::uint64_t currentBytes, bool force = false);
   bool transferCheckpoint(TransferProgress* progress, std::uint64_t currentBytes = 0);
   bool measureTree(GFile* file, GCancellable* cancellable, TransferMeasure& measure, GError** error);
   enum class CopyMetadata { Copy, Move, DirectoryModeAndTimes };

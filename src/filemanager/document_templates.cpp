@@ -13,7 +13,7 @@ namespace filemanager::document_templates {
   fs::path userDirectory() {
     const auto* configured = g_get_user_special_dir(G_USER_DIRECTORY_TEMPLATES);
     const fs::path home(g_get_home_dir());
-    const auto path = (configured ? fs::path(configured) : home / "Templates").lexically_normal();
+    auto path = (configured ? fs::path(configured) : home / "Templates").lexically_normal();
     std::error_code error;
     const auto resolved = fs::weakly_canonical(path, error);
     std::error_code homeError;

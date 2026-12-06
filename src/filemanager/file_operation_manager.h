@@ -150,10 +150,11 @@ public:
       std::string source, std::string destination, std::uint64_t device, std::uint64_t inode,
       std::function<void(bool, const std::string&)> completed, std::optional<AdminOperationContext> admin = std::nullopt
   );
-  std::uint64_t createFolder(std::string destination, std::optional<AdminOperationContext> admin = std::nullopt);
-  std::uint64_t createFile(std::string destination, std::optional<AdminOperationContext> admin = std::nullopt);
+  std::uint64_t createFolder(std::string destination, const std::optional<AdminOperationContext>& admin = std::nullopt);
+  std::uint64_t createFile(std::string destination, const std::optional<AdminOperationContext>& admin = std::nullopt);
   std::uint64_t createFileFromTemplate(
-      std::string templateSource, std::string destination, std::optional<AdminOperationContext> admin = std::nullopt
+      std::string templateSource, std::string destination,
+      const std::optional<AdminOperationContext>& admin = std::nullopt
   );
   std::uint64_t createSymlink(
       std::string target, std::string destination, bool keepBoth = false,

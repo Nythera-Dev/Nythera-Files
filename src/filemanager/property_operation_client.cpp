@@ -16,7 +16,8 @@ namespace filemanager {
         .displayName = "Properties",
     };
 
-    PropertyResult privileged(const PropertyRequest& request, GCancellable* cancellable, PropertyProgress progress) {
+    PropertyResult
+    privileged(const PropertyRequest& request, GCancellable* cancellable, const PropertyProgress& progress) {
       PropertyResult result;
       if (!verifyPolkitHelperReady(kPropertiesHelperTarget, cancellable, result.cancelled, result.error))
         return result;
@@ -117,7 +118,7 @@ namespace filemanager {
 
   PropertyResult runPropertyRequest(
       const PropertyRequest& request, std::uint32_t uid, GCancellable* cancellable, PropertyProgress progress,
-      PropertyAuthorizer authorizer
+      const PropertyAuthorizer& authorizer
   ) {
     PropertyResult result;
     if (const auto error = validatePropertyRequest(request); !error.empty()) {

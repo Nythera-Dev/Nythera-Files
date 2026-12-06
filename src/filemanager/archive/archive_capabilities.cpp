@@ -66,7 +66,7 @@ namespace filemanager::archive_backend {
   }
 
   std::string_view extension(Format format) {
-    const auto it = std::ranges::find(formats, format, &decltype(formats)::value_type::first);
+    const auto* const it = std::ranges::find(formats, format, &decltype(formats)::value_type::first);
     return it == formats.end() ? std::string_view{} : it->second;
   }
 

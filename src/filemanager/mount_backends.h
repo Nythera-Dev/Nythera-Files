@@ -4,6 +4,7 @@
 #include <functional>
 #include <gio/gio.h>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace filemanager {
@@ -26,7 +27,7 @@ namespace filemanager {
   bool isolatedFilesystem(const MountRecord& mount, const std::vector<MountRecord>& mounts);
   bool safeMountUnit(GVariant* unit, GVariant* mount);
   std::vector<MountRecord> mountRecords();
-  std::string mountBackendError(const GError* error);
+  std::string_view mountBackendError(const GError* error);
   void discoverManagedMounts(std::function<void(std::vector<ManagedMount>)> completion);
   void operateManagedMount(
       const ManagedMount& mount, GCancellable* cancellable, std::function<void(std::string)> completion,

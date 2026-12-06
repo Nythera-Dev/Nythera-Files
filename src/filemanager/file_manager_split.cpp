@@ -374,8 +374,7 @@ void FileManager::detachSplitWorkspace() {
   m_hoveredSplitPaneId = filemanager::kInvalidTabId;
   m_splitContainer = nullptr;
   m_grid = nullptr;
-  for (std::size_t i = 0; i < m_paneSlots.size(); ++i) {
-    auto& slot = m_paneSlots[i];
+  for (auto& slot : m_paneSlots) {
     m_menuAnimations.cancel(slot.closeButtonAnimId);
     slot.closeButtonAnimId = 0;
     slot.closeButtonOpacity = 0.0F;
@@ -551,13 +550,13 @@ void FileManager::updateSplitPaneHover(filemanager::TabId hoveredPaneId) {
 bool FileManager::isPointOverSplitCloseButton(float x, float y) const {
   if (m_splitContainer == nullptr)
     return false;
-  for (const auto& slot : m_paneSlots) {
-    if (slot.paneId == filemanager::kInvalidTabId || slot.closeButton == nullptr)
-      continue;
-    if (slot.closeButton->visible() && slot.closeButton->hitTestVisible() && slot.closeButton->containsScenePoint(x, y))
-      return true;
-  }
-  return false;
+  return std::ranges::any_of(m_paneSlots, [x, y](const auto& slot) {
+    return slot.paneId != filemanager::kInvalidTabId
+        && slot.closeButton != nullptr
+        && slot.closeButton->visible()
+        && slot.closeButton->hitTestVisible()
+        && slot.closeButton->containsScenePoint(x, y);
+  });
 }
 
 void FileManager::updateSplitPaneHeaderStyles() {

@@ -425,7 +425,7 @@ namespace {
       for (auto* state : {&palette.normal, &palette.hover, &palette.pressed})
         state->label = colorSpecFromRole(ColorRole::OnSurfaceVariant);
     }
-    button.setCustomPalette(std::move(palette));
+    button.setCustomPalette(palette);
   }
 
   std::unique_ptr<Button> makeButton(std::string_view text, std::function<void()> action, Button** out = nullptr) {
@@ -875,15 +875,14 @@ FileManager::FileManager(StartupOptions options)
             if (operation.succeeded
                 && (operation.kind == FileOperationManager::Kind::CreateFile
                     || operation.kind == FileOperationManager::Kind::CreateFolder)) {
-              if (auto* originTab = m_tabs.findTab(createReq.tabId)) {
-                if (originTab->session.navigationGeneration() == createReq.navigation
-                    && std::filesystem::path(operation.destination).parent_path() == originTab->session.path()) {
-                  originTab->selectSingle(operation.destination, false);
-                  if (originTab->id == m_tabs.activeTabId())
-                    m_pendingInlineRenamePath = operation.destination;
-                  else if (auto* slot = findPaneSlot(originTab->id); slot != nullptr && slot->grid != nullptr)
-                    slot->grid->notifyDataChanged();
-                }
+              if (auto* originTab = m_tabs.findTab(createReq.tabId); originTab
+                  && (originTab->session.navigationGeneration() == createReq.navigation
+                      && std::filesystem::path(operation.destination).parent_path() == originTab->session.path())) {
+                originTab->selectSingle(operation.destination, false);
+                if (originTab->id == m_tabs.activeTabId())
+                  m_pendingInlineRenamePath = operation.destination;
+                else if (auto* slot = findPaneSlot(originTab->id); slot != nullptr && slot->grid != nullptr)
+                  slot->grid->notifyDataChanged();
               }
             }
           }
@@ -1004,9 +1003,7 @@ FileManager::FileManager(StartupOptions options)
               .openTabsInBackground = [this] { return m_openTabsInBackground; },
               .canChangeSelection = [this] { return canChangeSelection(); },
               .selectedPath = [this] { return activeTab().selectedPath(); },
-              .selectedPaths = [this]() -> const std::unordered_set<std::string>& {
-                return activeTab().selectedPaths();
-              },
+              .selectedPaths = [this] -> const std::unordered_set<std::string>& { return activeTab().selectedPaths(); },
               .selectedPathsOrdered = [this] { return selectedPaths(); },
               .symlinkSelection = [this] { return symlinkSelection(); },
               .checksumMenuEntry = [this] { return checksumMenuEntry(); },
@@ -1111,7 +1108,7 @@ FileManager::FileManager(StartupOptions options)
                       restoreSelection();
                     }
                   },
-              .activeListHeader = [this]() -> filemanager::FileListHeaderController& { return activeListHeader(); },
+              .activeListHeader = [this] -> filemanager::FileListHeaderController& { return activeListHeader(); },
               .splitPane = [this](filemanager::SplitDirection dir) { splitActivePane(dir); },
               .openLocationInSplit = [this](
                                          const filemanager::BrowserLocation& location, filemanager::SplitDirection dir
@@ -1210,7 +1207,7 @@ FileManager::FileManager(StartupOptions options)
 }
 
 bool FileManager::hasActiveGesture(bool includeStatusResize, bool includeListHeader, bool includeTabBar) const {
-  const bool anyListHeaderGesture = includeListHeader && std::ranges::any_of(m_paneSlots, [this](const PaneSlot& slot) {
+  const bool anyListHeaderGesture = includeListHeader && std::ranges::any_of(m_paneSlots, [](const PaneSlot& slot) {
                                       return slot.listHeader != nullptr && slot.listHeader->gestureActive();
                                     });
   return m_transfers.isDragPending()
@@ -1296,7 +1293,7 @@ FileManager::SymlinkDialogHandlers FileManager::makeSymlinkDialogHandlers() {
           return Err{"Enter a symlink name.", Field::Name};
         if (const auto reason = filemanager::invalidFileNameReason(name); !reason.empty())
           return Err{std::string(reason), Field::Name};
-        if (target.empty() || target.find('\0') != std::string::npos)
+        if (target.empty() || target.contains('\0'))
           return Err{"Enter a target path.", Field::Target};
         const auto destination = request.destination / name;
         if (!admin) {
@@ -1882,7 +1879,7 @@ int FileManager::run() {
         };
       },
       {}, {},
-      [this]() -> std::optional<LayerPopupParentContext> {
+      [this] -> std::optional<LayerPopupParentContext> {
         if (activeModalDialog().isOpen())
           return m_pickerHosts.contextForSurface(activeModalDialog().wlSurface());
         return m_surface ? m_pickerHosts.contextForSurface(m_surface->wlSurface()) : std::nullopt;
@@ -1913,7 +1910,7 @@ int FileManager::run() {
       m_lastInputSerial = m_wayland.lastInputSerial();
     if (m_launcher.isApplicationPickerOpen() && m_launcher.handleKeyboard(event))
       return;
-    else if (m_destinationPicker && m_destinationPicker->handlesKeyboardForSurface(m_wayland.lastKeyboardSurface()))
+    if (m_destinationPicker && m_destinationPicker->handlesKeyboardForSurface(m_wayland.lastKeyboardSurface()))
       m_destinationPicker->onKeyboardEvent(event);
     else if (m_menus.isContextMenuOpen() && m_menus.handleKeyboard(event))
       return;
@@ -2387,7 +2384,7 @@ filemanager::SettingsWindow& FileManager::settingsWindow() {
                     m_wayland.activateSurface(m_surface->wlSurface());
                   return true;
                 },
-            .openTemplatesDirectory = [this]() -> std::string {
+            .openTemplatesDirectory = [this] -> std::string {
               std::error_code error;
               const auto directory = filemanager::document_templates::ensureUserDirectory(error);
               if (error)
@@ -2995,7 +2992,7 @@ void FileManager::activatePath(const std::filesystem::path& path) {
   const auto found = std::ranges::find(session.entries(), path, &FileEntry::absPath);
   if (found == session.entries().end())
     return;
-  const auto entry = *found;
+  const auto& entry = *found;
   if (session.browsingArchive()) {
     if (entry.isDir)
       navigateLocation({session.path(), entry.absPath.native()});
@@ -3601,7 +3598,7 @@ void FileManager::updateAdminHeaderUi(int headerWidth) {
         .border = colorSpecFromRole(filemanager::kAdminWarningColorRole),
         .label = colorSpecFromRole(ColorRole::OnError),
     };
-    m_adminFinishButton->setCustomPalette(std::move(btnPalette));
+    m_adminFinishButton->setCustomPalette(btnPalette);
   }
 }
 
@@ -3712,7 +3709,9 @@ bool FileManager::enterAdministratorMode(
   return started;
 }
 
-void FileManager::finishAdministratorMode(filemanager::TabId tabId, std::string statusMessage, bool modeDisabled) {
+void FileManager::finishAdministratorMode(
+    filemanager::TabId tabId, const std::string& statusMessage, bool modeDisabled
+) {
   auto* tab = m_tabs.findTab(tabId);
   if (tab == nullptr)
     return;
@@ -3967,7 +3966,7 @@ void FileManager::rebuildBreadcrumbs() {
     return;
   while (!m_breadcrumbBar->children().empty())
     m_breadcrumbBar->removeChild(m_breadcrumbBar->children().front().get());
-  auto addCrumb = [this](std::string label, filemanager::BrowserLocation path, bool last, bool archive = false) {
+  auto addCrumb = [this](const std::string& label, filemanager::BrowserLocation path, bool last, bool archive = false) {
     if (!m_breadcrumbBar->children().empty()) {
       auto separator = std::make_unique<Label>();
       separator->setText("›");
@@ -4040,11 +4039,13 @@ void FileManager::setLocationEditMode(bool editing, bool preserveOutsideClickFoc
     m_locationInput->setValue(activeSession().path().string());
     m_dispatcher.setFocus(m_locationInput->inputArea());
     m_locationInput->selectAll();
-  } else if (m_grid != nullptr) {
-    if (!preserveOutsideClickFocus
-        || m_dispatcher.focusedArea() == (m_locationInput ? m_locationInput->inputArea() : nullptr))
-      m_dispatcher.setFocus(m_grid->focusArea());
-  }
+  } else if (
+      (m_grid != nullptr)
+      && (!preserveOutsideClickFocus
+          || m_dispatcher.focusedArea() == (m_locationInput ? m_locationInput->inputArea() : nullptr))
+  )
+    m_dispatcher.setFocus(m_grid->focusArea());
+
   if (m_surface != nullptr)
     m_surface->requestLayout();
 }
@@ -4084,7 +4085,7 @@ void FileManager::pasteLocationFromClipboard() {
       return;
     if (!text
         || text->empty()
-        || text->find('\0') != std::string::npos
+        || text->contains('\0')
         || !g_utf8_validate(text->data(), static_cast<gssize>(text->size()), nullptr))
       return;
 
@@ -4731,7 +4732,7 @@ void FileManager::dispatchPointer(const PointerEvent& event) {
     return;
   if ((event.type == PointerEvent::Type::Button && event.pressed) || event.type == PointerEvent::Type::Axis)
     recordAdminTabUserActivity(activeTab());
-  const float x = static_cast<float>(event.sx), y = static_cast<float>(event.sy);
+  const auto x = static_cast<float>(event.sx), y = static_cast<float>(event.sy);
   if (m_renamePath
       && m_inlineEditArea
       && event.type == PointerEvent::Type::Button
@@ -4934,13 +4935,12 @@ void FileManager::dispatchPointer(const PointerEvent& event) {
   }
   if (m_selection.handleActiveRubberBandPointer(event, x, y))
     return;
-  if (event.type == PointerEvent::Type::Button && event.pressed) {
-    if (m_selection.focusVisible()) {
-      m_selection.setFocusVisible(false);
-      if (m_grid)
-        m_grid->notifyDataChanged();
-    }
+  if ((event.type == PointerEvent::Type::Button && event.pressed) && m_selection.focusVisible()) {
+    m_selection.setFocusVisible(false);
+    if (m_grid)
+      m_grid->notifyDataChanged();
   }
+
   if (m_places.tryBeginReorderPress(event, x, y))
     return;
   if (event.type == PointerEvent::Type::Button

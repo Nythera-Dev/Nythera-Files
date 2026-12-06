@@ -127,7 +127,7 @@ namespace filemanager {
     const auto generation = m_generation;
     std::weak_ptr<bool> alive = m_alive;
     auto finishOnMain = [this, alive, generation, key,
-                         onResolved = std::move(onResolved)](PlacePathResolution resolved) {
+                         onResolved = std::move(onResolved)](const PlacePathResolution& resolved) {
       const auto locked = alive.lock();
       if (!locked || !*locked || m_generation != generation)
         return;
@@ -137,10 +137,9 @@ namespace filemanager {
         onResolved(resolved);
     };
 
-    if (m_resolveHook) {
-      if (m_resolveHook(normalized, std::move(finishOnMain)))
-        return;
-    }
+    // A hook that declines the request leaves completion to the GTask below.
+    if (m_resolveHook && m_resolveHook(normalized, finishOnMain))
+      return;
 
     if (m_cancellable == nullptr)
       m_cancellable = g_cancellable_new();

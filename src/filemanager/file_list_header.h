@@ -149,9 +149,9 @@ namespace filemanager {
     float m_scrollOffset = 0.0F;
     std::array<float, 2> m_savedViewOffsets{};
     float m_dragX = 0.0F;
-    ViewColumns m_columnStart{};
-    ViewColumns m_listColumns{};
-    ViewColumns m_preferredColumns{};
+    ViewColumns m_columnStart;
+    ViewColumns m_listColumns;
+    ViewColumns m_preferredColumns;
     bool m_searchView = false;
     ViewColumnLayout m_columnLayout;
     std::vector<ViewColumn> m_visibleColumns;

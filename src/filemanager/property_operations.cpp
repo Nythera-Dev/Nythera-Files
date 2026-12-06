@@ -44,12 +44,12 @@ namespace filemanager {
       std::pair<std::uint64_t, std::uint64_t> key;
       bool acquired;
       Lease(std::uint64_t device, std::uint64_t inode) : key(device, inode) {
-        const std::lock_guard lock(leaseMutex);
+        const std::scoped_lock lock(leaseMutex);
         acquired = leases.insert(key).second;
       }
       ~Lease() {
         if (acquired) {
-          const std::lock_guard lock(leaseMutex);
+          const std::scoped_lock lock(leaseMutex);
           leases.erase(key);
         }
       }
@@ -68,7 +68,7 @@ namespace filemanager {
   int openPropertyDescendant(int root, const char* relative) { return scopedOpen(root, relative, true); }
 
   bool resolvePropertyIdentity(const std::string& name, bool group, std::uint32_t& id) {
-    if (name.empty() || name.size() > 256 || name.find('\0') != std::string::npos)
+    if (name.empty() || name.size() > 256 || name.contains('\0'))
       return false;
     std::vector<char> buffer(16384);
     for (; buffer.size() <= 1024 * 1024; buffer.resize(buffer.size() * 2)) {
@@ -153,11 +153,11 @@ namespace filemanager {
     });
     return result;
   }
-  std::string validatePropertyRequest(const PropertyRequest& request) {
+  std::string_view validatePropertyRequest(const PropertyRequest& request) {
     const auto path = request.path.native();
     if (!request.path.is_absolute()
         || path.size() > 4096
-        || path.find('\0') != std::string::npos
+        || path.contains('\0')
         || request.path.lexically_normal() != request.path
         || !request.inode)
       return "Invalid absolute path or file identity.";
@@ -248,7 +248,7 @@ namespace filemanager {
       return result.cancelled;
     };
     std::string currentEntry = request.path.filename().native();
-    const auto fail = [&](std::string error) {
+    const auto fail = [&](const std::string& error) {
       ++result.failed;
       if (result.error.empty())
         result.error = currentEntry.substr(0, 1024) + ": " + error;
@@ -276,7 +276,7 @@ namespace filemanager {
       fail("Another operation holds this item, or the item cannot be locked.");
       return result;
     }
-    std::uint32_t owner = static_cast<uid_t>(-1), group = static_cast<gid_t>(-1);
+    auto owner = static_cast<uid_t>(-1), group = static_cast<gid_t>(-1);
     if ((!request.owner.empty() && !resolvePropertyIdentity(request.owner, false, owner))
         || (!request.group.empty() && !resolvePropertyIdentity(request.group, true, group))) {
       fail("Account lookup changed. Reopen Properties.");

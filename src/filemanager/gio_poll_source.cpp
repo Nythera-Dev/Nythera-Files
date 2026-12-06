@@ -15,7 +15,8 @@ void GioPollSource::doAddPollFds(std::vector<pollfd>& fds) {
   m_priority = 0;
   m_timeoutMs = -1;
   m_preparedReady = false;
-  if (m_contextAcquired) finishPoll();
+  if (m_contextAcquired)
+    finishPoll();
   if (!g_main_context_acquire(m_context)) {
     // Contention should be brief. Retry on the next main-loop poll without
     // blocking Wayland input/rendering or releasing a context we do not own.
@@ -39,7 +40,8 @@ void GioPollSource::doAddPollFds(std::vector<pollfd>& fds) {
 }
 
 void GioPollSource::dispatch(const std::vector<pollfd>& fds, std::size_t startIdx) {
-  if (!m_contextAcquired) return;
+  if (!m_contextAcquired)
+    return;
   const std::size_t available = std::min(m_fds.size(), fds.size() > startIdx ? fds.size() - startIdx : 0);
   for (std::size_t i = 0; i < available; ++i) {
     m_fds[i].revents = static_cast<gushort>(fds[startIdx + i].revents);

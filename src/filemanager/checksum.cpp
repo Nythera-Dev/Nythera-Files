@@ -212,7 +212,7 @@ namespace filemanager::checksum {
       rest.remove_prefix(2); // Keep filename whitespace and literal leading asterisks.
     else
       rest.remove_prefix(1);
-    if (rest.empty() || rest.find('\0') != std::string_view::npos)
+    if (rest.empty() || rest.contains('\0'))
       return std::nullopt;
     std::string filename;
     for (std::size_t i = 0; i < rest.size(); ++i) {

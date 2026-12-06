@@ -476,7 +476,7 @@ namespace filemanager {
     const float viewportW = m_scroll->contentViewportWidth();
     bool needTabBarRelayout = false;
     if (viewportW > 0.0F && !m_slots.empty()) {
-      const float count = static_cast<float>(m_slots.size());
+      const auto count = static_cast<float>(m_slots.size());
       const float available = std::max(0.0F, viewportW - kTabGap * std::max(0.0F, count - 1.0F));
       const float targetWidth = std::clamp(available / count, kMinTabWidth, kMaxTabWidth);
       if (std::abs(targetWidth - m_lastTabWidth) > 0.25F) {

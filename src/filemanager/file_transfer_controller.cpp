@@ -139,7 +139,7 @@ namespace filemanager {
                 paths.reserve(operation.completedEntries.size());
                 for (const auto& entry : operation.completedEntries)
                   paths.push_back(entry.path);
-                uris = encodeFileTransfer(std::move(paths), false).at("text/uri-list");
+                uris = encodeFileTransfer(paths, false).at("text/uri-list");
               }
             } catch (const std::exception& error) {
               if (const auto life = alive.lock(); life && *life && m_callbacks.onStatus)
@@ -1095,7 +1095,7 @@ namespace filemanager {
   }
 
   bool FileTransferController::canDragScroll() const {
-    if (!m_protocolDragInside && !(m_draggingFiles && !m_transfer.dragging()))
+    if (!m_protocolDragInside && (!m_draggingFiles || m_transfer.dragging()))
       return false;
     const bool windowOpen = m_callbacks.isWindowOpen && m_callbacks.isWindowOpen();
     const bool quitting = m_callbacks.isQuitting && m_callbacks.isQuitting();

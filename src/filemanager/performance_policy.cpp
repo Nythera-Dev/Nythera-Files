@@ -64,7 +64,7 @@ namespace filemanager {
       for (const auto& source : sources) {
         if (source.empty())
           continue;
-        if (source.find("://") != std::string::npos) {
+        if (source.contains("://")) {
           if (source.starts_with("file://"))
             parentDirs.insert(source);
           continue;
@@ -103,7 +103,7 @@ namespace filemanager {
         drives.push_back(std::move(drive));
     }
     std::ranges::sort(drives);
-    drives.erase(std::unique(drives.begin(), drives.end()), drives.end());
+    drives.erase(std::ranges::unique(drives).begin(), drives.end());
     return drives;
   }
 

@@ -191,7 +191,7 @@ namespace filemanager {
   SearchMode searchModeFromConfig(std::string_view value) {
     constexpr std::array<std::string_view, 7> keys{"contiguous", "fuzzy", "starts_with", "ends_with",
                                                    "exclude",    "exact", "none"};
-    const auto found = std::ranges::find(keys, value);
+    const auto* const found = std::ranges::find(keys, value);
     return found == keys.end() ? SearchMode::Contiguous : static_cast<SearchMode>(found - keys.begin());
   }
 

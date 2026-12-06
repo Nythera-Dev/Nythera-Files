@@ -167,8 +167,7 @@ namespace filemanager {
       // Keep the host root as a useful destination. Other system-internal
       // mounts include the automatically mounted Btrfs views under /root and /var.
       const char* rawOptions = g_unix_mount_entry_get_options(mount);
-      const bool hasDisplayOverride =
-          rawOptions != nullptr && std::string_view(rawOptions).find("x-gvfs-show") != std::string_view::npos;
+      const bool hasDisplayOverride = rawOptions != nullptr && std::string_view(rawOptions).contains("x-gvfs-show");
       if (path != "/" && path != "/home" && g_unix_mount_entry_is_system_internal(mount) && !hasDisplayOverride)
         return false;
       if (type == "autofs"
@@ -185,12 +184,12 @@ namespace filemanager {
     }
 
     std::string compactMountLabel(std::string_view source, const std::filesystem::path& mountPath) {
-      const auto leaf = mountPath.filename().string();
+      auto leaf = mountPath.filename().string();
       if (!leaf.empty() && leaf != "/")
         return leaf;
       const auto colon = source.find(":/");
       if (colon != std::string_view::npos) {
-        const auto remoteLeaf = std::filesystem::path(source.substr(colon + 1)).filename().string();
+        auto remoteLeaf = std::filesystem::path(source.substr(colon + 1)).filename().string();
         if (!remoteLeaf.empty())
           return remoteLeaf;
       }
@@ -215,7 +214,7 @@ namespace filemanager {
       if (icon == nullptr || !G_IS_THEMED_ICON(icon))
         return;
       const gchar* const* themed = g_themed_icon_get_names(G_THEMED_ICON(icon));
-      for (auto name = themed; name != nullptr && *name != nullptr; ++name) {
+      for (const auto* name = themed; name != nullptr && *name != nullptr; ++name) {
         if (std::ranges::find(names, *name) == names.end())
           names.emplace_back(*name);
       }
@@ -281,7 +280,7 @@ namespace filemanager {
   void orderPlaces(std::vector<Place>& places, const std::vector<std::string>& order) {
     std::set<std::string> seen;
     std::erase_if(places, [&](const Place& place) { return !seen.insert(place.identity).second; });
-    std::stable_sort(places.begin(), places.end(), [&](const Place& a, const Place& b) {
+    std::ranges::stable_sort(places, [&](const Place& a, const Place& b) {
       if (placeGroup(a) != placeGroup(b))
         return (a.personal ? 0 : a.network ? 2 : 1) < (b.personal ? 0 : b.network ? 2 : 1);
       const auto ai = std::ranges::find(order, a.identity), bi = std::ranges::find(order, b.identity);
@@ -326,7 +325,7 @@ namespace filemanager {
     auto line = [&](const std::string& value) {
       if (!value.empty()) {
         if (!text.empty())
-          text += "\n";
+          text += '\n';
         text += value;
       }
     };
@@ -654,7 +653,7 @@ namespace filemanager {
       const std::string root = rawRoot != nullptr ? rawRoot : "/";
       const auto path = std::filesystem::path(rawPath).lexically_normal();
       const bool network = networkFs(type, source);
-      if ((type == "nfs" || type == "nfs4") && source.find(":/") == std::string::npos)
+      if ((type == "nfs" || type == "nfs4") && !source.contains(":/"))
         continue;
       const std::string identity = unixIdentity(source, root, type, path);
       auto existing = findMountedPath(path);
@@ -666,17 +665,16 @@ namespace filemanager {
       char* guessed = g_unix_mount_entry_guess_name(mount);
       const auto volumeLabel =
           source.starts_with("/dev/") && (path == "/" || path == "/home") ? filesystemLabel(source) : std::string{};
+      auto details = source;
+      details.append(" · ").append(path.string()).append(" · ").append(type);
+      if (rawOptions != nullptr && *rawOptions != '\0')
+        details.append(" · ").append(rawOptions);
       if (existing != result.end()) {
         setUnixCapabilities(*existing, mount, points);
         existing->network = network;
         existing->filesystemType = type;
         existing->mountSource = source;
-        existing->details = source
-            + " · "
-            + path.string()
-            + " · "
-            + type
-            + (rawOptions == nullptr || *rawOptions == '\0' ? "" : " · " + std::string(rawOptions));
+        existing->details = std::move(details);
         if (network)
           existing->label = compactMountLabel(source, path);
         if (existing->iconNames.empty())
@@ -693,20 +691,19 @@ namespace filemanager {
       std::string label = compactMountLabel(source, path);
       if (guessed != nullptr
           && *guessed != '\0'
-          && source.find(":/") == std::string::npos
+          && !source.contains(":/")
           && std::string_view(guessed) != source
           && !std::string_view(guessed).starts_with("/dev/"))
         label = guessed;
       if (!volumeLabel.empty())
         label = volumeLabel;
-      const std::string options = rawOptions != nullptr ? rawOptions : "";
-      const std::string details =
-          source + " · " + path.string() + " · " + type + (options.empty() ? "" : " · " + options);
+      auto capacityIdentity = source;
+      capacityIdentity.append("|").append(type);
       result.push_back(
           {.label = std::move(label),
            .identity = identity,
-           .capacityIdentity = source + "|" + type,
-           .details = details,
+           .capacityIdentity = std::move(capacityIdentity),
+           .details = std::move(details),
            .filesystemType = type,
            .mountSource = source,
            .path = path,
@@ -852,6 +849,7 @@ namespace filemanager {
     if (operation == PlaceOperation::Unmount && current->unixBackend != UnixUnmountBackend::None) {
       const auto arguments = unmountArguments(current->unixBackend, current->path);
       std::vector<const char*> argv;
+      argv.reserve(arguments.size());
       for (const auto& argument : arguments)
         argv.push_back(argument.c_str());
       argv.push_back(nullptr);
@@ -971,9 +969,8 @@ namespace filemanager {
           else if (!g_subprocess_get_successful(G_SUBPROCESS(source))) {
             char* lower = g_ascii_strdown(errors ? errors : "", -1);
             const std::string_view diagnostic(lower);
-            message = diagnostic.find("busy") != std::string_view::npos
-                ? "This device is busy. Close open files and try again."
-                : diagnostic.find("permission") != std::string_view::npos
+            message = diagnostic.contains("busy") ? "This device is busy. Close open files and try again."
+                : diagnostic.contains("permission")
                 ? "Permission to unmount this filesystem was denied."
                 : "Unmount failed. The device may be disconnected or restricted by system policy.";
             g_free(lower);

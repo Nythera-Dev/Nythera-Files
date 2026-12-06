@@ -27,10 +27,10 @@ namespace filemanager {
     std::optional<int> inactivityTimeoutMs = std::nullopt;
     std::size_t maxConsecutiveBadRequests = 3;
     const volatile std::sig_atomic_t* terminate = nullptr;
-    std::function<void(std::uint64_t)> copyCheckpointForTesting = {};
+    std::function<void(std::uint64_t)> copyCheckpointForTesting;
     std::optional<mode_t> creationUmask = std::nullopt;
-    std::function<std::chrono::steady_clock::time_point()> clockForTesting = {};
-    std::function<void()> operationResultQueuedForTesting = {};
+    std::function<std::chrono::steady_clock::time_point()> clockForTesting;
+    std::function<void()> operationResultQueuedForTesting;
   };
 
   enum class AdminHelperSessionExitReason : std::uint8_t {

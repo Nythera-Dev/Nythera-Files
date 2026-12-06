@@ -1,6 +1,7 @@
 #include "filemanager/mount_backends.h"
 
 #include <algorithm>
+#include <array>
 #include <gio/gunixmounts.h>
 #include <memory>
 #include <string_view>
@@ -205,16 +206,13 @@ namespace filemanager {
     const auto normalized = path.lexically_normal();
     if (normalized == "/")
       return true;
-    for (const auto* critical :
-         {"/home", "/boot", "/efi", "/usr", "/var", "/etc", "/dev", "/proc", "/sys", "/run", "/root", "/opt", "/tmp"}) {
+    constexpr std::array criticalPaths{"/home", "/boot", "/efi", "/usr",  "/var", "/etc", "/dev",
+                                       "/proc", "/sys",  "/run", "/root", "/opt", "/tmp"};
+    return std::ranges::any_of(criticalPaths, [&](const char* critical) {
       if (within(std::filesystem::path(critical), normalized))
         return true;
-      if (std::string_view(critical) == "/home")
-        continue;
-      if (within(normalized, critical) && !within(normalized, "/run/media"))
-        return true;
-    }
-    return false;
+      return std::string_view(critical) != "/home" && within(normalized, critical) && !within(normalized, "/run/media");
+    });
   }
 
   bool isolatedFilesystem(const MountRecord& mount, const std::vector<MountRecord>& mounts) {
@@ -237,12 +235,11 @@ namespace filemanager {
         || protectedMount(stringProperty(mount, "Where")))
       return false;
     // Stopping a mount must not stop required/bound services or other mounts.
-    for (const auto* key : {"RequiredBy", "RequisiteOf", "BoundBy", "ConsistsOf", "PropagatesStopTo"}) {
+    constexpr std::array dependencyKeys{"RequiredBy", "RequisiteOf", "BoundBy", "ConsistsOf", "PropagatesStopTo"};
+    return std::ranges::all_of(dependencyKeys, [unit](const char* key) {
       auto deps = owned(g_variant_lookup_value(unit, key, G_VARIANT_TYPE_STRING_ARRAY));
-      if (!deps || g_variant_n_children(deps.get()) != 0)
-        return false;
-    }
-    return true;
+      return deps && g_variant_n_children(deps.get()) == 0;
+    });
   }
 
   std::vector<MountRecord> mountRecords() {
@@ -271,7 +268,7 @@ namespace filemanager {
     return result;
   }
 
-  std::string mountBackendError(const GError* error) {
+  std::string_view mountBackendError(const GError* error) {
     if (!error)
       return "The mount service is unavailable.";
     if (g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
@@ -281,7 +278,7 @@ namespace filemanager {
     g_free(raw);
     if (name.ends_with("NotAuthorizedDismissed"))
       return "Authorisation cancelled.";
-    if (name.find("NotAuthorized") != std::string::npos || name.ends_with("AccessDenied"))
+    if (name.contains("NotAuthorized") || name.ends_with("AccessDenied"))
       return "Authorisation was denied. Check that a desktop authentication agent is running.";
     if (name.ends_with("DeviceBusy"))
       return "This device is busy. Close open files and try again.";

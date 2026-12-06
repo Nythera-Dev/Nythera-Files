@@ -87,7 +87,7 @@ namespace filemanager {
       sizeLabels.push_back(std::to_string(i));
     }
     choicePreference(
-        recent, ctx, "Frequent locations to show", {}, {"files", "frequent_locations_count"}, std::move(sizeLabels),
+        recent, ctx, "Frequent locations to show", {}, {"files", "frequent_locations_count"}, sizeLabels,
         std::move(sizes), ctx.settings.frequentLocationsCount(), &FileManagerSettings::setFrequentLocationsCount,
         recording && ctx.settings.showFrequentLocations()
     );

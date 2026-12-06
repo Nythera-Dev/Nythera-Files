@@ -55,7 +55,7 @@ namespace filemanager {
   template <typename Value>
   void choicePreference(
       Flex& card, const SettingsPageContext& ctx, std::string title, std::string subtitle, const PreferencePath& key,
-      std::vector<std::string> labels, std::vector<Value> values, Value current,
+      const std::vector<std::string>& labels, std::vector<Value> values, Value current,
       bool (FileManagerSettings::*set)(Value), bool enabled = true
   ) {
     const auto currentIndex = std::ranges::find(values, current) - values.begin();

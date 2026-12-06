@@ -499,7 +499,7 @@ namespace filemanager {
     const bool oneItem = hasSelection && selectedPaths.size() == 1;
     const bool canSelect = m_callbacks.canChangeSelection && m_callbacks.canChangeSelection();
     const bool canMutate = caps.canMutate && !m_places.hasActiveDeviceOperations() && !m_operations.replaying();
-    const bool canPaste = (caps.canMutate) && !m_places.hasActiveDeviceOperations() && !m_operations.replaying();
+    const bool canPaste = caps.canMutate && !m_places.hasActiveDeviceOperations() && !m_operations.replaying();
     const bool canRename = caps.canRename && !m_places.hasActiveDeviceOperations() && !m_operations.replaying();
     const bool modalOpen = m_callbacks.isModalOpen && m_callbacks.isModalOpen();
     const bool renaming = m_callbacks.isRenaming && m_callbacks.isRenaming();
@@ -996,7 +996,7 @@ namespace filemanager {
     if (!entries)
       return false;
     m_contextMenuTarget.reset();
-    const auto output = m_wayland.outputForSurface(surface->wlSurface());
+    auto* const output = m_wayland.outputForSurface(surface->wlSurface());
     m_dispatcher.pointerLeave();
     TooltipManager::instance().forceDestroy();
     m_contextMenuPopup->setHighlightOnOpen(highlightOnOpen);
@@ -1082,7 +1082,7 @@ namespace filemanager {
     const auto layout =
         m_settings.contextMenuLayout(targetIsDir ? context_menus::Menu::Folder : context_menus::Menu::File);
     const bool canSplit = m_tabs.canSplit(tab.id);
-    const auto makeOpenInSplitSubmenu = [canSplit]() -> ContextMenuControlEntry {
+    const auto makeOpenInSplitSubmenu = [canSplit] -> ContextMenuControlEntry {
       return {
           .id = menu_id::kOpenInSplitSubmenu,
           .label = "Open in Split",
@@ -1741,7 +1741,7 @@ namespace filemanager {
     }
     if (entry.id == menu_id::kOpenFolderAsAdministrator) {
       if (m_contextMenuTarget && m_callbacks.enterAdministratorMode)
-        m_callbacks.enterAdministratorMode(tab.id, *m_contextMenuTarget);
+        m_callbacks.enterAdministratorMode(tab.id, m_contextMenuTarget);
       return true;
     }
     if (entry.id == menu_id::kChecksum) {
@@ -2365,7 +2365,7 @@ namespace filemanager {
       if (m_callbacks.recordAdminTabUserActivity)
         m_callbacks.recordAdminTabUserActivity(tab);
       const auto column = static_cast<ViewColumn>(entry.id - menu_id::kFirstColumnAction);
-      if (column != ViewColumn::Name && !(listHeader().searchView() && column == ViewColumn::Accessed)) {
+      if (column != ViewColumn::Name && (!listHeader().searchView() || column != ViewColumn::Accessed)) {
         auto& visible = listHeader().columnLayout().visible[viewColumnIndex(column)];
         visible = !visible;
         if (column == ViewColumn::Size && !visible) {

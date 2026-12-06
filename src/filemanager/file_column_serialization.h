@@ -80,7 +80,7 @@ namespace filemanager {
       const bool visible = !token.starts_with('-');
       if (!visible)
         token.remove_prefix(1);
-      const auto found = std::ranges::find(kViewColumnLabels, token);
+      const auto* const found = std::ranges::find(kViewColumnLabels, token);
       if (found == kViewColumnLabels.end())
         return false;
       const auto index = static_cast<std::size_t>(found - kViewColumnLabels.begin());

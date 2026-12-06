@@ -78,7 +78,7 @@ namespace filemanager {
   enum class RecentRetention : std::uint8_t { Days7, Days30, Days90, Indefinite };
 
   using SizeFormat = nythera::files::SizeUnitFormat;
-  using DateTimeFormat = nythera::files::DateTimeFormat;
+  using nythera::files::DateTimeFormat;
 
   inline constexpr int kDefaultWastebinAutoCleanupDays = 30;
   inline constexpr int kMinWastebinAutoCleanupDays = 1;
@@ -97,7 +97,7 @@ namespace filemanager {
     using ReloadCallback = std::function<void(const toml::table& previous)>;
 
     explicit FileManagerSettings(const ConfigService& shellConfig);
-    explicit FileManagerSettings(const ConfigService& shellConfig, std::filesystem::path configDir);
+    explicit FileManagerSettings(const ConfigService& shellConfig, const std::filesystem::path& configDir);
     void setReloadCallback(ReloadCallback callback) { m_onReload = std::move(callback); }
     void setManualReloadCallback(std::function<void()> callback) { m_onManualReload = std::move(callback); }
     void setProblemCallback(ProblemCallback callback);

@@ -101,7 +101,7 @@ namespace filemanager {
     void
     navigate(const std::filesystem::path& requestedPath, bool recordHistory = true, std::string_view revealName = {});
     void navigateLocation(
-        BrowserLocation location, bool recordHistory = true, std::string_view revealName = {},
+        BrowserLocation target, bool recordHistory = true, std::string_view revealName = {},
         std::function<bool()> onUnsupportedArchive = {}
     );
     [[nodiscard]] BrowserLocation location() const { return {m_path, m_archiveDirectory}; }

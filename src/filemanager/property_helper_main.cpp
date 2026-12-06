@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdio>
 #include <fcntl.h>
+#include <format>
 #include <poll.h>
 #include <unistd.h>
 
@@ -46,21 +47,19 @@ int main(int argc, char** argv) {
         if (now - last < std::chrono::milliseconds(100))
           return;
         last = now;
-        std::printf(
-            "P %llu %llu %llu\n", static_cast<unsigned long long>(update.succeeded),
-            static_cast<unsigned long long>(update.failed), static_cast<unsigned long long>(update.skipped)
-        );
+        const auto line = std::format("P {} {} {}\n", update.succeeded, update.failed, update.skipped);
+        std::fputs(line.c_str(), stdout);
         std::fflush(stdout);
       });
     }
   }
   const auto message = result.error.substr(0, 2048);
   char* encoded = g_base64_encode(reinterpret_cast<const guchar*>(message.data()), message.size());
-  std::printf(
-      "R %llu %llu %llu %u %u %s\n", static_cast<unsigned long long>(result.succeeded),
-      static_cast<unsigned long long>(result.failed), static_cast<unsigned long long>(result.skipped),
-      result.cancelled ? 1U : 0U, result.ownershipEffects ? 1U : 0U, *encoded ? encoded : "-"
+  const auto line = std::format(
+      "R {} {} {} {} {} {}\n", result.succeeded, result.failed, result.skipped, result.cancelled ? 1U : 0U,
+      result.ownershipEffects ? 1U : 0U, *encoded ? encoded : "-"
   );
+  std::fputs(line.c_str(), stdout);
   g_free(encoded);
   return result.ok() ? 0 : 1;
 }

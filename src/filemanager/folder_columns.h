@@ -12,7 +12,7 @@ class ScrollView;
 
 namespace filemanager {
 
-  struct BrowserTab;
+  class BrowserTab;
   void configureFolderColumnRow(FileEntryRow& row, float width);
 
   class FolderColumns {

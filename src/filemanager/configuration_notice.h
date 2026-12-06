@@ -6,7 +6,7 @@
 
 namespace filemanager {
 
-  using ConfigurationProblem = nythera::config::ConfigurationProblem;
+  using nythera::config::ConfigurationProblem;
 
   void notifyInvalidConfiguration(const ConfigurationProblem& problem, const std::filesystem::path& configDirectory);
   void notifyConfigurationReloaded();

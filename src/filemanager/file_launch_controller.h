@@ -63,7 +63,7 @@ namespace filemanager {
         const BrowserTab& tab, const FileEntry& entry, bool nativeAvailable, bool afterNativeFailure = false
     );
 
-    void launchFileUri(TabId tabId, GFile* file, std::string success = {}, std::function<void()> onSuccess = {});
+    void launchFileUri(TabId tabId, GFile* target, std::string success = {}, std::function<void()> onSuccess = {});
     void openProtectedFileWithDefault(TabId tabId, const std::filesystem::path& path);
 
     [[nodiscard]] static bool

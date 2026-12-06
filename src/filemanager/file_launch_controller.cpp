@@ -128,7 +128,7 @@ namespace filemanager {
       const char* mime = mimeStorage.c_str();
       auto defaultApp = application_associations::effectiveDefault(mime, m_settings.fileAssociation(mime));
       const auto& tab = m_tabs.activeTab();
-      const bool defaultIsMain = defaultApp && !(canRouteArchive(tab, target) && !archiveType(target).empty());
+      const bool defaultIsMain = defaultApp && (!canRouteArchive(tab, target) || archiveType(target).empty());
       if (defaultIsMain) {
         entries.front() = applicationMenuEntry(menu_id::kOpen, defaultApp.get());
         entries.front().label = "Open with " + applicationDisplayName(defaultApp.get());
@@ -582,7 +582,7 @@ namespace filemanager {
         }
       }
 
-      static void launch(LaunchRequest* pending, GFile* file, std::string mime = {}, bool inferredMime = false) {
+      static void launch(LaunchRequest* pending, GFile* file, const std::string& mime = {}, bool inferredMime = false) {
         const auto life = pending->alive.lock();
         if (!life || !*life) {
           delete pending;

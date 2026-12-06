@@ -49,7 +49,7 @@ namespace filemanager {
     }
 
     void catalogPreference(
-        Flex& card, const SettingsPageContext& ctx, std::string title, PreferencePath key,
+        Flex& card, const SettingsPageContext& ctx, std::string title, const PreferencePath& key,
         std::vector<std::string> options, const std::optional<std::string>& overrideValue, StringOverride set
     ) {
       options.insert(options.begin(), "Inherit / default");
@@ -225,7 +225,7 @@ namespace filemanager {
               }
               float value = 0.F;
               const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-              if (error != std::errc{} || end != text.data() + text.size() || !(value >= .25F && value <= 4.F)) {
+              if (error != std::errc{} || end != text.data() + text.size() || value < .25F || value > 4.F) {
                 status("Enter a speed from 0.25 to 4", true);
                 return;
               }

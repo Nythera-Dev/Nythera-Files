@@ -214,7 +214,7 @@ namespace filemanager {
               if (const auto locked = alive.lock(); locked && *locked && result == kCloseDialog)
                 m_shortcutsClose = button;
             },
-        .initialFocus = [this, alive]() -> InputArea* {
+        .initialFocus = [this, alive] -> InputArea* {
           if (const auto locked = alive.lock(); locked && *locked && m_shortcutsClose != nullptr)
             return m_shortcutsClose->inputArea();
           return nullptr;
@@ -251,7 +251,7 @@ namespace filemanager {
               if (const auto locked = alive.lock(); locked && *locked && result == kCloseDialog)
                 m_aboutClose = button;
             },
-        .initialFocus = [this, alive]() -> InputArea* {
+        .initialFocus = [this, alive] -> InputArea* {
           if (const auto locked = alive.lock(); locked && *locked && m_aboutClose != nullptr)
             return m_aboutClose->inputArea();
           return nullptr;
@@ -531,7 +531,7 @@ namespace filemanager {
     repoPalette.hover.label = colorSpecFromRole(ColorRole::OnHover);
     repoPalette.pressed.bg = colorSpecFromRole(ColorRole::SurfaceContainerHigh);
     repoPalette.pressed.label = colorSpecFromRole(ColorRole::Primary);
-    repoButton->setCustomPalette(std::move(repoPalette));
+    repoButton->setCustomPalette(repoPalette);
     const std::weak_ptr<bool> alive = m_alive;
     repoButton->setOnClick([this, alive] {
       if (const auto locked = alive.lock(); locked && *locked)

@@ -16,7 +16,7 @@ namespace filemanager {
       bool hasPublished = false;
       bool verifying = false;
       bool paused = false;
-      std::chrono::steady_clock::time_point lastPublished{};
+      std::chrono::steady_clock::time_point lastPublished;
     };
     static bool shouldPublishUpdate(
         PublishThrottleState& state, const Operation& operation, std::chrono::steady_clock::time_point now,

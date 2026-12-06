@@ -116,9 +116,7 @@ namespace filemanager {
     return locations;
   }
 
-  bool validSearchLocation(const fs::path& path) {
-    return path.is_absolute() && path.native().find('\0') == std::string::npos;
-  }
+  bool validSearchLocation(const fs::path& path) { return path.is_absolute() && !path.native().contains('\0'); }
 
   bool validCustomSearchName(std::string_view name) {
     return !name.empty()

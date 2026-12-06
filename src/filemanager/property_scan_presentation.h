@@ -60,7 +60,8 @@ namespace filemanager {
     append(result.ioErrors, "read error", "read errors");
     const auto categorizedErrors = result.permissionErrors + result.vanishedEntries + result.ioErrors;
     append(
-        result.errors > categorizedErrors ? result.errors - categorizedErrors : 0, "other scan error", "other scan errors"
+        result.errors > categorizedErrors ? result.errors - categorizedErrors : 0, "other scan error",
+        "other scan errors"
     );
     append(result.excludedMounts, "child mount excluded", "child mounts excluded");
     if (presentation.summary.empty())

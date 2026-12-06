@@ -179,7 +179,7 @@ namespace filemanager {
     [[nodiscard]] std::optional<std::uint32_t> compactExtent(std::optional<float> height) const;
     void prepareInitialLayout();
     void cancelInitialLayout();
-    void presentDialog(ToplevelSurface* parent, const ToplevelSurfaceConfig& config);
+    void presentDialog(ToplevelSurface* parent, const ToplevelSurfaceConfig& requested);
     using DialogSize = std::pair<std::uint32_t, std::uint32_t>;
     static std::uint32_t
     initialExtent(std::uint32_t saved, std::uint32_t fallback, std::uint32_t minimum, std::uint32_t available);
@@ -234,7 +234,7 @@ namespace filemanager {
     DialogCornerArtwork m_cornerArtwork;
     Image* m_deleteWarning = nullptr;
     ScrollView* m_fitScroll = nullptr;
-    DialogSize m_fittedSize{};
+    DialogSize m_fittedSize;
     std::uint32_t m_fitMaxHeight = 0;
     // Allows headless tests to exercise dialog contents, parenting and responses.
     std::function<void(ToplevelSurface&, ToplevelSurface*, DialogSize)> m_presentToplevelForTest;

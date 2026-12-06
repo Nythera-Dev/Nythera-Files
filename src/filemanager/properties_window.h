@@ -45,7 +45,7 @@ class FileManagerTestAccess;
 namespace filemanager {
   class FileManagerSettings;
   class FilesRuntimeState;
-  struct BrowserTab;
+  class BrowserTab;
   struct Place;
 } // namespace filemanager
 class InputArea;

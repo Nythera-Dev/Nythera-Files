@@ -186,10 +186,11 @@ private:
   [[nodiscard]] std::unique_ptr<Flex> buildHeaderAppBar();
   void addWindowResizeAreas(Flex& root);
   void layoutWindowDragAreas(Renderer& renderer, float width, float height);
-  void updateAdminHeaderUi(int surfaceWidth = 0);
+  void updateAdminHeaderUi(int headerWidth = 0);
   bool
   enterAdministratorMode(filemanager::TabId tabId, std::optional<std::filesystem::path> targetDirectory = std::nullopt);
-  void finishAdministratorMode(filemanager::TabId tabId, std::string statusMessage = {}, bool modeDisabled = false);
+  void
+  finishAdministratorMode(filemanager::TabId tabId, const std::string& statusMessage = {}, bool modeDisabled = false);
   void recordAdminTabUserActivity(filemanager::BrowserTab& tab);
   [[nodiscard]] filemanager::TabManager::Callbacks makeTabManagerCallbacks();
   [[nodiscard]] static std::filesystem::path defaultTabPath();
@@ -491,7 +492,7 @@ private:
       {
           .activeTabId = [this] { return activeTab().id; },
           .currentPath = [this] { return activeSession().path(); },
-          .activeCustomProfile = [this]() -> std::optional<std::string> {
+          .activeCustomProfile = [this] -> std::optional<std::string> {
             const auto& selection = activeSession().searchSelection();
             if (selection.scope == filemanager::SearchScope::Custom)
               return selection.profile;
@@ -536,7 +537,7 @@ private:
           .onStatus = [this](std::string text) { setStatus(std::move(text)); },
           .shortcutActions =
               [this] { return std::span<const filemanager::shortcuts::Definition>(m_settings.shortcutActions()); },
-          .shortcutOverrides = [this]() -> const filemanager::shortcuts::Overrides& {
+          .shortcutOverrides = [this] -> const filemanager::shortcuts::Overrides& {
             return m_settings.shortcutOverrides();
           },
       },
@@ -663,7 +664,7 @@ private:
   filemanager::ColumnMetadataController m_columnMetadata{
       m_settings,
       {
-          .activeTab = [this]() -> filemanager::BrowserTab& { return activeTab(); },
+          .activeTab = [this] -> filemanager::BrowserTab& { return activeTab(); },
           .sortField = [this] { return activeListHeader().sortField(); },
           .canReorder = [this] { return !hasActiveGesture() && !m_renamePath; },
           .rowsChanged =
@@ -798,7 +799,7 @@ private:
   float m_statusDragY = 0.0F;
   float m_statusDragHeight = 42.0F;
   float m_statusHeight = 42.0F;
-  std::chrono::steady_clock::time_point m_statusMessageUntil{};
+  std::chrono::steady_clock::time_point m_statusMessageUntil;
   std::string m_statusMessage;
   float m_sidebarWidth = 220.0F;
   bool m_resizingSidebar = false;
@@ -825,7 +826,7 @@ private:
     std::size_t pausedCount = 0;
     std::size_t queuedCount = 0;
     std::string opLabel;
-    std::chrono::steady_clock::time_point lastUpdated{};
+    std::chrono::steady_clock::time_point lastUpdated;
   } m_transferStatusThrottle;
   Button* m_backButton = nullptr;
   Button* m_forwardButton = nullptr;
@@ -891,7 +892,7 @@ private:
       m_settings,
       {
           .mainSurface = [this] { return m_surface.get(); },
-          .selectedPaths = [this]() -> const std::unordered_set<std::string>& { return activeTab().selectedPaths(); },
+          .selectedPaths = [this] -> const std::unordered_set<std::string>& { return activeTab().selectedPaths(); },
           .selectedPathsOrdered = [this] { return selectedPaths(); },
           .onStatus = [this](std::string text) { setStatus(std::move(text)); },
           .onFileOpened = [this](const auto& path) { recordFileOpen(path); },
@@ -910,10 +911,10 @@ private:
           .isWindowOpen = [this] { return m_windowOpen; },
           .isQuitting = [this] { return m_quitting; },
           .selectedPathsOrdered = [this] { return selectedOperationPaths(); },
-          .onApplyPasteSelection =
-              [this](filemanager::TabId tabId, std::unordered_set<std::string> paths, std::filesystem::path primary) {
-                m_selection.applyPasteSelection(tabId, std::move(paths), primary);
-              },
+          .onApplyPasteSelection = [this](
+                                       filemanager::TabId tabId, std::unordered_set<std::string> paths,
+                                       const std::filesystem::path& primary
+                                   ) { m_selection.applyPasteSelection(tabId, std::move(paths), primary); },
           .onUpdateSelectionSummary = [this] { updateSelectionSummary(); },
           .onCutStateChanged =
               [this] {
@@ -951,7 +952,7 @@ private:
       m_customSearches,
       {
           .mainSurface = [this] { return m_surface.get(); },
-          .gridFocusArea = [this]() -> InputArea* { return m_grid ? m_grid->focusArea() : nullptr; },
+          .gridFocusArea = [this] -> InputArea* { return m_grid ? m_grid->focusArea() : nullptr; },
           .isWindowOpen = [this] { return m_windowOpen; },
           .applyActiveView = [this] { applyActiveView(); },
           .refreshSearchQuery = [this](std::string query) { refreshSearchQuery(std::move(query)); },
@@ -962,7 +963,7 @@ private:
           .toggleSearchOption = [this](bool filemanager::SearchOptions::* option) { toggleSearchOption(option); },
           .formatCount = [](std::size_t count) { return formatCount(count); },
           .openOptionalDependencies = [this] { openOptionalDependencies(); },
-          .activeListHeader = [this]() -> filemanager::FileListHeaderController& { return activeListHeader(); },
+          .activeListHeader = [this] -> filemanager::FileListHeaderController& { return activeListHeader(); },
       },
   };
   filemanager::TabBarController m_tabBar;

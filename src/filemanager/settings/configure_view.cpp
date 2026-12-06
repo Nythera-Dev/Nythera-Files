@@ -54,7 +54,7 @@ namespace filemanager {
             ctx.settings.hasPreferenceKey(path) || (directoryMode && ctx.settings.hasPreferenceKey(legacyMode));
         if (target.inherited && !changed) {
           if (!subtitle.empty())
-            subtitle += " ";
+            subtitle += ' ';
           subtitle += "Inherits the applicable default.";
         }
         addPreferenceRow(
@@ -155,7 +155,7 @@ namespace filemanager {
         const auto commit = [edit = target.editWidths, column](int value) {
           edit([=](ViewColumns& widths) { widths[column] = static_cast<float>(value); });
         };
-        slider->setOnDragEnd([slider, commit, last = slider->value()]() mutable {
+        slider->setOnDragEnd([slider, commit, last = slider->value()] mutable {
           const auto value = slider->value();
           if (value != last) {
             last = value;

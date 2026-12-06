@@ -49,7 +49,9 @@ namespace filemanager::archive_backend {
       const auto suffix = directory ? std::string{} : target.extension().native();
       for (std::uint64_t number = 1;; ++number) {
         const auto label = number == 1 ? " (copy)" : " (copy " + std::to_string(number) + ")";
-        auto candidate = target.parent_path() / (stem + label + suffix);
+        auto name = stem;
+        name.append(label).append(suffix);
+        auto candidate = target.parent_path() / name;
         if (!existingEntry(candidate))
           return candidate;
       }
@@ -130,11 +132,11 @@ namespace filemanager::archive_backend {
           } else if (backup) {
             message += " Previous destination remains at " + backup->backupPath.native();
           }
-          throwFileError(FileErrorKind::Other, std::move(message));
+          throwFileError(FileErrorKind::Other, message);
         }
         if (backup
             && !fs_compat::removeOrReportBackup(*backup, "Could not remove archive replacement backup: ", message))
-          throwFileError(FileErrorKind::Other, std::move(message));
+          throwFileError(FileErrorKind::Other, message);
       }
 
     private:
@@ -174,7 +176,7 @@ namespace filemanager::archive_backend {
         const std::unique_ptr<GError, decltype(&g_error_free)> ownedError(error, g_error_free);
         if (!ok) {
           m_result.mutated |= backup.has_value() || !message.empty();
-          throwFileError(FileErrorKind::Other, message.empty() && error ? error->message : std::move(message));
+          throwFileError(FileErrorKind::Other, message.empty() && error ? error->message : message);
         }
         return std::move(*backup);
       }
@@ -323,10 +325,10 @@ namespace filemanager::archive_backend {
           const auto folder = wrapper.path / name;
           if (::mkdir(folder.c_str(), 0777) != 0)
             systemError("Could not create the containing archive folder");
-          const auto mode = fs::status(folder).permissions();
+          const auto permissions = fs::status(folder).permissions();
           fs::remove(folder);
           fs::rename(stage.path, folder);
-          if (::chmod(folder.c_str(), static_cast<mode_t>(mode)) != 0)
+          if (::chmod(folder.c_str(), static_cast<mode_t>(permissions)) != 0)
             systemError("Could not finish the containing archive folder");
           publisher.item(folder, target, name, false);
           if (!wrapper.cleanup())

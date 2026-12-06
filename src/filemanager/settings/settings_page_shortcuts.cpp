@@ -135,7 +135,7 @@ namespace filemanager {
            .extensions = {"toml"},
            .defaultFilename = "nythera-files-shortcuts.toml",
            .title = "Export Shortcuts"},
-          [status, &settings](auto path) {
+          [status, &settings](const auto& path) {
             std::string error;
             const bool ok = settings.exportShortcuts(path, error);
             status(ok ? "Shortcuts exported" : std::move(error), !ok);

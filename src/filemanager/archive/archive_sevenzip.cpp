@@ -366,7 +366,7 @@ namespace filemanager::archive_backend::detail {
       checkOutput(attempt, expected, work);
       for (const auto& [name, output] : items) {
         work.check();
-        if (output.find('/') == std::string::npos)
+        if (!output.contains('/'))
           fs::rename(attempt.path / name, stage.path / output);
       }
       return;
@@ -427,7 +427,7 @@ namespace filemanager::archive_backend::detail {
     std::vector<std::string> args{"a",    "-t7z",  "-p",    "-mhe=on",
                                   "-snl", "-bso0", "-bsp0", std::string("-m0=") + helperMethod(options.method)};
     if (options.method != Method::Copy)
-      args.push_back(level == Level::Fast ? "-mx=1" : level == Level::Maximum ? "-mx=9" : "-mx=6");
+      args.emplace_back(level == Level::Fast ? "-mx=1" : level == Level::Maximum ? "-mx=9" : "-mx=6");
     std::map<std::string, bool, std::less<>> names;
     std::vector<std::pair<fs::path, struct stat>> revisions;
     const auto snapshot = [&](const fs::path& path) {
