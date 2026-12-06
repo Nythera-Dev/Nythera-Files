@@ -104,6 +104,6 @@ Keep Nythera lightweight, responsive, reliable and maintainable. Prefer proven a
 
 ## Working with project documentation
 
-- `README.md`: maintainer-owned public project introduction. Do not edit, expand, rewrite or add implementation notes to it without explicit maintainer authorisation for README changes. User-facing documentation belongs in the GitHub Wiki; internal engineering decisions belong in the appropriate existing project documentation or Knowledge Base.
+- `README.md`: maintainer-owned public project introduction. Do not edit, expand, rewrite or add implementation notes to it without explicit maintainer authorisation for README changes. User-facing documentation is maintained in the unified [NytheraDocs](https://github.com/Nythera-Dev/NytheraDocs) website repository, which replaces individual project GitHub Wikis. Keep implementation details, subsystem invariants and acceptance procedures in this repository's engineering docs or the Knowledge Base.
 - `docs/FILE-MANAGER-CONFLICTS.md`, `docs/FILE-MANAGER-PLACES.md`, `docs/FILE-PROPERTIES.md`: subsystem design and behavioural invariants.
 - `../nythera-lib/README.md`: user-local NytheraLib installation and coordinated `0.1.x` rebuild discipline.
