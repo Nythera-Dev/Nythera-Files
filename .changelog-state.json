@@ -1,10 +1,16 @@
 {
-  "last_documented_sha": "fb6fe106b31abdd671d842260e6a943174ba88ec",
-  "last_documented_pkgver": "0.1.1.r111.gfb6fe106b31a",
+  "last_documented_sha": "75ed8f0d50cd1734693b857a250b6a6cf2082793",
+  "last_documented_pkgver": "0.1.2.r128.g75ed8f0d50cd",
   "skipped_pkgvers": [
     "0.1.0.r90.g9613ca43ba88"
   ],
   "entries": [
+    {
+      "pkgver": "0.1.2.r128.g75ed8f0d50cd",
+      "date": "2026-12-06",
+      "sha": "75ed8f0d50cd1734693b857a250b6a6cf2082793",
+      "path": "2026/0.1.2.r128.g75ed8f0d50cd.md"
+    },
     {
       "pkgver": "0.1.1.r111.gfb6fe106b31a",
       "date": "2026-12-04",
