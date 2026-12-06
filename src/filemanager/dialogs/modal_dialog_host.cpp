@@ -841,6 +841,7 @@ namespace filemanager {
     m_root->setRadius(Style::scaledRadiusMd(1.0F));
     if (compositorBorder)
       m_root->setClipChildren(true);
+    m_cornerArtwork.attach(*m_root);
     if (m_style == DialogStyle::Warning) {
       auto content = std::make_unique<Flex>();
       content->setDirection(FlexDirection::Horizontal);
@@ -1077,6 +1078,7 @@ namespace filemanager {
         m_deleteWarning->setSourceFile(renderer, kDeleteWarning, 72);
       if (m_customContent && m_customContent->onPrepareLayout)
         m_customContent->onPrepareLayout(renderer);
+      m_cornerArtwork.layout(renderer, *m_root, m_footer->y());
       if (m_resizable) {
         const float width = m_root->width();
         const float height = m_root->height();

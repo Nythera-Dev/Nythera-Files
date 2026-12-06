@@ -2,6 +2,7 @@
 
 #include "core/timer_manager.h"
 #include "filemanager/column_metadata.h"
+#include "filemanager/dialogs/dialog_corner_artwork.h"
 #include "filemanager/folder_size.h"
 #include "filemanager/property_operations.h"
 #include "filemanager/search_thumbnails.h"
@@ -265,6 +266,8 @@ private:
   std::optional<filemanager::MetadataValues> m_extendedMetadata;
   Button* m_closeButton = nullptr;
   Button* m_applyButton = nullptr;
+  filemanager::DialogCornerArtwork m_cornerArtwork;
+  Node* m_footerSeparator = nullptr;
   Label* m_footerStatus = nullptr;
   bool m_discardRequested = false;
   std::array<std::array<Checkbox*, 3>, 3> m_permissionChecks{};

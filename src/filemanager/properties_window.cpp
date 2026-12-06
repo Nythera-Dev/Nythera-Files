@@ -1926,6 +1926,7 @@ void PropertiesWindow::close(bool finishOperation) {
   m_scroll = m_outgoingScroll = nullptr;
   m_tabUnderline = nullptr;
   m_filenameLabel = nullptr;
+  m_footerSeparator = nullptr;
   m_sizeSpinner = nullptr;
   m_sizeRefreshButton = nullptr;
   m_sizeStopButton = nullptr;
@@ -2908,6 +2909,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
     m_root->setRadius(Style::scaledRadiusMd(1.0F));
     m_root->clearBorder();
     m_root->setClipChildren(true);
+    m_cornerArtwork.attach(*m_root);
 
     auto header = std::make_unique<Flex>();
     header->setDirection(FlexDirection::Vertical);
@@ -2969,7 +2971,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
     createTabScroll();
     m_root->addChild(std::move(tabViewport));
     auto footerSeparator = std::make_unique<Separator>();
-    m_root->addChild(std::move(footerSeparator));
+    m_footerSeparator = m_root->addChild(std::move(footerSeparator));
     auto footer = std::make_unique<Flex>();
     footer->setDirection(FlexDirection::Horizontal);
     footer->setJustify(FlexJustify::End);
@@ -3065,6 +3067,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
     m_root->setSize(w, h);
     m_root->layout(renderer);
     positionTabTransition();
+    m_cornerArtwork.layout(renderer, *m_root, m_footerSeparator->y());
     const std::array<LayoutRect, 8> bounds{
         {{10, 0, w - 20, 5},
          {10, h - 5, w - 20, 5},

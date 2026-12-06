@@ -660,9 +660,13 @@ public:
       modal.m_customContent = manager.m_helpDialog.makeShortcutsCustomContent();
       modal.buildDialog(540.0F);
 
-      TEST_CHECK(std::ranges::none_of(modal.m_root->children(), [](const auto& child) {
-        return dynamic_cast<const DialogBackgroundArtwork*>(child.get()) != nullptr;
-      }));
+      TEST_CHECK(
+          std::ranges::count_if(
+              modal.m_root->children(),
+              [](const auto& child) { return dynamic_cast<const DialogBackgroundArtwork*>(child.get()) != nullptr; }
+          )
+          == 2
+      );
       TEST_CHECK(modal.m_deleteWarning == nullptr);
       TEST_CHECK(modal.m_footer && dynamic_cast<const Separator*>(modal.m_footer->children().front().get()));
       TEST_CHECK(modal.m_spacer != nullptr && !modal.m_spacer->visible() && !modal.m_spacer->participatesInLayout());
@@ -775,9 +779,13 @@ public:
       modal.m_customContent = manager.m_helpDialog.makeAboutCustomContent();
       modal.buildDialog(500.0F);
 
-      TEST_CHECK(std::ranges::none_of(modal.m_root->children(), [](const auto& child) {
-        return dynamic_cast<const DialogBackgroundArtwork*>(child.get()) != nullptr;
-      }));
+      TEST_CHECK(
+          std::ranges::count_if(
+              modal.m_root->children(),
+              [](const auto& child) { return dynamic_cast<const DialogBackgroundArtwork*>(child.get()) != nullptr; }
+          )
+          == 2
+      );
       TEST_CHECK(modal.m_deleteWarning == nullptr);
       TEST_CHECK(modal.m_footer && dynamic_cast<const Separator*>(modal.m_footer->children().front().get()));
       TEST_CHECK(modal.m_cards.size() == 1);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/timer_manager.h"
+#include "filemanager/dialogs/dialog_corner_artwork.h"
 #include "filemanager/file_operation_manager.h"
 #include "render/animation/animation_manager.h"
 #include "render/scene/input_dispatcher.h"
@@ -230,6 +231,7 @@ namespace filemanager {
     Label* m_titleLabel = nullptr;
     Flex* m_spacer = nullptr;
     Flex* m_footer = nullptr;
+    DialogCornerArtwork m_cornerArtwork;
     Image* m_deleteWarning = nullptr;
     ScrollView* m_fitScroll = nullptr;
     DialogSize m_fittedSize{};
