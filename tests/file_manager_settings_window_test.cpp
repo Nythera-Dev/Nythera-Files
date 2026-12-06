@@ -553,6 +553,7 @@ public:
     };
     const auto checkEmptyState = [&] {
       TEST_CHECK(window.m_contentScroll == nullptr);
+      TEST_CHECK(window.m_sectionHeaders.empty());
       std::vector<const Label*> labels;
       collectNodes(window.m_root.get(), labels);
       const auto message = std::ranges::find_if(labels, [](const Label* label) {
@@ -598,6 +599,7 @@ public:
     TEST_CHECK(window.m_input.pointerButton(filterX, filterY, BTN_LEFT, false, 2, 2, false));
     TEST_CHECK(window.m_modifiedOnly && !window.m_input.focusedArea());
     rebuild();
+    checkEmptyState();
     TEST_CHECK(!window.m_input.focusedArea());
     toggleFilter();
     TEST_CHECK(!window.m_modifiedOnly);
@@ -614,6 +616,13 @@ public:
       return value.setRestoreTabs(!value.restoreTabs());
     }));
     rebuild();
+    std::vector<const Node*> liveNodes;
+    collectNodes(window.m_root.get(), liveNodes);
+    TEST_CHECK(!window.m_sectionHeaders.empty());
+    for (const auto& [header, hit] : window.m_sectionHeaders) {
+      TEST_CHECK(std::ranges::contains(liveNodes, header));
+      TEST_CHECK(std::ranges::contains(liveNodes, hit));
+    }
     TEST_CHECK(labelVisible("Startup"));
     TEST_CHECK(labelVisible("Restore tabs"));
     TEST_CHECK(!labelVisible("Startup location"));

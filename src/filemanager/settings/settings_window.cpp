@@ -863,8 +863,20 @@ namespace filemanager {
 
     if (m_modifiedOnly) {
       for (const auto& [card, body] : cards) {
-        if (card != nullptr && body != nullptr && body->children().empty())
-          pageBody->removeChild(card);
+        if (card == nullptr || body == nullptr || !body->children().empty())
+          continue;
+        const auto removedCard = pageBody->removeChild(card);
+        if (!removedCard)
+          continue;
+
+        // Keep the detached subtree alive while unregistering its headers.
+        std::erase_if(m_sectionHeaders, [card](const auto& section) {
+          for (const Node* node = section.first; node != nullptr; node = node->parent()) {
+            if (node == card)
+              return true;
+          }
+          return false;
+        });
       }
     }
     if (m_modifiedOnly && pageBody->children().empty()) {
