@@ -287,7 +287,7 @@ int main() {
         TEST_CHECK(!crumb.label.empty() && !crumb.path.empty());
       const bool trash = std::string(path).starts_with("trash:");
       TEST_CHECK(crumbs.front().label == (trash ? "Wastebin" : "/"));
-      if (trash && std::string(path).find("folder") == std::string::npos)
+      if (trash && !std::string(path).contains("folder"))
         TEST_CHECK(crumbs.size() == 1);
     }
     const auto nested = filemanager::fileBreadcrumbs("trash:///folder/child/");
@@ -330,8 +330,8 @@ int main() {
       const auto sepPos = cmdStr.find("'--'");
       TEST_CHECK(dirFlagPos != std::string::npos);
       TEST_CHECK(sepPos != std::string::npos && dirFlagPos < sepPos);
-      TEST_CHECK(cmdStr.find("100%%") != std::string::npos);
-      TEST_CHECK(cmdStr.find("%u") == std::string::npos);
+      TEST_CHECK(cmdStr.contains("100%%"));
+      TEST_CHECK(!cmdStr.contains("%u"));
 
       // Malformed Exec in a Desktop Action with unclosed quote must fail cleanly with GError.
       const auto badDesktop = extRoot / "bad-exec.desktop";

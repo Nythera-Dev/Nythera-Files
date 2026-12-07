@@ -105,7 +105,7 @@ namespace {
     TEST_CHECK(peak.load() == 2);
 
     {
-      std::lock_guard lock(mutex);
+      std::scoped_lock lock(mutex);
       release = true;
     }
     cv.notify_all();
@@ -149,7 +149,7 @@ namespace {
     bool releaseA = false;
     const auto releaseGuard = nythera::test::makeScopeExit([&] {
       {
-        std::lock_guard lock(mutex);
+        std::scoped_lock lock(mutex);
         releaseA = true;
       }
       cv.notify_all();
@@ -185,7 +185,7 @@ namespace {
     TEST_CHECK(!operation(manager, idC).finished);
 
     {
-      std::lock_guard lock(mutex);
+      std::scoped_lock lock(mutex);
       releaseA = true;
     }
     cv.notify_all();
@@ -249,7 +249,7 @@ namespace {
     const auto idSmall = manager.copy({smallFile.string()}, dstDir.string());
     manager.pause(idBig);
     {
-      std::lock_guard lock(mutex);
+      std::scoped_lock lock(mutex);
       releasePauseWait = true;
     }
     cv.notify_all();
@@ -300,7 +300,9 @@ namespace {
           .mime = "text/plain",
           .roles = {nythera::metadata::Role::Words},
           .priority = nythera::metadata::Priority::Prefetch}},
-        [&](const nythera::metadata::Request&, nythera::metadata::Values) { completionOrder.emplace_back("metadata"); }
+        [&](const nythera::metadata::Request&, const nythera::metadata::Values&) {
+          completionOrder.emplace_back("metadata");
+        }
     );
 
     const auto copyId = manager.copy({copySrc.string()}, copyDst.string());
@@ -358,7 +360,7 @@ namespace {
             closeClientWrite();
             if (helperThread.joinable())
               helperThread.join();
-            std::lock_guard lock(mutex);
+            std::scoped_lock lock(mutex);
             if (clientReadFd >= 0)
               ::close(clientReadFd);
             if (helperInFd >= 0)
@@ -368,7 +370,7 @@ namespace {
           }
 
           void closeClientWrite() {
-            std::lock_guard lock(mutex);
+            std::scoped_lock lock(mutex);
             if (clientWriteFd >= 0) {
               ::close(clientWriteFd);
               clientWriteFd = -1;
@@ -391,7 +393,7 @@ namespace {
         state->helperOutFd = helperToClient[1];
         ++activeHelpers;
 
-        state->helperThread = std::thread([this, state, config]() {
+        state->helperThread = std::thread([this, state, config] {
           const auto sessionRes = filemanager::runAdminHelperSession(state->helperInFd, state->helperOutFd, config);
           state->exitCode = (sessionRes.handshakeCompleted
                              && (sessionRes.reason == filemanager::AdminHelperSessionExitReason::CleanShutdown
@@ -399,7 +401,7 @@ namespace {
               ? 0
               : 1;
           {
-            std::lock_guard lock(state->mutex);
+            std::scoped_lock lock(state->mutex);
             if (state->helperOutFd >= 0) {
               ::close(state->helperOutFd);
               state->helperOutFd = -1;
@@ -494,7 +496,7 @@ namespace {
     std::atomic_bool normalEntered = false;
     const auto releaseAll = nythera::test::makeScopeExit([&] {
       {
-        std::lock_guard lock(mutex);
+        std::scoped_lock lock(mutex);
         releaseAdmin = true;
         releaseNormal = true;
       }
@@ -535,7 +537,7 @@ namespace {
       }
     });
     {
-      std::lock_guard lock(mutex);
+      std::scoped_lock lock(mutex);
       releaseAdmin = true;
     }
     cv.notify_all();
@@ -556,7 +558,7 @@ namespace {
     TEST_CHECK(!fs::exists(dst / "sub" / "e.txt"));
 
     {
-      std::lock_guard lock(mutex);
+      std::scoped_lock lock(mutex);
       releaseNormal = true;
     }
     cv.notify_all();
@@ -668,7 +670,7 @@ namespace {
     std::atomic_bool hitNormalHold = false;
     const auto releaseAll = nythera::test::makeScopeExit([&] {
       {
-        std::lock_guard lock(mutex);
+        std::scoped_lock lock(mutex);
         releaseAdminCheckpoint = true;
         releaseNormalHold = true;
       }
@@ -696,7 +698,7 @@ namespace {
     TEST_CHECK(tab.client.pingAsync([&](const auto& health) { pingAck = health.ok; }) != 0);
     await([&] { return pingAck; });
     {
-      std::lock_guard lock(mutex);
+      std::scoped_lock lock(mutex);
       releaseAdminCheckpoint = true;
     }
     cv.notify_all();
@@ -733,7 +735,7 @@ namespace {
     TEST_CHECK(!fs::exists(dstDir / "second.txt"));
 
     {
-      std::lock_guard lock(mutex);
+      std::scoped_lock lock(mutex);
       releaseNormalHold = true;
     }
     cv.notify_all();

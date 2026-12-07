@@ -113,7 +113,7 @@ namespace {
     // Deterministic ustar fixture. Two trailing blocks terminate the archive.
     std::array<char, 512> header{};
     TEST_CHECK(name.size() < 100);
-    std::copy(name.begin(), name.end(), header.begin());
+    std::ranges::copy(name, header.begin());
     std::snprintf(header.data() + 100, 8, "%07o", 0644);
     std::snprintf(header.data() + 124, 12, "%011zo", text.size());
     std::fill_n(header.data() + 148, 8, ' ');
@@ -156,7 +156,7 @@ namespace {
 
   void integration(const fs::path& root) {
     fs::create_directory(root);
-    const auto unusual = std::string("-weird\t\n") + char(0xff) + ".txt";
+    const auto unusual = std::string("-weird\t\n") + static_cast<char>(0xff) + ".txt";
     write(root / unusual, "Needle\nNeedle\n");
     write(root / "plain.txt", "needle anywhere\n");
     write(root / "binary", std::string_view("Needle\0binary", 13));
@@ -170,9 +170,9 @@ namespace {
     fs::create_symlink(root.parent_path() / "outside.txt", root / "outside-link");
     fs::create_symlink("pipe", root / "pipe-link");
     archive(root / "packed.tar", "Needle packed\n");
-    archive(root / (std::string("pack\n") + char(0xff) + ".TAR"), "Needle packed twice\n");
+    archive(root / (std::string("pack\n") + static_cast<char>(0xff) + ".TAR"), "Needle packed twice\n");
     write(root / "bad.tar", "malformed archive\n");
-    const auto modification = std::time_t(1'700'000'000);
+    const auto modification = static_cast<std::time_t>(1'700'000'000);
     const timespec dates[2]{{0, UTIME_OMIT}, {modification, 0}};
     TEST_CHECK(utimensat(AT_FDCWD, (root / unusual).c_str(), dates, 0) == 0);
 
@@ -237,7 +237,7 @@ namespace {
     fs::resize_file(root / "large.txt", 128ULL * 1024 * 1024 + 1);
     archive(root / "too-large.tar", "Needle");
     fs::resize_file(root / "too-large.tar", 128ULL * 1024 * 1024 + 1);
-    const auto unusualArchive = std::string("pack\n") + char(0xff) + ".TAR";
+    const auto unusualArchive = std::string("pack\n") + static_cast<char>(0xff) + ".TAR";
     TEST_CHECK((run({"Needle", ContentMode::Extracted}) == std::set{unusualArchive, std::string("packed.tar")}));
     TEST_CHECK(session.contentIssues().extractionFailed == 1 && !session.contentIssues().backendError);
     TEST_CHECK(

@@ -121,7 +121,7 @@ public:
     // enough: the completed entry must belong to the displayed destination.
     const auto unrelated = incoming / "unrelated";
     std::filesystem::create_directory(unrelated);
-    const auto name = "2026-11-17 22-10-26.mp4";
+    const auto* const name = "2026-11-17 22-10-26.mp4";
     std::filesystem::create_hard_link(root / name, unrelated / name);
     tab.m_selectedPaths.clear();
     tab.m_selectedPath.reset();
@@ -775,10 +775,10 @@ public:
     TEST_CHECK(tab.m_selectedPath == dstDir / "existing.txt");
     TEST_CHECK(tab.m_selectedPaths == std::unordered_set<std::string>{(dstDir / "existing.txt").string()});
     TEST_CHECK(manager.m_statusMessage == partialOp.status);
-    TEST_CHECK(manager.m_statusMessage.find("Moved copy remains at ") != std::string::npos);
-    TEST_CHECK(manager.m_statusMessage.find(partialDst.string()) != std::string::npos);
-    TEST_CHECK(manager.m_statusMessage.find("source still exists at ") != std::string::npos);
-    TEST_CHECK(manager.m_statusMessage.find(partialSrc.string()) != std::string::npos);
+    TEST_CHECK(manager.m_statusMessage.contains("Moved copy remains at "));
+    TEST_CHECK(manager.m_statusMessage.contains(partialDst.string()));
+    TEST_CHECK(manager.m_statusMessage.contains("source still exists at "));
+    TEST_CHECK(manager.m_statusMessage.contains(partialSrc.string()));
     TEST_CHECK(!tab.operationResultAfterRefresh);
 
     // 2. Partial cross-filesystem Replace move: destination commits, backup survives,
@@ -806,8 +806,8 @@ public:
     const auto& replaceOp = manager.m_operations.operations().back();
     TEST_CHECK(replaceOp.id == replaceId && !replaceOp.succeeded && replaceOp.mutated);
     TEST_CHECK(manager.m_statusMessage == replaceOp.status);
-    TEST_CHECK(manager.m_statusMessage.find("Moved copy remains at ") != std::string::npos);
-    TEST_CHECK(manager.m_statusMessage.find("previous destination backup remains at ") != std::string::npos);
+    TEST_CHECK(manager.m_statusMessage.contains("Moved copy remains at "));
+    TEST_CHECK(manager.m_statusMessage.contains("previous destination backup remains at "));
     TEST_CHECK(!tab.operationResultAfterRefresh);
 
     // 3. Non-mutating failed/cancelled move must NOT trigger an unnecessary refresh.

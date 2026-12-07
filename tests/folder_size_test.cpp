@@ -130,7 +130,7 @@ int main() {
         !hiddenResult.partial() && hiddenResult.files == 2 && hiddenResult.folders == 1 && hiddenResult.bytes == 7
     );
     const auto limited = filemanager::calculateFolderSize(request(hiddenTree), {}, {.maxEntries = 1});
-    TEST_CHECK(limited.partial() && !limited.failed && limited.reason.find("entry limit") != std::string::npos);
+    TEST_CHECK(limited.partial() && !limited.failed && limited.reason.contains("entry limit"));
     // One failure can exclude a whole subtree. NFS stale handles and permission
     // failures retain their distinct errno and relative path without real NFS I/O.
     for (const int error : {EACCES, ESTALE, EIO, ENOENT}) {
@@ -182,7 +182,7 @@ int main() {
     auto cycle = filemanager::calculateFolderSize(request(cycleTree), {}, {.openChild = [](int rootFd, const char*) {
                                                     return dup(rootFd);
                                                   }});
-    TEST_CHECK(cycle.partial() && cycle.errors == 1 && cycle.reason.find("cycle") != std::string::npos);
+    TEST_CHECK(cycle.partial() && cycle.errors == 1 && cycle.reason.contains("cycle"));
     const auto moved = fixture / "moved";
     std::filesystem::rename(root, moved);
     const auto renamed = request(moved);
@@ -266,7 +266,7 @@ int main() {
         [](gpointer data) -> gboolean {
           auto* state = static_cast<Async*>(data);
           {
-            const std::lock_guard lock(state->mutex);
+            const std::scoped_lock lock(state->mutex);
             state->idleRan = true;
           }
           state->ready.notify_one();

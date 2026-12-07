@@ -143,11 +143,11 @@ public:
           "evil\n\nFolder\r\t\xE2\x80\xAE"
           "fdp.exe | résumé 日本語 🚀"
       );
-      TEST_CHECK(sanitized.find('\n') == std::string::npos);
-      TEST_CHECK(sanitized.find('\r') == std::string::npos);
-      TEST_CHECK(sanitized.find("\\n\\nFolder\\r\\t") != std::string::npos);
-      TEST_CHECK(sanitized.find("<U+202E>") != std::string::npos);
-      TEST_CHECK(sanitized.find("résumé 日本語 🚀") != std::string::npos);
+      TEST_CHECK(!sanitized.contains('\n'));
+      TEST_CHECK(!sanitized.contains('\r'));
+      TEST_CHECK(sanitized.contains("\\n\\nFolder\\r\\t"));
+      TEST_CHECK(sanitized.contains("<U+202E>"));
+      TEST_CHECK(sanitized.contains("résumé 日本語 🚀"));
     }
 
     const auto srcDir = root / "src";
@@ -172,10 +172,10 @@ public:
       std::optional<FileManager::ConflictDialogData> captured;
       bool dialogChecksOk = true;
       manager.m_modalDialog.m_conflictController->m_conflictDialogHook =
-          [&](const FileManager::ConflictDialogData& data, bool, auto respond) {
+          [&](const FileManager::ConflictDialogData& data, bool, const auto& respond) {
             captured = data;
             // Build the actual dialog widget tree from the structured conflict data to verify no card corruption.
-            buildKeepBothDialog(manager.m_modalDialog, data, [](int, std::string) {});
+            buildKeepBothDialog(manager.m_modalDialog, data, [](int, const std::string&) {});
             dialogChecksOk = dialogChecksOk && manager.m_modalDialog.m_cards.size() == 2;
             std::vector<std::string> incomingLabels;
             std::vector<std::string> existingLabels;
@@ -188,15 +188,13 @@ public:
                 dialogChecksOk && !existingLabels.empty() && existingLabels.front() == "EXISTING DESTINATION";
             if (!incomingLabels.empty()) {
               dialogChecksOk = dialogChecksOk
-                  && incomingLabels.back().find(FileManager::sanitizeConflictDisplayText(srcFile.string()))
-                      != std::string::npos;
+                  && incomingLabels.back().contains(FileManager::sanitizeConflictDisplayText(srcFile.string()));
             }
             if (!existingLabels.empty()) {
               dialogChecksOk = dialogChecksOk
-                  && existingLabels.back().find(FileManager::sanitizeConflictDisplayText(dstFile.string()))
-                      != std::string::npos;
-              dialogChecksOk = dialogChecksOk && existingLabels.back().find('\r') == std::string::npos;
-              dialogChecksOk = dialogChecksOk && existingLabels.back().find("\n\n") == std::string::npos;
+                  && existingLabels.back().contains(FileManager::sanitizeConflictDisplayText(dstFile.string()));
+              dialogChecksOk = dialogChecksOk && !existingLabels.back().contains('\r');
+              dialogChecksOk = dialogChecksOk && !existingLabels.back().contains("\n\n");
             }
             manager.m_modalDialog.forceCloseImmediate();
 
@@ -233,7 +231,7 @@ public:
       FileManager manager(dstDir.string());
       bool namesMatched = true;
       manager.m_modalDialog.m_conflictController->m_conflictDialogHook =
-          [&](const FileManager::ConflictDialogData& data, bool, auto respond) {
+          [&](const FileManager::ConflictDialogData& data, bool, const auto& respond) {
             namesMatched =
                 namesMatched && data.incoming.path.filename().string() == data.existing.path.filename().string();
             respond(3, {}); // Skip
@@ -354,7 +352,7 @@ public:
       TEST_CHECK(captured->pathAccess == ConflictPathAccess::ExecutorOnly);
       TEST_CHECK(captured->kind == FileManager::ConflictDialogKind::File);
       TEST_CHECK(captured->existing.path == dstFile);
-      TEST_CHECK(captured->existing.metadata.find("3 bytes · Modified") != std::string::npos);
+      TEST_CHECK(captured->existing.metadata.contains("3 bytes · Modified"));
       TEST_CHECK(captured->comparisonSummary == "Incoming file is larger · Incoming item is newer");
       TEST_CHECK(iconUsesMetadataOnly);
       TEST_CHECK(suggested);
@@ -382,7 +380,7 @@ public:
       int prompts = 0;
       bool sawRemaining = true;
       manager.m_modalDialog.m_conflictController->m_conflictDialogHook = [&](const FileManager::ConflictDialogData&,
-                                                                             bool hasRemaining, auto respond) {
+                                                                             bool hasRemaining, const auto& respond) {
         ++prompts;
         sawRemaining = sawRemaining && hasRemaining;
         respond(11, {}); // Replace + Apply to All
@@ -486,19 +484,19 @@ public:
       manager.rebuildBreadcrumbs();
 
       // Status bar and symlink target are sanitized for display.
-      TEST_CHECK(statusPrimary.text().find('\n') == std::string::npos);
-      TEST_CHECK(statusPrimary.text().find('\r') == std::string::npos);
-      TEST_CHECK(statusPrimary.text().find("\\r\\n<U+2028><U+202E>fdp.exe") != std::string::npos);
-      TEST_CHECK(statusDetail.text().find('\n') == std::string::npos);
-      TEST_CHECK(statusDetail.text().find("<U+202E>") != std::string::npos);
+      TEST_CHECK(!statusPrimary.text().contains('\n'));
+      TEST_CHECK(!statusPrimary.text().contains('\r'));
+      TEST_CHECK(statusPrimary.text().contains("\\r\\n<U+2028><U+202E>fdp.exe"));
+      TEST_CHECK(!statusDetail.text().contains('\n'));
+      TEST_CHECK(statusDetail.text().contains("<U+202E>"));
 
       // Breadcrumb labels are sanitized while m_path and m_entries keep exact raw paths.
       std::vector<std::string> crumbLabels;
       collectLabels(&breadcrumbBar, crumbLabels);
       TEST_CHECK(!crumbLabels.empty());
       for (const auto& text : crumbLabels) {
-        TEST_CHECK(text.find('\n') == std::string::npos);
-        TEST_CHECK(text.find("\xE2\x80\xAE") == std::string::npos);
+        TEST_CHECK(!text.contains('\n'));
+        TEST_CHECK(!text.contains("\xE2\x80\xAE"));
       }
       TEST_CHECK(session.m_path == trickyDir);
       TEST_CHECK(session.m_entries[0].absPath == trickyFile);

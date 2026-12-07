@@ -124,7 +124,7 @@ public:
     pumpOperationsAndSession(session.m_enumerationGeneration, false);
     const auto& failClosedOp = manager.m_operations.operations().back();
     TEST_CHECK(failClosedOp.id == failClosedId && failClosedOp.finished && !failClosedOp.succeeded);
-    TEST_CHECK(failClosedOp.status.find("disabled in test isolation mode") != std::string::npos);
+    TEST_CHECK(failClosedOp.status.contains("disabled in test isolation mode"));
 
     // Install isolated WastebinBackend for subsequent operations.
     FileOperationManagerTestAccess::useIsolatedWastebinBackend(manager.m_operations);
@@ -160,7 +160,7 @@ public:
     TEST_CHECK(::chmod(roParent.c_str(), 0700) == 0);
     restoreRoParent.release();
     TEST_CHECK(!roDiag.eligibleForHomeFallback);
-    TEST_CHECK(roDiag.summary.find("permission to remove items") != std::string::npos);
+    TEST_CHECK(roDiag.summary.contains("permission to remove items"));
     g_error_free(fakeNotSupported);
   }
 };

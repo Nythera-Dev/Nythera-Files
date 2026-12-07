@@ -99,7 +99,7 @@ int main() {
     TEST_CHECK(std::ranges::find(folder.names, "folder") != folder.names.end());
     TEST_CHECK(queryFileTypeDescription(root / "folder-link") == "Folder (link to " + (root / "target").string() + ")");
     const auto fileType = queryFileTypeDescription(root / "file-link");
-    TEST_CHECK(fileType.find("link to " + (root / "target/readme.txt").string()) != std::string::npos);
+    TEST_CHECK(fileType.contains("link to " + (root / "target/readme.txt").string()));
     TEST_CHECK(!fileType.starts_with("Folder"));
     const auto broken = queryFileArtwork(root / "broken", true);
     TEST_CHECK(broken.symlink && broken.broken);

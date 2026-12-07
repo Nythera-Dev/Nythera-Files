@@ -179,7 +179,7 @@ namespace {
     TEST_CHECK(input.value().starts_with('a') && input.value().ends_with('c'));
 
     for (std::string invalid : {std::string("bad\0text", 8), std::string("bad\xFF")}) {
-      const auto before = input.value();
+      const auto& before = input.value();
       press(dispatcher, XKB_KEY_v, KeyMod::Ctrl);
       clipboard.deliver(std::move(invalid));
       TEST_CHECK(input.value() == before);
@@ -404,7 +404,7 @@ public:
     modal.m_choices = {{"OK", 1}};
     InputArea* choice = nullptr;
     modal.m_customContent.emplace();
-    modal.m_customContent->initialFocus = []() -> InputArea* { return nullptr; };
+    modal.m_customContent->initialFocus = [] -> InputArea* { return nullptr; };
     modal.m_customContent->bindChoiceButton = [&](int, Button* button) { choice = button->inputArea(); };
     modal.buildDialog(480.0F);
     TEST_CHECK(choice != nullptr && modal.m_dispatcher.focusedArea() == choice);
@@ -414,7 +414,7 @@ public:
   static void testProperties(FileManager& manager, const std::filesystem::path& file) {
     PropertiesWindow properties(
         manager.m_wayland, manager.m_renderContext, manager.m_settings, manager.m_runtimeState, manager.m_operations,
-        manager.m_pickerThumbnails, [](std::string) {}
+        manager.m_pickerThumbnails, [](const std::string&) {}
     );
     const auto key = [&](std::uint32_t sym, std::uint32_t mods = 0, bool repeat = false) {
       properties.handleKeyForRoot({.sym = sym, .modifiers = mods, .pressed = true, .repeat = repeat});

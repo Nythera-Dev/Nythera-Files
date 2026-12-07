@@ -11,6 +11,7 @@
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <csignal>
 #include <cstring>
 #include <fcntl.h>
 #include <filesystem>
@@ -21,7 +22,6 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <signal.h>
 #include <string>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -68,14 +68,12 @@ namespace {
   bool hasStagingEntries(const fs::path& dir) {
     if (!fs::exists(dir))
       return false;
-    for (const auto& entry : fs::directory_iterator(dir)) {
+    return std::ranges::any_of(fs::directory_iterator(dir), [](const auto& entry) {
       const auto name = entry.path().filename().string();
-      if (name.starts_with(".nythera-partial-")
+      return name.starts_with(".nythera-partial-")
           || name.starts_with(".nythera-restore-")
-          || name.starts_with(".nythera-trash-partial-"))
-        return true;
-    }
-    return false;
+          || name.starts_with(".nythera-trash-partial-");
+    });
   }
 
   struct WaitState {
@@ -132,7 +130,8 @@ namespace {
     std::atomic<int> totalSpawned{0};
     std::atomic<int> totalExited{0};
 
-    AdminTransportLauncher makeLauncher(AdminHelperSessionConfig config = {.helperPid = 4242, .invokingUid = 1000}) {
+    AdminTransportLauncher
+    makeLauncher(const AdminHelperSessionConfig& config = {.helperPid = 4242, .invokingUid = 1000}) {
       return [this, config](GCancellable* cancellable) -> AdminTransportLaunchResult {
         AdminTransportLaunchResult out;
         if (g_cancellable_is_cancelled(cancellable) != FALSE) {
@@ -165,7 +164,7 @@ namespace {
             closeClientWrite();
             if (helperThread.joinable())
               helperThread.join();
-            std::lock_guard lock(mutex);
+            std::scoped_lock lock(mutex);
             if (clientReadFd >= 0)
               ::close(clientReadFd);
             if (helperInFd >= 0)
@@ -175,7 +174,7 @@ namespace {
           }
 
           void closeClientWrite() {
-            std::lock_guard lock(mutex);
+            std::scoped_lock lock(mutex);
             if (clientWriteFd >= 0) {
               ::close(clientWriteFd);
               clientWriteFd = -1;
@@ -199,7 +198,7 @@ namespace {
         ++activeHelpers;
         ++totalSpawned;
 
-        state->helperThread = std::thread([this, state, config]() {
+        state->helperThread = std::thread([this, state, config] {
           const auto sessionRes = runAdminHelperSession(state->helperInFd, state->helperOutFd, config);
           state->exitCode = (sessionRes.handshakeCompleted
                              && (sessionRes.reason == AdminHelperSessionExitReason::CleanShutdown
@@ -207,7 +206,7 @@ namespace {
               ? 0
               : 1;
           {
-            std::lock_guard lock(state->mutex);
+            std::scoped_lock lock(state->mutex);
             if (state->helperOutFd >= 0) {
               ::close(state->helperOutFd);
               state->helperOutFd = -1;
@@ -254,16 +253,16 @@ namespace {
     const auto copyFailId = manager.copy({fileA.string()}, dstDir.string());
     TEST_CHECK(!waitFor(manager, copyFailId));
     const auto copyOp = findOp(manager, copyFailId);
-    TEST_CHECK(copyOp.resultDescription.find("Insufficient free space") != std::string::npos);
-    TEST_CHECK(copyOp.resultDescription.find("2.0 KiB required") != std::string::npos);
-    TEST_CHECK(copyOp.resultDescription.find("1.0 KiB available") != std::string::npos);
+    TEST_CHECK(copyOp.resultDescription.contains("Insufficient free space"));
+    TEST_CHECK(copyOp.resultDescription.contains("2.0 KiB required"));
+    TEST_CHECK(copyOp.resultDescription.contains("1.0 KiB available"));
     TEST_CHECK(!fs::exists(dstDir / "alpha.bin"));
     TEST_CHECK(!hasStagingEntries(dstDir));
 
     // 2. Duplicate rejected when available < required.
     const auto dupFailId = manager.duplicate({fileA.string()}, srcDir.string());
     TEST_CHECK(!waitFor(manager, dupFailId));
-    TEST_CHECK(findOp(manager, dupFailId).resultDescription.find("Insufficient free space") != std::string::npos);
+    TEST_CHECK(findOp(manager, dupFailId).resultDescription.contains("Insufficient free space"));
     TEST_CHECK(!fs::exists(srcDir / "alpha (copy).bin"));
     TEST_CHECK(!hasStagingEntries(srcDir));
 
@@ -277,9 +276,7 @@ namespace {
     });
     const auto moveFallbackFailId = manager.move({fileA.string()}, dstDir.string());
     TEST_CHECK(!waitFor(manager, moveFallbackFailId));
-    TEST_CHECK(
-        findOp(manager, moveFallbackFailId).resultDescription.find("Insufficient free space") != std::string::npos
-    );
+    TEST_CHECK(findOp(manager, moveFallbackFailId).resultDescription.contains("Insufficient free space"));
     TEST_CHECK(readBytes(fileA) == payloadA);
     TEST_CHECK(!fs::exists(dstDir / "alpha.bin"));
     setFileOperationRenameNoReplaceHookForTesting({});
@@ -290,8 +287,8 @@ namespace {
     const auto batchFailId = manager.copy({fileA.string(), fileB.string()}, dstDir.string());
     TEST_CHECK(!waitFor(manager, batchFailId));
     const auto batchOp = findOp(manager, batchFailId);
-    TEST_CHECK(batchOp.resultDescription.find("Insufficient free space") != std::string::npos);
-    TEST_CHECK(batchOp.resultDescription.find("4.0 KiB required") != std::string::npos);
+    TEST_CHECK(batchOp.resultDescription.contains("Insufficient free space"));
+    TEST_CHECK(batchOp.resultDescription.contains("4.0 KiB required"));
     TEST_CHECK(!fs::exists(dstDir / "alpha.bin"));
     TEST_CHECK(!fs::exists(dstDir / "beta.bin"));
     TEST_CHECK(!hasStagingEntries(dstDir));
@@ -341,7 +338,7 @@ namespace {
       });
       const auto id = manager.copy({replaceSrc.string()}, dstDir.string());
       TEST_CHECK(!waitFor(manager, id));
-      TEST_CHECK(findOp(manager, id).resultDescription.find("Insufficient free space") != std::string::npos);
+      TEST_CHECK(findOp(manager, id).resultDescription.contains("Insufficient free space"));
       TEST_CHECK(readBytes(replaceDst) == std::string(2048, 'O'));
       TEST_CHECK(!hasStagingEntries(dstDir));
     }
@@ -447,8 +444,8 @@ namespace {
       TEST_CHECK(waitFor(manager, id1));
       TEST_CHECK(!waitFor(manager, id2));
       const auto op2 = findOp(manager, id2);
-      TEST_CHECK(op2.resultDescription.find("Insufficient free space") != std::string::npos);
-      TEST_CHECK(op2.resultDescription.find("512 B available") != std::string::npos);
+      TEST_CHECK(op2.resultDescription.contains("Insufficient free space"));
+      TEST_CHECK(op2.resultDescription.contains("512 B available"));
       TEST_CHECK(readBytes(dstDir / "one.bin") == std::string(4096, '1'));
       TEST_CHECK(!fs::exists(dstDir / "two.bin"));
       TEST_CHECK(!hasStagingEntries(dstDir));
@@ -475,9 +472,9 @@ namespace {
       const auto id = manager.copy({file2.string()}, dstDir.string());
       TEST_CHECK(!waitFor(manager, id));
       const auto op = findOp(manager, id);
-      TEST_CHECK(op.resultDescription.find("Insufficient free space") != std::string::npos);
-      TEST_CHECK(op.resultDescription.find("4.0 KiB required") != std::string::npos);
-      TEST_CHECK(op.resultDescription.find("256 B available") != std::string::npos);
+      TEST_CHECK(op.resultDescription.contains("Insufficient free space"));
+      TEST_CHECK(op.resultDescription.contains("4.0 KiB required"));
+      TEST_CHECK(op.resultDescription.contains("256 B available"));
       TEST_CHECK(readBytes(existingTarget) == "keep-existing-target");
       TEST_CHECK(readBytes(file2) == std::string(4096, '2'));
       TEST_CHECK(!hasStagingEntries(dstDir));
@@ -494,7 +491,7 @@ namespace {
     const auto realAvail = fs_compat::queryAvailableBytes(dstDir);
     TEST_CHECK(realAvail.has_value());
     constexpr std::uint64_t kExtraBytes = 64ULL * 1024ULL * 1024ULL * 1024ULL;
-    const std::uint64_t maxOffT = static_cast<std::uint64_t>(std::numeric_limits<off_t>::max());
+    const auto maxOffT = static_cast<std::uint64_t>(std::numeric_limits<off_t>::max());
     const std::uint64_t requiredBytes = (*realAvail <= maxOffT - kExtraBytes) ? (*realAvail + kExtraBytes) : maxOffT;
     TEST_CHECK(requiredBytes > *realAvail);
 
@@ -518,7 +515,7 @@ namespace {
       ~SubprocessPipeState() {
         closeClientWrite();
         (void)waitForExit();
-        std::lock_guard lock(mutex);
+        std::scoped_lock lock(mutex);
         if (clientReadFd >= 0) {
           ::close(clientReadFd);
           clientReadFd = -1;
@@ -526,7 +523,7 @@ namespace {
       }
 
       void closeClientWrite() {
-        std::lock_guard lock(mutex);
+        std::scoped_lock lock(mutex);
         if (clientWriteFd >= 0) {
           ::close(clientWriteFd);
           clientWriteFd = -1;
@@ -541,7 +538,7 @@ namespace {
 
       int waitForExit() {
         closeClientWrite();
-        std::lock_guard lock(mutex);
+        std::scoped_lock lock(mutex);
         if (!waited && childPid > 0) {
           int status = 0;
           while (::waitpid(childPid, &status, 0) < 0 && errno == EINTR) {
@@ -628,11 +625,9 @@ namespace {
     const auto failId = manager.copy({sparseFile.string()}, dstDir.string(), adminCtx);
     TEST_CHECK(!waitFor(manager, failId));
     const auto failOp = findOp(manager, failId);
-    TEST_CHECK(failOp.resultDescription.find("Insufficient free space") != std::string::npos);
-    TEST_CHECK(
-        failOp.resultDescription.find(fs_compat::formatCapacityBytes(requiredBytes) + " required") != std::string::npos
-    );
-    TEST_CHECK(failOp.resultDescription.find("available") != std::string::npos);
+    TEST_CHECK(failOp.resultDescription.contains("Insufficient free space"));
+    TEST_CHECK(failOp.resultDescription.contains(fs_compat::formatCapacityBytes(requiredBytes) + " required"));
+    TEST_CHECK(failOp.resultDescription.contains("available"));
     TEST_CHECK(!fs::exists(dstDir / "oversized-sparse.bin"));
     TEST_CHECK(!hasStagingEntries(dstDir));
     TEST_CHECK(fs::exists(sparseFile));
@@ -681,9 +676,9 @@ namespace {
     const auto adminFailId = manager.copy({srcFile.string()}, dstDir.string(), adminCtx);
     TEST_CHECK(!waitFor(manager, adminFailId));
     const auto failOp = findOp(manager, adminFailId);
-    TEST_CHECK(failOp.resultDescription.find("Insufficient free space") != std::string::npos);
-    TEST_CHECK(failOp.resultDescription.find("2.0 KiB required") != std::string::npos);
-    TEST_CHECK(failOp.resultDescription.find("512 B available") != std::string::npos);
+    TEST_CHECK(failOp.resultDescription.contains("Insufficient free space"));
+    TEST_CHECK(failOp.resultDescription.contains("2.0 KiB required"));
+    TEST_CHECK(failOp.resultDescription.contains("512 B available"));
     TEST_CHECK(!fs::exists(dstDir / "protected.bin"));
 
     // 2. Admin Copy succeeds when space is sufficient.
@@ -766,7 +761,7 @@ namespace {
     const auto rFail = restoreMgr.restore({trashUri});
     TEST_CHECK(!waitFor(restoreMgr, rFail));
     const auto rFailOp = findOp(restoreMgr, rFail);
-    TEST_CHECK(rFailOp.resultDescription.find("Insufficient free space") != std::string::npos);
+    TEST_CHECK(rFailOp.resultDescription.contains("Insufficient free space"));
     TEST_CHECK(readBytes(restoreTarget) == "existing-restore-target");
     TEST_CHECK(readBytes(trashItem) == std::string(2048, 'W'));
     TEST_CHECK(!hasStagingEntries(restoreDest));
@@ -821,7 +816,7 @@ namespace {
     const auto homeId = homeMgr.trashToHomeWastebin({item1.string(), item2.string()});
     TEST_CHECK(!waitFor(homeMgr, homeId));
     const auto homeOp = findOp(homeMgr, homeId);
-    TEST_CHECK(homeOp.resultDescription.find("Insufficient free space in Home Wastebin") != std::string::npos);
+    TEST_CHECK(homeOp.resultDescription.contains("Insufficient free space in Home Wastebin"));
     TEST_CHECK(!fs::exists(item1));
     TEST_CHECK(readBytes(item2) == std::string(1024, '2'));
     TEST_CHECK(!fs::exists(isolatedXdg / "Trash" / "info" / "two.bin.trashinfo"));
@@ -880,7 +875,7 @@ namespace {
           auto* state = static_cast<MockJobView*>(userData);
           if (g_str_equal(method, "requestView")) {
             {
-              std::lock_guard lock(state->mutex);
+              std::scoped_lock lock(state->mutex);
               state->requested = true;
             }
             g_dbus_method_invocation_return_value(invocation, g_variant_new("(o)", "/JobView/1"));
@@ -902,10 +897,10 @@ namespace {
             while (g_variant_iter_loop(iter, "{&sv}", &key, &val)) {
               if (g_str_equal(key, "infoMessage") && g_variant_is_of_type(val, G_VARIANT_TYPE_STRING)) {
                 const std::string info = g_variant_get_string(val, nullptr);
-                if (info.find("Insufficient free space") != std::string::npos
-                    && info.find("2.0 KiB required") != std::string::npos
-                    && info.find("512 B available") != std::string::npos) {
-                  std::lock_guard lock(state->mutex);
+                if (info.contains("Insufficient free space")
+                    && info.contains("2.0 KiB required")
+                    && info.contains("512 B available")) {
+                  std::scoped_lock lock(state->mutex);
                   state->sawInsufficientInfo = true;
                 }
               }
@@ -918,7 +913,7 @@ namespace {
             GVariant* hints = nullptr;
             g_variant_get(params, "(u&s@a{sv})", &code, &msg, &hints);
             {
-              std::lock_guard lock(state->mutex);
+              std::scoped_lock lock(state->mutex);
               state->terminated = true;
               state->terminateStatus = code;
               state->terminateMessage = msg != nullptr ? msg : "";
@@ -965,14 +960,14 @@ namespace {
       const auto id = manager.copy({srcFile.string()}, dstDir.string());
       TEST_CHECK(!waitFor(manager, id));
       pumpUntil([&] {
-        std::lock_guard lock(mock.mutex);
+        std::scoped_lock lock(mock.mutex);
         return mock.terminated;
       });
-      std::lock_guard lock(mock.mutex);
+      std::scoped_lock lock(mock.mutex);
       TEST_CHECK(mock.requested);
       TEST_CHECK(mock.sawInsufficientInfo);
       TEST_CHECK(mock.terminateStatus == 2U);
-      TEST_CHECK(mock.terminateMessage.find("Insufficient free space") != std::string::npos);
+      TEST_CHECK(mock.terminateMessage.contains("Insufficient free space"));
     }
 
     g_bus_unown_name(mock.nameOwnerId);
@@ -1072,7 +1067,7 @@ namespace {
               g_variant_iter_free(iter);
               int id = 0;
               {
-                std::lock_guard lock(state->mutex);
+                std::scoped_lock lock(state->mutex);
                 id = ++state->requestCount;
                 state->requestTitleGlyph = glyph;
                 state->requestTitleGlyphTone = tone;
@@ -1096,20 +1091,20 @@ namespace {
               GVariant* val = nullptr;
               while (g_variant_iter_loop(iter, "{&sv}", &key, &val)) {
                 if (g_str_equal(key, "x-nythera-title-glyph") && g_variant_is_of_type(val, G_VARIANT_TYPE_STRING)) {
-                  std::lock_guard lock(state->mutex);
+                  std::scoped_lock lock(state->mutex);
                   state->updateSawTitleGlyph = true;
                   state->updateTitleGlyph = g_variant_get_string(val, nullptr);
                 } else if (
                     g_str_equal(key, "x-nythera-title-glyph-tone") && g_variant_is_of_type(val, G_VARIANT_TYPE_STRING)
                 ) {
-                  std::lock_guard lock(state->mutex);
+                  std::scoped_lock lock(state->mutex);
                   state->updateTitleGlyphTone = g_variant_get_string(val, nullptr);
                 }
               }
               g_variant_iter_free(iter);
               g_dbus_method_invocation_return_value(invocation, nullptr);
             } else if (g_str_equal(method, "terminate")) {
-              std::lock_guard lock(state->mutex);
+              std::scoped_lock lock(state->mutex);
               state->terminated = true;
               g_dbus_method_invocation_return_value(invocation, nullptr);
             }
@@ -1173,11 +1168,11 @@ namespace {
       reporter.registerJob(normalOp, true, true);
       reporter.publishJob(normalOp, true);
       pumpUntil([&] {
-        std::lock_guard lock(capture.mutex);
+        std::scoped_lock lock(capture.mutex);
         return capture.requestCount == 1;
       });
       {
-        std::lock_guard lock(capture.mutex);
+        std::scoped_lock lock(capture.mutex);
         TEST_CHECK(capture.requestTitleGlyph.empty());
         TEST_CHECK(capture.requestTitleGlyphTone.empty());
         TEST_CHECK(!capture.updateSawTitleGlyph);
@@ -1201,11 +1196,11 @@ namespace {
       reporter.registerJob(adminOp, true, true);
       reporter.publishJob(adminOp, true);
       pumpUntil([&] {
-        std::lock_guard lock(capture.mutex);
+        std::scoped_lock lock(capture.mutex);
         return capture.requestCount == 2 && capture.updateSawTitleGlyph;
       });
       {
-        std::lock_guard lock(capture.mutex);
+        std::scoped_lock lock(capture.mutex);
         TEST_CHECK(capture.requestTitleGlyph == "shield");
         TEST_CHECK(capture.requestTitleGlyphTone == "error");
         TEST_CHECK(capture.updateTitleGlyph == "shield");
@@ -1216,7 +1211,7 @@ namespace {
       adminOp.resultTitle = "Copy completed";
       reporter.finishJob(adminOp);
       pumpUntil([&] {
-        std::lock_guard lock(capture.mutex);
+        std::scoped_lock lock(capture.mutex);
         return capture.terminated;
       });
     }
@@ -1226,7 +1221,7 @@ namespace {
 int main() {
   return nythera::test::runTest([] {
     nythera::test::ScopedTestEnv env({.prefix = "nythera-free-space-test"});
-    const auto root = env.work();
+    const auto& root = env.work();
     testAdministratorModeSubprocess(root);
     testInsufficientCapacityTransfers(root);
     testConflictsMergesAndReplacementStaging(root);

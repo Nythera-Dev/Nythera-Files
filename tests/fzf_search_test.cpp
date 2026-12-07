@@ -66,7 +66,7 @@ namespace {
         "file|name",     "ordinary^name"
     };
     g_autoptr(GCancellable) cancel = g_cancellable_new();
-    const auto expect = [&](SearchMode mode, std::string_view query, std::vector<std::size_t> indices,
+    const auto expect = [&](SearchMode mode, std::string_view query, const std::vector<std::size_t>& indices,
                             bool manual = false) {
       const auto result = filterWithFzf({fzf, mode, manual}, query, names, cancel);
       TEST_CHECK(result && *result == indices);

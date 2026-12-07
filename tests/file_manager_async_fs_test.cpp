@@ -184,7 +184,7 @@ public:
               .size = 5,
           }
       );
-      TEST_CHECK(detail.text().find("STALE_TYPE") == std::string::npos);
+      TEST_CHECK(!detail.text().contains("STALE_TYPE"));
 
       // Current completion for linkB must apply.
       selectionPending[1].second(
@@ -197,8 +197,8 @@ public:
               .size = 8,
           }
       );
-      TEST_CHECK(detail.text().find("Target: " + fileB.string()) != std::string::npos);
-      TEST_CHECK(detail.text().find("(symbolic link)") != std::string::npos);
+      TEST_CHECK(detail.text().contains("Target: " + fileB.string()));
+      TEST_CHECK(detail.text().contains("(symbolic link)"));
 
       detachStatusLabels(manager);
     }
@@ -260,7 +260,7 @@ public:
       TEST_CHECK(waitFor([&] { return tab.m_selectionInfo.has_value() && tab.m_selectionInfo->path == linkB; }));
       TEST_CHECK(tab.m_selectionInfo->symlink);
       TEST_CHECK(tab.m_selectionInfo->target == fileB.string());
-      TEST_CHECK(detail.text().find("Target: " + fileB.string()) != std::string::npos);
+      TEST_CHECK(detail.text().contains("Target: " + fileB.string()));
 
       detachStatusLabels(manager);
     }
@@ -306,7 +306,7 @@ public:
         TEST_CHECK(std::filesystem::is_regular_file(isolatedConfigFile));
         std::ifstream configIn(isolatedConfigFile);
         const std::string configText((std::istreambuf_iterator<char>(configIn)), std::istreambuf_iterator<char>());
-        TEST_CHECK(configText.find(realDir.string()) != std::string::npos);
+        TEST_CHECK(configText.contains(realDir.string()));
         if (!realStateFile.empty()) {
           const StatSnapshot realStateAfter = snapshotStat(realStateFile);
           TEST_CHECK(realStateAfter.exists == realStateBefore.exists);
@@ -499,7 +499,7 @@ public:
       TEST_CHECK(*sameViaSymlink);
 
       // A declining hook must leave the worker's completion callback intact.
-      manager.m_pathCache.setResolveHook([](const auto&, auto) { return false; });
+      manager.m_pathCache.setResolveHook([](const auto&, const auto&) { return false; });
       std::optional<bool> diffDirs;
       manager.m_pathCache.compareDirectoriesAsync(linkTarget, otherTarget, [&](bool eq) { diffDirs = eq; });
       TEST_CHECK(waitFor([&] { return diffDirs.has_value(); }));

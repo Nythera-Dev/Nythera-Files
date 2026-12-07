@@ -71,6 +71,7 @@ namespace {
 
   std::vector<int> order(const std::vector<ContextMenuControlEntry>& entries) {
     std::vector<int> ids;
+    ids.reserve(entries.size());
     for (const auto& entry : entries)
       ids.push_back(entry.separator ? -1 : entry.id);
     return ids;

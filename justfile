@@ -164,7 +164,8 @@ _clang_tidy m=mode *args: (_validate-mode m)
     set -euo pipefail
     meson compile -C "build-{{m}}" generated-headers
     src_root="$(realpath src)"
-    run-clang-tidy -quiet -use-color -p "build-{{m}}" -j "$(nproc)" -header-filter='\.\./src/.*' {{args}} "^${src_root}/.*"
+    tests_root="$(realpath tests)"
+    run-clang-tidy -quiet -use-color -p "build-{{m}}" -j "$(nproc)" -header-filter='\.\./(src|tests)/.*' {{args}} "^(${src_root}|${tests_root})/.*"
 
 lint m=mode: (_ensure-configured m)
     just _clang_tidy {{m}} '-warnings-as-errors=*'

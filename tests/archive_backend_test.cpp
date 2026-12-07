@@ -197,7 +197,7 @@ namespace {
   void testGzip(const fs::path& root) {
     const auto out = root / "gzip-out";
     fs::create_directory(out);
-    for (const auto name : {"empty", "example.LOG", "concat"}) {
+    for (const auto* const name : {"empty", "example.LOG", "concat"}) {
       const auto source = root / name;
       const auto archive = root / (std::string(name) + ".gz");
       const std::string data = name == std::string_view("empty") ? "" : std::string(65536, 'g');
@@ -239,7 +239,7 @@ namespace {
     TEST_CHECK(!backend::extract(root / "wrong.gz", out).ok);
     write(root / "wrong.tar.gz", read(root / "roundtrip.tar"));
     TEST_CHECK(!backend::extract(root / "wrong.tar.gz", out).ok);
-    for (const auto suffix : {".xz", ".bz2", ".zst"}) {
+    for (const auto* const suffix : {".xz", ".bz2", ".zst"}) {
       auto corrupted = read(root / ("roundtrip.tar" + std::string(suffix)));
       corrupted.resize(corrupted.size() - 4);
       const auto archive = root / ("truncated.tar" + std::string(suffix));
@@ -371,7 +371,7 @@ namespace {
       const auto result = backend::extract(archive, out, nullptr, callbacks);
       ok(result);
       TEST_CHECK(conflicts == 1);
-      const auto publishedName = action == engine::ConflictAction::Rename ? "renamed" : "original";
+      const auto* const publishedName = action == engine::ConflictAction::Rename ? "renamed" : "original";
       if (action == engine::ConflictAction::Skip) {
         TEST_CHECK(result.skippedEntries.size() == 1 && read(out / "original") == "existing");
       } else {
@@ -642,7 +642,7 @@ namespace {
   }
 
   void testSinglePass(const fs::path& root) {
-    for (const auto suffix : {".tar.gz", ".tar.xz", ".tar.zst"}) {
+    for (const auto* const suffix : {".tar.gz", ".tar.xz", ".tar.zst"}) {
       const auto archive = root / ("roundtrip" + std::string(suffix));
       const auto out = root / ("one-pass" + std::string(suffix));
       fs::create_directory(out);

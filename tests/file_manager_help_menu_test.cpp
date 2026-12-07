@@ -268,7 +268,9 @@ public:
     StubRenderer renderer;
     modal.m_initialLayoutRendererForTest = &renderer;
     std::pair<std::uint32_t, std::uint32_t> dialogSize;
-    modal.m_presentToplevelForTest = [&](ToplevelSurface&, ToplevelSurface*, auto size) { dialogSize = size; };
+    modal.m_presentToplevelForTest = [&](ToplevelSurface&, ToplevelSurface*, auto size) {
+      dialogSize = std::move(size);
+    };
     manager.showCompressDialog({zip.native(), tgz.native()}, "Archive", false);
     TEST_CHECK(modal.m_root != nullptr);
     modal.prepareInitialLayout();
@@ -289,7 +291,7 @@ public:
         if (containsText(texts, name))
           return button;
       }
-      for (auto& child : node.children())
+      for (const auto& child : node.children())
         if (auto* button = walk(walk, *child, name))
           return button;
       return nullptr;
@@ -298,7 +300,7 @@ public:
     const auto findSelect = [&](const auto& walk, Node& node) -> void {
       if (auto* select = dynamic_cast<Select*>(&node))
         selectors.push_back(select);
-      for (auto& child : node.children())
+      for (const auto& child : node.children())
         walk(walk, *child);
     };
     findSelect(findSelect, *modal.m_root);
@@ -337,7 +339,7 @@ public:
       area->dispatchPress(5, 5, BTN_LEFT, false);
     };
     const auto options = [&](Select& select) {
-      for (auto& child : select.children())
+      for (const auto& child : select.children())
         if (auto* area = dynamic_cast<InputArea*>(child.get()))
           click(area);
       TEST_CHECK(dropdown.isSelectDropdownOpen());
@@ -766,10 +768,10 @@ public:
         std::ostringstream buffer;
         buffer << licenceFile.rdbuf();
         const std::string licenceContents = buffer.str();
-        TEST_CHECK(licenceContents.find("MIT License") != std::string::npos);
-        TEST_CHECK(licenceContents.find("Copyright (c) 2026 Kangy") != std::string::npos);
-        TEST_CHECK(licenceContents.find("Copyright (c) 2026 noctalia-dev") != std::string::npos);
-        TEST_CHECK(licenceContents.find("Tabler Icons") != std::string::npos);
+        TEST_CHECK(licenceContents.contains("MIT License"));
+        TEST_CHECK(licenceContents.contains("Copyright (c) 2026 Kangy"));
+        TEST_CHECK(licenceContents.contains("Copyright (c) 2026 noctalia-dev"));
+        TEST_CHECK(licenceContents.contains("Tabler Icons"));
       }
 
       auto& modal = manager.m_modalDialog;

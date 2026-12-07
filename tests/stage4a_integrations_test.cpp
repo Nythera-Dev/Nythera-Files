@@ -63,7 +63,10 @@ namespace {
     }
   }
 
-  void addDesktop(const fs::path& dir, std::string id, std::string name, std::string command, std::string extra) {
+  void addDesktop(
+      const fs::path& dir, const std::string& id, const std::string& name, const std::string& command,
+      const std::string& extra
+  ) {
     write(dir / id, "[Desktop Entry]\nType=Application\nName=" + name + "\nExec=" + command + "\n" + extra);
   }
 

@@ -66,8 +66,8 @@ namespace nythera::test {
 
   [[nodiscard]] inline std::string uniqueToken(std::string_view prefix) {
     std::random_device rd;
-    const std::uint64_t high = static_cast<std::uint64_t>(rd());
-    const std::uint64_t low = static_cast<std::uint64_t>(rd());
+    const auto high = static_cast<std::uint64_t>(rd());
+    const auto low = static_cast<std::uint64_t>(rd());
     const std::uint64_t entropy = (high << 32U) ^ low;
     return std::format("{}-{}-{:016x}", prefix, static_cast<unsigned long>(::getpid()), entropy);
   }
@@ -178,11 +178,7 @@ namespace nythera::test {
     }
 
     [[nodiscard]] inline bool isValidSingleComponent(std::string_view name) noexcept {
-      return !name.empty()
-          && name != "."
-          && name != ".."
-          && name.find('/') == std::string_view::npos
-          && name.find('\0') == std::string_view::npos;
+      return !name.empty() && name != "." && name != ".." && !name.contains('/') && !name.contains('\0');
     }
 
   } // namespace detail
@@ -316,7 +312,7 @@ namespace nythera::test {
         const char* busAddress = std::getenv("DBUS_SESSION_BUS_ADDRESS");
         TEST_CHECK(busAddress != nullptr && *busAddress != '\0');
         const auto liveUserBus = "/run/user/" + std::to_string(static_cast<unsigned long>(::geteuid())) + "/bus";
-        TEST_CHECK(std::string_view(busAddress).find(liveUserBus) == std::string_view::npos);
+        TEST_CHECK(!std::string_view(busAddress).contains(liveUserBus));
       }
     }
 

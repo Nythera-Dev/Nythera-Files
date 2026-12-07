@@ -296,7 +296,7 @@ namespace {
     }
     TEST_CHECK(!waitFor(manager, manager.copy({from.string()}, (from / "nested").string())));
     const auto invalidCopy = std::ranges::find_if(manager.operations(), [](const auto& operation) {
-      return operation.finished && !operation.succeeded && operation.status.find("into itself") != std::string::npos;
+      return operation.finished && !operation.succeeded && operation.status.contains("into itself");
     });
     TEST_CHECK(invalidCopy != manager.operations().end());
     TEST_CHECK(invalidCopy->resultTitle == "Copy failed");
@@ -664,7 +664,7 @@ namespace {
       TEST_CHECK(!waitFor(verified, id));
       const auto& failure = verified.operations().back();
       TEST_CHECK(failure.resultTitle == "Transfer completed with errors");
-      TEST_CHECK(failure.resultDescription.find("Checksum mismatch") != std::string::npos);
+      TEST_CHECK(failure.resultDescription.contains("Checksum mismatch"));
       TEST_CHECK(failure.failedTransfers.size() == 1 && failure.failedTransfers.front().source == bad);
       const auto goodRevision = filemanager::file_operation_engine::revision(retryTo / "good");
       TEST_CHECK(goodRevision && !std::filesystem::exists(retryTo / "bad"));
@@ -672,7 +672,7 @@ namespace {
       TEST_CHECK(waitFor(verified, retryId));
       const auto& completed = verified.operations().back();
       TEST_CHECK(completed.requestedItemCount == 1 && completed.resultTitle == "Transfer complete");
-      TEST_CHECK(completed.resultDescription.find("\nChecksums verified (1/1)") != std::string::npos);
+      TEST_CHECK(completed.resultDescription.contains("\nChecksums verified (1/1)"));
       TEST_CHECK(read(retryTo / "bad") == "original");
       TEST_CHECK(filemanager::file_operation_engine::revision(retryTo / "good") == goodRevision);
     }
@@ -1364,10 +1364,7 @@ namespace {
       TEST_CHECK(!waitFor(raceManager, raceManager.copy({swappedSource.string()}, raceTo.string())));
       TEST_CHECK(read(swappedTarget) == "unapproved replacement inode");
       TEST_CHECK(read(heldApproved) == "approved target");
-      TEST_CHECK(
-          raceManager.operations().back().resultDescription.find("changed before it could be replaced")
-          != std::string::npos
-      );
+      TEST_CHECK(raceManager.operations().back().resultDescription.contains("changed before it could be replaced"));
 
       // 3. Replace Rename where the destination inode is swapped during conflict
       // resolution must refuse to clobber the new destination and leave source intact.
@@ -1470,10 +1467,7 @@ namespace {
       TEST_CHECK(read(postCopyTarget) == "unapproved mid-backup file");
       TEST_CHECK(read(postCopySource) == "incoming copy payload");
       TEST_CHECK(read(heldPostCopy) == "approved original");
-      TEST_CHECK(
-          raceManager.operations().back().resultDescription.find("changed before it could be replaced")
-          != std::string::npos
-      );
+      TEST_CHECK(raceManager.operations().back().resultDescription.contains("changed before it could be replaced"));
       for (const auto& entry : std::filesystem::directory_iterator(raceTo)) {
         const auto fname = entry.path().filename().string();
         TEST_CHECK(!fname.starts_with(".nythera-backup-") && !fname.starts_with(".nythera-partial-"));
@@ -1546,8 +1540,8 @@ namespace {
       TEST_CHECK(!survivingBackup.empty());
       TEST_CHECK(read(survivingBackup) == "unapproved-1");
       const auto& collideDesc = raceManager.operations().back().resultDescription;
-      TEST_CHECK(collideDesc.find("previous destination remains at ") != std::string::npos);
-      TEST_CHECK(collideDesc.find(survivingBackup.filename().string()) != std::string::npos);
+      TEST_CHECK(collideDesc.contains("previous destination remains at "));
+      TEST_CHECK(collideDesc.contains(survivingBackup.filename().string()));
       std::filesystem::remove(survivingBackup);
 
       // 9. Mid-finalisation destination appearance during Replace: after the
@@ -1581,8 +1575,8 @@ namespace {
       TEST_CHECK(!approvedBackup.empty());
       TEST_CHECK(read(approvedBackup) == "approved backup content");
       const auto& appearDesc = raceManager.operations().back().resultDescription;
-      TEST_CHECK(appearDesc.find("previous destination remains at ") != std::string::npos);
-      TEST_CHECK(appearDesc.find(approvedBackup.filename().string()) != std::string::npos);
+      TEST_CHECK(appearDesc.contains("previous destination remains at "));
+      TEST_CHECK(appearDesc.contains(approvedBackup.filename().string()));
       std::filesystem::remove(approvedBackup);
 
       // 10. Filesystems lacking RENAME_NOREPLACE: Copy, Move, and Rename must
@@ -1669,8 +1663,7 @@ namespace {
       std::filesystem::remove(noReplaceDir / "nr-copy-source.txt");
       TEST_CHECK(!waitFor(raceManager, raceManager.copy({nrCopySource.string()}, noReplaceDir.string())));
       TEST_CHECK(
-          raceManager.operations().back().resultDescription.find("does not support atomic non-overwriting moves")
-          != std::string::npos
+          raceManager.operations().back().resultDescription.contains("does not support atomic non-overwriting moves")
       );
       TEST_CHECK(!std::filesystem::exists(noReplaceDir / "nr-copy-source.txt"));
 
@@ -1850,7 +1843,7 @@ namespace {
           auto transient = std::make_unique<FileOperationManager>();
           transient->setConflictResolver([&](const std::string&, const std::string&, bool, const auto&,
                                              GCancellable* cancellable) {
-            std::lock_guard lock(localConflictMutex);
+            std::scoped_lock lock(localConflictMutex);
             blockedInResolver.store(true, std::memory_order_release);
             while (!g_cancellable_is_cancelled(cancellable))
               std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -1876,7 +1869,7 @@ namespace {
           std::atomic_bool blockedInBackend{false};
           FileOperationManager::WastebinBackend backend{
               .originalPath = [&](const std::string&, GCancellable* cancellable, std::string& out, std::string&) {
-                std::lock_guard lock(localBackendMutex);
+                std::scoped_lock lock(localBackendMutex);
                 blockedInBackend.store(true, std::memory_order_release);
                 while (!g_cancellable_is_cancelled(cancellable))
                   std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -2119,10 +2112,7 @@ namespace {
       TEST_CHECK(read(moveSwapSrc) == "incoming swapped move");
       TEST_CHECK(read(moveSwapDst) == "unapproved concurrent item");
       TEST_CHECK(read(heldMoveSwap) == "approved replace target");
-      TEST_CHECK(
-          sameFsManager.operations().back().resultDescription.find("changed before it could be replaced")
-          != std::string::npos
-      );
+      TEST_CHECK(sameFsManager.operations().back().resultDescription.contains("changed before it could be replaced"));
       for (const auto& entry : std::filesystem::directory_iterator(sameDstDir))
         TEST_CHECK(!entry.path().filename().string().starts_with(".nythera-backup-"));
 
@@ -2151,10 +2141,7 @@ namespace {
         }
       }
       TEST_CHECK(!survivingMoveBackup.empty() && read(survivingMoveBackup) == "approved move backup");
-      TEST_CHECK(
-          sameFsManager.operations().back().resultDescription.find(survivingMoveBackup.filename().string())
-          != std::string::npos
-      );
+      TEST_CHECK(sameFsManager.operations().back().resultDescription.contains(survivingMoveBackup.filename().string()));
       std::filesystem::remove(survivingMoveBackup);
       sameFsManager.setConflictResolver({});
 
@@ -2296,7 +2283,7 @@ namespace {
         FileOperationManager preCancelMgr;
         const auto releasePreCancelGuard = nythera::test::makeScopeExit([&] {
           {
-            std::lock_guard lock(preCancelMutex);
+            std::scoped_lock lock(preCancelMutex);
             releasePreCancel = true;
           }
           preCancelCv.notify_all();
@@ -2325,7 +2312,7 @@ namespace {
         }
         preCancelMgr.cancel(preCancelId);
         {
-          std::lock_guard lock(preCancelMutex);
+          std::scoped_lock lock(preCancelMutex);
           releasePreCancel = true;
         }
         preCancelCv.notify_all();
@@ -2356,7 +2343,7 @@ namespace {
         FileOperationManager postCancelMgr;
         const auto releasePostCancelGuard = nythera::test::makeScopeExit([&] {
           {
-            std::lock_guard lock(postCancelMutex);
+            std::scoped_lock lock(postCancelMutex);
             releasePostCancel = true;
           }
           postCancelCv.notify_all();
@@ -2392,7 +2379,7 @@ namespace {
         }
         postCancelMgr.cancel(postCancelId);
         {
-          std::lock_guard lock(postCancelMutex);
+          std::scoped_lock lock(postCancelMutex);
           releasePostCancel = true;
         }
         postCancelCv.notify_all();
@@ -2402,13 +2389,11 @@ namespace {
         TEST_CHECK(postCancelOp.cancelled && !postCancelOp.succeeded && postCancelOp.undoUnavailable);
         TEST_CHECK(read(postCancelSrc) == "survive both on late cancel");
         TEST_CHECK(read(postCancelDst) == "survive both on late cancel");
-        TEST_CHECK(postCancelOp.resultDescription.find("Moved copy remains at ") != std::string::npos);
-        TEST_CHECK(postCancelOp.resultDescription.find(postCancelDst.string()) != std::string::npos);
-        TEST_CHECK(postCancelOp.resultDescription.find("source still exists at ") != std::string::npos);
-        TEST_CHECK(postCancelOp.resultDescription.find(postCancelSrc.string()) != std::string::npos);
-        TEST_CHECK(
-            postCancelOp.resultDescription.find("cancelled before source cleanup finished") != std::string::npos
-        );
+        TEST_CHECK(postCancelOp.resultDescription.contains("Moved copy remains at "));
+        TEST_CHECK(postCancelOp.resultDescription.contains(postCancelDst.string()));
+        TEST_CHECK(postCancelOp.resultDescription.contains("source still exists at "));
+        TEST_CHECK(postCancelOp.resultDescription.contains(postCancelSrc.string()));
+        TEST_CHECK(postCancelOp.resultDescription.contains("cancelled before source cleanup finished"));
         TEST_CHECK(postCancelOp.status.find(postCancelOp.resultDescription) == 0);
       }
 
@@ -2440,12 +2425,10 @@ namespace {
         TEST_CHECK(!lockedFailOp.succeeded && !lockedFailOp.cancelled && lockedFailOp.undoUnavailable);
         TEST_CHECK(read(crossSimDst / "unremovable-tree" / "locked" / "keep.txt") == "cannot unlink source child");
         TEST_CHECK(read(lockedChildDir / "keep.txt") == "cannot unlink source child");
-        TEST_CHECK(lockedFailOp.resultDescription.find("Moved copy remains at ") != std::string::npos);
-        TEST_CHECK(
-            lockedFailOp.resultDescription.find((crossSimDst / "unremovable-tree").string()) != std::string::npos
-        );
-        TEST_CHECK(lockedFailOp.resultDescription.find("source still exists at ") != std::string::npos);
-        TEST_CHECK(lockedFailOp.resultDescription.find(lockedRootSrc.string()) != std::string::npos);
+        TEST_CHECK(lockedFailOp.resultDescription.contains("Moved copy remains at "));
+        TEST_CHECK(lockedFailOp.resultDescription.contains((crossSimDst / "unremovable-tree").string()));
+        TEST_CHECK(lockedFailOp.resultDescription.contains("source still exists at "));
+        TEST_CHECK(lockedFailOp.resultDescription.contains(lockedRootSrc.string()));
         TEST_CHECK(lockedFailOp.status.find(lockedFailOp.resultDescription) == 0);
         TEST_CHECK(chmod(lockedChildDir.c_str(), 0700) == 0);
         TEST_CHECK(chmod((crossSimDst / "unremovable-tree" / "locked").c_str(), 0700) == 0);
@@ -2475,14 +2458,13 @@ namespace {
           }
         }
         TEST_CHECK(!preservedBackup.empty() && read(preservedBackup) == "previous target backup");
-        TEST_CHECK(replaceLockedOp.resultDescription.find("Moved copy remains at ") != std::string::npos);
-        TEST_CHECK(replaceLockedOp.resultDescription.find(replaceLockedDst.string()) != std::string::npos);
-        TEST_CHECK(replaceLockedOp.resultDescription.find("source still exists at ") != std::string::npos);
-        TEST_CHECK(replaceLockedOp.resultDescription.find(replaceLockedSrc.string()) != std::string::npos);
-        TEST_CHECK(
-            replaceLockedOp.resultDescription.find("previous destination backup remains at " + preservedBackup.string())
-            != std::string::npos
-        );
+        TEST_CHECK(replaceLockedOp.resultDescription.contains("Moved copy remains at "));
+        TEST_CHECK(replaceLockedOp.resultDescription.contains(replaceLockedDst.string()));
+        TEST_CHECK(replaceLockedOp.resultDescription.contains("source still exists at "));
+        TEST_CHECK(replaceLockedOp.resultDescription.contains(replaceLockedSrc.string()));
+        TEST_CHECK(replaceLockedOp.resultDescription.contains(
+            "previous destination backup remains at " + preservedBackup.string()
+        ));
         TEST_CHECK(replaceLockedOp.status.find(replaceLockedOp.resultDescription) == 0);
         TEST_CHECK(chmod(lockedParent.c_str(), 0700) == 0);
         std::filesystem::remove(preservedBackup);
@@ -2533,10 +2515,10 @@ namespace {
         TEST_CHECK(faultFileOp.completedEntries.empty());
         TEST_CHECK(read(faultFileDst) == "injected cross-fs payload");
         TEST_CHECK(read(faultFileSrc) == "injected cross-fs payload");
-        TEST_CHECK(faultFileOp.resultDescription.find("Moved copy remains at ") != std::string::npos);
-        TEST_CHECK(faultFileOp.resultDescription.find(faultFileDst.string()) != std::string::npos);
-        TEST_CHECK(faultFileOp.resultDescription.find("source still exists at ") != std::string::npos);
-        TEST_CHECK(faultFileOp.resultDescription.find(faultFileSrc.string()) != std::string::npos);
+        TEST_CHECK(faultFileOp.resultDescription.contains("Moved copy remains at "));
+        TEST_CHECK(faultFileOp.resultDescription.contains(faultFileDst.string()));
+        TEST_CHECK(faultFileOp.resultDescription.contains("source still exists at "));
+        TEST_CHECK(faultFileOp.resultDescription.contains(faultFileSrc.string()));
         TEST_CHECK(faultFileOp.status.find(faultFileOp.resultDescription) == 0);
 
         // 6b. Cross-filesystem directory move: destination succeeds, nested source deletion fails with EACCES.
@@ -2553,10 +2535,10 @@ namespace {
         TEST_CHECK(!faultDirOp.succeeded && !faultDirOp.cancelled && faultDirOp.mutated && faultDirOp.undoUnavailable);
         TEST_CHECK(read(faultDirDst / "sub" / "stuck.txt") == "stuck nested source");
         TEST_CHECK(read(faultDirSrc / "sub" / "stuck.txt") == "stuck nested source");
-        TEST_CHECK(faultDirOp.resultDescription.find("Moved copy remains at ") != std::string::npos);
-        TEST_CHECK(faultDirOp.resultDescription.find(faultDirDst.string()) != std::string::npos);
-        TEST_CHECK(faultDirOp.resultDescription.find("source still exists at ") != std::string::npos);
-        TEST_CHECK(faultDirOp.resultDescription.find(faultDirSrc.string()) != std::string::npos);
+        TEST_CHECK(faultDirOp.resultDescription.contains("Moved copy remains at "));
+        TEST_CHECK(faultDirOp.resultDescription.contains(faultDirDst.string()));
+        TEST_CHECK(faultDirOp.resultDescription.contains("source still exists at "));
+        TEST_CHECK(faultDirOp.resultDescription.contains(faultDirSrc.string()));
 
         // 6c. Cross-filesystem Replace move: destination succeeds, backup preserved, source unlink fails with EIO.
         const auto faultReplaceSrc = faultSrc / "injected-replace.txt";
@@ -2589,13 +2571,12 @@ namespace {
           }
         }
         TEST_CHECK(!faultBackup.empty() && read(faultBackup) == "injected original backup");
-        TEST_CHECK(faultReplaceOp.resultDescription.find("Moved copy remains at ") != std::string::npos);
-        TEST_CHECK(faultReplaceOp.resultDescription.find(faultReplaceDst.string()) != std::string::npos);
-        TEST_CHECK(faultReplaceOp.resultDescription.find("source still exists at ") != std::string::npos);
-        TEST_CHECK(faultReplaceOp.resultDescription.find(faultReplaceSrc.string()) != std::string::npos);
+        TEST_CHECK(faultReplaceOp.resultDescription.contains("Moved copy remains at "));
+        TEST_CHECK(faultReplaceOp.resultDescription.contains(faultReplaceDst.string()));
+        TEST_CHECK(faultReplaceOp.resultDescription.contains("source still exists at "));
+        TEST_CHECK(faultReplaceOp.resultDescription.contains(faultReplaceSrc.string()));
         TEST_CHECK(
-            faultReplaceOp.resultDescription.find("previous destination backup remains at " + faultBackup.string())
-            != std::string::npos
+            faultReplaceOp.resultDescription.contains("previous destination backup remains at " + faultBackup.string())
         );
         std::filesystem::remove(faultBackup);
 
@@ -2623,10 +2604,10 @@ namespace {
         TEST_CHECK(read(mergeFailDst / "moved-child.txt") == "merged child payload");
         TEST_CHECK(read(mergeFailDst / "existing-child.txt") == "preserved destination child");
         TEST_CHECK(std::filesystem::is_directory(mergeFailSrc) && std::filesystem::is_empty(mergeFailSrc));
-        TEST_CHECK(mergeFailOp.resultDescription.find("Merged items remain at ") != std::string::npos);
-        TEST_CHECK(mergeFailOp.resultDescription.find(mergeFailDst.string()) != std::string::npos);
-        TEST_CHECK(mergeFailOp.resultDescription.find("source directory still exists at ") != std::string::npos);
-        TEST_CHECK(mergeFailOp.resultDescription.find(mergeFailSrc.string()) != std::string::npos);
+        TEST_CHECK(mergeFailOp.resultDescription.contains("Merged items remain at "));
+        TEST_CHECK(mergeFailOp.resultDescription.contains(mergeFailDst.string()));
+        TEST_CHECK(mergeFailOp.resultDescription.contains("source directory still exists at "));
+        TEST_CHECK(mergeFailOp.resultDescription.contains(mergeFailSrc.string()));
         TEST_CHECK(mergeFailOp.status.find(mergeFailOp.resultDescription) == 0);
 
         // 6e. Non-mutating failed/cancelled move reports mutated == false.
@@ -2962,8 +2943,8 @@ namespace {
       const auto homeTrashInfo = isolatedXdgData / "Trash" / "info" / "Borderless Test Item.exe.trashinfo";
       TEST_CHECK(read(homeTrashFiles) == "NFS-WASTEBIN-FALLBACK-PAYLOAD");
       TEST_CHECK(std::filesystem::is_regular_file(homeTrashInfo));
-      TEST_CHECK(read(homeTrashInfo).find("Path=") != std::string::npos);
-      TEST_CHECK(read(homeTrashInfo).find("Borderless%20Test%20Item.exe") != std::string::npos);
+      TEST_CHECK(read(homeTrashInfo).contains("Path="));
+      TEST_CHECK(read(homeTrashInfo).contains("Borderless%20Test%20Item.exe"));
 
       // Restore from isolated Home Wastebin back onto NFS primary (/mnt/Gogeta).
       char* homeTrashFileUriRaw = g_filename_to_uri(homeTrashFiles.c_str(), nullptr, nullptr);

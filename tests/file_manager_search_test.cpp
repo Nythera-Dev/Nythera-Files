@@ -212,7 +212,7 @@ namespace {
         root, false,
         [token, &called](const auto&, auto, const auto&, GCancellable*)
             -> filemanager::RecursiveFileDiscovery::Publish { return [&called] { called = true; }; },
-        [&called](std::string, std::size_t) { called = true; }
+        [&called](const std::string&, std::size_t) { called = true; }
     );
     // Cancel while the first GIO request is in flight and wait for its owner to drain.
     discovery.cancel();
@@ -1585,7 +1585,7 @@ for path; do printf '%s\000' "$path"; done
     const nythera::test::ScopedEnvVar gateEnv("NYTHERA_TEST_GATES", work.native());
     const nythera::test::ScopedEnvVar pathEnv("PATH", bin.native() + ":" + g_getenv("PATH"));
     auto release = nythera::test::makeScopeExit([&] {
-      for (auto name : {"continuation", "stop", "navigation", "close", "shutdown", "shutdown-other"})
+      for (const auto* name : {"continuation", "stop", "navigation", "close", "shutdown", "shutdown-other"})
         std::ofstream(work / (std::string(name) + ".release"));
     });
 

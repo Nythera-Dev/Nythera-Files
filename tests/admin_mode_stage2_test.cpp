@@ -202,7 +202,7 @@ namespace {
         abortTransport();
         if (helperThread.joinable())
           helperThread.join();
-        std::lock_guard lock(fdMutex);
+        std::scoped_lock lock(fdMutex);
         if (clientReadFd >= 0)
           ::close(clientReadFd);
         if (helperReadFd >= 0)
@@ -210,7 +210,7 @@ namespace {
       }
 
       void closeClientWrite() {
-        std::lock_guard lock(fdMutex);
+        std::scoped_lock lock(fdMutex);
         if (clientWriteFd >= 0) {
           ::close(clientWriteFd);
           clientWriteFd = -1;
@@ -218,7 +218,7 @@ namespace {
       }
 
       void closeHelperWrite() {
-        std::lock_guard lock(fdMutex);
+        std::scoped_lock lock(fdMutex);
         if (helperWriteFd >= 0) {
           ::close(helperWriteFd);
           helperWriteFd = -1;
@@ -227,7 +227,7 @@ namespace {
 
       void abortTransport() {
         closeClientWrite();
-        std::lock_guard lock(fdMutex);
+        std::scoped_lock lock(fdMutex);
         if (clientReadFd >= 0) {
           ::close(clientReadFd);
           clientReadFd = -1;
@@ -244,8 +244,9 @@ namespace {
     std::vector<std::shared_ptr<SharedChannelState>> activeStates;
 
     AdminTransportLauncher makeLauncher(
-        AdminHelperSessionConfig baseOpts = {.helperPid = 5000, .invokingUid = 1000}, int authDelayMs = 0,
-        AdminSessionFailureReason simulatedFailure = AdminSessionFailureReason::None, std::string simulatedError = {}
+        const AdminHelperSessionConfig& baseOpts = {.helperPid = 5000, .invokingUid = 1000}, int authDelayMs = 0,
+        AdminSessionFailureReason simulatedFailure = AdminSessionFailureReason::None,
+        const std::string& simulatedError = {}
     ) {
       return [this, baseOpts, authDelayMs, simulatedFailure,
               simulatedError](GCancellable* cancellable) -> AdminTransportLaunchResult {
@@ -305,17 +306,17 @@ namespace {
         activeHelpers.fetch_add(1);
         totalSpawned.fetch_add(1);
         {
-          std::lock_guard lock(resultsMutex);
+          std::scoped_lock lock(resultsMutex);
           activeStates.push_back(state);
         }
 
-        state->helperThread = std::thread([this, state, opts]() {
+        state->helperThread = std::thread([this, state, opts] {
           state->sessionResult = runAdminHelperSession(state->helperReadFd, state->helperWriteFd, opts);
           state->closeHelperWrite();
           state->finished.store(true);
           activeHelpers.fetch_sub(1);
           totalExited.fetch_add(1);
-          std::lock_guard lock(resultsMutex);
+          std::scoped_lock lock(resultsMutex);
           results.push_back(state->sessionResult);
         });
 
@@ -324,7 +325,7 @@ namespace {
         channel->writeFd = state->clientWriteFd;
         channel->closeWrite = [state] { state->closeClientWrite(); };
         channel->abortTransport = [state] { state->abortTransport(); };
-        channel->waitForExit = [state]() -> int {
+        channel->waitForExit = [state] -> int {
           state->closeClientWrite();
           if (state->helperThread.joinable())
             state->helperThread.join();
@@ -337,7 +338,7 @@ namespace {
     void killAllActiveHelpersUnexpectedly() {
       std::vector<std::shared_ptr<SharedChannelState>> copy;
       {
-        std::lock_guard lock(resultsMutex);
+        std::scoped_lock lock(resultsMutex);
         copy = activeStates;
       }
       for (const auto& st : copy) {
@@ -455,10 +456,10 @@ private:
     );
 
     // 2. Reject relative paths, parent traversal (".."), virtual trash:/ paths, and out-of-range batch sizes.
-    for (const auto path : {"", "relative/path", "/etc/../shadow", "/etc/..", "trash:/"}) {
+    for (const auto* const path : {"", "relative/path", "/etc/../shadow", "/etc/..", "trash:/"}) {
       TEST_CHECK(!encodeAdminClientRequest({.command = AdminClientCommand::StatInfo, .requestId = 1, .path = path}));
     }
-    for (const auto name : {"", ".", "..", "sub/name", "valid_file.txt"}) {
+    for (const auto* const name : {"", ".", "..", "sub/name", "valid_file.txt"}) {
       AdminServerFrame frame{.kind = AdminServerFrameKind::DirBatch, .requestId = 1, .entries = {{.name = name}}};
       TEST_CHECK(encodeAdminServerFrame(frame).has_value() == (std::string_view(name) == "valid_file.txt"));
     }
@@ -760,7 +761,7 @@ private:
     for (const auto& entry : manager.activeSession().entries()) {
       const auto disp = sanitizeFilenameForDisplay(entry.name);
       if (entry.name.starts_with("ctrl_"))
-        sawSanitized = (disp.find('\x07') == std::string::npos);
+        sawSanitized = (!disp.contains('\x07'));
     }
     TEST_CHECK(sawSanitized);
 

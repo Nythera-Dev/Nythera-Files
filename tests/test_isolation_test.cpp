@@ -55,7 +55,7 @@ public:
 
     FileManager manager(env.work().string());
     bool resolved = false;
-    manager.m_pathCache.m_resolveHook = [&](const std::filesystem::path&, auto done) {
+    manager.m_pathCache.m_resolveHook = [&](const std::filesystem::path&, const auto& done) {
       done(FileManager::PlacePathResolution{.exists = true, .isDirectory = true, .canonicalPath = pinnedDir});
       resolved = true;
       return true;
@@ -71,7 +71,7 @@ public:
     {
       std::ifstream in(isolatedConfigFile);
       const std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-      TEST_CHECK(content.find(pinnedDir.string()) != std::string::npos);
+      TEST_CHECK(content.contains(pinnedDir.string()));
     }
 
     TEST_CHECK(manager.m_runtimeState.saveSidebarWidth(240));
@@ -82,7 +82,7 @@ public:
     {
       std::ifstream in(isolatedStateFile);
       const std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-      TEST_CHECK(content.find("240") != std::string::npos);
+      TEST_CHECK(content.contains("240"));
     }
 
     for (std::size_t i = 0; i < realFiles.size(); ++i) {
@@ -132,11 +132,7 @@ namespace {
         &timedOut
     );
     auto isFinished = [&] {
-      for (const auto& op : manager.operations()) {
-        if (op.id == id && op.finished)
-          return true;
-      }
-      return false;
+      return std::ranges::any_of(manager.operations(), [id](const auto& op) { return op.id == id && op.finished; });
     };
     while (!timedOut && !isFinished())
       g_main_context_iteration(nullptr, TRUE);
@@ -179,7 +175,7 @@ namespace {
       FileOperationManager unmocked;
       const auto emptyId = unmocked.emptyWastebin(true);
       TEST_CHECK(!waitForOp(unmocked, emptyId));
-      TEST_CHECK(unmocked.operations().back().status.find("disabled in test isolation mode") != std::string::npos);
+      TEST_CHECK(unmocked.operations().back().status.contains("disabled in test isolation mode"));
 
       const auto restoreId = unmocked.restore({"trash:///nonexistent-item"});
       TEST_CHECK(!waitForOp(unmocked, restoreId));
@@ -193,7 +189,7 @@ namespace {
           FileOperationManager::WastebinBackend{
               .enumerateTopLevel =
                   [](GCancellable*, std::vector<std::string>& uris, std::string&) {
-                    uris.push_back("trash:///forged-entry");
+                    uris.emplace_back("trash:///forged-entry");
                     return true;
                   },
               .originalPath =
@@ -205,7 +201,7 @@ namespace {
       );
       const auto emptyId = forgedMgr.emptyWastebin(true);
       TEST_CHECK(!waitForOp(forgedMgr, emptyId));
-      TEST_CHECK(forgedMgr.operations().back().status.find("disabled in test isolation mode") != std::string::npos);
+      TEST_CHECK(forgedMgr.operations().back().status.contains("disabled in test isolation mode"));
 
       const auto restoreId = forgedMgr.restore({"trash:///forged-entry"});
       TEST_CHECK(!waitForOp(forgedMgr, restoreId));

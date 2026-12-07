@@ -14,7 +14,7 @@ public:
     Button metadataTab;
     PropertiesWindow properties(
         manager.m_wayland, manager.m_renderContext, manager.m_settings, manager.m_runtimeState, manager.m_operations,
-        manager.m_pickerThumbnails, [](std::string) {}
+        manager.m_pickerThumbnails, [](const std::string&) {}
     );
     properties.m_tabButtons[PropertiesWindow::kMetadataTab] = &metadataTab;
     for (const auto& [mime, directory] :

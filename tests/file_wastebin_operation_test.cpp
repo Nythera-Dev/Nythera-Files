@@ -324,8 +324,7 @@ namespace {
     const auto nrUnsupportedId = manager.restore({nrUnsupportedUri}, noReplaceRestoreDir.string());
     TEST_CHECK(!waitFor(manager, nrUnsupportedId));
     TEST_CHECK(
-        operation(manager, nrUnsupportedId).resultDescription.find("does not support atomic non-overwriting moves")
-        != std::string::npos
+        operation(manager, nrUnsupportedId).resultDescription.contains("does not support atomic non-overwriting moves")
     );
     TEST_CHECK(read(nrUnsupportedItem) == "blocked restore");
     TEST_CHECK(!std::filesystem::exists(noReplaceRestoreDir / "nr-unsupported.txt"));
@@ -570,7 +569,7 @@ namespace {
       setWastebinAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> { return 4; });
       const auto noSpaceId = manager.trashToHomeWastebin({fileA.string()});
       TEST_CHECK(!waitFor(manager, noSpaceId));
-      TEST_CHECK(operation(manager, noSpaceId).resultDescription.find("Insufficient free space") != std::string::npos);
+      TEST_CHECK(operation(manager, noSpaceId).resultDescription.contains("Insufficient free space"));
       TEST_CHECK(read(fileA) == "first trashed exe");
       setWastebinAvailableSpaceHookForTesting({});
 
@@ -582,7 +581,7 @@ namespace {
       const auto trashFilesDir = isolatedXdg / "Trash" / "files";
       const auto trashInfoDir = isolatedXdg / "Trash" / "info";
       TEST_CHECK(read(trashFilesDir / "BorderlessMinecraft.exe") == "first trashed exe");
-      TEST_CHECK(read(trashInfoDir / "BorderlessMinecraft.exe.trashinfo").find("Path=") != std::string::npos);
+      TEST_CHECK(read(trashInfoDir / "BorderlessMinecraft.exe.trashinfo").contains("Path="));
 
       const auto homeTrash2 = manager.trashToHomeWastebin({fileACollision.string()});
       TEST_CHECK(waitFor(manager, homeTrash2));
@@ -610,10 +609,7 @@ namespace {
       setFileOperationRenameNoReplaceHookForTesting({});
       TEST_CHECK(read(splitTrashSrc) == "split trash payload");
       TEST_CHECK(read(trashFilesDir / "split-trash.txt") == "split trash payload");
-      TEST_CHECK(
-          operation(manager, splitTrashId).resultDescription.find("Trashed copy remains in Home Wastebin")
-          != std::string::npos
-      );
+      TEST_CHECK(operation(manager, splitTrashId).resultDescription.contains("Trashed copy remains in Home Wastebin"));
     }
   }
 } // namespace

@@ -96,7 +96,7 @@ public:
     StubRenderer renderer;
     host.m_initialLayoutRendererForTest = &renderer;
     std::pair<std::uint32_t, std::uint32_t> size;
-    host.m_presentToplevelForTest = [&](auto&, auto*, auto measured) { size = measured; };
+    host.m_presentToplevelForTest = [&](auto&, auto*, auto measured) { size = std::move(measured); };
     const auto sample = root / "sample.txt";
     {
       std::ofstream writer(sample, std::ios::binary);

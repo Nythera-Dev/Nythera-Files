@@ -64,8 +64,9 @@ namespace {
     std::mutex resultsMutex;
     std::vector<AdminHelperSessionResult> results;
 
-    AdminTransportLauncher
-    makeLauncher(AdminHelperSessionConfig config = {.helperPid = 4242, .invokingUid = 1000}, int preStartDelayMs = 0) {
+    AdminTransportLauncher makeLauncher(
+        const AdminHelperSessionConfig& config = {.helperPid = 4242, .invokingUid = 1000}, int preStartDelayMs = 0
+    ) {
       return [this, config, preStartDelayMs](GCancellable* cancellable) -> AdminTransportLaunchResult {
         AdminTransportLaunchResult out;
         if (g_cancellable_is_cancelled(cancellable) != FALSE) {
@@ -105,7 +106,7 @@ namespace {
             closeClientWrite();
             if (helperThread.joinable())
               helperThread.join();
-            std::lock_guard lock(mutex);
+            std::scoped_lock lock(mutex);
             if (clientReadFd >= 0)
               ::close(clientReadFd);
             if (helperInFd >= 0)
@@ -115,7 +116,7 @@ namespace {
           }
 
           void closeClientWrite() {
-            std::lock_guard lock(mutex);
+            std::scoped_lock lock(mutex);
             if (clientWriteFd >= 0) {
               ::close(clientWriteFd);
               clientWriteFd = -1;
@@ -148,7 +149,7 @@ namespace {
         if (instanceConfig.helperPid == 4242)
           instanceConfig.helperPid = static_cast<std::uint32_t>(4200 + instanceNum);
 
-        state->helperThread = std::thread([this, state, instanceConfig, preStartDelayMs]() {
+        state->helperThread = std::thread([this, state, instanceConfig, preStartDelayMs] {
           if (preStartDelayMs > 0) {
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(preStartDelayMs);
             while (std::chrono::steady_clock::now() < deadline && !state->aborted.load(std::memory_order_acquire))
@@ -169,7 +170,7 @@ namespace {
           }
 
           {
-            std::lock_guard lock(state->mutex);
+            std::scoped_lock lock(state->mutex);
             if (state->helperOutFd >= 0) {
               ::close(state->helperOutFd);
               state->helperOutFd = -1;
@@ -180,7 +181,7 @@ namespace {
             }
           }
           {
-            std::lock_guard lock(resultsMutex);
+            std::scoped_lock lock(resultsMutex);
             results.push_back(std::move(sessionRes));
           }
           state->helperRunning.store(false, std::memory_order_release);
@@ -228,7 +229,7 @@ namespace {
     };
     std::string error;
     TEST_CHECK(!verifyInstalledPolkitTarget(fakeTarget, error));
-    TEST_CHECK(error.find("root-owned Administrator helper and Polkit policy must be installed") != std::string::npos);
+    TEST_CHECK(error.contains("root-owned Administrator helper and Polkit policy must be installed"));
 
     // Verify pkexec exit code classification.
     const auto dismissed = classifyPolkitExitStatus(126, false);
@@ -527,7 +528,7 @@ namespace {
     std::atomic_bool damageStaging = false;
     bool release = false;
     const auto releaseGate = [&] {
-      std::lock_guard lock(gateMutex);
+      std::scoped_lock lock(gateMutex);
       release = true;
       gate.notify_all();
     };
@@ -872,7 +873,7 @@ namespace {
     const auto large = from / "large";
     std::ofstream(large) << std::string(8U * 1024U * 1024U, 'X');
     {
-      std::lock_guard lock(gateMutex);
+      std::scoped_lock lock(gateMutex);
       release = false;
     }
     holdBytes = 1;
@@ -963,7 +964,7 @@ namespace {
     bool releaseAfterFirstMove = false;
     bool releaseHelper = false;
     const auto unblockWorker = [&] {
-      std::lock_guard lock(mutex);
+      std::scoped_lock lock(mutex);
       releaseWorker = true;
       gate.notify_all();
     };
@@ -993,7 +994,7 @@ namespace {
     auto alive = std::make_shared<bool>(true);
     AdminSessionClient client(1, alive);
     const auto unblock = nythera::test::makeScopeExit([&] {
-      std::lock_guard lock(mutex);
+      std::scoped_lock lock(mutex);
       releaseWorker = releaseAfterFirstMove = releaseHelper = true;
       gate.notify_all();
     });
@@ -1055,7 +1056,7 @@ namespace {
     }));
     pumpUntil([&] { return stillRunning; });
     {
-      std::lock_guard lock(mutex);
+      std::scoped_lock lock(mutex);
       releaseAfterFirstMove = true;
       gate.notify_all();
     }
@@ -1101,7 +1102,7 @@ namespace {
     pumpUntil([&] { return resultQueued.load(); });
     clockMinutes = 11;
     {
-      std::lock_guard lock(mutex);
+      std::scoped_lock lock(mutex);
       releaseHelper = true;
       gate.notify_all();
     }
@@ -1214,14 +1215,14 @@ namespace {
             closeRead();
           }
           void closeWrite() {
-            std::lock_guard lock(mutex);
+            std::scoped_lock lock(mutex);
             if (writeFd >= 0) {
               ::close(writeFd);
               writeFd = -1;
             }
           }
           void closeRead() {
-            std::lock_guard lock(mutex);
+            std::scoped_lock lock(mutex);
             if (readFd >= 0) {
               ::close(readFd);
               readFd = -1;
@@ -1341,7 +1342,7 @@ namespace {
       TEST_CHECK(::pipe2(c2h, O_CLOEXEC) == 0);
       TEST_CHECK(::pipe2(h2c, O_CLOEXEC) == 0);
 
-      std::thread rogueHelper([inFd = c2h[0], outFd = h2c[1], duringOperation]() {
+      std::thread rogueHelper([inFd = c2h[0], outFd = h2c[1], duringOperation] {
         AdminLineBuffer buf;
         std::string line;
         int err = 0;
@@ -1394,14 +1395,14 @@ namespace {
           closeRead();
         }
         void closeWrite() {
-          std::lock_guard lock(mutex);
+          std::scoped_lock lock(mutex);
           if (writeFd >= 0) {
             ::close(writeFd);
             writeFd = -1;
           }
         }
         void closeRead() {
-          std::lock_guard lock(mutex);
+          std::scoped_lock lock(mutex);
           if (readFd >= 0) {
             ::close(readFd);
             readFd = -1;

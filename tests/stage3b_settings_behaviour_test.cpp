@@ -86,7 +86,7 @@ namespace {
     tm.tm_min = 30;
     tm.tm_sec = 0;
     tm.tm_isdst = -1;
-    const std::int64_t createdSec = static_cast<std::int64_t>(std::mktime(&tm));
+    const auto createdSec = static_cast<std::int64_t>(std::mktime(&tm));
     TEST_CHECK(createdSec > 0);
 
     const auto nowSys = std::chrono::system_clock::now();
@@ -217,6 +217,7 @@ namespace {
     history.setEnabled(true);
     history.setHistoryLimit(10);
     std::vector<OperationHistory::Entry> batch10;
+    batch10.reserve(10);
     for (int i = 0; i < 10; ++i)
       batch10.push_back(makeEntry(i));
     history.append(std::move(batch10));

@@ -543,7 +543,7 @@ public:
       pumpUntil([&] { return !tab.session.loading(); });
       harness.layout();
     };
-    const auto input = dynamic_cast<Input*>(manager.m_patternBar.inputArea()->textInputClient());
+    auto* const input = dynamic_cast<Input*>(manager.m_patternBar.inputArea()->textInputClient());
     TEST_CHECK(input);
     const auto type = [&](const char* text) {
       input->selectAll();
@@ -802,7 +802,7 @@ public:
     // Simulate Back once so both back and forward history are populated.
     const auto backTarget = manager.activeSession().backHistory().back();
     manager.activeSession().backHistory().pop_back();
-    manager.activeSession().forwardHistory().push_back(manager.activeSession().path());
+    manager.activeSession().forwardHistory().emplace_back(manager.activeSession().path());
     manager.navigateLocation(backTarget, false);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
     TEST_CHECK(manager.activeSession().path() == midDir);
@@ -915,9 +915,9 @@ public:
 
     manager.navigate(dirty, true);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
-    TEST_CHECK(manager.m_windowTitle.find('\x07') == std::string::npos);
-    TEST_CHECK(manager.m_windowTitle.find('\n') == std::string::npos);
-    TEST_CHECK(manager.m_windowTitle.find('\r') == std::string::npos);
+    TEST_CHECK(!manager.m_windowTitle.contains('\x07'));
+    TEST_CHECK(!manager.m_windowTitle.contains('\n'));
+    TEST_CHECK(!manager.m_windowTitle.contains('\r'));
     TEST_CHECK(manager.m_windowTitle.ends_with(" \xE2\x80\x94 Nythera Files"));
 
     manager.m_tabs.shutdownAll();
@@ -1305,7 +1305,7 @@ public:
         {session.archiveCatalogue(), {"project/sample.txt"}}, session.archivePassword()
     );
     std::filesystem::path cancelledDirectory;
-    cancelledDrag([&](std::string data) {
+    cancelledDrag([&](const std::string& data) {
       const auto paths = filemanager::decodeFileTransfer(data, false).paths;
       if (!paths.empty())
         cancelledDirectory = std::filesystem::path(paths.front()).parent_path();
@@ -2269,8 +2269,8 @@ public:
     relayout();
 
     auto sendWindowPointer = [&](const PointerEvent& event) {
-      const float x = static_cast<float>(event.sx);
-      const float y = static_cast<float>(event.sy);
+      const auto x = static_cast<float>(event.sx);
+      const auto y = static_cast<float>(event.sy);
       if (manager.m_transfers.isDraggingFiles() && manager.m_transfers.handleFileDragPointer(event, x, y))
         return;
       if (manager.m_tabBar.handlePointer(event, x, y))

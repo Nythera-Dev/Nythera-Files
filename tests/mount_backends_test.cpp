@@ -306,7 +306,7 @@ int main() {
       TEST_CHECK(service.setupOk);
       bool discovered = false;
       std::size_t discoveredCount = 0;
-      discoverManagedMounts([&](auto mounts) {
+      discoverManagedMounts([&](const auto& mounts) {
         discoveredCount = mounts.size();
         discovered = true;
       });
@@ -333,32 +333,32 @@ int main() {
       TEST_CHECK(run(udisks, {disk}).empty());
       TEST_CHECK(run(systemd, {nfs}).empty());
       service.failJob = true;
-      TEST_CHECK(run(systemd, {nfs}).find("Unmount failed") != std::string::npos);
+      TEST_CHECK(run(systemd, {nfs}).contains("Unmount failed"));
       service.failJob = false;
       service.deny = true;
-      TEST_CHECK(run(udisks, {disk}).find("denied") != std::string::npos);
+      TEST_CHECK(run(udisks, {disk}).contains("denied"));
       service.deny = false;
       service.dismissed = true;
-      TEST_CHECK(run(udisks, {disk}).find("cancelled") != std::string::npos);
+      TEST_CHECK(run(udisks, {disk}).contains("cancelled"));
       service.dismissed = false;
       service.busy = true;
-      TEST_CHECK(run(udisks, {disk}).find("busy") != std::string::npos);
+      TEST_CHECK(run(udisks, {disk}).contains("busy"));
       service.busy = false;
       const int before = service.operations;
       TEST_CHECK(!run(udisks, {}).empty());           // Disappeared mount never reaches Unmount.
       TEST_CHECK(!run(udisks, {disk, disk}).empty()); // Stacked mount is ambiguous.
       auto* cancel = g_cancellable_new();
       g_cancellable_cancel(cancel);
-      TEST_CHECK(run(udisks, {disk}, cancel).find("cancelled") != std::string::npos);
+      TEST_CHECK(run(udisks, {disk}, cancel).contains("cancelled"));
       g_object_unref(cancel);
       TEST_CHECK(service.operations == before);
       service.disconnectJob = true;
-      TEST_CHECK(run(systemd, {nfs}).find("disconnected") != std::string::npos);
+      TEST_CHECK(run(systemd, {nfs}).contains("disconnected"));
       TEST_CHECK(service.releaseOk.load(std::memory_order_acquire));
     }
     bool unavailable = false;
     bool discoveredEmpty = false;
-    discoverManagedMounts([&](auto mounts) {
+    discoverManagedMounts([&](const auto& mounts) {
       discoveredEmpty = mounts.empty();
       unavailable = true;
     });
@@ -377,7 +377,7 @@ int main() {
     );
     while (!unavailable)
       g_main_context_iteration(nullptr, true);
-    TEST_CHECK(unavailableMessage.find("unavailable") != std::string::npos);
+    TEST_CHECK(unavailableMessage.contains("unavailable"));
     auto* error = g_dbus_error_new_for_dbus_error("org.freedesktop.DBus.Error.ServiceUnknown", "private diagnostic");
     TEST_CHECK(mountBackendError(error) == "The mount service is unavailable.");
     g_error_free(error);

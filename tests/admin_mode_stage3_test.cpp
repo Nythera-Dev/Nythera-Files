@@ -206,7 +206,7 @@ namespace {
         abortTransport();
         if (helperThread.joinable())
           helperThread.join();
-        std::lock_guard lock(fdMutex);
+        std::scoped_lock lock(fdMutex);
         if (clientReadFd >= 0)
           ::close(clientReadFd);
         if (helperReadFd >= 0)
@@ -214,7 +214,7 @@ namespace {
       }
 
       void closeClientWrite() {
-        std::lock_guard lock(fdMutex);
+        std::scoped_lock lock(fdMutex);
         if (clientWriteFd >= 0) {
           ::close(clientWriteFd);
           clientWriteFd = -1;
@@ -222,7 +222,7 @@ namespace {
       }
 
       void closeHelperWrite() {
-        std::lock_guard lock(fdMutex);
+        std::scoped_lock lock(fdMutex);
         if (helperWriteFd >= 0) {
           ::close(helperWriteFd);
           helperWriteFd = -1;
@@ -231,7 +231,7 @@ namespace {
 
       void abortTransport() {
         closeClientWrite();
-        std::lock_guard lock(fdMutex);
+        std::scoped_lock lock(fdMutex);
         if (clientReadFd >= 0) {
           ::close(clientReadFd);
           clientReadFd = -1;
@@ -247,7 +247,8 @@ namespace {
     std::vector<AdminHelperSessionResult> results;
     std::vector<std::shared_ptr<SharedChannelState>> activeStates;
 
-    AdminTransportLauncher makeLauncher(AdminHelperSessionConfig baseOpts = {.helperPid = 7000, .invokingUid = 1000}) {
+    AdminTransportLauncher
+    makeLauncher(const AdminHelperSessionConfig& baseOpts = {.helperPid = 7000, .invokingUid = 1000}) {
       return [this, baseOpts](GCancellable* cancellable) -> AdminTransportLaunchResult {
         if (g_cancellable_is_cancelled(cancellable)) {
           return AdminTransportLaunchResult{
@@ -286,17 +287,17 @@ namespace {
         activeHelpers.fetch_add(1);
         totalSpawned.fetch_add(1);
         {
-          std::lock_guard lock(resultsMutex);
+          std::scoped_lock lock(resultsMutex);
           activeStates.push_back(state);
         }
 
-        state->helperThread = std::thread([this, state, opts]() {
+        state->helperThread = std::thread([this, state, opts] {
           state->sessionResult = runAdminHelperSession(state->helperReadFd, state->helperWriteFd, opts);
           state->closeHelperWrite();
           state->finished.store(true);
           activeHelpers.fetch_sub(1);
           totalExited.fetch_add(1);
-          std::lock_guard lock(resultsMutex);
+          std::scoped_lock lock(resultsMutex);
           results.push_back(state->sessionResult);
         });
 
@@ -305,7 +306,7 @@ namespace {
         channel->writeFd = state->clientWriteFd;
         channel->closeWrite = [state] { state->closeClientWrite(); };
         channel->abortTransport = [state] { state->abortTransport(); };
-        channel->waitForExit = [state]() -> int {
+        channel->waitForExit = [state] -> int {
           state->closeClientWrite();
           if (state->helperThread.joinable())
             state->helperThread.join();
@@ -318,7 +319,7 @@ namespace {
     void killAllActiveHelpersUnexpectedly() {
       std::vector<std::shared_ptr<SharedChannelState>> copy;
       {
-        std::lock_guard lock(resultsMutex);
+        std::scoped_lock lock(resultsMutex);
         copy = activeStates;
       }
       for (const auto& st : copy) {
@@ -543,7 +544,7 @@ private:
     window.updateFooter();
     TEST_CHECK(apply.visible() && apply.enabled() && close.label()->text() == "Cancel");
     TEST_CHECK(window.permissionsPending() && (window.m_editedMode & 0777) == 0600 && !window.m_pendingGroup.empty());
-    TEST_CHECK(window.m_permissionError.find("selected account no longer exists") != std::string::npos);
+    TEST_CHECK(window.m_permissionError.contains("selected account no longer exists"));
     TEST_CHECK(::stat(target.c_str(), &state) == 0 && (state.st_mode & 0777) == 0640);
 
     const auto second = tmp.path / "second.txt";
@@ -561,7 +562,7 @@ private:
     window.applyPendingChanges();
     pumpUntil([&] { return !window.m_applying; });
     TEST_CHECK(apply.enabled() && window.permissionsPending() && window.m_editedMode == 0600);
-    TEST_CHECK(window.m_permissionError.find("Updated 1 of 2 selected items") != std::string::npos);
+    TEST_CHECK(window.m_permissionError.contains("Updated 1 of 2 selected items"));
 
     window.m_selectionPermissionItems[1].inode = secondState.st_ino;
     const auto previousOperations = manager.m_operations.operations().size();
@@ -694,10 +695,10 @@ private:
 
     NativeDataTransfer::ReadCallback pending;
     manager.m_clipboard.m_readPasteSelectionForTesting = [&](auto cb) { pending = std::move(cb); };
-    const auto paste = [&](std::vector<std::string> paths, bool cut) {
+    const auto paste = [&](const std::vector<std::string>& paths, bool cut) {
       manager.pasteClipboard();
       TEST_CHECK(pending);
-      std::exchange(pending, {})(encodeFileTransfer(std::move(paths), cut));
+      std::exchange(pending, {})(encodeFileTransfer(paths, cut));
     };
     const auto& operations = manager.m_operations.operations();
     manager.pasteClipboard();
@@ -726,7 +727,8 @@ private:
     TEST_CHECK(manager.activeTab().m_selectedPath == target / source.filename());
 
     using DialogKind = filemanager::ConflictDialogKind;
-    manager.m_modalDialog.m_conflictController->m_conflictDialogHook = [&](const auto& data, bool more, auto respond) {
+    manager.m_modalDialog.m_conflictController->m_conflictDialogHook = [&](const auto& data, bool more,
+                                                                           const auto& respond) {
       TEST_CHECK(data.pathAccess == ConflictPathAccess::ExecutorOnly && data.kind == DialogKind::File);
       TEST_CHECK(!more && data.incoming.path == source);
       respond(2, "alternative.txt");
@@ -776,7 +778,7 @@ private:
       const auto count = operations.size();
       unsigned prompts = 0;
       manager.m_modalDialog.m_conflictController->m_conflictDialogHook =
-          [choice, &prompts](const auto& data, bool more, auto respond) {
+          [choice, &prompts](const auto& data, bool more, const auto& respond) {
             ++prompts;
             TEST_CHECK(data.pathAccess == ConflictPathAccess::ExecutorOnly);
             TEST_CHECK(data.kind == (choice == 5 ? DialogKind::Directory : DialogKind::File));
@@ -795,7 +797,7 @@ private:
         paths.push_back(empty.string());
       }
       manager.m_clipboard.m_consumedCutSelection.reset(); // The injected clipboard payload is a new selection.
-      paste(std::move(paths), false);
+      paste(paths, false);
       pumpUntil([&] { return operations.size() == count + 1 && operations.back().finished; });
       TEST_CHECK(prompts == 1 && operations.back().cancelled == (choice == 4));
       TEST_CHECK(operations.back().succeeded == (choice != 4));
@@ -810,7 +812,7 @@ private:
     TEST_CHECK(readFile(target / tree.filename() / "added.txt") == "merge");
 
     pumpUntil([&] { return !manager.activeSession().loading(); });
-    manager.m_modalDialog.m_conflictController->m_conflictDialogHook = [](const auto&, bool, auto respond) {
+    manager.m_modalDialog.m_conflictController->m_conflictDialogHook = [](const auto&, bool, const auto& respond) {
       respond(2, "alternative.txt");
       return true;
     };
@@ -820,7 +822,7 @@ private:
     TEST_CHECK(!operations.back().succeeded && operations.back().status.contains("alternative name already exists"));
 
     bool waitingForDecision = false;
-    manager.m_modalDialog.m_conflictController->m_conflictDialogHook = [&](const auto&, bool, auto) {
+    manager.m_modalDialog.m_conflictController->m_conflictDialogHook = [&](const auto&, bool, const auto&) {
       waitingForDecision = true;
       return true;
     };
@@ -854,7 +856,7 @@ private:
       std::atomic<bool> atCheckpoint{false};
       bool release = false;
       const auto releaseCopy = [&] {
-        std::lock_guard lock(gateMutex);
+        std::scoped_lock lock(gateMutex);
         release = true;
         gate.notify_all();
       };

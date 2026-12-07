@@ -47,9 +47,9 @@ int main() {
       constexpr std::uint64_t gib = 1024ULL * 1024 * 1024;
       const auto tooltip = filemanager::placeTooltip(device, {}, 68 * gib, 176 * gib);
       TEST_CHECK(tooltip.starts_with("Home\n/home · Btrfs\n"));
-      TEST_CHECK(tooltip.find("GiB free of ") != std::string::npos);
-      TEST_CHECK(tooltip.find("176") != std::string::npos);
-      TEST_CHECK(tooltip.find("relatime") == std::string::npos && tooltip.find("/dev/test") == std::string::npos);
+      TEST_CHECK(tooltip.contains("GiB free of "));
+      TEST_CHECK(tooltip.contains("176"));
+      TEST_CHECK(!tooltip.contains("relatime") && !tooltip.contains("/dev/test"));
       TEST_CHECK(filemanager::placeTooltip(device) == "Home\n/home · Btrfs");
       device.mounted = false;
       TEST_CHECK(filemanager::placeTooltip(device, {}, 68 * gib, 176 * gib) == "Home\nNot mounted");
@@ -68,7 +68,7 @@ int main() {
       device.filesystemType = "fuse.rclone";
       device.mountSource = "remote:folder";
       TEST_CHECK(filemanager::placeTooltip(device).ends_with(" · fuse.rclone · remote:folder"));
-      TEST_CHECK(filemanager::placeTooltip(device, {}, 0, gib).find("free of") != std::string::npos);
+      TEST_CHECK(filemanager::placeTooltip(device, {}, 0, gib).contains("free of"));
     }
     const auto& root = env.home();
     const auto& configDir = env.config();
@@ -139,19 +139,19 @@ int main() {
       return place.personal && (place.label == "Videos" || place.label == "Music");
     }));
     TEST_CHECK(!std::filesystem::exists(root / "missing"));
-    for (const auto group : {"Devices", "Network"}) {
+    for (const auto* const group : {"Devices", "Network"}) {
       std::vector<std::pair<bool, std::string>> labels;
       for (const auto& place : places)
         if (filemanager::placeGroup(place) == group)
           labels.emplace_back(place.mounted, place.label);
-      TEST_CHECK(std::is_sorted(labels.begin(), labels.end(), [](const auto& a, const auto& b) {
+      TEST_CHECK(std::ranges::is_sorted(labels, [](const auto& a, const auto& b) {
         return a.first != b.first ? a.first : g_utf8_collate(a.second.c_str(), b.second.c_str()) < 0;
       }));
     }
     bool rejected = false;
     filemanager::PlacesModel::operate(
         {}, filemanager::PlaceOperation::Mount, nullptr, nullptr,
-        [&](std::string message) { rejected = !message.empty(); }
+        [&](const std::string& message) { rejected = !message.empty(); }
     );
     TEST_CHECK(rejected);
     using filemanager::UnixUnmountBackend;
@@ -168,7 +168,7 @@ int main() {
     TEST_CHECK(backend("/mnt/share", "nfs4", "rw", "rw,_netdev") == UnixUnmountBackend::None);
     TEST_CHECK(backend("/mnt/share", "nfs4", "rw", "x-users") == UnixUnmountBackend::None);
     TEST_CHECK(backend("/mnt/share", "nfs4", "rw", "users", true, false) == UnixUnmountBackend::None);
-    for (const auto path : {"/", "/home", "/boot", "/var/lib/data", "/run/service", "relative"})
+    for (const auto* const path : {"/", "/home", "/boot", "/var/lib/data", "/run/service", "relative"})
       TEST_CHECK(backend(path, "ext4", "rw", "users") == UnixUnmountBackend::None);
     TEST_CHECK(backend("/run/media/user/disk", "ext4", "rw", "users") == UnixUnmountBackend::UserMount);
     // Production dispatch keeps unusual mount paths in one inert argument.
@@ -212,7 +212,7 @@ int main() {
     rejected = false;
     filemanager::PlacesModel::operate(
         stale, filemanager::PlaceOperation::Unmount, nullptr, nullptr,
-        [&](std::string message) { rejected = message.find("changed") != std::string::npos; }
+        [&](const std::string& message) { rejected = message.contains("changed"); }
     );
     TEST_CHECK(rejected);
     auto* cancelled = g_cancellable_new();
@@ -220,7 +220,7 @@ int main() {
     rejected = false;
     filemanager::PlacesModel::operate(
         stale, filemanager::PlaceOperation::Unmount, nullptr, cancelled,
-        [&](std::string message) { rejected = message.find("cancelled") != std::string::npos; }
+        [&](const std::string& message) { rejected = message.contains("cancelled"); }
     );
     TEST_CHECK(rejected);
     g_object_unref(cancelled);
@@ -305,7 +305,7 @@ int main() {
       // Throwing inside a completion callback must still release the guard.
       bool threw = false;
       try {
-        modelA.operateDevice({}, filemanager::PlaceOperation::Mount, nullptr, nullptr, [](std::string) {
+        modelA.operateDevice({}, filemanager::PlaceOperation::Mount, nullptr, nullptr, [](const std::string&) {
           throw std::runtime_error("simulated callback error");
         });
       } catch (const std::runtime_error&) {
@@ -318,8 +318,8 @@ int main() {
       modelA.operateDevice({}, filemanager::PlaceOperation::Mount, nullptr, nullptr, [&](std::string message) {
         afterThrow = std::move(message);
       });
-      TEST_CHECK(afterThrow.find("Wait for the current device operation") == std::string::npos);
-      TEST_CHECK(afterThrow.find("no longer supports") != std::string::npos);
+      TEST_CHECK(!afterThrow.contains("Wait for the current device operation"));
+      TEST_CHECK(afterThrow.contains("no longer supports"));
 
       // Holding an active operation on modelA rejects overlapping calls on modelA
       // without blocking independent modelB.
@@ -335,7 +335,7 @@ int main() {
         independentMsg = std::move(msg);
       });
       TEST_CHECK(independentMsg != "Wait for the current device operation to finish.");
-      TEST_CHECK(independentMsg.find("no longer supports") != std::string::npos);
+      TEST_CHECK(independentMsg.contains("no longer supports"));
       filemanager::PlacesModelTestAccess::setOperationActive(modelA, false);
     }
   });

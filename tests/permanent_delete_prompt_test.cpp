@@ -25,9 +25,9 @@ int main() {
        "fdp.exe"},
       1
   );
-  assert(spoofed.find('\n') == std::string::npos);
-  assert(spoofed.find('\r') == std::string::npos);
-  assert(spoofed.find("\\n\\r<U+202E>fdp.exe") != std::string::npos);
+  assert(!spoofed.contains('\n'));
+  assert(!spoofed.contains('\r'));
+  assert(spoofed.contains("\\n\\r<U+202E>fdp.exe"));
   // Normal Unicode and emoji filenames remain legible.
   assert(
       permanentDeletePrompt({"/tmp/résumé-日本語-🚀.txt"}, 1)

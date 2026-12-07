@@ -268,7 +268,7 @@ namespace {
               }
           };
         },
-        [state](auto, auto) { state->completed = true; }
+        [state](const auto&, auto) { state->completed = true; }
     );
     const bool progressive = waitFor([&] { return state->localPublished && state->networkStarted == 2; });
     discovery.cancel();
@@ -282,7 +282,7 @@ namespace {
               [](const auto&, auto, const auto&, GCancellable*) -> RecursiveFileDiscovery::Publish { return {}; }
           };
         },
-        [&](auto, auto) { replacementCompleted = true; }
+        [&](const auto&, auto) { replacementCompleted = true; }
     );
     const bool replacementPassed = waitFor([&] { return replacementCompleted; });
     state->release.release(4);

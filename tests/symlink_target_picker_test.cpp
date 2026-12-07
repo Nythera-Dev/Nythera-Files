@@ -241,10 +241,10 @@ public:
       TEST_CHECK(dialog.m_runtimeState.saveDialogSize("conflict_dialog_size", 640, 620));
       dialog.m_initialLayoutRendererForTest = &renderer;
       std::pair<std::uint32_t, std::uint32_t> configured;
-      dialog.m_presentToplevelForTest = [&](auto&, auto*, auto size) { configured = size; };
+      dialog.m_presentToplevelForTest = [&](auto&, auto*, auto size) { configured = std::move(size); };
       dialog.m_conflictController->present(
           {.incoming = {.name = "incoming", .path = targetFile}, .existing = {.name = "existing", .path = targetFile}},
-          false, nullptr, [](int, std::string) {}
+          false, nullptr, [](int, const std::string&) {}
       );
       TEST_CHECK(dialog.m_root && !dialog.m_spacer->participatesInLayout());
       auto* error = dialog.m_conflictController->m_alternativeNameError;
@@ -252,8 +252,8 @@ public:
       auto* scroll = findEnclosingScrollView(error);
       TEST_CHECK(scroll && scroll->viewportPaddingV() == 0.0F && scroll->viewportPaddingH() == 0.0F);
       TEST_CHECK(configured.first == 640 && configured.second > 260 && configured.second < 620);
-      const float width = static_cast<float>(configured.first);
-      const float height = static_cast<float>(configured.second);
+      const auto width = static_cast<float>(configured.first);
+      const auto height = static_cast<float>(configured.second);
       dialog.m_root->setSize(width, height);
       dialog.m_root->layout(renderer);
       TEST_CHECK(!scroll->scrollable());

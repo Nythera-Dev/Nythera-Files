@@ -47,7 +47,7 @@ int main() {
       TEST_CHECK(!parsePropertyArguments(invalid, parsed));
     }
     auto invalid = args;
-    invalid[0] += "?";
+    invalid[0] += '?';
     TEST_CHECK(!parsePropertyArguments(invalid, parsed));
     invalid = args;
     invalid.pop_back();
@@ -130,24 +130,26 @@ int main() {
     bool authorised = false;
     auto recursiveMock = edit;
     recursiveMock.recursive = false;
-    auto denied = runPropertyRequest(recursiveMock, geteuid() + 1, cancellable, {}, [&](const auto&, auto*, auto) {
-      authorised = true;
-      return propertyAuthorizationFailure(127, false);
-    });
+    auto denied =
+        runPropertyRequest(recursiveMock, geteuid() + 1, cancellable, {}, [&](const auto&, auto*, const auto&) {
+          authorised = true;
+          return propertyAuthorizationFailure(127, false);
+        });
     TEST_CHECK(authorised && !denied.ok() && !denied.cancelled);
     TEST_CHECK(propertyAuthorizationFailure(126, false).cancelled);
     g_cancellable_cancel(cancellable);
     authorised = false;
-    auto stopped = runPropertyRequest(recursiveMock, geteuid() + 1, cancellable, {}, [&](const auto&, auto*, auto) {
-      authorised = true;
-      return PropertyResult{};
-    });
+    auto stopped =
+        runPropertyRequest(recursiveMock, geteuid() + 1, cancellable, {}, [&](const auto&, auto*, const auto&) {
+          authorised = true;
+          return PropertyResult{};
+        });
     TEST_CHECK(stopped.cancelled && !authorised);
     g_object_unref(cancellable);
 
     cancellable = g_cancellable_new();
     auto authCancelled =
-        runPropertyRequest(recursiveMock, geteuid() + 1, cancellable, {}, [&](const auto&, auto*, auto) {
+        runPropertyRequest(recursiveMock, geteuid() + 1, cancellable, {}, [&](const auto&, auto*, const auto&) {
           return propertyAuthorizationFailure(126, false);
         });
     TEST_CHECK(authCancelled.cancelled);
@@ -241,7 +243,7 @@ int main() {
     );
     TEST_CHECK(cancelled.cancelled && cancelled.succeeded == 1 && duplicate);
     TEST_CHECK((mode(cancelTree / "one") == 0604) != (mode(cancelTree / "two") == 0604));
-    TEST_CHECK(cancelled.summary().find("not rolled back") != std::string::npos);
+    TEST_CHECK(cancelled.summary().contains("not rolled back"));
     auto entryLimit = executePropertyRequest(cancelRequest, {}, {}, {.entries = 1});
     TEST_CHECK(!entryLimit.ok() && entryLimit.failed > 0 && entryLimit.succeeded <= 1);
     const auto blocked = root / "blocked";
@@ -253,7 +255,7 @@ int main() {
     bool preflightAuthorised = false;
     auto blockedRequest = request(blocked, 0704, true);
     auto preflightDenied =
-        runPropertyRequest(blockedRequest, geteuid(), cancellable, {}, [&](const auto& scoped, auto*, auto) {
+        runPropertyRequest(blockedRequest, geteuid(), cancellable, {}, [&](const auto& scoped, auto*, const auto&) {
           TEST_CHECK(scoped.path == blocked && scoped.recursive);
           preflightAuthorised = true;
           return propertyAuthorizationFailure(127, false);
@@ -262,10 +264,11 @@ int main() {
     // Readable but unsearchable directories also require one scoped authorisation.
     TEST_CHECK(chmod((blocked / "inaccessible").c_str(), 0400) == 0);
     preflightAuthorised = false;
-    auto noTraversal = runPropertyRequest(blockedRequest, geteuid(), cancellable, {}, [&](const auto&, auto*, auto) {
-      preflightAuthorised = true;
-      return propertyAuthorizationFailure(127, false);
-    });
+    auto noTraversal =
+        runPropertyRequest(blockedRequest, geteuid(), cancellable, {}, [&](const auto&, auto*, const auto&) {
+          preflightAuthorised = true;
+          return propertyAuthorizationFailure(127, false);
+        });
     TEST_CHECK(preflightAuthorised && !noTraversal.ok() && mode(blocked) == 0700);
     TEST_CHECK(chmod((blocked / "inaccessible").c_str(), 0000) == 0);
     g_object_unref(cancellable);
@@ -279,11 +282,12 @@ int main() {
     TEST_CHECK(chmod(ownedTree.c_str(), 0700) == 0);
     cancellable = g_cancellable_new();
     bool unnecessaryAuth = false;
-    auto ownedResult =
-        runPropertyRequest(request(ownedTree, 0704, true), geteuid(), cancellable, {}, [&](const auto&, auto*, auto) {
+    auto ownedResult = runPropertyRequest(
+        request(ownedTree, 0704, true), geteuid(), cancellable, {}, [&](const auto&, auto*, const auto&) {
           unnecessaryAuth = true;
           return propertyAuthorizationFailure(127, false);
-        });
+        }
+    );
     TEST_CHECK(ownedResult.ok() && !unnecessaryAuth && mode(ownedTree) == 0704);
     g_object_unref(cancellable);
 

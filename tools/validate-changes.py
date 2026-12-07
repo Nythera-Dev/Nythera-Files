@@ -1,10 +1,12 @@
 """Validate the worktree using the project's development build metadata."""
 
+import concurrent.futures
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 SOURCES = {".c", ".C", ".cc", ".cpp", ".cxx", ".c++"}
 HEADERS = {".h", ".H", ".hh", ".hpp", ".hxx", ".h++", ".ipp", ".inl", ".tpp"}
@@ -89,6 +91,32 @@ def header_filter(headers, build):
     return "^(" + "|".join(escaped) + ")$" if escaped else "^$"
 
 
+def run_clang_tidy_parallel(base_args, units, jobs, export_dir=None, show_output=True):
+    def invoke(item):
+        index, unit = item
+        command = [*base_args]
+        if export_dir is not None:
+            command.extend(("--export-fixes", str(export_dir / f"fixes-{index}.yaml")))
+        command.append(str(unit))
+        return subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as executor:
+            results = list(executor.map(invoke, enumerate(units)))
+    except FileNotFoundError:
+        print(f"error: {base_args[0]} is required for this check", file=sys.stderr)
+        return False
+
+    success = True
+    for result in results:
+        if result.returncode != 0:
+            success = False
+        if result.stdout and (show_output or result.returncode != 0):
+            sys.stdout.write(result.stdout)
+            sys.stdout.flush()
+    return success
+
+
 def validate_cpp(build, sources, headers):
     files = sorted(sources | headers)
     print(f"Formatting {len(files)} changed C/C++ file(s)", flush=True)
@@ -102,14 +130,23 @@ def validate_cpp(build, sources, headers):
 
     if not units:
         return False
-    tidy = ("clang-tidy", "-p", build, f"--header-filter={header_filter(headers, build)}")
-    print(f"Applying clang-tidy fixes in {len(units)} translation unit(s)", flush=True)
-    # The fixing pass can fail even when it resolves diagnostics. Always check
-    # the resulting worktree with a separate, non-mutating invocation.
-    run(*tidy, "--fix-errors", "--format-style=file", *units)
-    print(f"Checking {len(units)} translation unit(s) with clang-tidy", flush=True)
-    strict = run(*tidy, "--warnings-as-errors=*", *units)
-    return formatted and covered and strict
+    jobs = min(len(units), os.cpu_count() or 1)
+    tidy = ("clang-tidy", "-quiet", "-p", str(build), f"--header-filter={header_filter(headers, build)}")
+    print(f"Applying clang-tidy fixes in {len(units)} translation unit(s) ({jobs} jobs)", flush=True)
+    # Collect per-TU fixits in parallel without concurrent source/header writes,
+    # then apply merged replacements sequentially. The fixing pass can return
+    # non-zero even when it exports valid fixes; always verify via strict pass.
+    with tempfile.TemporaryDirectory(prefix="nythera-validate-fixes-") as fix_dir:
+        run_clang_tidy_parallel(tidy, units, jobs, export_dir=Path(fix_dir), show_output=False)
+        has_fixes = any(p.stat().st_size > 0 for p in Path(fix_dir).glob("*.yaml"))
+        applied = (
+            run("clang-apply-replacements", "--ignore-insert-conflict", "--format", "--style=file", fix_dir)
+            if has_fixes
+            else True
+        )
+    print(f"Checking {len(units)} translation unit(s) with clang-tidy ({jobs} jobs)", flush=True)
+    strict = run_clang_tidy_parallel((*tidy, "--warnings-as-errors=*"), units, jobs)
+    return formatted and covered and applied and strict
 
 
 def main():

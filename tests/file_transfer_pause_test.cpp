@@ -73,7 +73,7 @@ namespace {
     FileOperationManager manager;
     const auto release = [&] {
       {
-        const std::lock_guard lock(mutex);
+        const std::scoped_lock lock(mutex);
         released = true;
       }
       changed.notify_all();
@@ -133,7 +133,7 @@ int main() {
       FileOperationManager manager;
       const auto releaseWorkerGuard = nythera::test::makeScopeExit([&] {
         {
-          std::lock_guard lock(mutex);
+          std::scoped_lock lock(mutex);
           released = true;
         }
         changed.notify_all();
@@ -149,7 +149,7 @@ int main() {
       await([&] { return reached.load(); });
       FileOperationManagerTestAccess::signal(manager, id, "suspendRequested");
       {
-        std::lock_guard lock(mutex);
+        std::scoped_lock lock(mutex);
         released = true;
       }
       changed.notify_all();

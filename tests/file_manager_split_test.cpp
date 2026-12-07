@@ -223,10 +223,9 @@ public:
     auto collectLabelTexts = [](const Node& node) {
       std::vector<std::string> texts;
       auto visit = [&](auto& self, const Node& current) -> void {
-        if (const auto* label = dynamic_cast<const Label*>(&current)) {
-          if (!label->text().empty())
-            texts.push_back(label->text());
-        }
+        if (const auto* label = dynamic_cast<const Label*>(&current); label && (!label->text().empty()))
+          texts.push_back(label->text());
+
         for (const auto& child : current.children())
           self(self, *child);
       };

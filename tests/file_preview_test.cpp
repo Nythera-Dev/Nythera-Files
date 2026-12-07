@@ -161,7 +161,7 @@ int main() {
     const auto splitUtf8 = previewText("hi\xE2\x80", true);
     TEST_CHECK(splitUtf8.text == "hi" && splitUtf8.notice.starts_with("Preview truncated."));
     const auto invalidUtf8 = previewText("hi\xE2\x80", false);
-    TEST_CHECK(invalidUtf8.text.empty() && invalidUtf8.notice.find("UTF-8") != std::string::npos);
+    TEST_CHECK(invalidUtf8.text.empty() && invalidUtf8.notice.contains("UTF-8"));
     const auto longLine = previewText(std::string(400, 'a'), false);
     TEST_CHECK(longLine.text.ends_with("…") && longLine.notice.starts_with("Preview truncated."));
     TEST_CHECK(!previewText({}, false).notice.empty());

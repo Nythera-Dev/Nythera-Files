@@ -137,7 +137,7 @@ namespace {
         abortTransport();
         if (helperThread.joinable())
           helperThread.join();
-        std::lock_guard lock(fdMutex);
+        std::scoped_lock lock(fdMutex);
         if (clientReadFd >= 0)
           ::close(clientReadFd);
         if (helperReadFd >= 0)
@@ -145,7 +145,7 @@ namespace {
       }
 
       void closeClientWrite() {
-        std::lock_guard lock(fdMutex);
+        std::scoped_lock lock(fdMutex);
         if (clientWriteFd >= 0) {
           ::close(clientWriteFd);
           clientWriteFd = -1;
@@ -153,7 +153,7 @@ namespace {
       }
 
       void closeHelperWrite() {
-        std::lock_guard lock(fdMutex);
+        std::scoped_lock lock(fdMutex);
         if (helperWriteFd >= 0) {
           ::close(helperWriteFd);
           helperWriteFd = -1;
@@ -162,7 +162,7 @@ namespace {
 
       void abortTransport() {
         closeClientWrite();
-        std::lock_guard lock(fdMutex);
+        std::scoped_lock lock(fdMutex);
         if (clientReadFd >= 0) {
           ::close(clientReadFd);
           clientReadFd = -1;
@@ -185,7 +185,7 @@ namespace {
         state->clientWriteFd = c2h[1];
         state->clientReadFd = h2c[0];
         state->helperWriteFd = h2c[1];
-        state->helperThread = std::thread([state]() {
+        state->helperThread = std::thread([state] {
           (void)runAdminHelperSession(
               state->helperReadFd, state->helperWriteFd,
               AdminHelperSessionConfig{.helperPid = 5000, .invokingUid = 1000}
@@ -197,7 +197,7 @@ namespace {
         channel->writeFd = state->clientWriteFd;
         channel->closeWrite = [state] { state->closeClientWrite(); };
         channel->abortTransport = [state] { state->abortTransport(); };
-        channel->waitForExit = [state]() -> int {
+        channel->waitForExit = [state] -> int {
           state->closeClientWrite();
           if (state->helperThread.joinable())
             state->helperThread.join();
@@ -540,7 +540,7 @@ public:
     tab.m_selectedPaths = {(rootDir / "file-0.txt").string()};
     tab.m_selectedPath = rootDir / "file-0.txt";
     manager.m_transfers.m_dropValidationHook = [](const std::vector<std::string>& sources,
-                                                  const std::filesystem::path& dest, auto done) {
+                                                  const std::filesystem::path& dest, const auto& done) {
       done(
           FileTransferController::DropValidation{
               .sources = sources, .rawDestination = dest, .target = dest, .copyByDefault = false
