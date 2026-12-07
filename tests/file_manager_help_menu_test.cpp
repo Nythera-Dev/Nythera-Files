@@ -755,7 +755,11 @@ public:
       TEST_CHECK(!info.description.empty());
       TEST_CHECK(info.licence == "MIT License");
       TEST_CHECK(info.copyright == "Copyright \xC2\xA9 2026 Kangy");
-      TEST_CHECK(info.credits == "Incorporates Noctalia-derived rendering and UI infrastructure.");
+      TEST_CHECK(
+          info.credits
+          == "Incorporates rendering and UI infrastructure derived from Noctalia, and selected features adapted from "
+             "Luciole."
+      );
       TEST_CHECK(info.creditsCopyright == "Copyright \xC2\xA9 2026 noctalia-dev");
       TEST_CHECK(info.repositoryUrl == "https://github.com/Nythera-Dev/Nythera-Files");
       TEST_CHECK(info.iconPath.string().ends_with("concepts/nythera-files-icon.png"));
@@ -825,15 +829,22 @@ public:
       TEST_CHECK(containsText(texts, "Repository"));
       TEST_CHECK(containsText(texts, info.repositoryUrl));
 
+      TEST_CHECK(modal.m_customContent && modal.m_customContent->compositorBorder);
+      const auto* rootBg = backgroundRect(modal.m_root.get());
+      TEST_CHECK(rootBg == nullptr || rootBg->style().borderWidth == 0.0F);
+
       // Layout and click the repository link button via its InputArea.
       LayoutConstraints aboutConstraints;
-      aboutConstraints.setExactWidth(500.0F);
+      aboutConstraints.setExactWidth(560.0F);
       const auto measured = modal.m_root->measure(renderer, aboutConstraints);
-      modal.m_root->setSize(500.0F, measured.height);
+      modal.m_root->setSize(560.0F, measured.height);
       modal.m_root->layout(renderer);
       TEST_CHECK(measured.height > 180.0F);
       auto* repoButton = manager.m_helpDialog.m_repositoryButton;
       auto* closeButton = manager.m_helpDialog.m_aboutClose;
+      TEST_CHECK(repoButton->label() != nullptr);
+      const float fullRepoLabelWidth = static_cast<float>(info.repositoryUrl.size()) * 8.0F;
+      TEST_CHECK(repoButton->label()->width() >= fullRepoLabelWidth - 0.5F);
       float repoX = 0.0F;
       float repoY = 0.0F;
       Node::absolutePosition(repoButton, repoX, repoY);
@@ -849,6 +860,28 @@ public:
       repoButton->inputArea()->dispatchPress(5.0F, 5.0F, BTN_LEFT, false);
       TEST_CHECK(openedUrls.size() == beforeRepoClick + 1);
       TEST_CHECK(openedUrls.back() == "https://github.com/Nythera-Dev/Nythera-Files");
+
+      // Narrow dialog width constrains the repository button and ellipsizes its label cleanly.
+      modal.m_customContent.reset();
+      modal.m_cards.clear();
+      modal.m_root.reset();
+      manager.m_helpDialog.dismiss();
+      modal.m_title = "About Nythera Files";
+      modal.m_message.clear();
+      modal.m_choices = {{"Close", 0}};
+      modal.m_customContent = manager.m_helpDialog.makeAboutCustomContent();
+      modal.buildDialog(360.0F);
+      LayoutConstraints narrowConstraints;
+      narrowConstraints.setExactWidth(360.0F);
+      const auto narrowMeasured = modal.m_root->measure(renderer, narrowConstraints);
+      modal.m_root->setSize(360.0F, narrowMeasured.height);
+      modal.m_root->layout(renderer);
+      auto* narrowRepoButton = manager.m_helpDialog.m_repositoryButton;
+      TEST_CHECK(narrowRepoButton != nullptr);
+      TEST_CHECK(narrowRepoButton->width() <= 210.0F);
+      TEST_CHECK(narrowRepoButton->label() != nullptr);
+      TEST_CHECK(narrowRepoButton->label()->ellipsize() == TextEllipsize::End);
+      TEST_CHECK(narrowRepoButton->label()->width() < fullRepoLabelWidth);
 
       const Palette secondPalette = makeTestPalette(
           rgba(0.24F, 0.80F, 0.45F, 1.0F), rgba(0.09F, 0.11F, 0.10F, 1.0F), rgba(0.15F, 0.19F, 0.17F, 1.0F),

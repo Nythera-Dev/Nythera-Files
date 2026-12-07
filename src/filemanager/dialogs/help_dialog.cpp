@@ -97,7 +97,8 @@ namespace filemanager {
         .description = "A native C++ Wayland file manager built with Nythera's UI and rendering infrastructure.",
         .licence = "MIT License",
         .copyright = "Copyright © 2026 Kangy",
-        .credits = "Incorporates Noctalia-derived rendering and UI infrastructure.",
+        .credits = "Incorporates rendering and UI infrastructure derived from Noctalia, and selected features adapted "
+                   "from Luciole.",
         .creditsCopyright = "Copyright © 2026 noctalia-dev",
         .repositoryUrl = std::string(kRepositoryUrl),
         .iconPath = paths::assetPath(kAppIconAssetPath),
@@ -267,7 +268,8 @@ namespace filemanager {
                 clearState();
             },
         .useMeasuredMinHeight = true,
-        .preferredWidth = 500,
+        .compositorBorder = true,
+        .preferredWidth = 520,
         .minWidth = 420,
     };
   }
@@ -513,6 +515,11 @@ namespace filemanager {
 
     addDivider();
 
+    auto repoBox = std::make_unique<Flex>();
+    repoBox->setDirection(FlexDirection::Vertical);
+    repoBox->setAlign(FlexAlign::Start);
+    repoBox->setFlexGrow(1.0F);
+
     auto repoButton = std::make_unique<Button>();
     repoButton->setText(info.repositoryUrl);
     repoButton->setGlyph("brand-github");
@@ -522,7 +529,6 @@ namespace filemanager {
     repoButton->setContentAlign(ButtonContentAlign::Start);
     repoButton->setControlHeight(28.0F);
     repoButton->setPadding(3.0F, 6.0F);
-    repoButton->setMaxWidth(valueMaxWidth);
     repoButton->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER);
     repoButton->setTooltip("Open repository in default browser");
     auto repoPalette = Button::defaultPalette(ButtonVariant::Ghost);
@@ -538,7 +544,8 @@ namespace filemanager {
         (void)openRepository();
     });
     m_repositoryButton = repoButton.get();
-    addRow("Repository", std::move(repoButton));
+    repoBox->addChild(std::move(repoButton));
+    addRow("Repository", std::move(repoBox));
 
     root.addChild(std::move(card));
   }
