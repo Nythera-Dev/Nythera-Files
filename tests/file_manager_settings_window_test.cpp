@@ -2,6 +2,7 @@
 #include "core/input/keybind_matcher.h"
 #include "core/log_file.h"
 #include "filemanager/dialogs/help_dialog.h"
+#include "filemanager/dialogs/modal_dialog_host.h"
 #include "filemanager/file_list_columns.h"
 #include "filemanager/file_manager.h"
 #include "filemanager/file_manager_settings.h"
@@ -18,6 +19,7 @@
 #include "render/scene/node.h"
 #include "test_isolation.h"
 #include "ui/controls/button.h"
+#include "ui/controls/color_picker.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
@@ -1452,6 +1454,79 @@ public:
     TEST_CHECK(helpEntries[4].id == menu_id::kGitHub);
     TEST_CHECK(helpEntries[6].id == menu_id::kAboutFiles);
   }
+
+  static void runPreferenceColorPickerDialogTest() {
+    const nythera::test::ScopedTestEnv env({.prefix = "files-color-picker-dialog"});
+    ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
+    FileManagerSettings settings(shellConfig);
+    FilesRuntimeState runtimeState;
+    WaylandConnection wayland;
+    RenderContext renderContext;
+    ModalDialogHost host(wayland, renderContext, settings, runtimeState, {});
+
+    bool presented = false;
+    host.m_presentToplevelForTest = [&](ToplevelSurface&, ToplevelSurface*, ModalDialogHost::DialogSize size) {
+      presented = true;
+      TEST_CHECK(size.first == 440U);
+    };
+
+    const auto color = std::make_shared<Color>(hex("#336699CC"));
+    std::optional<Color> applied;
+    host.showDialog(
+        "Edit Primary", {}, {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Apply", 1, DialogChoiceStyle::Normal}},
+        [color, &applied](int result) {
+          if (result == 1)
+            applied = *color;
+        },
+        nullptr,
+        ModalDialogHost::CustomContent{
+            .buildFields =
+                [color](Flex& root, float) {
+                  auto picker = std::make_unique<ColorPicker>();
+                  picker->setFillWidth();
+                  picker->setAlphaEnabled(true);
+                  picker->setColor(*color);
+                  picker->setOnColorChanged([color](const Color& next) { *color = next; });
+                  root.addChild(std::move(picker));
+                },
+            .useMeasuredMinHeight = true,
+            .selectDropdowns = true,
+            .rememberSize = false,
+            .preferredWidth = 440,
+        }
+    );
+    TEST_CHECK(presented && host.m_root != nullptr);
+
+    LayoutConstraints constraints;
+    constraints.setExactWidth(440.0F);
+    LayoutSize measured{};
+    {
+      auto transientMeasureRenderer = std::make_unique<StubRenderer>();
+      measured = host.m_root->measure(*transientMeasureRenderer, constraints);
+    }
+    TEST_CHECK(measured.height > 0.0F);
+
+    StubRenderer liveRenderer;
+    host.m_root->rebindRenderer(liveRenderer);
+    host.m_root->setSize(440.0F, measured.height);
+
+    const auto nearColor = [](const Color& a, const Color& b) {
+      return std::abs(a.r - b.r) < 0.01F
+          && std::abs(a.g - b.g) < 0.01F
+          && std::abs(a.b - b.b) < 0.01F
+          && std::abs(a.a - b.a) < 0.01F;
+    };
+    std::vector<const ColorPicker*> pickers;
+    collectNodes(host.m_root.get(), pickers);
+    TEST_CHECK(pickers.size() == 1);
+    TEST_CHECK(nearColor(pickers.front()->color(), hex("#336699CC")));
+    const_cast<ColorPicker*>(pickers.front())->setColor(hex("#112233FF"));
+    TEST_CHECK(nearColor(pickers.front()->color(), hex("#112233FF")));
+    host.closeDialog(1);
+    while (g_main_context_iteration(nullptr, FALSE)) {
+    }
+    TEST_CHECK(applied.has_value() && nearColor(*applied, hex("#336699CC")));
+  }
 };
 
 int main(int argc, char** argv) {
@@ -1476,6 +1551,7 @@ int main(int argc, char** argv) {
   FileManagerTestAccess::runLiveFolderWidthTest();
   FileManagerTestAccess::runStage3BFilesAndFoldersPageTest();
   FileManagerTestAccess::runHelpMenuRetentionTest();
+  FileManagerTestAccess::runPreferenceColorPickerDialogTest();
   return nythera::test::runTest([] {
     FileManagerTestAccess::runShortcutEditorTest();
     FileManagerTestAccess::runListColumnCategoryTest();
