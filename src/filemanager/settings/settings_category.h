@@ -15,6 +15,7 @@ namespace filemanager {
     Appearance,
     Navigation,
     FilesAndFolders,
+    FilePicker,
     Search,
     Integrations,
     Customisation,
@@ -30,11 +31,12 @@ namespace filemanager {
     std::string_view glyph;
   };
 
-  inline constexpr std::array<SettingsCategoryDescriptor, 10> kSettingsCategories{{
+  inline constexpr std::array<SettingsCategoryDescriptor, 11> kSettingsCategories{{
       {SettingsCategory::General, "general", "General", "settings"},
       {SettingsCategory::Appearance, "appearance", "Appearance", "palette"},
       {SettingsCategory::Navigation, "navigation", "Navigation", "compass"},
       {SettingsCategory::FilesAndFolders, "files_and_folders", "Files & Folders", "folder"},
+      {SettingsCategory::FilePicker, "file_picker", "File Picker", "folder-open"},
       {SettingsCategory::Search, "search", "Search", "search"},
       {SettingsCategory::Integrations, "integrations", "Integrations", "plug"},
       {SettingsCategory::Customisation, "customisation", "Customisation", "wand"},

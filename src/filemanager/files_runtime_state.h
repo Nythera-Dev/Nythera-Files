@@ -91,6 +91,9 @@ namespace filemanager {
     [[nodiscard]] std::optional<std::filesystem::path> loadLastVisitedLocation() const;
     [[nodiscard]] bool saveLastVisitedLocation(const std::filesystem::path& path);
 
+    [[nodiscard]] std::optional<std::filesystem::path> loadLastPickerFolder() const;
+    bool saveLastPickerFolder(const std::filesystem::path& path);
+
     [[nodiscard]] SavedTabsState loadLastWindowTabs() const;
     [[nodiscard]] bool saveLastWindowTabs(const SavedTabsState& tabs);
 

@@ -79,6 +79,7 @@ namespace filemanager {
     std::function<void()> rebuild;
   };
 
+  void buildFilePickerSettingsPage(Flex& parent, const SettingsPageContext& ctx);
   void buildGeneralSettingsPage(Flex& parent, const SettingsPageContext& ctx);
   void buildAppearanceSettingsPage(Flex& parent, const SettingsPageContext& ctx);
   void buildNavigationSettingsPage(Flex& parent, const SettingsPageContext& ctx);

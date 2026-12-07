@@ -891,6 +891,30 @@ list_column_widths = "0,110,150,144,152,152"
     checkReset({"files", "shortcuts"});
     TEST_CHECK(reopened.shortcutOverrides().empty());
 
+    const auto pickerRoundTrip = [&]<typename Value>(
+                                     std::string key, bool (FileManagerSettings::*setter)(Value),
+                                     Value PickerPreferences::* member, Value value
+                                 ) {
+      const auto initial = reopened.pickerPreferences().*member;
+      TEST_CHECK((settings.*setter)(value));
+      TEST_CHECK(reopened.reload());
+      TEST_CHECK(reopened.pickerPreferences().*member == value);
+      checkReset({"files", std::move(key)});
+      TEST_CHECK(reopened.pickerPreferences().*member == initial);
+    };
+    pickerRoundTrip("picker_start_last", &FileManagerSettings::setPickerStartLast, &PickerPreferences::startLast, true);
+    pickerRoundTrip("picker_view", &FileManagerSettings::setPickerView, &PickerPreferences::view, PickerView::Column);
+    pickerRoundTrip(
+        "picker_sort_field", &FileManagerSettings::setPickerSortField, &PickerPreferences::sortField,
+        FileDialogSortField::Modified
+    );
+    pickerRoundTrip(
+        "picker_descending", &FileManagerSettings::setPickerDescending, &PickerPreferences::descending, true
+    );
+    pickerRoundTrip("picker_hidden", &FileManagerSettings::setPickerHidden, &PickerPreferences::hidden, true);
+    pickerRoundTrip("picker_zoom", &FileManagerSettings::setPickerZoom, &PickerPreferences::zoom, 125);
+    pickerRoundTrip("picker_preview", &FileManagerSettings::setPickerPreview, &PickerPreferences::preview, true);
+
     for (const auto& path : allResettablePreferenceKeys())
       TEST_CHECK(std::ranges::contains(tested, path));
 
@@ -928,7 +952,7 @@ list_column_widths = "0,110,150,144,152,152"
     // The pre-Stage 2 Shell observer rejected these keys, including the saved
     // search widths, even though Files validated the whole edit.
     const auto legacyValidator = [](const SourcedMergeResult& loaded) -> std::optional<ConfigurationProblem> {
-      for (const auto key :
+      for (const auto* const key :
            {"avoid_redundant_extraction_folders", "confirm_close_multiple_tabs", "restore_tabs",
             "search_column_widths"}) {
         if (loaded.config.merged["files"][key])

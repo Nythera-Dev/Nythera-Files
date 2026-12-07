@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Nythera File Picker
+Exec=nythera-file-manager --file-chooser-service
+Icon=dev.nythera.FileManager
+Terminal=false
+NoDisplay=true

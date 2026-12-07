@@ -1,5 +1,6 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/file_manager.h"
+#include "filemanager/files_window_chrome.h"
 #include "ui/builders.h"
 #include "ui/controls/box.h"
 #include "ui/controls/button.h"
@@ -20,7 +21,6 @@
 
 namespace {
 
-  constexpr float kFilesGridOpacity = 0.72F;
   constexpr float kSplitDividerGap = 6.0F;
   constexpr float kSplitDividerHitThickness = 8.0F;
   constexpr float kSplitDividerLineThickness = 1.0F;
@@ -224,8 +224,9 @@ void FileManager::buildSplitWorkspace(Flex& fileViewRow) {
     container->addChild(
         ui::separator({
             .color = colorSpecFromRole(
-                ColorRole::OutlineVariant, 0.45F /* palette-alpha-exception: The list divider is deliberately softer
-                                                    than the opaque palette outline. */
+                ColorRole::OutlineVariant,
+                filemanager::chrome::kHeaderDividerOpacity /* palette-alpha-exception: The list divider is deliberately
+                                                              softer than the opaque palette outline. */
             ),
             .gradientEdges = false,
         })
@@ -234,16 +235,7 @@ void FileManager::buildSplitWorkspace(Flex& fileViewRow) {
     auto grid = std::make_unique<VirtualGridView>();
     slot.grid = grid.get();
     slot.listHeader->attachGrid(slot.grid);
-    slot.grid->setFlexGrow(1.0F);
-    slot.grid->setFill(colorSpecFromRole(ColorRole::Surface, kFilesGridOpacity));
-    slot.grid->setBorder(
-        colorSpecFromRole(
-            ColorRole::OutlineVariant, 0.26F /* palette-alpha-exception: The grid rim is layered over a translucent
-                                                pane. An opaque outline changes the bevel. */
-        ),
-        Style::borderWidth
-    );
-    slot.grid->setRadius(Style::scaledRadiusMd(1.0F));
+    filemanager::chrome::styleFileGrid(*slot.grid);
     slot.grid->setAdapter(slot.adapter.get());
     slot.grid->setSquareCells(false);
     slot.listHeader->ensureViewScaleLoaded();

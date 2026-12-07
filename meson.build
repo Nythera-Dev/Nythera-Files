@@ -93,6 +93,16 @@ gio_unix_dep        = dependency('gio-unix-2.0')
 polkit_gobject_dep  = dependency('polkit-gobject-1')
 sqlite_dep          = dependency('sqlite3', version: '>=3.31')
 
+wayland_protocols = dependency('wayland-protocols')
+wayland_scanner = find_program('wayland-scanner', native: true)
+foreign_protocol = wayland_protocols.get_variable(pkgconfig: 'pkgdatadir') / 'unstable/xdg-foreign/xdg-foreign-unstable-v2.xml'
+foreign_header = custom_target('xdg-foreign-client-header', input: foreign_protocol,
+  output: 'xdg-foreign-unstable-v2-client-protocol.h',
+  command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
+foreign_code = custom_target('xdg-foreign-code', input: foreign_protocol,
+  output: 'xdg-foreign-unstable-v2-protocol.c',
+  command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
+
 jemalloc_option = get_option('jemalloc')
 is_glibc = cpp.get_define('__GLIBC__', prefix: '#include <features.h>') != ''
 jemalloc_deps = []
@@ -183,6 +193,7 @@ _nythera_files_sources = files(
   'src/filemanager/settings/settings_page_files_folders.cpp',
   'src/filemanager/settings/configure_view.cpp',
   'src/filemanager/settings/settings_page_general.cpp',
+  'src/filemanager/settings/settings_page_file_picker.cpp',
   'src/filemanager/settings/settings_page_integrations.cpp',
   'src/filemanager/dialogs/integration_dialog_controller.cpp',
   'src/filemanager/dialogs/context_menu_dialog_controller.cpp',
@@ -391,7 +402,13 @@ files_config_schema = custom_target('files_config_schema',
 files_assets += [files_config_schema]
 
 executable('nythera-file-manager',
-  sources: files('src/filemanager/main.cpp'),
+  sources: [foreign_header, foreign_code, files(
+    'src/filemanager/main.cpp',
+    'src/filemanager/picker/chooser_policy.cpp',
+    'src/filemanager/picker/file_filter.cpp',
+    'src/filemanager/picker/portal.cpp',
+    'src/filemanager/picker/service.cpp',
+  )],
   dependencies: _nythera_files_dependencies + [file_operation_engine_dep] + archive_files_deps,
   include_directories: _nythera_inc,
   cpp_args: _nythera_cpp_args,
@@ -401,7 +418,32 @@ executable('nythera-file-manager',
   install_tag: 'files',
 )
 
+picker_bus_name = 'org.freedesktop.impl.portal.desktop.nythera_files'
+configure_file(input: 'data/portal/' + picker_bus_name + '.service.in',
+  output: picker_bus_name + '.service',
+  configuration: {'PICKER_EXECUTABLE': get_option('prefix') / get_option('bindir') / 'nythera-file-manager'},
+  install_dir: get_option('datadir') / 'dbus-1' / 'services', install_tag: 'files')
+install_data('data/portal/nythera-files.portal',
+  install_dir: get_option('datadir') / 'xdg-desktop-portal' / 'portals', install_tag: 'files')
+install_data('data/portal/dev.nythera.FileManager.Picker.desktop',
+  install_dir: get_option('datadir') / 'applications', install_tag: 'files')
+install_data('src/filemanager/picker/LICENSE.luciole', rename: 'LICENSE.luciole-picker',
+  install_dir: get_option('datadir') / 'licenses' / 'nythera-files', install_tag: 'files')
+
 if build_tests
+  picker_test_sources = files(
+    'src/filemanager/picker/chooser_policy.cpp',
+    'src/filemanager/picker/file_filter.cpp',
+    'src/filemanager/picker/portal.cpp',
+  )
+  foreach picker_test : ['picker_policy', 'picker_portal']
+    picker_test_exe = executable(picker_test + '_test',
+      sources: [picker_test_sources, files('tests/' + picker_test + '_test.cpp')],
+      dependencies: [gio_dep, nythera_lib_dep],
+      include_directories: include_directories('src'),
+    )
+    test(picker_test, picker_test_exe, timeout: 20)
+  endforeach
   if build_archives
     archive_test_syscall_suffix = is_glibc ? '64' : ''
     archive_backend_test_exe = executable('archive_backend_test',

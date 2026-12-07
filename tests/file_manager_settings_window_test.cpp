@@ -186,10 +186,10 @@ public:
         }
     );
 
-    // 1. Verify exact 10 sidebar categories in order, no About category, and layout boundary
-    TEST_CHECK(kSettingsCategories.size() == 10);
-    const std::array<std::string_view, 10> expectedLabels{
-        "General",      "Appearance",    "Navigation", "Files & Folders", "Search",
+    // 1. Verify exact sidebar categories in order, no About category, and layout boundary
+    TEST_CHECK(kSettingsCategories.size() == 11);
+    const std::array<std::string_view, 11> expectedLabels{
+        "General",      "Appearance",    "Navigation", "Files & Folders", "File Picker", "Search",
         "Integrations", "Customisation", "Shortcuts",  "Advanced",        "Maintenance",
     };
     for (std::size_t i = 0; i < kSettingsCategories.size(); ++i) {
@@ -425,7 +425,7 @@ public:
     std::optional<Color> pickerInitial;
     SettingsWindow window(
         wayland, renderContext, shellConfig, settings, runtimeState,
-        {.onPickColor = [&](std::string title, Color initial, auto) {
+        {.onPickColor = [&](const std::string& title, Color initial, const auto&) {
           TEST_CHECK(title == "Edit Primary");
           pickerInitial = initial;
         }}
@@ -475,7 +475,7 @@ public:
     TEST_CHECK(pickerInitial == colorForRole(ColorRole::Primary));
     TEST_CHECK(!settings.themeColorOverride(ColorRole::Primary));
 
-    const auto secondary = std::ranges::find(kColorRoleTokens, ColorRole::Secondary, &ColorRoleToken::role);
+    const auto* const secondary = std::ranges::find(kColorRoleTokens, ColorRole::Secondary, &ColorRoleToken::role);
     TEST_CHECK(secondary != kColorRoleTokens.end());
     const auto expected = colorForRole(ColorRole::Secondary);
     primarySelect()->setSelectedIndex(static_cast<std::size_t>(secondary - kColorRoleTokens.begin()));
@@ -774,7 +774,7 @@ public:
     TEST_CHECK(field && field->value() == std::to_string(globalWidth));
     TEST_CHECK(unit && unit->text() == "px");
     TEST_CHECK(control->x() + control->width() < field->x() && field->x() + field->width() < unit->x());
-    const auto submit = [](Input& input, std::string text) {
+    const auto submit = [](Input& input, const std::string& text) {
       input.setValue(std::move(text));
       input.inputArea()->dispatchFocusLoss();
     };
@@ -822,9 +822,9 @@ public:
     const auto inherited = colorSpecFromRole(ColorRole::Primary);
     const SettingsPageContext ctx{
         .settings = settings,
-        .mutate = [&](auto fn) { return fn(settings); },
+        .mutate = [&](const auto& fn) { return fn(settings); },
         .pickColor =
-            [&](std::string, Color initial, auto callback) {
+            [&](const std::string&, Color initial, auto callback) {
               pickerInitial = initial;
               apply = std::move(callback);
             },
@@ -1383,7 +1383,7 @@ public:
     auto ctx = window.makePageContext();
     int saveDialogs = 0;
     std::string status;
-    ctx.chooseFile = [&](FileDialogOptions options, auto save) {
+    ctx.chooseFile = [&](const FileDialogOptions& options, const auto& save) {
       TEST_CHECK(options.mode == FileDialogMode::Save);
       TEST_CHECK(options.extensions == std::vector<std::string>{"txt"});
       TEST_CHECK(options.defaultFilename == "nythera-files-diagnostics.txt");

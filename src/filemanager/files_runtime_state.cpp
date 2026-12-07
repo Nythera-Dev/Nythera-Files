@@ -9,6 +9,7 @@
 #include <charconv>
 #include <cmath>
 #include <format>
+#include <glib.h>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <stdexcept>
@@ -368,6 +369,17 @@ namespace filemanager {
     if (path.empty() || !path.is_absolute())
       return false;
     return updateRuntimeState([&] { return m_state.setString(kOwner, "last_visited_location", path.string()); });
+  }
+
+  std::optional<fs::path> FilesRuntimeState::loadLastPickerFolder() const {
+    const fs::path path(m_state.stringValue(kOwner, "last_picker_folder").value_or(""));
+    return path.is_absolute() ? std::optional(path) : std::nullopt;
+  }
+
+  bool FilesRuntimeState::saveLastPickerFolder(const fs::path& path) {
+    if (!path.is_absolute() || !g_utf8_validate(path.c_str(), -1, nullptr))
+      return false;
+    return updateRuntimeState([&] { return m_state.setString(kOwner, "last_picker_folder", path.string()); });
   }
 
   SavedTabsState FilesRuntimeState::loadLastWindowTabs() const {

@@ -41,7 +41,8 @@ namespace filemanager {
 
   struct FolderColumns::Column final : VirtualGridAdapter {
     Column(Flex& parent, const fs::path& directory, FolderColumns& owner)
-        : host(parent), select(owner.m_select), session(directory, callbacks(owner.m_requestLayout)) {
+        : host(parent), select(owner.m_select), filter(owner.m_filter),
+          session(directory, callbacks(owner.m_requestLayout)) {
       auto container = std::make_unique<Flex>();
       container->setAlign(FlexAlign::Stretch);
       container->setFlexGrow(1.0F);
@@ -65,8 +66,7 @@ namespace filemanager {
 
     DirectorySession::Callbacks callbacks(const std::function<void()>& requestLayout) {
       const auto changed = [this, requestLayout] {
-        grid->notifyDataChanged();
-        revealPath();
+        refreshFilter();
         requestLayout();
       };
       return {
@@ -106,23 +106,39 @@ namespace filemanager {
         session.enumerate(session.path());
       } else if (resort) {
         session.sortEntries();
-        grid->notifyDataChanged();
-        revealPath();
+        refreshFilter();
       }
     }
+
+    void refreshFilter() {
+      if (filter) {
+        visible.clear();
+        const auto& entries = session.entries();
+        for (std::size_t i = 0; i < entries.size(); ++i) {
+          if (filter(entries[i]))
+            visible.push_back(i);
+        }
+      }
+      grid->notifyDataChanged();
+      revealPath();
+    }
+
+    const FileEntry& entryAt(std::size_t index) const { return session.entries()[filter ? visible[index] : index]; }
 
     void revealPath() {
       if (highlighted.empty())
         return;
-      const auto& entries = session.entries();
-      const auto entry = std::ranges::find(entries, highlighted, &FileEntry::absPath);
-      if (entry != entries.end())
-        grid->scrollToIndex(static_cast<std::size_t>(entry - entries.begin()));
+      for (std::size_t i = 0; i < itemCount(); ++i) {
+        if (entryAt(i).absPath == highlighted) {
+          grid->scrollToIndex(i);
+          return;
+        }
+      }
     }
 
-    std::size_t itemCount() const override { return session.entries().size(); }
+    std::size_t itemCount() const override { return filter ? visible.size() : session.entries().size(); }
     std::optional<bool> selectedState(std::size_t index) const override {
-      return session.entries()[index].absPath == highlighted;
+      return entryAt(index).absPath == highlighted;
     }
     std::unique_ptr<Node> createTile() override {
       auto row = std::make_unique<FileEntryRow>(1.0F, fileViewMetrics(scale).listIcon);
@@ -134,16 +150,18 @@ namespace filemanager {
       if (renderer != nullptr) {
         auto& row = static_cast<FileEntryRow&>(tile);
         configureFolderColumnRow(row, tile.width());
-        row.bind(*renderer, session.entries()[index], index, tile.width(), selected, hovered, false);
+        row.bind(*renderer, entryAt(index), index, tile.width(), selected, hovered, false);
       }
     }
     std::string itemTooltip(std::size_t index) const override {
-      return sanitizeFilenameForDisplay(session.entries()[index].name);
+      return sanitizeFilenameForDisplay(entryAt(index).name);
     }
-    void onActivate(std::size_t index) override { select(session.path(), session.entries()[index].absPath); }
+    void onActivate(std::size_t index) override { select(session.path(), entryAt(index).absPath); }
 
     Flex& host;
     const SelectEntry& select;
+    const EntryFilter& filter;
+    std::vector<std::size_t> visible;
     DirectorySession session;
     Flex* frame = nullptr;
     VirtualGridView* grid = nullptr;
@@ -155,8 +173,8 @@ namespace filemanager {
     bool started = false;
   };
 
-  FolderColumns::FolderColumns(Flex& row, SelectEntry select, std::function<void()> requestLayout)
-      : m_select(std::move(select)), m_requestLayout(std::move(requestLayout)) {
+  FolderColumns::FolderColumns(Flex& row, SelectEntry select, std::function<void()> requestLayout, EntryFilter filter)
+      : m_select(std::move(select)), m_filter(std::move(filter)), m_requestLayout(std::move(requestLayout)) {
     auto viewport = std::make_unique<Flex>();
     viewport->setAlign(FlexAlign::Stretch);
     auto scroll = std::make_unique<ScrollView>();
@@ -184,6 +202,13 @@ namespace filemanager {
 
   void FolderColumns::appendAncestor(const fs::path& directory) {
     m_chain.push_back(std::make_unique<Column>(*m_ancestors->content(), directory, *this));
+  }
+
+  void FolderColumns::refreshFilter() {
+    for (auto& column : m_chain)
+      column->refreshFilter();
+    if (m_child)
+      m_child->refreshFilter();
   }
 
   void FolderColumns::clear() {

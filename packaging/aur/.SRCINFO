@@ -9,10 +9,11 @@ pkgbase = nythera-files-git
 	makedepends = meson
 	makedepends = ninja
 	makedepends = pkgconf
+	makedepends = wayland-protocols
 	depends = libblake3
 	depends = xxhash
-	depends = nythera-lib-git>=0.1.0
-	depends = nythera-lib-git<0.2.0
+	depends = nythera-lib-git>=0.1.1
+	depends = nythera-lib-git<0.2.1
 	depends = libnythera_lib.so
 	depends = desktop-file-utils
 	depends = gdk-pixbuf2
@@ -39,6 +40,7 @@ pkgbase = nythera-files-git
 	depends = udisks2
 	depends = ffmpeg
 	depends = poppler
+	optdepends = xdg-desktop-portal: use Nythera Files as the native portal file picker
 	optdepends = 7zip: create and extract password-protected 7z archives
 	optdepends = ffmpegthumbnailer: filmstrip borders for video thumbnails
 	optdepends = fzf: fuzzy matching and advanced filename search modes

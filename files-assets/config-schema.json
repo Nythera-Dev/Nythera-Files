@@ -6,6 +6,46 @@
   "sections": {
     "files": {
       "fields": {
+        "picker_start_last": {
+          "type": "bool",
+          "default": false,
+          "category": "file_picker"
+        },
+        "picker_view": {
+          "type": "int",
+          "default": 0,
+          "category": "file_picker",
+          "min": 0,
+          "max": 2
+        },
+        "picker_sort_field": {
+          "type": "int",
+          "default": 0,
+          "category": "file_picker",
+          "min": 0,
+          "max": 5
+        },
+        "picker_descending": {
+          "type": "bool",
+          "default": false,
+          "category": "file_picker"
+        },
+        "picker_hidden": {
+          "type": "bool",
+          "default": false,
+          "category": "file_picker"
+        },
+        "picker_zoom": {
+          "type": "int",
+          "default": 100,
+          "category": "file_picker",
+          "one_of": [80, 100, 125, 150]
+        },
+        "picker_preview": {
+          "type": "bool",
+          "default": false,
+          "category": "file_picker"
+        },
         "startup_location": {
           "type": "enum",
           "values": ["home", "last", "custom"],

@@ -5,6 +5,7 @@
 #include <memory>
 #include <vector>
 
+struct FileEntry;
 class FileEntryRow;
 class Flex;
 class Renderer;
@@ -19,7 +20,9 @@ namespace filemanager {
   public:
     using SelectEntry = std::function<void(const std::filesystem::path&, const std::filesystem::path&)>;
 
-    FolderColumns(Flex& row, SelectEntry select, std::function<void()> requestLayout);
+    using EntryFilter = std::function<bool(const FileEntry&)>;
+    FolderColumns(Flex& row, SelectEntry select, std::function<void()> requestLayout, EntryFilter filter = {});
+    void refreshFilter();
     ~FolderColumns();
     void attachPreview(Flex& row);
     void synchronize(Renderer& renderer, const BrowserTab& tab, float width, float height);
@@ -35,6 +38,7 @@ namespace filemanager {
     std::vector<std::unique_ptr<Column>> m_chain;
     std::unique_ptr<Column> m_child;
     SelectEntry m_select;
+    EntryFilter m_filter;
     std::function<void()> m_requestLayout;
   };
 

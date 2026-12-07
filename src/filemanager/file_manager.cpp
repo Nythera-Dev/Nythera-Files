@@ -19,7 +19,9 @@
 #include "filemanager/file_list_columns.h"
 #include "filemanager/file_sort.h"
 #include "filemanager/file_transfer_payload.h"
+#include "filemanager/file_view_items.h"
 #include "filemanager/file_view_menu.h"
+#include "filemanager/files_window_chrome.h"
 #include "filemanager/folder_size.h"
 #include "filemanager/job_view_reporter.h"
 #include "filemanager/path_autocomplete.h"
@@ -92,12 +94,6 @@
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace {
-  constexpr float kFilesSelectionOverlayOpacity = 0.42F;
-  constexpr float kFilesAppBarOpacity = 0.72F;
-  constexpr float kFilesSidebarOpacity = 0.62F;
-  constexpr float kFilesLocationBarOpacity = 0.78F;
-  constexpr float kFilesGridOpacity = 0.38F;
-  constexpr float kFilesStatusStripOpacity = 0.82F;
   constexpr float kResizeDividerHoverOpacity = 0.62F;
 
   using namespace filemanager::menu_id;
@@ -179,18 +175,7 @@ public:
     const auto* header = m_owner.m_paneSlots[m_slotIndex].listHeader;
     const bool gridMode = header != nullptr ? header->gridMode() : m_owner.m_listHeader.gridMode();
     const float viewScale = header != nullptr ? header->viewScale() : m_owner.m_listHeader.viewScale();
-    if (gridMode) {
-      auto tile = std::make_unique<FileEntryTile>(
-          1.0F, &m_owner.m_pickerThumbnails, filemanager::fileViewMetrics(viewScale).gridIcon
-      );
-      tile->setSelectionRoles(ColorRole::PrimaryContainer, ColorRole::OnPrimaryContainer);
-      return tile;
-    }
-    auto row = std::make_unique<FileEntryRow>(
-        1.0F, filemanager::fileViewMetrics(viewScale).listIcon, &m_owner.m_pickerThumbnails
-    );
-    row->setSelectionRoles(ColorRole::PrimaryContainer, ColorRole::OnPrimaryContainer);
-    return row;
+    return filemanager::makeFileViewItem(gridMode, viewScale, &m_owner.m_pickerThumbnails);
   }
   void bindTile(Node& tile, std::size_t index, bool selected, bool hovered) override {
     auto* pane = m_owner.paneForSlot(m_slotIndex);
@@ -378,26 +363,10 @@ void FileManager::setPaneAdapterRenderers(Renderer* renderer) {
 }
 
 namespace {
-  constexpr float kToolbarHeight = 32.0F;
-  constexpr float kWindowPadding = 8.0F;
-  constexpr float kWindowResizeInset = 6.0F;
-  constexpr float kWindowResizeCorner = kWindowPadding;
-  struct WindowResizeHandle {
-    std::uint32_t edge;
-    std::uint32_t cursor;
-  };
-  constexpr std::array kWindowResizeHandles{
-      WindowResizeHandle{XDG_TOPLEVEL_RESIZE_EDGE_TOP, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NS_RESIZE},
-      WindowResizeHandle{XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NS_RESIZE},
-      WindowResizeHandle{XDG_TOPLEVEL_RESIZE_EDGE_LEFT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE},
-      WindowResizeHandle{XDG_TOPLEVEL_RESIZE_EDGE_RIGHT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE},
-      WindowResizeHandle{XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE},
-      WindowResizeHandle{XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE},
-      WindowResizeHandle{XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE},
-      WindowResizeHandle{XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE},
-  };
-  constexpr float kPaneGap = 2.0F;
-  constexpr float kSidebarDividerWidth = 4.0F;
+  constexpr float kToolbarHeight = filemanager::chrome::kToolbarHeight;
+  constexpr float kWindowPadding = filemanager::chrome::kWindowPadding;
+  constexpr float kPaneGap = filemanager::chrome::kPaneGap;
+  constexpr float kSidebarDividerWidth = filemanager::chrome::kSidebarDividerWidth;
   constexpr float kSidebarMinWidth = 150.0F;
   constexpr float kSidebarMaxWidth = 360.0F;
   constexpr float kStatusMinHeight = 30.0F;
@@ -415,29 +384,11 @@ namespace {
   }
 
   void useSubtleSelection(Button& button, bool muted = false) {
-    auto palette = Button::defaultPalette(button.variant());
-    palette.selected = Button::ButtonStateColors{
-        .bg = colorSpecFromRole(ColorRole::PrimaryContainer, kFilesSelectionOverlayOpacity),
-        .border = clearColorSpec(),
-        .label = colorSpecFromRole(ColorRole::OnPrimaryContainer),
-    };
-    if (muted) {
-      for (auto* state : {&palette.normal, &palette.hover, &palette.pressed})
-        state->label = colorSpecFromRole(ColorRole::OnSurfaceVariant);
-    }
-    button.setCustomPalette(palette);
+    filemanager::chrome::useSubtleSelection(button, muted);
   }
 
   std::unique_ptr<Button> makeButton(std::string_view text, std::function<void()> action, Button** out = nullptr) {
-    auto button = std::make_unique<Button>();
-    button->setText(text);
-    button->setVariant(ButtonVariant::Ghost);
-    button->setControlHeight(kToolbarHeight);
-    button->setPadding(5.0F);
-    button->setOnClick(std::move(action));
-    if (out != nullptr)
-      *out = button.get();
-    return button;
+    return filemanager::chrome::makeGhostToolbarButton(text, std::move(action), out);
   }
 
   filemanager::TabViewState loadSearchViewState(const filemanager::FileManagerSettings& settings) {
@@ -3424,43 +3375,14 @@ void FileManager::updateWindowTitle() {
 std::unique_ptr<Flex> FileManager::buildHeaderAppBar() {
   auto appBar = std::make_unique<Flex>();
   m_appBar = appBar.get();
-  appBar->setAlign(FlexAlign::Center);
-  appBar->setGap(Style::spaceSm);
-  appBar->setMinHeight(34.0F);
-  appBar->setPadding(Style::spaceSm, Style::spaceMd);
-  appBar->setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh, kFilesAppBarOpacity));
-  appBar->setBorder(
-      colorSpecFromRole(
-          ColorRole::Primary, 0.38F /* palette-alpha-exception: The Files app bar has a muted accent rim. An opaque
-                                       primary rim changes its appearance. */
-      ),
-      Style::borderWidth
-  );
-  appBar->setRadius(Style::scaledRadiusMd(1.0F));
+  filemanager::chrome::styleAppBar(*appBar);
 
   // The controls are added above this area so they keep their own pointer gestures.
   auto moveArea = filemanager::makeWindowMoveArea(m_dispatcher, m_surface, m_wayland);
   m_windowMoveArea = static_cast<InputArea*>(appBar->addChild(std::move(moveArea)));
 
-  auto appName = std::make_unique<Flex>();
+  auto appName = filemanager::chrome::buildBrandMark(&m_appBrandNythera, &m_appBrandFiles);
   m_appBrandContainer = appName.get();
-  appName->setHitTestVisible(false);
-  appName->setAlign(FlexAlign::Center);
-  appName->setGap(9.0F); // The display font's space advance is 360/1000 em at 25 px.
-  auto appNameNythera = std::make_unique<Label>();
-  m_appBrandNythera = appNameNythera.get();
-  appNameNythera->setText("NYTHERA");
-  appNameNythera->setFontSize(25.0F);
-  appNameNythera->setDirectDisplayFont(true);
-  appNameNythera->setColor(colorSpecFromRole(ColorRole::OnSurface));
-  appName->addChild(std::move(appNameNythera));
-  auto appNameFiles = std::make_unique<Label>();
-  m_appBrandFiles = appNameFiles.get();
-  appNameFiles->setText("FILES");
-  appNameFiles->setFontSize(25.0F);
-  appNameFiles->setDirectDisplayFont(true);
-  appNameFiles->setColor(colorSpecFromRole(ColorRole::Primary));
-  appName->addChild(std::move(appNameFiles));
   appBar->addChild(std::move(appName));
 
   auto adminHeader = std::make_unique<Flex>();
@@ -3515,40 +3437,16 @@ std::unique_ptr<Flex> FileManager::buildHeaderAppBar() {
 }
 
 void FileManager::addWindowResizeAreas(Flex& root) {
-  for (std::size_t i = 0; i < kWindowResizeHandles.size(); ++i) {
-    const auto [edge, cursor] = kWindowResizeHandles[i];
-    auto area = std::make_unique<InputArea>();
-    area->setParticipatesInLayout(false);
-    area->setAcceptedButtons(InputArea::buttonMask(BTN_LEFT));
-    area->setCursorShape(cursor);
-    area->setOnPress([this, edge](const InputArea::PointerData& event) {
-      if (event.pressed && event.serial && m_surface && m_surface->xdgToplevel() && m_wayland.seat()) {
-        m_dispatcher.cancelPointerCapture();
-        xdg_toplevel_resize(m_surface->xdgToplevel(), m_wayland.seat(), event.serial, edge);
-      }
-    });
-    m_windowResizeAreas[i] = static_cast<InputArea*>(root.addChild(std::move(area)));
-  }
+  filemanager::chrome::addWindowResizeAreas(
+      root, m_windowResizeAreas, m_dispatcher, [this] { return m_surface ? m_surface->xdgToplevel() : nullptr; },
+      m_wayland
+  );
 }
 
 void FileManager::layoutWindowDragAreas(Renderer& renderer, float width, float height) {
   m_windowMoveArea->setSize(m_appBar->width(), m_appBar->height());
   m_windowMoveArea->layout(renderer);
-
-  constexpr float corner = kWindowResizeCorner;
-  constexpr float inset = kWindowResizeInset;
-  const std::array<LayoutRect, kWindowResizeHandles.size()> bounds{{
-      {corner, 0.0F, std::max(0.0F, width - 2.0F * corner), inset},
-      {corner, height - inset, std::max(0.0F, width - 2.0F * corner), inset},
-      {0.0F, corner, inset, std::max(0.0F, height - 2.0F * corner)},
-      {width - inset, corner, inset, std::max(0.0F, height - 2.0F * corner)},
-      {0.0F, 0.0F, corner, corner},
-      {width - corner, 0.0F, corner, corner},
-      {0.0F, height - corner, corner, corner},
-      {width - corner, height - corner, corner, corner},
-  }};
-  for (std::size_t i = 0; i < bounds.size(); ++i)
-    m_windowResizeAreas[i]->arrange(renderer, bounds[i]);
+  filemanager::chrome::layoutWindowResizeAreas(renderer, m_windowResizeAreas, width, height);
 }
 
 void FileManager::updateAdminHeaderUi(int headerWidth) {
@@ -4234,22 +4132,10 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     m_root->setRadius(Style::scaledRadiusLg(1.0F));
 
     auto sidebar = std::make_unique<Flex>();
-    sidebar->setDirection(FlexDirection::Vertical);
-    sidebar->setAlign(FlexAlign::Stretch);
-    sidebar->setGap(3.0F);
-    sidebar->setPadding(7.0F);
+    filemanager::chrome::styleSidebar(*sidebar);
     m_sidebarWidth = m_runtimeState.loadSidebarWidth(m_sidebarWidth, kSidebarMinWidth, kSidebarMaxWidth);
     sidebar->setMinWidth(m_sidebarWidth);
     sidebar->setMaxWidth(m_sidebarWidth);
-    sidebar->setFill(colorSpecFromRole(ColorRole::SurfaceContainer, kFilesSidebarOpacity));
-    sidebar->setBorder(
-        colorSpecFromRole(
-            ColorRole::OutlineVariant, 0.42F /* palette-alpha-exception: The sidebar rim mixes with the pane behind it.
-                                                The palette has no equivalent role. */
-        ),
-        Style::borderWidth
-    );
-    sidebar->setRadius(Style::scaledRadiusMd(1.0F));
     auto placesScroll = std::make_unique<ScrollView>();
     placesScroll->setFlexGrow(1.0F);
     placesScroll->setScrollbarVisible(true);
@@ -4292,19 +4178,7 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     navigation->addChild(makeButton("↑", [this] { navigateUp(); }, &m_upButton));
 
     auto locationBar = std::make_unique<Flex>();
-    locationBar->setAlign(FlexAlign::Center);
-    locationBar->setGap(2.0F);
-    locationBar->setPadding(2.0F, 4.0F);
-    locationBar->setFlexGrow(1.0F);
-    locationBar->setFill(colorSpecFromRole(ColorRole::SurfaceContainerLow, kFilesLocationBarOpacity));
-    locationBar->setBorder(
-        colorSpecFromRole(
-            ColorRole::Primary, 0.28F /* palette-alpha-exception: The location bar uses a subdued primary rim distinct
-                                         from the focus indicator. */
-        ),
-        Style::borderWidth
-    );
-    locationBar->setRadius(Style::scaledRadiusSm(1.0F));
+    filemanager::chrome::styleLocationBar(*locationBar);
     auto location = std::make_unique<Input>();
     m_locationInput = location.get();
     m_locationInput->setValue(activeSession().path().string());
@@ -4334,31 +4208,11 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     m_breadcrumbBar = static_cast<Flex*>(locationBar->addChild(std::move(crumb)));
     navigation->addChild(std::move(locationBar));
 
-    auto viewSelector = std::make_unique<Flex>();
-    viewSelector->setAlign(FlexAlign::Center);
-    viewSelector->setGap(Style::spaceXs);
-    viewSelector->setPadding(0.0F, Style::spaceXs);
-    auto viewButtonPalette = Button::defaultPalette(ButtonVariant::Ghost);
-    viewButtonPalette.selected = Button::ButtonStateColors{
-        .bg = clearColorSpec(),
-        .border = clearColorSpec(),
-        .label = colorSpecFromRole(ColorRole::Primary),
-    };
-    using filemanager::BrowseViewMode;
-    constexpr std::array modes{BrowseViewMode::Grid, BrowseViewMode::List, BrowseViewMode::Column};
-    constexpr std::array glyphs{"layout-grid", "layout-list", "columns-3"};
-    constexpr std::array labels{"Grid view", "List view", "Column view"};
-    for (std::size_t i = 0; i < modes.size(); ++i) {
-      auto button = makeButton("", [this, mode = modes[i]] { setViewMode(mode); }, &m_viewButtons[i]);
-      button->setGlyph(glyphs[i]);
-      button->setTooltip(labels[i]);
-      button->setCustomPalette(viewButtonPalette);
-      button->setMinWidth(kToolbarHeight);
-      button->setMaxWidth(kToolbarHeight);
-      viewSelector->addChild(std::move(button));
-    }
-    viewSelector->addChild(filemanager::makeColumnMarker(colorSpecFromRole(ColorRole::OutlineVariant)));
-    navigation->addChild(std::move(viewSelector));
+    navigation->addChild(
+        filemanager::chrome::buildSegmentedViewSelector(m_viewButtons, [this](filemanager::BrowseViewMode mode) {
+          setViewMode(mode);
+        })
+    );
     navigation->addChild(
         makeButton("↻", [this] { activateContextMenuEntry({.id = filemanager::menu_id::kRefresh}); }, &m_refreshButton)
     );
@@ -4394,7 +4248,9 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     fileViewRow->setGap(kPaneGap);
     fileViewRow->setFlexGrow(1.0F);
     buildSplitWorkspace(*fileViewRow);
-    attachPreviewPane(*fileViewRow, kSidebarDividerWidth, colorSpecFromRole(ColorRole::Surface, kFilesGridOpacity));
+    attachPreviewPane(
+        *fileViewRow, kSidebarDividerWidth, colorSpecFromRole(ColorRole::Surface, filemanager::chrome::kPreviewOpacity)
+    );
     mainPane->addChild(std::move(fileViewRow));
     m_selectionDependencyHint = static_cast<filemanager::InlineSettingsHint*>(
         mainPane->addChild(std::make_unique<filemanager::InlineSettingsHint>([this] { openOptionalDependencies(); }))
@@ -4409,17 +4265,7 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     statusDivider->setFill(clearColorSpec());
     m_statusDivider = static_cast<Flex*>(mainPane->addChild(std::move(statusDivider)));
     auto statusBar = std::make_unique<Flex>();
-    statusBar->setDirection(FlexDirection::Vertical);
-    statusBar->setAlign(FlexAlign::Stretch);
-    statusBar->setFill(colorSpecFromRole(ColorRole::SurfaceContainer, kFilesStatusStripOpacity));
-    statusBar->setBorder(
-        colorSpecFromRole(
-            ColorRole::OutlineVariant,
-            0.55F /* palette-alpha-exception: The status strip rim is designed to blend over Files glass. */
-        ),
-        Style::borderWidth
-    );
-    statusBar->setRadius(Style::scaledRadiusSm(1.0F));
+    filemanager::chrome::styleStatusStrip(*statusBar);
     m_patternBar.attach(*statusBar);
     m_patternBar.sync(activeTab().patternSelection, false);
     auto statusStrip = std::make_unique<Flex>();

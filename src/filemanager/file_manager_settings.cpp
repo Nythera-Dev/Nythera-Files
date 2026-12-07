@@ -1514,6 +1514,45 @@ namespace filemanager {
 
   // Stage 2: General preferences
 
+  PickerPreferences FileManagerSettings::pickerPreferences() const {
+    const auto files = m_preferences["files"];
+    return {
+        .startLast = files["picker_start_last"].value_or(false),
+        .view = static_cast<PickerView>(files["picker_view"].value_or(0)),
+        .sortField = static_cast<FileDialogSortField>(files["picker_sort_field"].value_or(0)),
+        .descending = files["picker_descending"].value_or(false),
+        .hidden = files["picker_hidden"].value_or(false),
+        .zoom = files["picker_zoom"].value_or(100),
+        .preview = files["picker_preview"].value_or(false),
+    };
+  }
+
+  bool FileManagerSettings::setPickerStartLast(bool value) {
+    return save({{{"files", "picker_start_last"}, literal(value)}});
+  }
+
+  bool FileManagerSettings::setPickerView(PickerView value) {
+    return save({{{"files", "picker_view"}, literal(static_cast<std::int64_t>(value))}});
+  }
+
+  bool FileManagerSettings::setPickerSortField(FileDialogSortField value) {
+    return save({{{"files", "picker_sort_field"}, literal(static_cast<std::int64_t>(value))}});
+  }
+
+  bool FileManagerSettings::setPickerDescending(bool value) {
+    return save({{{"files", "picker_descending"}, literal(value)}});
+  }
+
+  bool FileManagerSettings::setPickerHidden(bool value) { return save({{{"files", "picker_hidden"}, literal(value)}}); }
+
+  bool FileManagerSettings::setPickerZoom(int value) {
+    return save({{{"files", "picker_zoom"}, literal(static_cast<std::int64_t>(value))}});
+  }
+
+  bool FileManagerSettings::setPickerPreview(bool value) {
+    return save({{{"files", "picker_preview"}, literal(value)}});
+  }
+
   StartupLocation FileManagerSettings::startupLocation() const {
     const auto value = m_preferences["files"]["startup_location"].value_or<std::string_view>("home");
     if (value == "last")

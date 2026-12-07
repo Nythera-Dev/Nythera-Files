@@ -1,5 +1,6 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/file_manager.h"
+#include "filemanager/files_window_chrome.h"
 #include "render/core/renderer.h"
 #include "ui/controls/flex.h"
 #include "ui/style.h"
@@ -19,9 +20,8 @@ void FileManager::attachPreviewPane(Flex& host, float dividerWidth, const ColorS
       [this] { openPreviewed(true); }, filemanager::kFileListHeaderHeight
   );
 
-  previewPane->setPadding(0.0F, Style::spaceMd, Style::spaceMd, Style::spaceMd);
+  filemanager::chrome::stylePreviewPane(*previewPane);
   previewPane->setFill(fill);
-  previewPane->setRadius(Style::scaledRadiusMd(1.0F));
   m_previewPane = static_cast<Flex*>(host.addChild(std::move(previewPane)));
   m_previewWidth = m_runtimeState.loadPreviewWidth();
 }

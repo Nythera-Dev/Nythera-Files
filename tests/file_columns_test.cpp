@@ -1,10 +1,41 @@
 #include "filemanager/file_column_serialization.h"
 #include "filemanager/file_list_columns.h"
+#include "filemanager/files_window_chrome.h"
+#include "render/core/renderer.h"
+#include "ui/controls/scroll_view.h"
+#include "ui/controls/virtual_grid_view.h"
 
 #include <cmath>
 #include <iostream>
+#include <memory>
 
 namespace {
+  class StubRenderer final : public Renderer {
+  public:
+    TextMetrics
+    measureText(std::string_view, float size, const TextFont&, float, int, TextAlign, TextEllipsize, bool) override {
+      return {.bottom = size};
+    }
+    TextMetrics measureFont(float size, const TextFont&) override { return {.bottom = size}; }
+    void measureTextCursorStops(
+        std::string_view, float, const std::vector<std::size_t>&, std::vector<float>&, const TextFont&
+    ) override {}
+    void measureTextCursorStopsWrapped(
+        std::string_view, float, const std::vector<std::size_t>&, float, std::vector<TextCursorStop>&, const TextFont&
+    ) override {}
+    TextMetrics measureGlyph(char32_t, float) override { return {}; }
+    TextureManager& textureManager() override { std::abort(); }
+    float renderScale() const noexcept override { return 1.0F; }
+  };
+
+  class CountAdapter final : public VirtualGridAdapter {
+  public:
+    std::size_t count = 0;
+    std::size_t itemCount() const override { return count; }
+    std::unique_ptr<Node> createTile() override { return std::make_unique<Node>(); }
+    void bindTile(Node&, std::size_t, bool, bool) override {}
+  };
+
   bool expect(bool value, const char* message) {
     if (!value)
       std::cerr << message << '\n';
@@ -198,5 +229,36 @@ int main() {
   );
   const auto uncompressed = listDisplayWidths(wideSaved, 580.0F, fiveCols, 6.0F, Style::spaceSm, false);
   ok &= expect(std::abs(uncompressed[ViewColumn::Name] - 727.0F) < 0.01F, "compressName=false modified Name width");
+
+  StubRenderer renderer;
+  CountAdapter adapter;
+  VirtualGridView grid;
+  chrome::styleFileGrid(grid);
+  ok &= expect(grid.scrollView().reservesScrollbarGutter(), "styleFileGrid did not reserve scrollbar gutter");
+  grid.setColumns(1);
+  grid.setSquareCells(false);
+  grid.setCellHeight(28.0F);
+  grid.setRowGap(1.0F);
+  grid.setAdapter(&adapter);
+  grid.setSize(640.0F, 200.0F);
+
+  adapter.count = 2;
+  grid.notifyDataChanged();
+  grid.layout(renderer);
+  ok &= expect(!grid.scrollView().scrollable(), "short list unexpectedly became scrollable");
+  const float shortViewportWidth = grid.focusArea()->width();
+  const auto shortWidths = listDisplayWidths(ViewColumns{}, shortViewportWidth, kDefaultViewColumns, Style::spaceSm);
+
+  adapter.count = 50;
+  grid.notifyDataChanged();
+  grid.layout(renderer);
+  ok &= expect(grid.scrollView().scrollable(), "long list did not become scrollable");
+  ok &= expect(
+      std::abs(grid.focusArea()->width() - shortViewportWidth) < 0.01F,
+      "grid viewport width shifted when vertical scrollbar appeared"
+  );
+  const auto longWidths =
+      listDisplayWidths(ViewColumns{}, grid.focusArea()->width(), kDefaultViewColumns, Style::spaceSm);
+  ok &= expect(longWidths.widths == shortWidths.widths, "list column widths shifted when vertical scrollbar appeared");
   return ok ? 0 : 1;
 }

@@ -67,6 +67,17 @@ namespace filemanager {
     bool operator==(const SearchSettings&) const = default;
   };
 
+  enum class PickerView : std::uint8_t { List, Grid, Column };
+  struct PickerPreferences {
+    bool startLast = false;
+    PickerView view = PickerView::List;
+    FileDialogSortField sortField = FileDialogSortField::Name;
+    bool descending = false;
+    bool hidden = false;
+    int zoom = 100;
+    bool preview = false;
+  };
+
   enum class StartupLocation : std::uint8_t { Home, Last, Custom };
   enum class ExternalOpenMode : std::uint8_t { NewTab, NewWindow };
   enum class BrandingMode : std::uint8_t { Full, Compact, Off };
@@ -262,6 +273,15 @@ namespace filemanager {
     [[nodiscard]] bool saveHiddenMounts(const std::vector<std::string>& identities);
 
     // Stage 2: General preferences
+    [[nodiscard]] PickerPreferences pickerPreferences() const;
+    bool setPickerStartLast(bool value);
+    bool setPickerView(PickerView value);
+    bool setPickerSortField(FileDialogSortField value);
+    bool setPickerDescending(bool value);
+    bool setPickerHidden(bool value);
+    bool setPickerZoom(int value);
+    bool setPickerPreview(bool value);
+
     [[nodiscard]] StartupLocation startupLocation() const;
     [[nodiscard]] bool setStartupLocation(StartupLocation location);
     [[nodiscard]] std::filesystem::path startupCustomPath() const;

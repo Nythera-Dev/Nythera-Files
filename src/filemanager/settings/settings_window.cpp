@@ -840,6 +840,9 @@ namespace filemanager {
       case SettingsCategory::FilesAndFolders:
         buildFilesFoldersSettingsPage(*pageBody, ctx);
         break;
+      case SettingsCategory::FilePicker:
+        buildFilePickerSettingsPage(*pageBody, ctx);
+        break;
       case SettingsCategory::Search:
         buildSearchSettingsPage(*pageBody, ctx);
         break;

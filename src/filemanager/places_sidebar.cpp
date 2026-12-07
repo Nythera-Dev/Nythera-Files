@@ -4,6 +4,7 @@
 #include "filemanager/byte_size_format.h"
 #include "filemanager/file_operation_manager.h"
 #include "filemanager/file_view_menu.h"
+#include "filemanager/files_window_chrome.h"
 #include "filemanager/menu_ids.h"
 #include "filemanager/place_metadata.h"
 #include "filemanager/runtime_file_lock.h"
@@ -29,40 +30,17 @@ namespace filemanager {
 
   namespace {
     constexpr std::string_view kRecentPlaceId = "personal:recent";
-    constexpr float kPlaceRowSelectionOpacity = 0.42F;
     constexpr float kStorageMeterFillOpacity = 0.75F;
     constexpr float kStorageMeterTrackOpacity = 0.6F;
-
-    constexpr float kToolbarHeight = 32.0F;
 
     std::string compactFreeSpace(std::uint64_t bytes, SizeFormat format) {
       return formatCompactByteSize(bytes, format) + " free";
     }
 
-    void useSubtleSelection(Button& button, bool muted = false) {
-      auto palette = Button::defaultPalette(button.variant());
-      palette.selected = Button::ButtonStateColors{
-          .bg = colorSpecFromRole(ColorRole::PrimaryContainer, kPlaceRowSelectionOpacity),
-          .border = clearColorSpec(),
-          .label = colorSpecFromRole(ColorRole::OnPrimaryContainer),
-      };
-      if (muted) {
-        for (auto* state : {&palette.normal, &palette.hover, &palette.pressed})
-          state->label = colorSpecFromRole(ColorRole::OnSurfaceVariant);
-      }
-      button.setCustomPalette(palette);
-    }
+    void useSubtleSelection(Button& button, bool muted = false) { chrome::useSubtleSelection(button, muted); }
 
     std::unique_ptr<Button> makeButton(std::string_view text, std::function<void()> action, Button** out = nullptr) {
-      auto button = std::make_unique<Button>();
-      button->setText(text);
-      button->setVariant(ButtonVariant::Ghost);
-      button->setControlHeight(kToolbarHeight);
-      button->setPadding(5.0F);
-      button->setOnClick(std::move(action));
-      if (out != nullptr)
-        *out = button.get();
-      return button;
+      return chrome::makeGhostToolbarButton(text, std::move(action), out);
     }
 
     struct CapacityQuery {
@@ -625,8 +603,8 @@ namespace filemanager {
     recentBtn->setTooltip("Recent Files and Locations");
     auto icon = std::make_unique<FileIcon>();
     icon->setThemedIconNames({"document-open-recent", "document-open-recent-symbolic", "clock"});
-    icon->setGlyphSize(20.0F);
-    recentBtn->setLeadingIcon(std::move(icon), 20.0F);
+    icon->setGlyphSize(chrome::kRecentIconSize);
+    recentBtn->setLeadingIcon(std::move(icon), chrome::kRecentIconSize);
     if (auto* area = recentBtn->inputArea())
       area->setTabFocusKey("place:" + place.identity);
     auto* recentBtnPtr = static_cast<Button*>(recentRow->addChild(std::move(recentBtn)));
@@ -640,7 +618,7 @@ namespace filemanager {
       arrowBtn->setGlyph("chevron-right");
       arrowBtn->setGlyphSize(14.0F);
       arrowBtn->setVariant(ButtonVariant::Ghost);
-      arrowBtn->setControlHeight(kToolbarHeight);
+      arrowBtn->setControlHeight(chrome::kToolbarHeight);
       arrowBtn->setPadding(0.0F, 6.0F);
       arrowBtn->setFocusHighlightEnabled(false);
       arrowBtn->setTooltip("Frequent Locations");
@@ -921,8 +899,8 @@ namespace filemanager {
           auto icon = std::make_unique<FileIcon>();
           icon->setFile(place.path, true);
           icon->setThemedIconNames(place.iconNames);
-          icon->setGlyphSize(22.0F);
-          row->setLeadingIcon(std::move(icon), 22.0F);
+          icon->setGlyphSize(chrome::kPlaceIconSize);
+          row->setLeadingIcon(std::move(icon), chrome::kPlaceIconSize);
         }
         if (place.mounted)
           m_placeButtons.emplace_back(row.get(), place.path);

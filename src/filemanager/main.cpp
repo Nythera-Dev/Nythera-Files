@@ -3,6 +3,7 @@
 #include "core/log_file.h"
 #include "filemanager/file_manager.h"
 #include "filemanager/files_runtime_state.h"
+#include "filemanager/picker/service.h"
 #include "filemanager/preview/thumbnail_provider.h"
 #include "filemanager/startup_path.h"
 #include "net/http_client.h"
@@ -28,6 +29,12 @@ int main(int argc, char** argv) {
     if (argc == 4 && std::string_view(argv[1]) == "--internal-preview-image")
       return filemanager::preview::runImageWorker(argv[2], argv[3]);
 
+    paths::setInstallPaths(NYTHERA_INSTALL_PREFIX, NYTHERA_INSTALL_DATADIR);
+    HttpClient::setUserAgent("nythera/" NYTHERA_VERSION);
+    paths::selectFilesAssets();
+    if (argc == 2 && std::string_view(argv[1]) == "--file-chooser-service")
+      return filemanager::picker::runService();
+
     FileManager::StartupOptions options;
     for (int i = 1; i < argc; ++i) {
       const std::string_view arg(argv[i]);
@@ -40,9 +47,6 @@ int main(int argc, char** argv) {
       }
     }
 
-    paths::setInstallPaths(NYTHERA_INSTALL_PREFIX, NYTHERA_INSTALL_DATADIR);
-    HttpClient::setUserAgent("nythera/" NYTHERA_VERSION);
-    paths::selectFilesAssets();
     if (options.explicitPath && !options.forceNewWindow) {
       const ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
       const filemanager::FileManagerSettings settings(shellConfig);
