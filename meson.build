@@ -79,7 +79,7 @@ endif
 
 # ── Dependencies ──────────────────────────────────────────────────────────────
 nythera_lib_dep = dependency('nythera-lib', method: 'pkg-config',
-  version: ['>=0.1.1', '<0.2.2'], static: false, allow_fallback: false)
+  version: '>=0.1.1', static: false, allow_fallback: false)
 configure_file(output: 'files-diagnostic-version.h', configuration: {
   'NYTHERA_LIB_VERSION': '"' + nythera_lib_dep.version() + '"',
 })
