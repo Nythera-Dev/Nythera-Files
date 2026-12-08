@@ -15,7 +15,6 @@ jobs:
     with:
       project: files
     secrets:
-      NYTHERA_ARTIFACT_TOKEN: ${{ secrets.NYTHERA_ARTIFACT_TOKEN }}
       AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
       AUR_SSH_KNOWN_HOSTS: ${{ secrets.AUR_SSH_KNOWN_HOSTS }}
 
@@ -76,9 +75,13 @@ jobs:
           fi
 
           pkgver=$(sed -n 's/^pkgver=//p' aur-metadata/files/PKGBUILD)
+          pkgrel=$(sed -n 's/^pkgrel=//p' aur-metadata/files/PKGBUILD)
           if [[ -z $pkgver ]]; then
             echo '::error::Could not read pkgver from aur-metadata/files/PKGBUILD'
             exit 1
+          fi
+          if [[ $pkgver != *.r*.g* && -n $pkgrel ]]; then
+            pkgver="${pkgver}-${pkgrel}"
           fi
           echo "pkgver=$pkgver" >> "$GITHUB_OUTPUT"
 

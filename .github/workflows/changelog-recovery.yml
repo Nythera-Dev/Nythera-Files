@@ -33,15 +33,22 @@ jobs:
           pkgbuild=$(curl -fsSL --retry 3 --retry-delay 5 \
             'https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?h=nythera-files-git')
           pkgver=$(printf '%s\n' "$pkgbuild" | sed -n 's/^pkgver=//p' | head -n 1)
+          pkgrel=$(printf '%s\n' "$pkgbuild" | sed -n 's/^pkgrel=//p' | head -n 1)
           if [[ -z $pkgver ]]; then
             echo '::error::Could not determine published pkgver from AUR PKGBUILD'
             exit 1
           fi
-          if [[ $pkgver =~ \.g([0-9a-f]{7,40})$ ]]; then
+          revision_comment=$(printf '%s\n' "$pkgbuild" | sed -n 's/^#[[:space:]]*nythera-revision:[[:space:]]*\([0-9a-f]\{7,40\}\)[[:space:]]*$/\1/p' | head -n 1)
+          if [[ -n $revision_comment ]]; then
+            short_sha=$revision_comment
+          elif [[ $pkgver =~ \.g([0-9a-f]{7,40})$ ]]; then
             short_sha=${BASH_REMATCH[1]}
           else
-            echo "::error::Published pkgver '$pkgver' does not contain a git commit suffix"
+            echo "::error::Published PKGBUILD for '$pkgver' does not contain a revision comment or git commit suffix"
             exit 1
+          fi
+          if [[ $pkgver != *.r*.g* && -n $pkgrel ]]; then
+            pkgver="${pkgver}-${pkgrel}"
           fi
           full_sha=$(git -C source rev-parse --verify "${short_sha}^{commit}")
           if ! git -C source merge-base --is-ancestor "$full_sha" HEAD; then
