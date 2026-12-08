@@ -1,8 +1,9 @@
 {
-  "last_documented_sha": "75ed8f0d50cd1734693b857a250b6a6cf2082793",
-  "last_documented_pkgver": "0.1.2.r128.g75ed8f0d50cd",
+  "last_documented_sha": "0e12e1acc22671aafe353501947a6010ca9c65a1",
+  "last_documented_pkgver": "0.1.2.r129.g0e12e1acc226",
   "skipped_pkgvers": [
-    "0.1.0.r90.g9613ca43ba88"
+    "0.1.0.r90.g9613ca43ba88",
+    "0.1.2.r129.g0e12e1acc226"
   ],
   "entries": [
     {
