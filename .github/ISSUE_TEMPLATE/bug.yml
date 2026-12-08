@@ -45,8 +45,9 @@
       "type": "textarea",
       "id": "environment",
       "attributes": {
-        "label": "Environment",
-        "description": "Nythera Files version, distribution and relevant environment details."
+        "label": "Environment (distro, desktop and version)",
+        "description": "Include your Linux distribution, desktop environment or window manager, and Nythera Files version. For a Lib install or upgrade issue, include the Lib version too.",
+        "placeholder": "Example: CachyOS, KDE Plasma (Wayland), Nythera Files 0.1.2"
       },
       "validations": {
         "required": true
