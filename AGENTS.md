@@ -34,13 +34,14 @@ Keep Nythera lightweight, responsive, reliable and maintainable. Prefer proven a
 
 - Do not modify live user configuration (`~/.config/nythera`, `~/.local/state/nythera`), install host packages, modify global system configuration, restart running applications/services, commit, or push without explicit authorisation.
 - Protect uncommitted work: do not reset, overwrite, stash, rebase, force-push, or merge into `main` without explicit approval and an accounted-for state.
-- Use `dev` for ordinary development; create a temporary task branch or worktree only for substantial or risky changes.
+- Use `dev` as the development target. Use a dedicated branch based on `dev` for issue-backed changes; for other work, create a temporary task branch or worktree when appropriate for substantial or risky changes.
 - When authorised to commit or push "your changes", identify and stage the complete relevant session change set across implementation, tests, assets, and docs (never blindly staging the entire working tree; ask if ownership is uncertain). Verify the remote branch after pushing and report what was committed, what was pushed, and any relevant uncommitted files.
 
 #### Publishing `dev`
 
 - GitHub (`github`) is the canonical development remote. GitGud (`gitgud`) is the publishing mirror. Keep one push destination per remote.
-- When authorised to publish, run commands individually rather than chaining them:
+- For issue-backed work, follow the shared [issue-backed development workflow](https://github.com/Nythera-Dev/NytheraKnowledgeBase/blob/main/standards/development-workflow.md#issue-backed-development-workflow). After acceptance and publication authorisation, commit to the task branch, push it to GitHub, open a PR targeting `dev` with a non-closing issue reference, describe changes and validation (including root cause and relevant source files for bug fixes), and complete the merge. Synchronise local `dev` with GitHub, push `dev` to GitGud and verify both remote heads. The maintainer closes the issue when ready. No additional mandatory PR review or CI gate is introduced.
+- For work without an associated issue, when authorised to publish, run commands individually rather than chaining them:
   1. Commit the approved changes to `dev`.
   2. Run `git push github dev`.
   3. Run `git push gitgud dev`.
