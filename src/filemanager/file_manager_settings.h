@@ -81,6 +81,7 @@ namespace filemanager {
   enum class StartupLocation : std::uint8_t { Home, Last, Custom };
   enum class ExternalOpenMode : std::uint8_t { NewTab, NewWindow };
   enum class BrandingMode : std::uint8_t { Full, Compact, Off };
+  enum class WindowDecorationsMode : std::uint8_t { Auto, On, Off };
   enum class NewTabLocation : std::uint8_t { Current, Home, Custom, Startup };
   enum class NewTabPosition : std::uint8_t { End, AfterCurrent };
   enum class MiddleClickFolderAction : std::uint8_t { BackgroundTab, ForegroundTab, NewWindow, None };
@@ -325,6 +326,8 @@ namespace filemanager {
     [[nodiscard]] bool setHazeEnabledOverride(std::optional<bool> enabled);
     [[nodiscard]] BrandingMode brandingMode() const;
     [[nodiscard]] bool setBrandingMode(BrandingMode mode);
+    [[nodiscard]] WindowDecorationsMode windowDecorationsMode() const;
+    [[nodiscard]] bool setWindowDecorationsMode(WindowDecorationsMode mode);
 
     // Stage 2: Navigation preferences
     [[nodiscard]] NewTabLocation newTabLocation() const;

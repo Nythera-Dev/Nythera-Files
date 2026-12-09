@@ -1818,6 +1818,22 @@ namespace filemanager {
     return save({{{"files", "branding_mode"}, literal(std::string(key))}});
   }
 
+  WindowDecorationsMode FileManagerSettings::windowDecorationsMode() const {
+    const auto value = m_preferences["files"]["window_decorations"].value_or<std::string_view>("auto");
+    if (value == "on")
+      return WindowDecorationsMode::On;
+    if (value == "off")
+      return WindowDecorationsMode::Off;
+    return WindowDecorationsMode::Auto;
+  }
+
+  bool FileManagerSettings::setWindowDecorationsMode(WindowDecorationsMode mode) {
+    const std::string_view key = mode == WindowDecorationsMode::On ? "on"
+        : mode == WindowDecorationsMode::Off                       ? "off"
+                                                                   : "auto";
+    return save({{{"files", "window_decorations"}, literal(std::string(key))}});
+  }
+
   // Stage 2: Navigation preferences
 
   NewTabLocation FileManagerSettings::newTabLocation() const {

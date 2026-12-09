@@ -51,6 +51,7 @@
 #include "filemanager/tab_manager.h"
 #include "filemanager/view_columns.h"
 #include "filemanager/wastebin_maintenance_controller.h"
+#include "filemanager/window_decorations.h"
 #include "net/http_client.h"
 #include "render/animation/animation_manager.h"
 #include "render/core/thumbnail_service.h"
@@ -185,6 +186,11 @@ private:
   [[nodiscard]] bool hasSavedDirectoryViewMode(const std::filesystem::path& path) const;
   void updateWindowTitle();
   [[nodiscard]] std::unique_ptr<Flex> buildHeaderAppBar();
+  [[nodiscard]] std::unique_ptr<Flex> buildWindowDecorationStrip();
+  void syncWindowDecorations(bool sendPreference);
+  void minimizeMainWindow();
+  void toggleMaximizeMainWindow();
+  void closeMainWindowFromDecoration();
   void addWindowResizeAreas(Flex& root);
   void layoutWindowDragAreas(Renderer& renderer, float width, float height);
   void updateAdminHeaderUi(int headerWidth = 0);
@@ -779,6 +785,12 @@ private:
   std::uint64_t m_splitLayoutRevision = 0;
 
   std::unique_ptr<Flex> m_root;
+  filemanager::DesktopDecorationPolicy m_desktopDecorationPolicy = filemanager::DesktopDecorationPolicy::Frameless;
+  Flex* m_decorationStrip = nullptr;
+  InputArea* m_decorationMoveArea = nullptr;
+  Button* m_minimizeButton = nullptr;
+  Button* m_maximizeButton = nullptr;
+  Button* m_closeButton = nullptr;
   Flex* m_appBar = nullptr;
   InputArea* m_windowMoveArea = nullptr;
   std::array<InputArea*, 8> m_windowResizeAreas{};

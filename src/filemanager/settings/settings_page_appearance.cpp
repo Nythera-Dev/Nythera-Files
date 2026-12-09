@@ -202,6 +202,12 @@ namespace filemanager {
         interface, ctx, "Show menu bar", {}, {"files", "show_menu_bar"}, ctx.settings.showApplicationMenuBar(),
         &FileManagerSettings::setShowApplicationMenuBar
     );
+    choicePreference(
+        interface, ctx, "Window decorations", "Auto adapts to the desktop environment.",
+        {"files", "window_decorations"}, {"Auto", "On", "Off"},
+        {WindowDecorationsMode::Auto, WindowDecorationsMode::On, WindowDecorationsMode::Off},
+        ctx.settings.windowDecorationsMode(), &FileManagerSettings::setWindowDecorationsMode
+    );
 
     auto& effects = *addPreferenceCard(parent, "Effects", "sparkles", ctx);
     using Override = std::optional<bool>;

@@ -120,6 +120,12 @@
           "default": true,
           "category": "appearance"
         },
+        "window_decorations": {
+          "type": "enum",
+          "values": ["auto", "on", "off"],
+          "default": "auto",
+          "category": "appearance"
+        },
         "always_show_tab_bar": {
           "type": "bool",
           "default": false,

@@ -32,6 +32,7 @@
 #include "filemanager/view_columns.h"
 #include "filemanager/wastebin_fallback.h"
 #include "filemanager/wastebin_operations.h"
+#include "filemanager/window_decorations.h"
 #include "filemanager/window_move_area.h"
 #include "i18n/i18n_service.h"
 #include "render/animation/motion_service.h"
@@ -1754,6 +1755,11 @@ int FileManager::run() {
           self->m_root.reset();
           self->m_patternDropdown.reset();
           self->syncProgressWindow();
+          self->m_decorationStrip = nullptr;
+          self->m_decorationMoveArea = nullptr;
+          self->m_minimizeButton = nullptr;
+          self->m_maximizeButton = nullptr;
+          self->m_closeButton = nullptr;
           self->m_appBar = nullptr;
           self->m_windowMoveArea = nullptr;
           self->m_windowResizeAreas.fill(nullptr);
@@ -1793,6 +1799,10 @@ int FileManager::run() {
       filemanager::windowTitleForPath(activeSession().path(), g_get_home_dir(), activeTab().hasActiveAdminSession());
   const auto geometry = (m_settings.rememberWindowGeometry() ? m_runtimeState.loadMainWindowGeometry() : std::nullopt)
                             .value_or(filemanager::WindowGeometryState{});
+  m_desktopDecorationPolicy = filemanager::detectDesktopDecorationPolicy(filemanager::currentDesktopEnvironmentInfo());
+  const auto initialDecorations = filemanager::resolveWindowDecorations(
+      m_settings.windowDecorationsMode(), m_desktopDecorationPolicy, ToplevelDecorationMode::Unknown
+  );
   ToplevelSurfaceConfig config{
       .width = geometry.width,
       .height = geometry.height,
@@ -1803,7 +1813,10 @@ int FileManager::run() {
       .title = m_windowTitle,
       .appId = "dev.nythera.FileManager",
       .maximized = geometry.maximized,
+      .enableDecorationNegotiation = true,
+      .decorationPreference = initialDecorations.requestedPreference,
   };
+  m_surface->setDecorationModeCallback([this](ToplevelDecorationMode) { syncWindowDecorations(false); });
   wl_output* output = m_wayland.outputs().empty() ? nullptr : m_wayland.outputs().front().output;
   if (!m_surface->initialize(output, config))
     throw std::runtime_error("could not create xdg_toplevel");
@@ -2539,6 +2552,8 @@ void FileManager::applyFilesPreferences(const toml::table& previous) {
     m_menus.loadInitialPreference();
     m_menus.syncResponsiveMenuBar(m_lastHeaderWidth);
   }
+  if (changed("window_decorations"))
+    syncWindowDecorations(true);
   if (m_propertiesWindow && (changed("metadata_scope") || changed("metadata_cache")))
     m_propertiesWindow->refreshExtendedMetadata();
   if (m_propertiesWindow && (changed("thumbnail_policy") || changed("thumbnail_max_file_mib")))
@@ -3462,7 +3477,93 @@ void FileManager::addWindowResizeAreas(Flex& root) {
   );
 }
 
+std::unique_ptr<Flex> FileManager::buildWindowDecorationStrip() {
+  auto strip = std::make_unique<Flex>();
+  m_decorationStrip = strip.get();
+  strip->setAlign(FlexAlign::Center);
+  strip->setGap(2.0F);
+  strip->setMinHeight(26.0F);
+  strip->setPadding(0.0F, 2.0F);
+
+  auto moveArea = filemanager::makeWindowMoveArea(m_dispatcher, m_surface, m_wayland);
+  m_decorationMoveArea = static_cast<InputArea*>(strip->addChild(std::move(moveArea)));
+
+  auto spacer = std::make_unique<Flex>();
+  spacer->setFlexGrow(1.0F);
+  spacer->setHitTestVisible(false);
+  strip->addChild(std::move(spacer));
+
+  auto makeWindowControlButton = [](std::string_view glyph, std::string_view tooltip, std::function<void()> action,
+                                    Button** out) {
+    auto button = std::make_unique<Button>();
+    button->setGlyph(glyph);
+    button->setGlyphSize(14.0F);
+    button->setVariant(ButtonVariant::Ghost);
+    button->setControlHeight(24.0F);
+    button->setMinWidth(24.0F);
+    button->setMaxWidth(24.0F);
+    button->setPadding(2.0F);
+    button->setRadius(Style::scaledRadiusSm(1.0F));
+    button->setFocusHighlightEnabled(false);
+    button->setTooltip(tooltip);
+    button->setOnClick(std::move(action));
+    if (out != nullptr)
+      *out = button.get();
+    return button;
+  };
+
+  strip->addChild(makeWindowControlButton("minus", "Minimise", [this] { minimizeMainWindow(); }, &m_minimizeButton));
+  strip->addChild(
+      makeWindowControlButton("square", "Maximise", [this] { toggleMaximizeMainWindow(); }, &m_maximizeButton)
+  );
+  strip->addChild(makeWindowControlButton("x", "Close", [this] { closeMainWindowFromDecoration(); }, &m_closeButton));
+  return strip;
+}
+
+void FileManager::syncWindowDecorations(bool sendPreference) {
+  const auto negotiatedMode = m_surface ? m_surface->decorationMode() : ToplevelDecorationMode::Unknown;
+  const auto resolved = filemanager::resolveWindowDecorations(
+      m_settings.windowDecorationsMode(), m_desktopDecorationPolicy, negotiatedMode
+  );
+  if (sendPreference && m_surface)
+    m_surface->setDecorationPreference(resolved.requestedPreference);
+
+  const bool showStrip = resolved.showClientDecorationStrip;
+  bool changedLayout = false;
+  if (m_decorationStrip != nullptr) {
+    changedLayout = m_decorationStrip->visible() != showStrip;
+    m_decorationStrip->setVisible(showStrip);
+    m_decorationStrip->setParticipatesInLayout(showStrip);
+  }
+  if (m_maximizeButton != nullptr) {
+    const bool maximized = m_surface && m_surface->isMaximized();
+    m_maximizeButton->setGlyph(maximized ? "copy" : "square");
+    m_maximizeButton->setTooltip(maximized ? "Restore" : "Maximise");
+  }
+  if (m_surface && (changedLayout || sendPreference))
+    m_surface->requestLayout();
+}
+
+void FileManager::minimizeMainWindow() {
+  if (m_surface)
+    m_surface->setMinimized();
+}
+
+void FileManager::toggleMaximizeMainWindow() {
+  if (m_surface)
+    m_surface->setMaximized(!m_surface->isMaximized());
+}
+
+void FileManager::closeMainWindowFromDecoration() {
+  if (m_surface && m_windowOpen)
+    ToplevelSurface::handleToplevelClose(m_surface.get(), nullptr);
+}
+
 void FileManager::layoutWindowDragAreas(Renderer& renderer, float width, float height) {
+  if (m_decorationMoveArea != nullptr && m_decorationStrip != nullptr && m_decorationStrip->visible()) {
+    m_decorationMoveArea->setSize(m_decorationStrip->width(), m_decorationStrip->height());
+    m_decorationMoveArea->layout(renderer);
+  }
   m_windowMoveArea->setSize(m_appBar->width(), m_appBar->height());
   m_windowMoveArea->layout(renderer);
   filemanager::chrome::layoutWindowResizeAreas(renderer, m_windowResizeAreas, width, height);
@@ -4145,8 +4246,9 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
   setPaneAdapterRenderers(&renderer);
   if (!m_root) {
     m_root = std::make_unique<Flex>();
+    m_root->setDirection(FlexDirection::Vertical);
     m_root->setAlign(FlexAlign::Stretch);
-    m_root->setGap(kPaneGap);
+    m_root->setGap(Style::spaceXs);
     m_root->setPadding(kWindowPadding);
     m_root->setFill(colorSpecFromRole(
         ColorRole::SurfaceContainerLow, detachedPanelBackgroundOpacityForTransparencyMode(m_settings.transparencyMode())
@@ -4160,6 +4262,12 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
         Style::borderWidth
     );
     m_root->setRadius(Style::scaledRadiusLg(1.0F));
+    m_root->addChild(buildWindowDecorationStrip());
+
+    auto contentRow = std::make_unique<Flex>();
+    contentRow->setAlign(FlexAlign::Stretch);
+    contentRow->setGap(kPaneGap);
+    contentRow->setFlexGrow(1.0F);
 
     auto sidebar = std::make_unique<Flex>();
     filemanager::chrome::styleSidebar(*sidebar);
@@ -4175,14 +4283,14 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     sidebar->addChild(std::move(placesScroll));
     m_places.attachUi(placesScrollPtr, placesContent);
     m_places.rebuild();
-    m_sidebar = static_cast<Flex*>(m_root->addChild(std::move(sidebar)));
+    m_sidebar = static_cast<Flex*>(contentRow->addChild(std::move(sidebar)));
 
     auto divider = std::make_unique<Flex>();
     divider->setMinWidth(kSidebarDividerWidth);
     divider->setMaxWidth(kSidebarDividerWidth);
     divider->setFill(clearColorSpec());
     divider->setHitTestVisible(true);
-    m_sidebarDivider = static_cast<Flex*>(m_root->addChild(std::move(divider)));
+    m_sidebarDivider = static_cast<Flex*>(contentRow->addChild(std::move(divider)));
 
     auto mainColumn = std::make_unique<Flex>();
     mainColumn->setDirection(FlexDirection::Vertical);
@@ -4310,7 +4418,9 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     updateStatusBar();
     m_statusStrip->setPadding(std::clamp((m_statusHeight - statusFontSize) * 0.5F, 2.0F, 7.0F), 10.0F);
     mainColumn->addChild(std::move(mainPane));
-    m_root->addChild(std::move(mainColumn));
+    contentRow->addChild(std::move(mainColumn));
+    m_root->addChild(std::move(contentRow));
+    syncWindowDecorations(false);
     m_patternDropdown = std::make_unique<SelectDropdownPopup>(m_wayland, m_renderContext);
     m_patternDropdown->setParent(
         m_surface->xdgSurface(), m_surface->wlSurface(), m_wayland.outputForSurface(m_surface->wlSurface())
@@ -4371,6 +4481,7 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
       const float barWidth = std::clamp(summaryWidth * 0.18F, 64.0F, 120.0F);
       m_transferStatusProgress->setSize(barWidth, 5.0F);
     }
+    syncWindowDecorations(false);
     m_root->setSize(static_cast<float>(m_surface->width()), static_cast<float>(m_surface->height()));
     m_root->layout(renderer);
     layoutWindowDragAreas(renderer, m_root->width(), m_root->height());
