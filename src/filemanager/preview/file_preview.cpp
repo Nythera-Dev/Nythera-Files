@@ -72,6 +72,7 @@ namespace filemanager {
       auto button = std::make_unique<Button>();
       button->setGlyph("x");
       button->setVariant(ButtonVariant::Ghost);
+      button->useForegroundHover();
       button->setControlHeight(Style::controlHeightSm);
       button->setTooltip("Hide Preview Pane (F8)");
       button->setOnClick(std::move(close));

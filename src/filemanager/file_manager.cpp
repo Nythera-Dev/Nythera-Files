@@ -389,7 +389,9 @@ namespace {
   }
 
   std::unique_ptr<Button> makeButton(std::string_view text, std::function<void()> action, Button** out = nullptr) {
-    return filemanager::chrome::makeGhostToolbarButton(text, std::move(action), out);
+    auto button = filemanager::chrome::makeGhostToolbarButton(text, std::move(action), out);
+    button->useForegroundHover();
+    return button;
   }
 
   filemanager::TabViewState loadSearchViewState(const filemanager::FileManagerSettings& settings) {
@@ -3499,6 +3501,7 @@ std::unique_ptr<Flex> FileManager::buildWindowDecorationStrip() {
     button->setGlyph(glyph);
     button->setGlyphSize(14.0F);
     button->setVariant(ButtonVariant::Ghost);
+    button->useForegroundHover();
     button->setControlHeight(24.0F);
     button->setMinWidth(24.0F);
     button->setMaxWidth(24.0F);
@@ -4008,6 +4011,7 @@ void FileManager::rebuildBreadcrumbs() {
     if (archive)
       button->setGlyph("file-zip");
     button->setVariant(ButtonVariant::Ghost);
+    button->useForegroundHover();
     button->setFocusHighlightEnabled(false);
     useSubtleSelection(*button);
     button->setSelected(false);

@@ -221,6 +221,7 @@ namespace filemanager::chrome {
     for (std::size_t i = 0; i < modes.size(); ++i) {
       auto button = makeGhostToolbarButton("", [onSelect, mode = modes[i]] { onSelect(mode); }, &outButtons[i]);
       button->setGlyph(glyphs[i]);
+      button->useForegroundHover();
       button->setTooltip(labels[i]);
       button->setCustomPalette(viewButtonPalette);
       button->setMinWidth(kToolbarHeight);

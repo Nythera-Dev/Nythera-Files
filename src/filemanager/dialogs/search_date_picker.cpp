@@ -59,6 +59,7 @@ namespace filemanager {
                                      today](std::string_view glyph, std::string_view title, int delta) {
                 auto button = std::make_unique<Button>();
                 button->setVariant(ButtonVariant::Ghost);
+                button->useForegroundHover();
                 button->setGlyph(glyph);
                 button->setTooltip(title);
                 button->setOnClick([picker, rebuild, today, delta] {

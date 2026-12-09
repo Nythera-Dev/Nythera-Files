@@ -218,6 +218,7 @@ namespace filemanager {
       void addAction(std::string_view icon, std::string_view tooltip, std::function<void()> action) {
         auto button = std::make_unique<Button>();
         button->setVariant(ButtonVariant::Ghost);
+        button->useForegroundHover();
         button->setGlyph(icon);
         button->setTooltip(tooltip);
         button->setOnClick(std::move(action));

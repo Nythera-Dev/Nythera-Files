@@ -196,9 +196,9 @@ namespace filemanager {
             .tooltip = up ? "Move column up" : "Move column down",
             .minHeight = Style::controlHeightSm * ctx.scale,
             .padding = Style::spaceXs * ctx.scale,
-            .onClick = [edit = target.edit, column, to] {
-              edit([=](TabViewState& next) { next.columns.move(column, to); });
-            },
+            .onClick = [edit = target.edit, column,
+                        to] { edit([=](TabViewState& next) { next.columns.move(column, to); }); },
+            .configure = &Button::useForegroundHover,
         });
       }
     };

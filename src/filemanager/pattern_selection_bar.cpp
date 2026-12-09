@@ -53,6 +53,7 @@ namespace filemanager {
     m_input = static_cast<Input*>(patternRow.addChild(std::move(input)));
     auto close = std::make_unique<Button>();
     close->setVariant(ButtonVariant::Ghost);
+    close->useForegroundHover();
     close->setGlyph("x");
     close->setTooltip("Close Select by Pattern");
     close->setOnClick(m_callbacks.close);

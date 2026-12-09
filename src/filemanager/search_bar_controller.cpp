@@ -218,6 +218,7 @@ namespace filemanager {
     auto history = std::make_unique<Button>();
     m_searchHistoryButton = history.get();
     history->setVariant(ButtonVariant::Ghost);
+    history->useForegroundHover();
     history->setGlyph("history");
     history->setTooltip("Search history");
     history->setOnClick([this] { openHistoryMenu(); });
@@ -262,6 +263,7 @@ namespace filemanager {
 
     auto clear = std::make_unique<Button>();
     clear->setVariant(ButtonVariant::Ghost);
+    clear->useForegroundHover();
     clear->setGlyph("filter-x");
     clear->setTooltip("Clear Filters");
     clear->setOnClick([this] {
@@ -274,6 +276,7 @@ namespace filemanager {
 
     auto close = std::make_unique<Button>();
     close->setVariant(ButtonVariant::Ghost);
+    close->useForegroundHover();
     close->setGlyph("x");
     close->setTooltip("Close Search");
     close->setOnClick([this] {

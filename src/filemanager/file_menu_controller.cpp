@@ -180,6 +180,7 @@ namespace filemanager {
 
     auto compactMenu = std::make_unique<Button>();
     compactMenu->setVariant(ButtonVariant::Ghost);
+    compactMenu->useForegroundHover();
     compactMenu->setControlHeight(toolbarHeight);
     compactMenu->setPadding(5.0F);
     compactMenu->setGlyph("menu-2");

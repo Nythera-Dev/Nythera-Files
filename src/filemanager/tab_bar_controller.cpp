@@ -121,6 +121,7 @@ namespace filemanager {
 
     auto newTabButton = std::make_unique<Button>();
     newTabButton->setVariant(ButtonVariant::Ghost);
+    newTabButton->useForegroundHover();
     newTabButton->setText("+");
     newTabButton->setControlHeight(kNewTabButtonSize);
     newTabButton->setMinWidth(kNewTabButtonSize);
@@ -323,6 +324,7 @@ namespace filemanager {
 
       auto closeBtn = std::make_unique<Button>();
       closeBtn->setVariant(ButtonVariant::Ghost);
+      closeBtn->useForegroundHover();
       closeBtn->setText("\xC3\x97");
       closeBtn->setControlHeight(kCloseButtonSize);
       closeBtn->setMinWidth(kCloseButtonSize);

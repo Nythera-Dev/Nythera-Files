@@ -529,6 +529,7 @@ namespace filemanager::picker {
 
       auto closeBtn = makeToolbarButton("", "x", "Close", [this] { stop(); });
       closeBtn->setMinWidth(chrome::kToolbarHeight);
+      closeBtn->useForegroundHover();
       closeBtn->setMaxWidth(chrome::kToolbarHeight);
       appBar->addChild(std::move(closeBtn));
       return appBar;
@@ -610,6 +611,8 @@ namespace filemanager::picker {
           },
           &m_upButton
       ));
+      for (Button* button : {m_backButton, m_forwardButton, m_upButton})
+        button->useForegroundHover();
 
       auto locationBar = std::make_unique<Flex>();
       chrome::styleLocationBar(*locationBar);
@@ -649,12 +652,14 @@ namespace filemanager::picker {
       );
       chrome::useSubtleSelection(*newFolderBtn);
       newFolderBtn->setMinWidth(chrome::kToolbarHeight);
+      newFolderBtn->useForegroundHover();
       newFolderBtn->setMaxWidth(chrome::kToolbarHeight);
       navigation->addChild(std::move(newFolderBtn));
 
       auto searchBtn =
           makeToolbarButton("", "search", "Search (Ctrl+F)", [this] { toggleSearchBar(); }, &m_searchButton);
       chrome::useSubtleSelection(*searchBtn);
+      searchBtn->useForegroundHover();
       searchBtn->setMinWidth(chrome::kToolbarHeight);
       searchBtn->setMaxWidth(chrome::kToolbarHeight);
       navigation->addChild(std::move(searchBtn));
@@ -662,6 +667,7 @@ namespace filemanager::picker {
       auto previewBtn =
           makeToolbarButton("", "layout-sidebar-right", "Preview pane", [this] { togglePreview(); }, &m_previewButton);
       chrome::useSubtleSelection(*previewBtn);
+      previewBtn->useForegroundHover();
       previewBtn->setSelected(m_preferences.preview);
       previewBtn->setMinWidth(chrome::kToolbarHeight);
       previewBtn->setMaxWidth(chrome::kToolbarHeight);
@@ -690,6 +696,7 @@ namespace filemanager::picker {
       );
       auto closeSearchBtn = makeToolbarButton("", "x", "Close search", [this] { toggleSearchBar(false); });
       closeSearchBtn->setMinWidth(Style::controlHeightSm);
+      closeSearchBtn->useForegroundHover();
       closeSearchBtn->setMaxWidth(Style::controlHeightSm);
       closeSearchBtn->setControlHeight(Style::controlHeightSm);
       searchBar->addChild(std::move(closeSearchBtn));
@@ -720,9 +727,11 @@ namespace filemanager::picker {
           createFolder(m_newFolder->value());
       });
       createFolderBtn->setControlHeight(Style::controlHeightSm);
+      createFolderBtn->useForegroundHover();
       newFolderBar->addChild(std::move(createFolderBtn));
       auto closeFolderBtn = makeToolbarButton("", "x", "Cancel", [this] { toggleNewFolderBar(false); });
       closeFolderBtn->setMinWidth(Style::controlHeightSm);
+      closeFolderBtn->useForegroundHover();
       closeFolderBtn->setMaxWidth(Style::controlHeightSm);
       closeFolderBtn->setControlHeight(Style::controlHeightSm);
       newFolderBar->addChild(std::move(closeFolderBtn));
@@ -1085,6 +1094,7 @@ namespace filemanager::picker {
           navigate(target);
         });
         btn->setFocusHighlightEnabled(false);
+        btn->useForegroundHover();
         chrome::useSubtleSelection(*btn);
         if (last && btn->label())
           btn->label()->setFontWeight(FontWeight::SemiBold);

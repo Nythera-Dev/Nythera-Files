@@ -618,6 +618,7 @@ namespace filemanager {
       arrowBtn->setGlyph("chevron-right");
       arrowBtn->setGlyphSize(14.0F);
       arrowBtn->setVariant(ButtonVariant::Ghost);
+      arrowBtn->useForegroundHover();
       arrowBtn->setControlHeight(chrome::kToolbarHeight);
       arrowBtn->setPadding(0.0F, 6.0F);
       arrowBtn->setFocusHighlightEnabled(false);

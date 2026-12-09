@@ -296,6 +296,7 @@ namespace filemanager {
                                 if (edit)
                                   edit(profile);
                               },
+                          .configure = &Button::useForegroundHover,
                       }),
                       ui::button({
                           .glyph = "trash",
@@ -312,6 +313,7 @@ namespace filemanager {
                                   return settings.editCustomSearch(profile, std::nullopt);
                                 });
                               },
+                          .configure = &Button::useForegroundHover,
                       })
                   ),
                   .scale = ctx.scale,

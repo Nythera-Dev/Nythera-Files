@@ -908,6 +908,7 @@ namespace filemanager {
           auto close = std::make_unique<Button>();
           close->setGlyph("x");
           close->setVariant(ButtonVariant::Ghost);
+          close->useForegroundHover();
           close->setControlHeight(Style::controlHeightSm);
           close->setTooltip("Close Quick Look");
           close->setOnClick([this] { closeDialog(0); });

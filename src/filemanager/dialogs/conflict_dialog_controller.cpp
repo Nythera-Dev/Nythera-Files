@@ -405,6 +405,7 @@ namespace filemanager {
     auto suggest = std::make_unique<Button>();
     suggest->setText("Suggest New Name");
     suggest->setVariant(ButtonVariant::Ghost);
+    suggest->useForegroundHover();
     const auto& incomingName = m_data->incoming.name;
     const auto& destinationPath = m_data->existing.path;
     const auto clearNameError = [this] {

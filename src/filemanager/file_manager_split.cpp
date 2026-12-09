@@ -196,6 +196,7 @@ void FileManager::buildSplitWorkspace(Flex& fileViewRow) {
 
     auto closeBtn = std::make_unique<Button>();
     closeBtn->setVariant(ButtonVariant::Ghost);
+    closeBtn->useForegroundHover();
     closeBtn->setCustomPalette(makePaneCloseButtonPalette());
     closeBtn->setText("\xC3\x97");
     closeBtn->setFontSize(Style::fontSizeBody);

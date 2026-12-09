@@ -196,6 +196,7 @@ namespace filemanager {
       auto quit = std::make_unique<Button>();
       quit->setText("Quit and stop operations…");
       quit->setVariant(ButtonVariant::Ghost);
+      quit->useForegroundHover();
       quit->setOnClick([this] {
         if (m_onRequestQuit)
           m_onRequestQuit(m_surface.get());

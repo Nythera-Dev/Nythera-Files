@@ -162,12 +162,14 @@ namespace filemanager {
               ui::button({
                   .text = "Remove",
                   .variant = ButtonVariant::Ghost,
-                  .onClick = [this, i] {
-                    if (rebuilding)
-                      return;
-                    layout.erase(layout.begin() + static_cast<std::ptrdiff_t>(i));
-                    scheduleRebuild();
-                  },
+                  .onClick =
+                      [this, i] {
+                        if (rebuilding)
+                          return;
+                        layout.erase(layout.begin() + static_cast<std::ptrdiff_t>(i));
+                        scheduleRebuild();
+                      },
+                  .configure = &Button::useForegroundHover,
               })
           );
         } else {
@@ -187,6 +189,7 @@ namespace filemanager {
                 .variant = ButtonVariant::Ghost,
                 .tooltip = "Move up",
                 .onClick = [this, i] { move(i, i - 1); },
+                .configure = &Button::useForegroundHover,
             })
         );
         row->addChild(
@@ -196,6 +199,7 @@ namespace filemanager {
                 .variant = ButtonVariant::Ghost,
                 .tooltip = "Move down",
                 .onClick = [this, i] { move(i, i + 1); },
+                .configure = &Button::useForegroundHover,
             })
         );
         content->addChild(std::move(row));
@@ -240,12 +244,14 @@ namespace filemanager {
                           ui::button({
                               .text = "Restore Defaults",
                               .variant = ButtonVariant::Ghost,
-                              .onClick = [editor, defaults] {
-                                editor->restored = true;
-                                editor->layout = defaults;
-                                editor->scheduleRebuild();
-                                editor->scroll->requestScrollToOffset(0.F);
-                              },
+                              .onClick =
+                                  [editor, defaults] {
+                                    editor->restored = true;
+                                    editor->layout = defaults;
+                                    editor->scheduleRebuild();
+                                    editor->scroll->requestScrollToOffset(0.F);
+                                  },
+                              .configure = &Button::useForegroundHover,
                           })
                       )
                   );

@@ -760,6 +760,7 @@ namespace filemanager {
             .padding = Style::spaceXs * scale,
             .radius = Style::scaledRadiusSm(scale),
             .onClick = [this] { deferClose(); },
+            .configure = &Button::useForegroundHover,
         })
     );
     m_moveHandle =

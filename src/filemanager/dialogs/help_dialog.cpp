@@ -493,6 +493,7 @@ namespace filemanager {
     versionButton->setText(info.version);
     versionButton->setFontSize(Style::fontSizeCaption);
     versionButton->setVariant(ButtonVariant::Ghost);
+    versionButton->useForegroundHover();
     versionButton->setContentAlign(ButtonContentAlign::Start);
     versionButton->setControlHeight(24.0F);
     versionButton->setPadding(2.0F, 6.0F);
@@ -501,8 +502,6 @@ namespace filemanager {
     versionButton->setTooltip("Copy version to clipboard");
     auto versionPalette = Button::defaultPalette(ButtonVariant::Ghost);
     versionPalette.normal.label = colorSpecFromRole(ColorRole::OnSurface);
-    versionPalette.hover.bg = colorSpecFromRole(ColorRole::Hover);
-    versionPalette.hover.label = colorSpecFromRole(ColorRole::OnHover);
     versionPalette.pressed.bg = colorSpecFromRole(ColorRole::SurfaceContainerHigh);
     versionPalette.pressed.label = colorSpecFromRole(ColorRole::Primary);
     versionButton->setCustomPalette(versionPalette);
@@ -587,6 +586,7 @@ namespace filemanager {
     repoButton->setFontSize(Style::fontSizeCaption);
     repoButton->setGlyphSize(14.0F);
     repoButton->setVariant(ButtonVariant::Ghost);
+    repoButton->useForegroundHover();
     repoButton->setContentAlign(ButtonContentAlign::Start);
     repoButton->setControlHeight(28.0F);
     repoButton->setPadding(3.0F, 6.0F);
@@ -594,8 +594,6 @@ namespace filemanager {
     repoButton->setTooltip("Open repository in default browser");
     auto repoPalette = Button::defaultPalette(ButtonVariant::Ghost);
     repoPalette.normal.label = colorSpecFromRole(ColorRole::Primary);
-    repoPalette.hover.bg = colorSpecFromRole(ColorRole::Hover);
-    repoPalette.hover.label = colorSpecFromRole(ColorRole::OnHover);
     repoPalette.pressed.bg = colorSpecFromRole(ColorRole::SurfaceContainerHigh);
     repoPalette.pressed.label = colorSpecFromRole(ColorRole::Primary);
     repoButton->setCustomPalette(repoPalette);

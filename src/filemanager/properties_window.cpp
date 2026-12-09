@@ -2068,6 +2068,7 @@ void PropertiesWindow::appendErrorNote(Flex& parent, const std::string& message,
   auto button = std::make_unique<Button>();
   button->setText("Dismiss");
   button->setVariant(ButtonVariant::Ghost);
+  button->useForegroundHover();
   button->setControlHeight(Style::controlHeightSm);
   button->setOnClick([this, dismiss = std::move(dismiss)] {
     dismiss();
@@ -2106,6 +2107,7 @@ void PropertiesWindow::addPathCopyButton(
   copy->setGlyph("copy");
   copy->setGlyphSize(12.0F);
   copy->setVariant(ButtonVariant::Ghost);
+  copy->useForegroundHover();
   copy->setControlHeight(24.0F);
   copy->setPadding(3.0F);
   copy->setTooltip("Copy " + name);
@@ -2221,6 +2223,7 @@ void PropertiesWindow::buildGeneralTab() {
           pencil->setGlyph("pencil");
           pencil->setGlyphSize(14.0F);
           pencil->setVariant(ButtonVariant::Ghost);
+          pencil->useForegroundHover();
           pencil->setControlHeight(24.0F);
           pencil->setPadding(4.0F);
           pencil->setTooltip("Rename");
@@ -2262,6 +2265,7 @@ void PropertiesWindow::buildGeneralTab() {
       refresh->setGlyph("refresh");
       refresh->setGlyphSize(14.0F);
       refresh->setVariant(ButtonVariant::Ghost);
+      refresh->useForegroundHover();
       refresh->setControlHeight(26.0F);
       refresh->setPadding(5.0F);
       refresh->setTooltip(m_multipleSelection ? "Refresh selection size" : "Refresh folder size");
@@ -2282,6 +2286,7 @@ void PropertiesWindow::buildGeneralTab() {
       stop->setGlyph("stop");
       stop->setGlyphSize(13.0F);
       stop->setVariant(ButtonVariant::Ghost);
+      stop->useForegroundHover();
       stop->setControlHeight(26.0F);
       stop->setPadding(5.0F);
       stop->setTooltip(m_multipleSelection ? "Stop selection size calculation" : "Stop folder size calculation");
@@ -2315,6 +2320,7 @@ void PropertiesWindow::buildGeneralTab() {
         auto details = std::make_unique<Button>();
         details->setText(std::string(m_folderDetailsExpanded ? "▾ " : "▸ ") + "Scan details");
         details->setVariant(ButtonVariant::Ghost);
+        details->useForegroundHover();
         // Use the metadata label's typography, retaining the existing
         // chevron size within the same text run and button layout.
         const auto metadataLabel = makePropertyLabel("Scan details", true);
@@ -2777,6 +2783,7 @@ void PropertiesWindow::buildPropertySections(const std::vector<Section>& section
         auto expand = std::make_unique<Button>();
         expand->setText(expanded ? "Less" : "More");
         expand->setVariant(ButtonVariant::Ghost);
+        expand->useForegroundHover();
         expand->setControlHeight(Style::controlHeightSm);
         expand->setOnClick([this, name] {
           if (!m_expandedMetadata.erase(name))
@@ -2949,6 +2956,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
     auto headerClose = std::make_unique<Button>();
     headerClose->setText("×");
     headerClose->setVariant(ButtonVariant::Ghost);
+    headerClose->useForegroundHover();
     headerClose->setControlHeight(Style::controlHeightSm);
     headerClose->setTooltip("Close Properties");
     headerClose->setOnClick([this] { deferClose(); });
