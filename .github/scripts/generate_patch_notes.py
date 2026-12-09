@@ -320,9 +320,21 @@ def collect_diff_batches(
 
 
 def is_daily_or_hard_quota_error(status: int, body: str) -> bool:
+    if status == 402:
+        return True
+    lowered = body.lower()
+    if status in (400, 403, 429) and any(
+        marker in lowered for marker in (
+            "insufficient_credits",
+            "insufficient credits",
+            "out of credits",
+            "credits exhausted",
+            "credit balance is exhausted",
+        )
+    ):
+        return True
     if status != 429:
         return False
-    lowered = body.lower()
     markers = (
         "perday",
         "per_day",
@@ -730,7 +742,7 @@ def main() -> int:
             )
         except QuotaExhaustedError as exc:
             log(
-                f"::warning::Deferring patch note generation for {args.pkgver} due to AI quota exhaustion: {exc}",
+                f"::warning::Deferring patch note generation for {args.pkgver} because the AI provider reported insufficient credits or a hard limit: {exc}",
                 err=True,
             )
             return DEFERRED_EXIT_CODE

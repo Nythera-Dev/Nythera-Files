@@ -107,7 +107,8 @@ jobs:
           set -e
 
           if [[ $status -eq 2 ]]; then
-            echo '::warning::Patch note generation deferred due to AI quota exhaustion; scheduled recovery will retry.'
+            echo '::warning::Patch notes are pending. Run recovery manually when AI credits are available.'
+            echo 'Patch notes pending: run recovery manually once AI credits are available.' >> "$GITHUB_STEP_SUMMARY"
             echo 'should_publish=false' >> "$GITHUB_OUTPUT"
             exit 0
           elif [[ $status -ne 0 ]]; then
@@ -148,3 +149,18 @@ jobs:
           done
           echo '::error::Failed to push patch notes to changelog branch after 3 attempts'
           exit 1
+
+  changelog-recovery:
+    name: Trigger recovery after patch note failure
+    needs: changelog
+    if: ${{ failure() && needs.changelog.result == 'failure' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Request recovery for this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run changelog-recovery.yml --repo "$GITHUB_REPOSITORY" \
+            --ref main --raw-field "source_sha=$GITHUB_SHA"
