@@ -15,6 +15,7 @@ namespace filemanager::wastebin_operations {
     std::string mountPath;
     std::string trashDirectory;
     std::string diagnostic;
+    bool sourcePermissionDenied = false;
   };
   // Optional provider seam for isolated tests. Production operations use GIO's
   // trash:// backend; callbacks receive trash URIs and native destination paths.

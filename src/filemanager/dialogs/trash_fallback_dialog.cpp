@@ -57,6 +57,13 @@ namespace filemanager {
     if (offer.sources.empty() || m_dialogHost.isOpen())
       return;
 
+    if (offer.sourcePermissionDenied) {
+      m_dialogHost.showDialog(
+          "Unable to Move to Wastebin", offer.diagnostic, {{"OK", 0, DialogChoiceStyle::Cancel}}, [](int) {}
+      );
+      return;
+    }
+
     m_state = std::make_unique<DialogState>();
     m_state->offer = offer;
     m_state->onMoveToHome = std::move(onMoveToHome);
@@ -65,7 +72,7 @@ namespace filemanager {
     std::string headerMessage = offer.diagnostic;
     if (headerMessage.empty())
       headerMessage = "The mount Wastebin is unavailable for the selected items.";
-    headerMessage += "\n\nMoving items to your Home Wastebin transfers them across filesystems.";
+    headerMessage += "\n\nYou can move the selection to your Home Wastebin instead.";
 
     ModalDialogHost::CustomContent custom{
         .buildFields = [this](Flex& root, float width) { buildFields(root, width); },

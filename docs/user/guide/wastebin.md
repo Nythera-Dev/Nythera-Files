@@ -1,6 +1,6 @@
 # Wastebin and deletion
 
-`Delete` moves selected items to the Wastebin when the filesystem's trash backend supports it. The Wastebin appears in Places. Select an item there and choose **Restore** to return it to its original location. Its original parent directory must still exist. Use **Restore to…** to choose another destination. Restoring a directory cannot merge it into an existing directory. See [Managing files and folders](managing-files.md) for the other file actions.
+`Delete` moves selected items to the Wastebin when their location supports trashing. The Wastebin appears in Places. Select an item there and choose **Restore** to return it to its original location. Its original parent directory must still exist. Use **Restore to…** to choose another destination. Restoring a directory cannot merge it into an existing directory. See [Managing files and folders](managing-files.md) for the other file actions.
 
 ### Example: Restore a file when its original folder is gone
 
@@ -12,6 +12,8 @@ Choose **Empty Wastebin** from the Wastebin entry or its menu to permanently rem
 
 ## Permanent deletion and cleanup
 
-Use `Shift+Delete` to permanently delete selected items without sending them to Wastebin. Permanent deletion cannot be undone. Wastebin behaviour depends on GIO and the filesystem. When the location does not support trashing, Files may offer **Move to Home Wastebin**, which keeps the items restorable. **Permanently Delete…** removes the items without sending them to any Wastebin.
+For mounted drives and network shares, Files can move items into the Wastebin on that filesystem when the move is permitted. If the mount's Wastebin is unavailable, Files may offer **Move to Home Wastebin** and show the estimated transfer size and available space. If permissions prevent the move, **Unable to Move to Wastebin** identifies the affected location.
+
+Use `Shift+Delete` to permanently delete selected items without sending them to Wastebin. Permanent deletion cannot be undone. The **Permanently Delete…** option in the **Wastebin Unavailable** dialog also removes the items without sending them to any Wastebin.
 
 In Administrator Mode tabs, Wastebin actions are disabled; `Delete` permanently deletes the selection after confirmation. Wastebin cleanup can also run automatically after a chosen retention period; configure this in [Preferences](../customisation/preferences.md).

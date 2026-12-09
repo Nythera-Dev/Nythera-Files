@@ -10,8 +10,11 @@
 
 namespace filemanager::wastebin_fallback {
 
+  enum class MountWastebinAttempt { NotApplicable, Unavailable, Failed, Moved };
+
   struct TrashFailureDiagnosis {
     bool eligibleForHomeFallback = false;
+    bool sourcePermissionDenied = false;
     std::filesystem::path mountRoot;
     std::filesystem::path trashDirPath;
     std::string summary;
@@ -30,8 +33,17 @@ namespace filemanager::wastebin_fallback {
   [[nodiscard]] bool validateIsolatedHomeWastebinRoot(const std::filesystem::path& trashRoot, std::string& reasonOut);
   [[nodiscard]] bool validateIsolatedTrashTarget(const std::filesystem::path& sourcePath, std::string& reasonOut);
 
-  [[nodiscard]] TrashFailureDiagnosis
-  diagnoseTrashFailure(const std::filesystem::path& sourcePath, const GError* gioError);
+  [[nodiscard]] TrashFailureDiagnosis diagnoseTrashFailure(
+      const std::filesystem::path& sourcePath, const GError* gioError,
+      MountWastebinAttempt attempt = MountWastebinAttempt::NotApplicable
+  );
+
+  MountWastebinAttempt
+  retryInMountWastebin(const std::filesystem::path& sourcePath, GCancellable* cancellable, GError** error);
+  bool trashInExistingMountWastebin(
+      const std::filesystem::path& sourcePath, const std::filesystem::path& mountRoot, GCancellable* cancellable,
+      GError** error
+  );
 
   bool ensureHomeWastebinDirs(
       std::filesystem::path& rootOut, std::filesystem::path& infoDirOut, std::filesystem::path& filesDirOut,
