@@ -40,7 +40,7 @@ Keep Nythera lightweight, responsive, reliable and maintainable. Prefer proven a
 #### Publishing `dev`
 
 - GitHub (`github`) is the canonical development remote. GitGud (`gitgud`) is the publishing mirror. Keep one push destination per remote.
-- For issue-backed work, follow the shared [issue-backed development workflow](https://github.com/Nythera-Dev/NytheraKnowledgeBase/blob/main/standards/development-workflow.md#issue-backed-development-workflow). After acceptance and publication authorisation, create a PR source branch containing the accepted changes at publication time, push it to GitHub, open a PR targeting `dev` with a non-closing issue reference, describe changes and validation (including root cause and relevant source files for bug fixes), and complete the merge. Synchronise local `dev` with GitHub, push `dev` to GitGud and verify both remote heads. The maintainer closes the issue when ready. No additional mandatory PR review or CI gate is introduced.
+- For issue-backed work, after acceptance and publication authorisation, open and merge a pull request targeting `dev` that references the associated issue so the issue links to the fixing code. For bug fixes, briefly record the root cause and relevant source files in the pull request.
 - For work without an associated issue, when authorised to publish, run commands individually rather than chaining them:
   1. Commit the approved changes to `dev`.
   2. Run `git push github dev`.
