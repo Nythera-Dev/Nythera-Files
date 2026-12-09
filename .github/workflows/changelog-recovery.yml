@@ -1,9 +1,12 @@
 name: Recover missing testing patch notes
 
 on:
-  schedule:
-    - cron: '17 */6 * * *'
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Published Files commit for an automatic retry (leave blank for manual recovery)
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -29,6 +32,8 @@ jobs:
 
       - name: Resolve latest published AUR testing snapshot
         id: aur_snapshot
+        env:
+          EXPECTED_SHA: ${{ inputs.source_sha }}
         run: |
           pkgbuild=$(curl -fsSL --retry 3 --retry-delay 5 \
             'https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?h=nythera-files-git')
@@ -51,6 +56,11 @@ jobs:
             pkgver="${pkgver}-${pkgrel}"
           fi
           full_sha=$(git -C source rev-parse --verify "${short_sha}^{commit}")
+          if [[ -n $EXPECTED_SHA && $full_sha != "$EXPECTED_SHA" ]]; then
+            echo 'The published AUR snapshot no longer matches the failed notes job; skipping recovery.'
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if ! git -C source merge-base --is-ancestor "$full_sha" HEAD; then
             echo "::warning::Published AUR commit $full_sha is not an ancestor of testing HEAD; skipping recovery"
             echo 'ready=false' >> "$GITHUB_OUTPUT"
@@ -98,7 +108,8 @@ jobs:
           set -e
 
           if [[ $status -eq 2 ]]; then
-            echo '::warning::Patch note recovery deferred due to AI quota exhaustion; will retry on next schedule.'
+            echo '::warning::Patch notes are pending. Run recovery manually when AI credits are available.'
+            echo 'Patch notes pending: run recovery manually once AI credits are available.' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           elif [[ $status -ne 0 ]]; then
             exit "$status"
