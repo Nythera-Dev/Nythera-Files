@@ -124,6 +124,7 @@ _nythera_files_sources = files(
   'src/filemanager/file_manager_archive.cpp',
   'src/filemanager/file_manager_transfer_report.cpp',
   'src/filemanager/file_manager_preferences.cpp',
+  'src/filemanager/window_decorations.cpp',
   'src/filemanager/file_manager_preview_pane.cpp',
   'src/filemanager/file_manager_quick_look.cpp',
   'src/filemanager/file_manager_settings.cpp',
@@ -586,6 +587,11 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   test('file_manager_settings', file_manager_settings_test_exe, timeout: 10)
+  window_decorations_test_exe = executable('window_decorations_test',
+    sources: files('tests/window_decorations_test.cpp'), dependencies: nythera_files_test_dep,
+    override_options: ['b_ndebug=false'],
+  )
+  test('window_decorations', window_decorations_test_exe, timeout: 10)
 
   folder_view_preferences_test_exe = executable('folder_view_preferences_test',
     sources: files('tests/folder_view_preferences_test.cpp'), dependencies: nythera_files_test_dep,
