@@ -209,6 +209,22 @@ namespace {
     TEST_CHECK(settings.folderViewOverrides().empty() && settings.showApplicationMenuBar());
     TEST_CHECK(settings.autoSaveFolderView());
     TEST_CHECK(settings.loadDirectoryView() == filemanager::TabViewState{});
+
+    const auto globalOnly = toml::parse("[files]\nview_mode = 'list'\n");
+    TEST_CHECK(!FileManagerSettings::hasSavedDirectoryViewMode(globalOnly, custom));
+    TEST_CHECK(FileManagerSettings::hasSavedDirectoryViewMode(globalOnly, custom, toml::parse("view_mode = 'grid'")));
+    TEST_CHECK(FileManagerSettings::hasSavedDirectoryViewMode(globalOnly, custom, toml::parse("grid_view = true")));
+    const auto withFolderView = toml::parse(
+        "[files]\nview_mode = 'list'\n[files.folder_views.\"" + custom.string() + "\"]\nview_mode = 'grid'\n"
+    );
+    TEST_CHECK(FileManagerSettings::hasSavedDirectoryViewMode(withFolderView, custom));
+    TEST_CHECK(!FileManagerSettings::hasSavedDirectoryViewMode(withFolderView, custom / "child"));
+    const auto withSubfolders = toml::parse(
+        "[files]\nview_mode = 'list'\n[files.folder_views.\""
+        + custom.string()
+        + "\"]\nview_mode = 'grid'\ninclude_subfolders = true\n"
+    );
+    TEST_CHECK(FileManagerSettings::hasSavedDirectoryViewMode(withSubfolders, custom / "child"));
   }
 } // namespace
 

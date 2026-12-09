@@ -4,7 +4,10 @@
 // Luciole's MIT license is reproduced in src/filemanager/preview/LICENSE.luciole.
 #include "filemanager/folder_columns.h"
 
+#include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/tab_manager.h"
+#include "render/scene/input_area.h"
+#include "ui/controls/box.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/virtual_grid_view.h"
@@ -12,13 +15,25 @@
 #include "ui/dialogs/file_view_metrics.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <linux/input-event-codes.h>
 #include <ranges>
 #include <utility>
 
 namespace filemanager {
   namespace fs = std::filesystem;
   namespace {
-    constexpr float kColumnWidth = 224.0F;
+    constexpr float kDefaultColumnWidth = 224.0F;
+    constexpr float kMinColumnWidth = 120.0F;
+    constexpr float kMaxColumnWidth = 560.0F;
+    constexpr float kMinActiveColumnWidth = 140.0F;
+    constexpr float kAncestorDividerWidth = 6.0F;
+    constexpr float kRowDividerWidth = 2.0F;
+    constexpr float kDividerLineWidth = 2.0F;
+    constexpr float kDividerVerticalInset = 4.0F;
+    constexpr float kDividerHoverOpacity = 0.62F;
+    constexpr std::uint32_t kDividerDoubleClickMs = 400U;
     constexpr std::size_t kMaxAncestors = 10;
 
     void setShown(Node& node, bool show) {
@@ -39,8 +54,157 @@ namespace filemanager {
     row.setColumns(columns, widths);
   }
 
+  struct FolderColumns::Divider {
+    Divider(
+        Flex& parent, float hitOutsetX, std::function<void()> onBeginDrag, std::function<void(float)> onDragDelta,
+        std::function<void()> onResetWidth, std::function<void()> onRequestLayout
+    )
+        : host(parent), onBegin(std::move(onBeginDrag)), onDrag(std::move(onDragDelta)),
+          onReset(std::move(onResetWidth)), requestLayout(std::move(onRequestLayout)) {
+      auto container = std::make_unique<Flex>();
+      container->setAlign(FlexAlign::Stretch);
+      container->setClipChildren(false);
+      slot = container.get();
+
+      auto hit = std::make_unique<InputArea>();
+      hit->setParticipatesInLayout(false);
+      hit->setZIndex(10);
+      hit->setAcceptedButtons(InputArea::buttonMask(BTN_LEFT));
+      hit->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_COL_RESIZE);
+      if (hitOutsetX > 0.0F)
+        hit->setHitTestOutset({.left = hitOutsetX, .right = hitOutsetX});
+      area = hit.get();
+
+      auto bar = std::make_unique<Box>();
+      bar->setHitTestVisible(false);
+      bar->setRadius(kDividerLineWidth * 0.5F);
+      line = bar.get();
+      hit->addChild(std::move(bar));
+
+      area->setOnEnter([this](const InputArea::PointerData&) {
+        updateLineFill();
+        requestLayout();
+      });
+      area->setOnLeave([this] {
+        updateLineFill();
+        requestLayout();
+      });
+      area->setOnCancel([this] {
+        dragging = false;
+        updateLineFill();
+        requestLayout();
+      });
+      area->setOnPress([this](const InputArea::PointerData& data) {
+        if (data.button != BTN_LEFT)
+          return;
+        if (data.pressed) {
+          const bool isDoubleClick = hasLastClick
+              && (data.time - lastClickTime) <= kDividerDoubleClickMs
+              && std::hypot(data.sceneX - lastClickX, data.sceneY - lastClickY) < Style::dragStartThreshold;
+          if (isDoubleClick) {
+            hasLastClick = false;
+            dragging = false;
+            if (onReset)
+              onReset();
+            updateLineFill();
+            requestLayout();
+            return;
+          }
+          hasLastClick = true;
+          lastClickTime = data.time;
+          lastClickX = data.sceneX;
+          lastClickY = data.sceneY;
+          dragging = true;
+          dragStartSceneX = data.sceneX;
+          if (onBegin)
+            onBegin();
+          updateLineFill();
+          requestLayout();
+        } else {
+          dragging = false;
+          updateLineFill();
+          requestLayout();
+        }
+      });
+      area->setOnMotion([this](const InputArea::PointerData& data) {
+        if (!dragging)
+          return;
+        float sceneX = 0.0F;
+        float sceneY = 0.0F;
+        Node::mapToScene(area, data.localX, data.localY, sceneX, sceneY);
+        if (onDrag)
+          onDrag(sceneX - dragStartSceneX);
+        requestLayout();
+      });
+
+      container->addChild(std::move(hit));
+      host.addChild(std::move(container));
+      setShown(*slot, false);
+    }
+
+    ~Divider() {
+      if (slot != nullptr)
+        host.removeChild(slot);
+    }
+
+    void updateLineFill() const {
+      if (line == nullptr || area == nullptr)
+        return;
+      if (dragging)
+        line->setFill(colorSpecFromRole(ColorRole::Primary, 1.0F));
+      else if (area->hovered())
+        line->setFill(colorSpecFromRole(ColorRole::Primary, kDividerHoverOpacity));
+      else
+        line->setFill(clearColorSpec());
+    }
+
+    void cancelDrag() {
+      if (!dragging)
+        return;
+      dragging = false;
+      updateLineFill();
+    }
+
+    void layout(Renderer& renderer, float slotWidth, float height, bool shown) {
+      setShown(*slot, shown);
+      if (!shown) {
+        cancelDrag();
+        return;
+      }
+      setWidth(*slot, slotWidth);
+      slot->setMinHeight(height);
+      slot->setMaxHeight(height);
+      area->setPosition(0.0F, 0.0F);
+      area->setSize(slotWidth, height);
+      const float lineX = (slotWidth - kDividerLineWidth) * 0.5F;
+      const float lineH = std::max(0.0F, height - 2.0F * kDividerVerticalInset);
+      line->setPosition(lineX, kDividerVerticalInset);
+      line->setSize(kDividerLineWidth, lineH);
+      updateLineFill();
+      area->layout(renderer);
+    }
+
+    Flex& host;
+    Flex* slot = nullptr;
+    InputArea* area = nullptr;
+    Box* line = nullptr;
+    bool dragging = false;
+    bool dragStartAtBottom = false;
+    bool hasLastClick = false;
+    std::uint32_t lastClickTime = 0;
+    float lastClickX = 0.0F;
+    float lastClickY = 0.0F;
+    float dragStartSceneX = 0.0F;
+    float dragStartWidth = 0.0F;
+    float dragStartViewportWidth = 0.0F;
+    std::function<void()> onBegin;
+    std::function<void(float)> onDrag;
+    std::function<void()> onReset;
+    std::function<void()> requestLayout;
+  };
+
   struct FolderColumns::Column final : VirtualGridAdapter {
-    Column(Flex& parent, const fs::path& directory, FolderColumns& owner)
+    Column(Flex& parent, const fs::path& directory, FolderColumns& owner, bool withDivider)
         : host(parent), select(owner.m_select), filter(owner.m_filter),
           session(directory, callbacks(owner.m_requestLayout)) {
       auto container = std::make_unique<Flex>();
@@ -60,9 +224,31 @@ namespace filemanager {
       grid->setExcludeSubtreeFromTabOrder(true);
       container->addChild(std::move(view));
       host.addChild(std::move(container));
+      if (withDivider) {
+        divider = std::make_unique<Divider>(
+            parent, 0.0F, [this] { divider->dragStartWidth = frame->width(); },
+            [this, &owner](float delta) {
+              const float newWidth = std::clamp(divider->dragStartWidth + delta, kMinColumnWidth, kMaxColumnWidth);
+              owner.m_columnWidths[session.path()] = newWidth;
+              if (owner.m_ancestors != nullptr && owner.m_ancestorViewport != nullptr) {
+                const float neededWidth =
+                    (frame->x() + newWidth + kAncestorDividerWidth) - owner.m_ancestors->scrollOffset();
+                if (neededWidth > owner.m_ancestorViewport->width()
+                    && owner.m_ancestorViewport->width() < owner.m_lastHardMaxAncestors) {
+                  const float minBudget = std::min(kMinColumnWidth, owner.m_lastHardMaxAncestors);
+                  owner.m_ancestorViewportMaxWidth = std::clamp(neededWidth, minBudget, owner.m_lastHardMaxAncestors);
+                }
+              }
+            },
+            [this, &owner] { owner.m_columnWidths.erase(session.path()); }, owner.m_requestLayout
+        );
+      }
     }
 
-    ~Column() override { host.removeChild(frame); }
+    ~Column() override {
+      divider.reset();
+      host.removeChild(frame);
+    }
 
     DirectorySession::Callbacks callbacks(const std::function<void()>& requestLayout) {
       const auto changed = [this, requestLayout] {
@@ -165,6 +351,7 @@ namespace filemanager {
     DirectorySession session;
     Flex* frame = nullptr;
     VirtualGridView* grid = nullptr;
+    std::unique_ptr<Divider> divider;
     Renderer* renderer = nullptr;
     fs::path highlighted;
     FileDialogSortField sortField = FileDialogSortField::Name;
@@ -180,20 +367,73 @@ namespace filemanager {
     auto scroll = std::make_unique<ScrollView>();
     scroll->setFlexGrow(1.0F);
     scroll->setOrientation(ScrollOrientation::Horizontal);
-    scroll->setStickToBottom(true);
     scroll->setViewportPaddingH(0.0F);
     scroll->setViewportPaddingV(0.0F);
     scroll->content()->setDirection(FlexDirection::Horizontal);
     scroll->content()->setAlign(FlexAlign::Stretch);
-    scroll->content()->setGap(2.0F);
+    scroll->content()->setGap(0.0F);
     setShown(*viewport, false);
     m_ancestors = static_cast<ScrollView*>(viewport->addChild(std::move(scroll)));
     m_ancestorViewport = static_cast<Flex*>(row.addChild(std::move(viewport)));
+
+    m_ancestorDivider = std::make_unique<Divider>(
+        row, 2.0F,
+        [this] {
+          if (!m_chain.empty())
+            m_ancestorDivider->dragStartWidth = m_chain.back()->frame->width();
+          m_ancestorDivider->dragStartViewportWidth = m_ancestorViewport->width();
+          m_ancestorDivider->dragStartAtBottom = m_ancestors->scrollOffset() >= m_ancestors->maxScrollOffset() - 1.0F;
+        },
+        [this](float delta) {
+          if (m_chain.empty())
+            return;
+          const float effectiveDelta =
+              std::min(delta, m_lastHardMaxAncestors - m_ancestorDivider->dragStartViewportWidth);
+          const float newWidth =
+              std::clamp(m_ancestorDivider->dragStartWidth + effectiveDelta, kMinColumnWidth, kMaxColumnWidth);
+          m_columnWidths[m_chain.back()->session.path()] = newWidth;
+          const float appliedDelta = newWidth - m_ancestorDivider->dragStartWidth;
+          const float minBudget = std::min(kMinColumnWidth, m_lastHardMaxAncestors);
+          m_ancestorViewportMaxWidth =
+              std::clamp(m_ancestorDivider->dragStartViewportWidth + appliedDelta, minBudget, m_lastHardMaxAncestors);
+          if (m_ancestorDivider->dragStartAtBottom && m_ancestors->scrollable())
+            m_ancestors->requestScrollToBottom();
+        },
+        [this] {
+          if (!m_chain.empty())
+            m_columnWidths.erase(m_chain.back()->session.path());
+          m_ancestorViewportMaxWidth.reset();
+        },
+        m_requestLayout
+    );
   }
 
-  FolderColumns::~FolderColumns() { clear(); }
+  FolderColumns::~FolderColumns() {
+    clear();
+    m_previewDivider.reset();
+    m_ancestorDivider.reset();
+  }
 
   void FolderColumns::attachPreview(Flex& row) {
+    m_previewDivider = std::make_unique<Divider>(
+        row, 2.0F,
+        [this] { m_previewDivider->dragStartWidth = m_preview != nullptr ? m_preview->width() : kDefaultColumnWidth; },
+        [this](float delta) {
+          if (!m_child)
+            return;
+          const float maxAllowed = std::clamp(m_lastMaxPreviewWidth, 0.0F, kMaxColumnWidth);
+          const float minAllowed = std::min(kMinColumnWidth, maxAllowed);
+          const float newWidth = std::clamp(m_previewDivider->dragStartWidth - delta, minAllowed, maxAllowed);
+          m_columnWidths[m_child->session.path()] = newWidth;
+          m_previewWidth = newWidth;
+        },
+        [this] {
+          if (m_child)
+            m_columnWidths.erase(m_child->session.path());
+          m_previewWidth.reset();
+        },
+        m_requestLayout
+    );
     auto preview = std::make_unique<Flex>();
     preview->setAlign(FlexAlign::Stretch);
     setShown(*preview, false);
@@ -201,7 +441,7 @@ namespace filemanager {
   }
 
   void FolderColumns::appendAncestor(const fs::path& directory) {
-    m_chain.push_back(std::make_unique<Column>(*m_ancestors->content(), directory, *this));
+    m_chain.push_back(std::make_unique<Column>(*m_ancestors->content(), directory, *this, true));
   }
 
   void FolderColumns::refreshFilter() {
@@ -214,6 +454,14 @@ namespace filemanager {
   void FolderColumns::clear() {
     m_child.reset();
     m_chain.clear();
+    if (m_ancestorDivider) {
+      m_ancestorDivider->cancelDrag();
+      setShown(*m_ancestorDivider->slot, false);
+    }
+    if (m_previewDivider) {
+      m_previewDivider->cancelDrag();
+      setShown(*m_previewDivider->slot, false);
+    }
     setShown(*m_ancestorViewport, false);
     if (m_preview != nullptr)
       setShown(*m_preview, false);
@@ -248,19 +496,19 @@ namespace filemanager {
     for (std::size_t i = keep; i < ancestors.size(); ++i)
       appendAncestor(ancestors[i]);
 
-    // Selecting a single directory exposes its contents while focus and file
-    // commands stay in the current directory. Symlinks require activation.
+    // Selecting a single directory (including a symlink to a directory) exposes
+    // its contents while focus and file commands stay in the current directory.
     fs::path child;
     if (!session.loading() && tab.selectionCount() == 1 && tab.selectedPath()) {
       const auto& entries = session.entries();
       const auto selected = std::ranges::find(entries, *tab.selectedPath(), &FileEntry::absPath);
-      if (selected != entries.end() && selected->isDir && !selected->isSymlink)
+      if (selected != entries.end() && selected->isDir)
         child = selected->absPath;
     }
     if (m_child && m_child->session.path() != child)
       m_child.reset();
     if (!child.empty() && !m_child)
-      m_child = std::make_unique<Column>(*m_preview, child, *this);
+      m_child = std::make_unique<Column>(*m_preview, child, *this, false);
 
     const auto& view = tab.viewState;
     for (std::size_t i = 0; i < m_chain.size(); ++i)
@@ -268,22 +516,73 @@ namespace filemanager {
     if (m_child)
       m_child->update(renderer, view, {});
 
-    setShown(*m_ancestorViewport, !m_chain.empty());
-    const float available = width * 0.44F;
-    const float columnWidth = std::min(kColumnWidth, available);
-    const float ancestorWidth = static_cast<float>(m_chain.size()) * (columnWidth + 2.0F) - 2.0F;
-    const float left = std::min(ancestorWidth, available);
-    setWidth(*m_ancestorViewport, std::max(0.0F, left));
-    const float gutter = ancestorWidth > left + 0.5F ? m_ancestors->scrollbarGutter() : 0.0F;
-    for (const auto& column : m_chain) {
-      setWidth(*column->frame, columnWidth);
-      const float columnHeight = std::max(1.0F, height - gutter);
-      column->frame->setMinHeight(columnHeight);
-      column->frame->setMaxHeight(columnHeight);
+    const bool hasAncestors = !m_chain.empty();
+    const bool hasPreview = m_child != nullptr;
+    const float rowChrome = (hasAncestors ? 6.0F : 0.0F) + (hasPreview ? 6.0F : 0.0F);
+    const float usableWidth = std::max(0.0F, width - rowChrome);
+    const float minActive = std::min(kMinActiveColumnWidth, usableWidth * 0.35F);
+
+    const float maxPreview = std::min(
+        kMaxColumnWidth,
+        std::max(0.0F, usableWidth - minActive - (hasAncestors ? std::min(kMinColumnWidth, usableWidth * 0.25F) : 0.0F))
+    );
+    m_lastMaxPreviewWidth = maxPreview;
+
+    float previewWidth = 0.0F;
+    if (hasPreview) {
+      const auto it = m_columnWidths.find(m_child->session.path());
+      if (it != m_columnWidths.end())
+        previewWidth = std::clamp(it->second, std::min(kMinColumnWidth, maxPreview), maxPreview);
+      else if (m_previewWidth.has_value())
+        previewWidth = std::clamp(*m_previewWidth, std::min(kMinColumnWidth, maxPreview), maxPreview);
+      else
+        previewWidth = std::min({kDefaultColumnWidth, usableWidth * 0.30F, maxPreview});
     }
+
+    const float hardMaxAncestors = std::max(0.0F, usableWidth - previewWidth - minActive);
+    m_lastHardMaxAncestors = hardMaxAncestors;
+    const float defaultBudget = std::min(usableWidth * 0.44F, hardMaxAncestors);
+    const float minBudget = std::min(kMinColumnWidth, hardMaxAncestors);
+    const float ancestorBudget = m_ancestorViewportMaxWidth.has_value()
+        ? std::clamp(*m_ancestorViewportMaxWidth, minBudget, hardMaxAncestors)
+        : defaultBudget;
+
+    setShown(*m_ancestorViewport, hasAncestors);
+    float ancestorContentWidth = 0.0F;
+    std::vector<float> columnWidths;
+    columnWidths.reserve(m_chain.size());
+    for (const auto& i : m_chain) {
+      float colWidth = kDefaultColumnWidth;
+      if (const auto it = m_columnWidths.find(i->session.path()); it != m_columnWidths.end())
+        colWidth = std::clamp(it->second, std::min(kMinColumnWidth, hardMaxAncestors), kMaxColumnWidth);
+      else if (m_chain.size() == 1)
+        colWidth = std::min(kDefaultColumnWidth, ancestorBudget);
+      columnWidths.push_back(colWidth);
+      ancestorContentWidth += colWidth;
+    }
+    if (m_chain.size() > 1)
+      ancestorContentWidth += static_cast<float>(m_chain.size() - 1) * kAncestorDividerWidth;
+
+    const float left = std::min(ancestorContentWidth, ancestorBudget);
+    setWidth(*m_ancestorViewport, std::max(0.0F, left));
+    const float gutter = ancestorContentWidth > left + 0.5F ? m_ancestors->scrollbarGutter() : 0.0F;
+    const float columnHeight = std::max(1.0F, height - gutter);
+    for (std::size_t i = 0; i < m_chain.size(); ++i) {
+      setWidth(*m_chain[i]->frame, columnWidths[i]);
+      m_chain[i]->frame->setMinHeight(columnHeight);
+      m_chain[i]->frame->setMaxHeight(columnHeight);
+      if (m_chain[i]->divider)
+        m_chain[i]->divider->layout(renderer, kAncestorDividerWidth, columnHeight, i + 1 < m_chain.size());
+    }
+    if (m_ancestorDivider)
+      m_ancestorDivider->layout(renderer, kRowDividerWidth, height, hasAncestors);
     if (changed)
       m_ancestors->requestScrollToBottom();
-    setShown(*m_preview, m_child != nullptr);
-    setWidth(*m_preview, std::min(kColumnWidth, width * 0.30F));
+    if (m_previewDivider)
+      m_previewDivider->layout(renderer, kRowDividerWidth, height, hasPreview);
+    if (m_preview != nullptr) {
+      setShown(*m_preview, hasPreview);
+      setWidth(*m_preview, std::max(0.0F, previewWidth));
+    }
   }
 } // namespace filemanager

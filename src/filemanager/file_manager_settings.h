@@ -181,6 +181,9 @@ namespace filemanager {
     [[nodiscard]] static TabViewState resolveDirectoryView(
         const toml::table& preferences, const std::filesystem::path& directory, const toml::table& remembered = {}
     );
+    [[nodiscard]] static bool hasSavedDirectoryViewMode(
+        const toml::table& preferences, const std::filesystem::path& directory, const toml::table& remembered = {}
+    );
     [[nodiscard]] static toml::table directoryViewPatch(const TabViewState& next, const TabViewState& previous);
     [[nodiscard]] bool includeSubfolders(std::string_view id) const;
     bool setIncludeSubfolders(std::string_view id, bool enabled);

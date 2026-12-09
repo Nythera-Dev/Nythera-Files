@@ -2,7 +2,9 @@
 
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
+#include <optional>
 #include <vector>
 
 struct FileEntry;
@@ -30,13 +32,21 @@ namespace filemanager {
 
   private:
     struct Column;
+    struct Divider;
     void appendAncestor(const std::filesystem::path& directory);
 
     Flex* m_ancestorViewport = nullptr;
     ScrollView* m_ancestors = nullptr;
+    std::unique_ptr<Divider> m_ancestorDivider;
+    std::unique_ptr<Divider> m_previewDivider;
     Flex* m_preview = nullptr;
     std::vector<std::unique_ptr<Column>> m_chain;
     std::unique_ptr<Column> m_child;
+    std::map<std::filesystem::path, float> m_columnWidths;
+    std::optional<float> m_ancestorViewportMaxWidth;
+    std::optional<float> m_previewWidth;
+    float m_lastHardMaxAncestors = 0.0F;
+    float m_lastMaxPreviewWidth = 0.0F;
     SelectEntry m_select;
     EntryFilter m_filter;
     std::function<void()> m_requestLayout;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/timer_manager.h"
 #include "filemanager/application_shortcuts.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
 #include "ui/controls/context_menu.h"
@@ -16,6 +17,7 @@ class Button;
 class FileManagerTestAccess;
 class Flex;
 class Image;
+class Label;
 class Renderer;
 class ScrollView;
 class ToplevelSurface;
@@ -65,6 +67,7 @@ namespace filemanager {
       std::function<ToplevelSurface*()> mainSurface;
       std::function<void(std::string)> onStatus;
       std::function<bool(const std::string& url)> openUrl;
+      std::function<bool(const std::string& text)> copyText;
       std::function<std::span<const shortcuts::Definition>()> shortcutActions;
       std::function<const shortcuts::Overrides&()> shortcutOverrides;
     };
@@ -95,6 +98,7 @@ namespace filemanager {
     void buildAboutFields(Flex& root, float width);
     void prepareAboutLayout(Renderer& renderer);
     bool openExternalUrl(std::string_view url);
+    bool copyVersion();
     void clearState() noexcept;
 
     ModalDialogHost& m_dialogHost;
@@ -104,6 +108,10 @@ namespace filemanager {
     ScrollView* m_shortcutsScroll = nullptr;
     Button* m_shortcutsClose = nullptr;
     Image* m_aboutIcon = nullptr;
+    Button* m_versionButton = nullptr;
+    Label* m_versionCopyFeedback = nullptr;
+    std::string m_aboutVersion;
+    Timer m_copyFeedbackTimer;
     Button* m_repositoryButton = nullptr;
     Button* m_aboutClose = nullptr;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);

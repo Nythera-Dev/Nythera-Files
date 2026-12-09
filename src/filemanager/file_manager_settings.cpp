@@ -877,6 +877,13 @@ namespace filemanager {
 
     std::string searchViewLiteral(const auto& value) { return viewLiteral(value); }
 
+    bool tableHasViewMode(const auto& table) {
+      const auto mode = table["view_mode"].template value<std::string_view>();
+      if (mode == "column" || mode == "grid" || mode == "list")
+        return true;
+      return table["grid_view"].template value<bool>().has_value();
+    }
+
     TabViewState readDirectoryView(
         const toml::table& preferences, std::string_view id, const fs::path& directory,
         const toml::table& remembered = {}
@@ -1019,6 +1026,26 @@ namespace filemanager {
       const toml::table& preferences, const fs::path& directory, const toml::table& remembered
   ) {
     return readDirectoryView(preferences, folderViewId(preferences, directory), directory, remembered);
+  }
+
+  bool FileManagerSettings::hasSavedDirectoryViewMode(
+      const toml::table& preferences, const fs::path& directory, const toml::table& remembered
+  ) {
+    if (tableHasViewMode(remembered))
+      return true;
+    const auto files = preferences["files"];
+    if (directory.is_absolute() && files["folder_views"].is_table()) {
+      const auto normalized = normalizeTabPath(directory);
+      for (auto path = normalized; path != path.root_path();) {
+        path = path.parent_path();
+        const auto key = folderViewId(preferences, path);
+        const auto folder = files["folder_views"][key];
+        if (folder["include_subfolders"].value_or(false) && tableHasViewMode(folder))
+          return true;
+      }
+    }
+    const auto id = folderViewId(preferences, directory);
+    return !id.empty() && tableHasViewMode(files["folder_views"][id]);
   }
 
   namespace {

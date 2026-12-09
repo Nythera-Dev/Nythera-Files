@@ -322,7 +322,9 @@ namespace filemanager {
       m_lastPointerIndex.reset();
       return;
     }
-    if (m_callbacks.isSingleClickActivation && m_callbacks.isSingleClickActivation()) {
+    if (m_callbacks.isSingleClickActivation
+        && m_callbacks.isSingleClickActivation()
+        && !(m_tabs.activeTab().displayedViewState().columnMode && entries[index].isDir)) {
       m_lastPointerIndex.reset();
       if (m_callbacks.onActivatePath)
         m_callbacks.onActivatePath(entries[index].absPath);

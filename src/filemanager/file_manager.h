@@ -182,6 +182,7 @@ private:
   void saveCurrentFolderView(bool reset);
   void applyFileViewPreferences(const toml::table& previous, bool resetActiveFolder = false);
   [[nodiscard]] filemanager::TabViewState directoryViewForPath(const std::filesystem::path& path) const;
+  [[nodiscard]] bool hasSavedDirectoryViewMode(const std::filesystem::path& path) const;
   void updateWindowTitle();
   [[nodiscard]] std::unique_ptr<Flex> buildHeaderAppBar();
   void addWindowResizeAreas(Flex& root);
@@ -256,6 +257,8 @@ private:
   void setViewMode(filemanager::BrowseViewMode mode);
   void syncViewSelector();
   void selectColumnEntry(std::size_t slot, const std::filesystem::path& directory, const std::filesystem::path& entry);
+  void
+  selectColumnEntryNow(std::size_t slot, const std::filesystem::path& directory, const std::filesystem::path& entry);
   std::optional<std::filesystem::path> dropDestination(float x, float y, bool incoming = false) const {
     return m_transfers.dropDestination(x, y, incoming);
   }
@@ -535,6 +538,10 @@ private:
       {
           .mainSurface = [this] { return m_surface.get(); },
           .onStatus = [this](std::string text) { setStatus(std::move(text)); },
+          .copyText =
+              [this](const std::string& text) {
+                return m_transfer.setSelection({{"text/plain;charset=utf-8", text}}, m_wayland.lastInputSerial());
+              },
           .shortcutActions =
               [this] { return std::span<const filemanager::shortcuts::Definition>(m_settings.shortcutActions()); },
           .shortcutOverrides = [this] -> const filemanager::shortcuts::Overrides& {
@@ -768,6 +775,7 @@ private:
   std::optional<SplitDividerClick> m_lastSplitDividerClick;
   std::size_t m_activePaneSlot = 0;
   filemanager::TabId m_hoveredSplitPaneId = filemanager::kInvalidTabId;
+  filemanager::TabId m_preserveColumnModeTabId = filemanager::kInvalidTabId;
   std::uint64_t m_splitLayoutRevision = 0;
 
   std::unique_ptr<Flex> m_root;

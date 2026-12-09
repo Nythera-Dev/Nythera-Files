@@ -1,3 +1,4 @@
+#include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/file_manager.h"
 #include "filemanager/files_runtime_state.h"
 #include "filemanager/menu_ids.h"
@@ -6,12 +7,15 @@
 #include "filemanager/view_columns.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
+#include "render/scene/input_area.h"
+#include "render/scene/input_dispatcher.h"
 #include "test_check.h"
 #include "test_isolation.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/glyph.h"
 #include "ui/controls/label.h"
+#include "ui/controls/scroll_view.h"
 #include "ui/controls/virtual_grid_view.h"
 #include "ui/dialogs/file_entry_row.h"
 #include "ui/dialogs/file_entry_tile.h"
@@ -791,6 +795,471 @@ public:
     TEST_CHECK(!slot0.closeButton->visible());
     TEST_CHECK(!slot1.closeButton->visible());
   }
+
+  static void runFolderColumnResizeTest() {
+    nythera::test::ScopedTestEnv env({.prefix = "nythera-files-col-resize"});
+    const auto level1 = env.root() / "level1";
+    const auto level2 = level1 / "level2";
+    const auto level3 = level2 / "level3";
+    std::filesystem::create_directories(level3);
+    {
+      std::ofstream out(level1 / "ancestor_very_long_filename_for_elision_check.txt");
+      out << "a";
+    }
+    {
+      std::ofstream out(level2 / "active_very_long_filename_for_elision_check.txt");
+      out << "b";
+    }
+    {
+      std::ofstream out(level3 / "preview_very_long_filename_for_elision_check.txt");
+      out << "c";
+    }
+
+    FileManager manager(FileManager::StartupOptions{.explicitPath = level2});
+    auto& tab = manager.activeTab();
+    auto waitLoaded = [&] {
+      for (int i = 0; i < 200 && (tab.session.loading() || tab.session.entries().empty()); ++i) {
+        g_main_context_iteration(nullptr, FALSE);
+        g_usleep(1000);
+      }
+      while (g_main_context_iteration(nullptr, FALSE)) {
+      }
+    };
+    tab.session.enumerate(level2);
+    waitLoaded();
+
+    StubRenderer renderer;
+    Flex root;
+    root.setAlign(FlexAlign::Stretch);
+    manager.buildSplitWorkspace(root);
+    const auto detach = nythera::test::makeScopeExit([&] { manager.detachSplitWorkspace(); });
+    manager.setPaneAdapterRenderers(&renderer);
+    root.setSize(1280.0F, 640.0F);
+    root.layout(renderer);
+    manager.m_splitContainer->setSize(root.width(), root.height());
+    manager.syncSplitLayout(renderer);
+
+    tab.viewState.setMode(filemanager::BrowseViewMode::Column);
+    tab.selectSingle(level3);
+    manager.applyPaneViewState(0);
+
+    auto& slot0 = manager.m_paneSlots[0];
+    const auto collectVisibleGrids = [&] {
+      std::vector<const VirtualGridView*> result;
+      const auto visit = [&](auto& self, const Node& node) -> void {
+        if (!node.visible())
+          return;
+        if (const auto* grid = dynamic_cast<const VirtualGridView*>(&node))
+          result.push_back(grid);
+        for (const auto& child : node.children())
+          self(self, *child);
+      };
+      visit(visit, *slot0.container);
+      return result;
+    };
+    const auto collectResizeDividers = [&] {
+      std::vector<InputArea*> result;
+      const auto visit = [&](auto& self, Node& node) -> void {
+        if (!node.visible())
+          return;
+        if (auto* area = dynamic_cast<InputArea*>(&node);
+            area && (area->cursorShape() == WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_COL_RESIZE))
+          result.push_back(area);
+
+        for (const auto& child : node.children())
+          self(self, *child);
+      };
+      visit(visit, *slot0.container);
+      std::ranges::sort(result, [](const InputArea* a, const InputArea* b) {
+        float ax = 0.0F, ay = 0.0F, bx = 0.0F, by = 0.0F;
+        Node::absolutePosition(a, ax, ay);
+        Node::absolutePosition(b, bx, by);
+        return ax < bx;
+      });
+      return result;
+    };
+    const auto collectLabelTexts = [](const Node& node) {
+      std::vector<std::string> texts;
+      const auto visit = [&](auto& self, const Node& current) -> void {
+        if (const auto* label = dynamic_cast<const Label*>(&current); label && !label->text().empty())
+          texts.push_back(label->text());
+        for (const auto& child : current.children())
+          self(self, *child);
+      };
+      visit(visit, node);
+      return texts;
+    };
+    const auto containsEntry = [&](const VirtualGridView& grid, std::string_view prefix) {
+      bool found = false;
+      grid.visitVisibleTiles([&](Node& tile, std::size_t) {
+        const auto labels = collectLabelTexts(tile);
+        found |= std::ranges::any_of(labels, [&](const std::string& text) { return text.starts_with(prefix); });
+      });
+      return found;
+    };
+
+    bool ready = false;
+    bool hasLevel1 = false;
+    bool hasLevel3 = false;
+    for (int attempt = 0; attempt < 200 && !ready; ++attempt) {
+      manager.syncSplitLayout(renderer);
+      const auto grids = collectVisibleGrids();
+      hasLevel1 = false;
+      hasLevel3 = false;
+      for (const auto* grid : grids) {
+        hasLevel1 |= containsEntry(*grid, "ancestor_");
+        hasLevel3 |= containsEntry(*grid, "preview_");
+      }
+      ready = hasLevel1 && hasLevel3;
+      if (!ready) {
+        while (g_main_context_iteration(nullptr, FALSE)) {
+        }
+        g_usleep(1000);
+      }
+    }
+    TEST_CHECK(hasLevel1);
+    TEST_CHECK(hasLevel3);
+
+    const auto dividers = collectResizeDividers();
+    // Expect at least an internal ancestor divider, the outer ancestor divider, and the preview divider.
+    TEST_CHECK(dividers.size() >= 3);
+
+    InputDispatcher dispatcher;
+    dispatcher.setSceneRoot(&root);
+    auto syncAndLayout = [&] {
+      root.layout(renderer);
+      manager.syncSplitLayout(renderer);
+    };
+    std::uint32_t serial = 1;
+    std::uint32_t timeMs = 100;
+    auto dragDivider = [&](InputArea* div, float deltaX) {
+      float dx = 0.0F, dy = 0.0F;
+      Node::absolutePosition(div, dx, dy);
+      const float startX = dx + div->width() * 0.5F;
+      const float y = dy + div->height() * 0.5F;
+      dispatcher.pointerEnter(startX, y, serial++);
+      dispatcher.pointerButton(startX, y, BTN_LEFT, true, serial++, timeMs, false);
+      syncAndLayout();
+      dispatcher.pointerMotion(startX + deltaX, y, serial++);
+      syncAndLayout();
+      dispatcher.pointerButton(startX + deltaX, y, BTN_LEFT, false, serial++, timeMs + 16, false);
+      syncAndLayout();
+      timeMs += 500;
+    };
+    auto doubleClickDivider = [&](InputArea* div) {
+      float dx = 0.0F, dy = 0.0F;
+      Node::absolutePosition(div, dx, dy);
+      const float x = dx + div->width() * 0.5F;
+      const float y = dy + div->height() * 0.5F;
+      dispatcher.pointerEnter(x, y, serial++);
+      dispatcher.pointerButton(x, y, BTN_LEFT, true, serial++, timeMs, false);
+      dispatcher.pointerButton(x, y, BTN_LEFT, false, serial++, timeMs + 10, false);
+      dispatcher.pointerButton(x, y, BTN_LEFT, true, serial++, timeMs + 40, false);
+      dispatcher.pointerButton(x, y, BTN_LEFT, false, serial++, timeMs + 50, false);
+      syncAndLayout();
+      timeMs += 500;
+    };
+
+    const auto findGridWith = [&](std::string_view entryName) -> const VirtualGridView* {
+      for (const auto* grid : collectVisibleGrids()) {
+        if (containsEntry(*grid, entryName))
+          return grid;
+      }
+      return nullptr;
+    };
+
+    // 1. Internal ancestor divider: resize env.root() column (left of divider) and verify left edge stays anchored,
+    // divider tracks the cursor, scroll offset does not jump, and tile width adapts.
+    const auto findAncestorScroll = [&] -> const ScrollView* {
+      const ScrollView* found = nullptr;
+      const auto visit = [&](auto& self, const Node& node) -> void {
+        if (found != nullptr || !node.visible())
+          return;
+        if (const auto* sv = dynamic_cast<const ScrollView*>(&node);
+            sv != nullptr && sv->orientation() == ScrollOrientation::Horizontal) {
+          found = sv;
+          return;
+        }
+        for (const auto& child : node.children())
+          self(self, *child);
+      };
+      visit(visit, *slot0.container);
+      return found;
+    };
+    const auto* ancestorScroll = findAncestorScroll();
+    TEST_CHECK(ancestorScroll != nullptr);
+    const auto* envRootGrid = findGridWith("level1");
+    TEST_CHECK(envRootGrid != nullptr);
+    const float envRootInitialW = envRootGrid->width();
+    float envRootLeftBefore = 0.0F;
+    float envRootTopBefore = 0.0F;
+    Node::absolutePosition(envRootGrid, envRootLeftBefore, envRootTopBefore);
+    InputArea* internalDiv = dividers[dividers.size() - 3];
+    float divXBefore = 0.0F;
+    float divYBefore = 0.0F;
+    Node::absolutePosition(internalDiv, divXBefore, divYBefore);
+    const float scrollBefore = ancestorScroll->scrollOffset();
+
+    dragDivider(internalDiv, 64.0F);
+    TEST_CHECK(std::abs(envRootGrid->width() - (envRootInitialW + 64.0F)) < 1.5F);
+    float envRootLeftAfter = 0.0F;
+    float envRootTopAfter = 0.0F;
+    Node::absolutePosition(envRootGrid, envRootLeftAfter, envRootTopAfter);
+    float divXAfter = 0.0F;
+    float divYAfter = 0.0F;
+    Node::absolutePosition(internalDiv, divXAfter, divYAfter);
+    TEST_CHECK(std::abs(envRootLeftAfter - envRootLeftBefore) < 0.5F);
+    TEST_CHECK(std::abs((divXAfter - divXBefore) - 64.0F) < 1.5F);
+    TEST_CHECK(std::abs(ancestorScroll->scrollOffset() - scrollBefore) < 0.5F);
+    envRootGrid->visitVisibleTiles([&](Node& tile, std::size_t) {
+      TEST_CHECK(std::abs(tile.width() - envRootGrid->width()) < 4.0F);
+    });
+
+    // Shrinking back keeps left edge anchored and tracks cursor leftward.
+    dragDivider(internalDiv, -32.0F);
+    TEST_CHECK(std::abs(envRootGrid->width() - (envRootInitialW + 32.0F)) < 1.5F);
+    Node::absolutePosition(envRootGrid, envRootLeftAfter, envRootTopAfter);
+    TEST_CHECK(std::abs(envRootLeftAfter - envRootLeftBefore) < 0.5F);
+    TEST_CHECK(std::abs(ancestorScroll->scrollOffset() - scrollBefore) < 0.5F);
+
+    // Double-click resets env.root() column width.
+    doubleClickDivider(internalDiv);
+    TEST_CHECK(std::abs(envRootGrid->width() - 224.0F) < 2.0F);
+
+    // 2. Outer ancestor divider: widens level1 + ancestor viewport and shrinks active grid, preserving minimum active
+    // width.
+    const auto* level1Grid = findGridWith("ancestor_");
+    TEST_CHECK(level1Grid != nullptr);
+    InputArea* outerAncestorDiv = dividers[dividers.size() - 2];
+    const float activeInitialW = slot0.grid->width();
+    float activeTileInitialW = 0.0F;
+    slot0.grid->visitVisibleTiles([&](Node& tile, std::size_t) { activeTileInitialW = tile.width(); });
+    TEST_CHECK(activeTileInitialW > 0.0F);
+    dragDivider(outerAncestorDiv, 90.0F);
+    TEST_CHECK(std::abs(level1Grid->width() - (224.0F + 90.0F)) < 1.5F);
+    TEST_CHECK(slot0.grid->width() < activeInitialW - 50.0F);
+    TEST_CHECK(slot0.grid->width() >= 140.0F - 1.0F);
+    const float activeShrink = activeInitialW - slot0.grid->width();
+    slot0.grid->visitVisibleTiles([&](Node& tile, std::size_t) {
+      TEST_CHECK(std::abs((activeTileInitialW - tile.width()) - activeShrink) < 1.5F);
+    });
+
+    // 3. Preview divider: dragging left widens preview column and narrows active column.
+    const auto* previewGrid = findGridWith("preview_");
+    TEST_CHECK(previewGrid != nullptr);
+    const float previewInitialW = previewGrid->width();
+    InputArea* previewDiv = dividers.back();
+    dragDivider(previewDiv, -60.0F);
+    TEST_CHECK(std::abs(previewGrid->width() - (previewInitialW + 60.0F)) < 1.5F);
+    previewGrid->visitVisibleTiles([&](Node& tile, std::size_t) {
+      TEST_CHECK(std::abs(tile.width() - previewGrid->width()) < 4.0F);
+    });
+
+    // Double-click resets preview column width.
+    doubleClickDivider(previewDiv);
+    TEST_CHECK(std::abs(previewGrid->width() - previewInitialW) < 2.0F);
+
+    // 4. Preserving navigation, selection, and per-directory width persistence.
+    dragDivider(internalDiv, 48.0F);
+    TEST_CHECK(std::abs(envRootGrid->width() - (224.0F + 48.0F)) < 1.5F);
+    tab.session.navigateLocation(level1, false);
+    waitLoaded();
+    tab.viewState.setMode(filemanager::BrowseViewMode::Column);
+    manager.applyPaneViewState(0);
+    syncAndLayout();
+    syncAndLayout();
+    TEST_CHECK(tab.session.path() == level1);
+    const auto* persistedEnvRootGrid = findGridWith("level1");
+    TEST_CHECK(persistedEnvRootGrid != nullptr);
+    TEST_CHECK(std::abs(persistedEnvRootGrid->width() - (224.0F + 48.0F)) < 1.5F);
+    tab.selectSingle(level1 / "ancestor_very_long_filename_for_elision_check.txt");
+    TEST_CHECK(tab.selectedPath() == (level1 / "ancestor_very_long_filename_for_elision_check.txt"));
+
+    // 5. Switching away from Column View hides all column resize dividers.
+    tab.viewState.setMode(filemanager::BrowseViewMode::List);
+    manager.applyPaneViewState(0);
+    syncAndLayout();
+    TEST_CHECK(collectResizeDividers().empty());
+  }
+
+  static void runColumnViewPreferenceNavigationTest() {
+    nythera::test::ScopedTestEnv env({.prefix = "nythera-files-col-prefs"});
+    const auto rootDir = env.root() / "root";
+    const auto pictures = rootDir / "pictures";
+    const auto vacation = pictures / "vacation";
+    const auto work = rootDir / "work";
+    const auto notes = work / "notes";
+    const auto linkTarget = env.root() / "symlink_target";
+    const auto picsLink = rootDir / "pics_link";
+    const auto brokenLink = rootDir / "broken_link";
+    std::filesystem::create_directories(vacation);
+    std::filesystem::create_directories(notes);
+    std::filesystem::create_directories(linkTarget);
+    {
+      std::ofstream out(linkTarget / "symlinked_photo.txt");
+      out << "photo";
+    }
+    std::filesystem::create_directory_symlink(linkTarget, picsLink);
+    std::filesystem::create_directory_symlink(rootDir / "missing_target", brokenLink);
+
+    FileManager manager(FileManager::StartupOptions{.explicitPath = rootDir});
+    auto& tab = manager.activeTab();
+    auto waitLoaded = [&](const std::filesystem::path& expectedPath) {
+      for (int i = 0; i < 200 && (tab.session.loading() || tab.session.path() != expectedPath); ++i) {
+        g_main_context_iteration(nullptr, FALSE);
+        g_usleep(1000);
+      }
+      while (g_main_context_iteration(nullptr, FALSE)) {
+      }
+    };
+    tab.session.enumerate(rootDir);
+    waitLoaded(rootDir);
+
+    // Save a Grid View preference for `pictures`; leave `work` with no saved preference (global default List).
+    filemanager::TabViewState picturesPref = manager.directoryViewForPath(pictures);
+    picturesPref.setMode(filemanager::BrowseViewMode::Grid);
+    TEST_CHECK(manager.m_settings.saveDirectoryView(
+        filemanager::FileManagerSettings::folderViewId(manager.m_settings.preferences(), pictures), picturesPref,
+        manager.m_settings.loadDirectoryView()
+    ));
+    TEST_CHECK(manager.hasSavedDirectoryViewMode(pictures));
+    TEST_CHECK(!manager.hasSavedDirectoryViewMode(work));
+    TEST_CHECK(manager.directoryViewForPath(pictures).mode() == filemanager::BrowseViewMode::Grid);
+    TEST_CHECK(manager.directoryViewForPath(work).mode() == filemanager::BrowseViewMode::List);
+
+    StubRenderer renderer;
+    Flex root;
+    root.setAlign(FlexAlign::Stretch);
+    manager.buildSplitWorkspace(root);
+    const auto detach = nythera::test::makeScopeExit([&] { manager.detachSplitWorkspace(); });
+    manager.setPaneAdapterRenderers(&renderer);
+    root.setSize(1280.0F, 640.0F);
+    root.layout(renderer);
+    manager.m_splitContainer->setSize(root.width(), root.height());
+    manager.syncSplitLayout(renderer);
+
+    // Enter Column View in rootDir.
+    tab.viewState.setMode(filemanager::BrowseViewMode::Column);
+    manager.applyPaneViewState(0);
+    manager.syncSplitLayout(renderer);
+
+    // 1. Single-click browsing into `pictures` via column selection keeps Column View and preserves saved Grid pref.
+    manager.selectColumnEntryNow(0, pictures, vacation);
+    waitLoaded(pictures);
+    TEST_CHECK(tab.session.path() == pictures);
+    TEST_CHECK(tab.viewState.mode() == filemanager::BrowseViewMode::Column);
+    TEST_CHECK(manager.directoryViewForPath(pictures).mode() == filemanager::BrowseViewMode::Grid);
+
+    // 2. Return to rootDir in Column View, then double-click / explicitly open `pictures` -> uses saved Grid View.
+    manager.selectColumnEntryNow(0, rootDir, pictures);
+    waitLoaded(rootDir);
+    TEST_CHECK(tab.viewState.mode() == filemanager::BrowseViewMode::Column);
+    manager.activatePath(pictures);
+    waitLoaded(pictures);
+    TEST_CHECK(tab.session.path() == pictures);
+    TEST_CHECK(tab.viewState.mode() == filemanager::BrowseViewMode::Grid);
+
+    // 3. Return to rootDir in Column View, then explicitly open `work` (no saved pref) -> stays in Column View.
+    manager.navigate(rootDir);
+    waitLoaded(rootDir);
+    tab.viewState.setMode(filemanager::BrowseViewMode::Column);
+    manager.applyPaneViewState(0);
+    manager.activatePath(work);
+    waitLoaded(work);
+    TEST_CHECK(tab.session.path() == work);
+    TEST_CHECK(tab.viewState.mode() == filemanager::BrowseViewMode::Column);
+
+    // 4. List View behaviour is preserved: opening `pictures` switches to Grid, opening `work` uses List default.
+    tab.viewState.setMode(filemanager::BrowseViewMode::List);
+    manager.applyPaneViewState(0);
+    manager.navigate(rootDir);
+    waitLoaded(rootDir);
+    TEST_CHECK(tab.viewState.mode() == filemanager::BrowseViewMode::List);
+    manager.activatePath(pictures);
+    waitLoaded(pictures);
+    TEST_CHECK(tab.viewState.mode() == filemanager::BrowseViewMode::Grid);
+    manager.navigate(rootDir);
+    waitLoaded(rootDir);
+    TEST_CHECK(tab.viewState.mode() == filemanager::BrowseViewMode::List);
+    manager.activatePath(work);
+    waitLoaded(work);
+    TEST_CHECK(tab.viewState.mode() == filemanager::BrowseViewMode::List);
+
+    // 5. Directory symlinks can be browsed in Column View while preserving symlink identity, and broken symlinks do
+    // not open a child column.
+    manager.navigate(rootDir);
+    waitLoaded(rootDir);
+    tab.viewState.setMode(filemanager::BrowseViewMode::Column);
+    manager.applyPaneViewState(0);
+    const auto rootEntries = tab.session.entries();
+    const auto linkIt = std::ranges::find(rootEntries, picsLink, &FileEntry::absPath);
+    TEST_CHECK(linkIt != rootEntries.end() && linkIt->isDir && linkIt->isSymlink);
+
+    tab.selectSingle(picsLink);
+    const auto collectVisibleGrids = [&] {
+      std::vector<const VirtualGridView*> result;
+      const auto visit = [&](auto& self, const Node& node) -> void {
+        if (!node.visible())
+          return;
+        if (const auto* grid = dynamic_cast<const VirtualGridView*>(&node))
+          result.push_back(grid);
+        for (const auto& child : node.children())
+          self(self, *child);
+      };
+      visit(visit, *manager.m_paneSlots[0].container);
+      return result;
+    };
+    const auto containsEntry = [](const VirtualGridView& grid, std::string_view prefix) {
+      bool found = false;
+      grid.visitVisibleTiles([&](Node& tile, std::size_t) {
+        const auto visit = [&](auto& self, const Node& current) -> void {
+          if (const auto* label = dynamic_cast<const Label*>(&current);
+              label != nullptr && label->text().starts_with(prefix))
+            found = true;
+          for (const auto& child : current.children())
+            self(self, *child);
+        };
+        visit(visit, tile);
+      });
+      return found;
+    };
+    bool sawSymlinkChild = false;
+    for (int attempt = 0; attempt < 200 && !sawSymlinkChild; ++attempt) {
+      manager.syncSplitLayout(renderer);
+      for (const auto* grid : collectVisibleGrids()) {
+        if (grid != manager.m_paneSlots[0].grid && containsEntry(*grid, "symlinked_photo"))
+          sawSymlinkChild = true;
+      }
+      if (!sawSymlinkChild) {
+        while (g_main_context_iteration(nullptr, FALSE)) {
+        }
+        g_usleep(1000);
+      }
+    }
+    TEST_CHECK(sawSymlinkChild);
+
+    manager.selectColumnEntryNow(0, picsLink, picsLink / "symlinked_photo.txt");
+    waitLoaded(picsLink);
+    TEST_CHECK(tab.session.path() == picsLink);
+    TEST_CHECK(tab.viewState.mode() == filemanager::BrowseViewMode::Column);
+
+    manager.selectColumnEntryNow(0, rootDir, brokenLink);
+    waitLoaded(rootDir);
+    manager.syncSplitLayout(renderer);
+    TEST_CHECK(collectVisibleGrids().size() == 1 || [&] {
+      // Only ancestor grids + active grid should be visible; no child preview grid for brokenLink.
+      const auto grids = collectVisibleGrids();
+      float activeX = 0.0F;
+      float activeY = 0.0F;
+      Node::absolutePosition(manager.m_paneSlots[0].grid, activeX, activeY);
+      return std::ranges::none_of(grids, [&](const VirtualGridView* grid) {
+        float gx = 0.0F;
+        float gy = 0.0F;
+        Node::absolutePosition(grid, gx, gy);
+        return gx > activeX + 1.0F;
+      });
+    }());
+  }
 };
 
 namespace {
@@ -948,6 +1417,8 @@ int main() {
   FileManagerTestAccess::runDirectionalSplitAndContextMenuTest();
   FileManagerTestAccess::runTabMoveAndPaneCountBadgeTest();
   FileManagerTestAccess::runHoverCloseButtonTest();
+  FileManagerTestAccess::runFolderColumnResizeTest();
+  FileManagerTestAccess::runColumnViewPreferenceNavigationTest();
   std::println("file_manager_split_test: all checks passed");
   return 0;
 }

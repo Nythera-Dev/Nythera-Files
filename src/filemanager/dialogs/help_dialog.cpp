@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <utility>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
@@ -178,12 +179,37 @@ namespace filemanager {
   }
 
   void HelpDialogController::clearState() noexcept {
+    m_copyFeedbackTimer.stop();
     m_open = false;
     m_shortcutsScroll = nullptr;
     m_shortcutsClose = nullptr;
     m_aboutIcon = nullptr;
+    m_versionButton = nullptr;
+    m_versionCopyFeedback = nullptr;
+    m_aboutVersion.clear();
     m_repositoryButton = nullptr;
     m_aboutClose = nullptr;
+  }
+
+  bool HelpDialogController::copyVersion() {
+    if (m_aboutVersion.empty() || !m_callbacks.copyText)
+      return false;
+    m_copyFeedbackTimer.stop();
+    const bool copied = m_callbacks.copyText(m_aboutVersion);
+    if (copied && m_versionCopyFeedback != nullptr) {
+      m_versionCopyFeedback->setVisible(true);
+      m_versionCopyFeedback->setParticipatesInLayout(true);
+      const std::weak_ptr<bool> alive = m_alive;
+      m_copyFeedbackTimer.start(std::chrono::seconds(2), [this, alive] {
+        if (const auto locked = alive.lock(); locked && *locked && m_versionCopyFeedback != nullptr) {
+          m_versionCopyFeedback->setVisible(false);
+          m_versionCopyFeedback->setParticipatesInLayout(false);
+          m_dialogHost.requestLayout();
+        }
+      });
+      m_dialogHost.requestLayout();
+    }
+    return copied;
   }
 
   bool HelpDialogController::openExternalUrl(std::string_view url) {
@@ -456,13 +482,48 @@ namespace filemanager {
       card->addChild(std::move(divider));
     };
 
-    auto versionLabel = std::make_unique<Label>();
-    versionLabel->setText(info.version);
-    versionLabel->setFontSize(Style::fontSizeCaption);
-    versionLabel->setColor(colorSpecFromRole(ColorRole::OnSurface));
-    versionLabel->setMaxWidth(valueMaxWidth);
-    versionLabel->setMaxLines(2);
-    addRow("Version", std::move(versionLabel));
+    m_aboutVersion = info.version;
+    auto versionRow = std::make_unique<Flex>();
+    versionRow->setDirection(FlexDirection::Horizontal);
+    versionRow->setAlign(FlexAlign::Center);
+    versionRow->setGap(Style::spaceSm);
+    versionRow->setFlexGrow(1.0F);
+
+    auto versionButton = std::make_unique<Button>();
+    versionButton->setText(info.version);
+    versionButton->setFontSize(Style::fontSizeCaption);
+    versionButton->setVariant(ButtonVariant::Ghost);
+    versionButton->setContentAlign(ButtonContentAlign::Start);
+    versionButton->setControlHeight(24.0F);
+    versionButton->setPadding(2.0F, 6.0F);
+    versionButton->setMaxWidth(valueMaxWidth);
+    versionButton->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER);
+    versionButton->setTooltip("Copy version to clipboard");
+    auto versionPalette = Button::defaultPalette(ButtonVariant::Ghost);
+    versionPalette.normal.label = colorSpecFromRole(ColorRole::OnSurface);
+    versionPalette.hover.bg = colorSpecFromRole(ColorRole::Hover);
+    versionPalette.hover.label = colorSpecFromRole(ColorRole::OnHover);
+    versionPalette.pressed.bg = colorSpecFromRole(ColorRole::SurfaceContainerHigh);
+    versionPalette.pressed.label = colorSpecFromRole(ColorRole::Primary);
+    versionButton->setCustomPalette(versionPalette);
+    const std::weak_ptr<bool> versionAlive = m_alive;
+    versionButton->setOnClick([this, versionAlive] {
+      if (const auto locked = versionAlive.lock(); locked && *locked)
+        (void)copyVersion();
+    });
+    m_versionButton = versionButton.get();
+    versionRow->addChild(std::move(versionButton));
+
+    auto versionCopyFeedback = std::make_unique<Label>();
+    versionCopyFeedback->setText("Copied to clipboard");
+    versionCopyFeedback->setFontSize(Style::fontSizeMini);
+    versionCopyFeedback->setColor(colorSpecFromRole(ColorRole::Primary));
+    versionCopyFeedback->setVisible(false);
+    versionCopyFeedback->setParticipatesInLayout(false);
+    m_versionCopyFeedback = versionCopyFeedback.get();
+    versionRow->addChild(std::move(versionCopyFeedback));
+
+    addRow("Version", std::move(versionRow));
 
     addDivider();
 

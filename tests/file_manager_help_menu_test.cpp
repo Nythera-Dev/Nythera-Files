@@ -1,6 +1,7 @@
 #include "core/build_info.h"
 #include "core/files/resource_paths.h"
 #include "core/input/key_modifiers.h"
+#include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/file_archive_actions.h"
 #include "filemanager/file_manager.h"
 #include "filemanager/settings/inline_settings_hint.h"
@@ -798,6 +799,9 @@ public:
       TEST_CHECK(manager.m_helpDialog.m_aboutIcon != nullptr);
       TEST_CHECK(std::abs(manager.m_helpDialog.m_aboutIcon->width() - 84.0F) < 0.01F);
       TEST_CHECK(std::abs(manager.m_helpDialog.m_aboutIcon->height() - 63.0F) < 0.01F);
+      TEST_CHECK(manager.m_helpDialog.m_versionButton != nullptr);
+      TEST_CHECK(manager.m_helpDialog.m_versionCopyFeedback != nullptr);
+      TEST_CHECK(!manager.m_helpDialog.m_versionCopyFeedback->visible());
       TEST_CHECK(manager.m_helpDialog.m_repositoryButton != nullptr);
       TEST_CHECK(manager.m_helpDialog.m_aboutClose != nullptr);
       TEST_CHECK(manager.m_helpDialog.m_aboutClose->label() != nullptr);
@@ -855,6 +859,22 @@ public:
       TEST_CHECK(closeY + closeButton->height() <= measured.height);
       TEST_CHECK(repoButton->inputArea() != nullptr);
       TEST_CHECK(repoButton->inputArea()->enabled());
+      auto* versionButton = manager.m_helpDialog.m_versionButton;
+      auto* versionFeedback = manager.m_helpDialog.m_versionCopyFeedback;
+      TEST_CHECK(versionButton->inputArea() != nullptr);
+      TEST_CHECK(versionButton->inputArea()->enabled());
+      TEST_CHECK(versionButton->inputArea()->cursorShape() == WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER);
+      std::string copiedVersion;
+      manager.m_helpDialog.m_callbacks.copyText = [&](const std::string& text) {
+        copiedVersion = text;
+        return true;
+      };
+      versionButton->inputArea()->dispatchPress(5.0F, 5.0F, BTN_LEFT, true);
+      versionButton->inputArea()->dispatchPress(5.0F, 5.0F, BTN_LEFT, false);
+      TEST_CHECK(copiedVersion == info.version);
+      TEST_CHECK(versionFeedback->visible());
+      TEST_CHECK(versionFeedback->text() == "Copied to clipboard");
+
       const std::size_t beforeRepoClick = openedUrls.size();
       repoButton->inputArea()->dispatchPress(5.0F, 5.0F, BTN_LEFT, true);
       repoButton->inputArea()->dispatchPress(5.0F, 5.0F, BTN_LEFT, false);

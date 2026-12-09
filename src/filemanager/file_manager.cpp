@@ -631,7 +631,14 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
           [this](filemanager::BrowserTab& tab) { m_clipboard.applyPendingPasteSelection(tab); },
       .onAnyViewLocationChanged =
           [this](filemanager::BrowserTab& tab) {
-            tab.viewState = directoryViewForPath(tab.viewDirectory());
+            const bool wasColumnMode = tab.viewState.columnMode;
+            const bool keepColumn = m_preserveColumnModeTabId == tab.id;
+            const auto viewDir = tab.viewDirectory();
+            const bool isDirectory =
+                !viewDir.empty() && !filemanager::isTrashTabPath(viewDir) && !filemanager::isRecentTabPath(viewDir);
+            tab.viewState = directoryViewForPath(viewDir);
+            if (isDirectory && (keepColumn || (wasColumnMode && !hasSavedDirectoryViewMode(viewDir))))
+              tab.viewState.setMode(filemanager::BrowseViewMode::Column);
             tab.applyBrowsingViewOptions();
             if (tab.id != m_tabs.activeTabId()) {
               if (const auto* slot = findPaneSlot(tab.id))
@@ -2637,6 +2644,18 @@ filemanager::TabViewState FileManager::directoryViewForPath(const std::filesyste
   );
 }
 
+bool FileManager::hasSavedDirectoryViewMode(const std::filesystem::path& path) const {
+  if (path.empty() || filemanager::isTrashTabPath(path) || filemanager::isRecentTabPath(path))
+    return false;
+  std::error_code error;
+  const auto absolute = std::filesystem::absolute(path, error);
+  const auto directory = error ? path : absolute;
+  return filemanager::FileManagerSettings::hasSavedDirectoryViewMode(
+      m_settings.preferences(), directory,
+      m_settings.autoSaveFolderView() ? m_runtimeState.loadFolderView(directory) : toml::table{}
+  );
+}
+
 void FileManager::applyFileViewPreferences(const toml::table& previous, bool resetActiveFolder) {
   using filemanager::FileManagerSettings;
   const auto& current = m_settings.preferences();
@@ -3784,6 +3803,24 @@ void FileManager::syncViewSelector() {
   }
 }
 
+void FileManager::selectColumnEntryNow(
+    std::size_t slot, const std::filesystem::path& directory, const std::filesystem::path& entry
+) {
+  auto* target = paneForSlot(slot);
+  if (target == nullptr || !target->displayedViewState().columnMode)
+    return;
+  if (target->id != activeTab().id)
+    (void)m_tabs.focusPane(target->id);
+  m_preserveColumnModeTabId = activeTab().id;
+  navigate(directory, true, entry.filename().native());
+  m_preserveColumnModeTabId = filemanager::kInvalidTabId;
+  activeTab().selectSingle(entry);
+  activeTab().linkTargetToReveal = entry;
+  restoreSelection(false);
+  if (m_grid != nullptr)
+    m_dispatcher.setFocus(m_grid->focusArea());
+}
+
 void FileManager::selectColumnEntry(
     std::size_t slot, const std::filesystem::path& directory, const std::filesystem::path& entry
 ) {
@@ -3799,14 +3836,7 @@ void FileManager::selectColumnEntry(
     auto* target = paneForSlot(slot);
     if (target == nullptr || target->id != id || !target->displayedViewState().columnMode)
       return;
-    if (target->id != activeTab().id)
-      (void)m_tabs.focusPane(target->id);
-    navigate(directory, true, entry.filename().native());
-    activeTab().selectSingle(entry);
-    activeTab().linkTargetToReveal = entry;
-    restoreSelection(false);
-    if (m_grid != nullptr)
-      m_dispatcher.setFocus(m_grid->focusArea());
+    selectColumnEntryNow(slot, directory, entry);
   });
 }
 
