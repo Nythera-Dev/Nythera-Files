@@ -9,8 +9,11 @@
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
+#include <gio/gunixmounts.h>
 #include <glib.h>
+#include <glib/gstdio.h>
 #include <iomanip>
+#include <linux/fs.h>
 #include <sstream>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -298,24 +301,27 @@ namespace filemanager::wastebin_fallback {
     return current;
   }
 
-  TrashFailureDiagnosis diagnoseTrashFailure(const std::filesystem::path& sourcePath, const GError* gioError) {
+  TrashFailureDiagnosis
+  diagnoseTrashFailure(const std::filesystem::path& sourcePath, const GError* gioError, MountWastebinAttempt attempt) {
     TrashFailureDiagnosis diag;
     diag.technicalDetail = gioError != nullptr && gioError->message != nullptr ? gioError->message : "Trash failed.";
 
     struct stat sourceStat{};
     if (lstat(sourcePath.c_str(), &sourceStat) != 0) {
+      diag.sourcePermissionDenied = errno == EACCES || errno == EPERM;
       diag.summary = diag.technicalDetail;
       return diag;
     }
 
     const std::filesystem::path parentPath = sourcePath.parent_path();
-    if (parentPath.empty() || access(parentPath.c_str(), W_OK | X_OK) != 0) {
+    if (parentPath.empty() || faccessat(AT_FDCWD, parentPath.c_str(), W_OK | X_OK, AT_EACCESS) != 0) {
       const int accessErr = errno;
       if (accessErr == EROFS)
         diag.summary = "The item is on a read-only filesystem and cannot be moved to Wastebin.";
-      else if (accessErr == EACCES || accessErr == EPERM)
+      else if (accessErr == EACCES || accessErr == EPERM) {
+        diag.sourcePermissionDenied = true;
         diag.summary = "You do not have permission to remove items from " + parentPath.string() + ".";
-      else
+      } else
         diag.summary = diag.technicalDetail;
       return diag;
     }
@@ -344,91 +350,34 @@ namespace filemanager::wastebin_fallback {
     const uid_t euid = geteuid();
     const std::filesystem::path uidTrashDir =
         diag.mountRoot / (".Trash-" + std::to_string(static_cast<unsigned long>(euid)));
-    const std::filesystem::path sharedTrashRoot = diag.mountRoot / ".Trash";
-    const std::filesystem::path sharedUidTrashDir = sharedTrashRoot / std::to_string(static_cast<unsigned long>(euid));
 
-    struct stat trashStat{};
-    if (lstat(uidTrashDir.c_str(), &trashStat) == 0) {
-      diag.trashDirPath = uidTrashDir;
-      if (!S_ISDIR(trashStat.st_mode)) {
-        diag.eligibleForHomeFallback = crossFilesystem;
-        diag.summary = "The mount Wastebin path "
-            + uidTrashDir.string()
-            + " is not a regular directory (symbolic links and non-directories are rejected for security).";
-        return diag;
-      }
-      if (trashStat.st_uid != euid) {
-        diag.eligibleForHomeFallback = crossFilesystem;
-        diag.summary = "The mount Wastebin directory "
-            + uidTrashDir.string()
-            + " is owned by UID "
-            + std::to_string(static_cast<unsigned long>(trashStat.st_uid))
-            + " instead of your user UID "
-            + std::to_string(static_cast<unsigned long>(euid))
-            + ", so the FreeDesktop Trash ownership check rejected it.";
-        return diag;
-      }
-      if (access(uidTrashDir.c_str(), W_OK | X_OK) != 0) {
-        diag.eligibleForHomeFallback = crossFilesystem;
-        diag.summary =
-            "The mount Wastebin directory " + uidTrashDir.string() + " is not writable by your user account.";
-        return diag;
-      }
-    } else {
-      diag.trashDirPath = uidTrashDir;
-      struct stat sharedStat{};
-      if (lstat(sharedTrashRoot.c_str(), &sharedStat) == 0) {
-        if (!S_ISDIR(sharedStat.st_mode) || (sharedStat.st_mode & S_ISVTX) == 0) {
-          if (access(diag.mountRoot.c_str(), W_OK | X_OK) != 0) {
-            diag.eligibleForHomeFallback = crossFilesystem;
-            diag.summary = "The shared Wastebin directory "
-                + sharedTrashRoot.string()
-                + " lacks the required sticky bit and "
-                + uidTrashDir.string()
-                + " could not be created on "
-                + diag.mountRoot.string()
-                + ".";
-            return diag;
-          }
-        } else {
-          struct stat subStat{};
-          if (lstat(sharedUidTrashDir.c_str(), &subStat) == 0 && subStat.st_uid != euid) {
-            diag.trashDirPath = sharedUidTrashDir;
-            diag.eligibleForHomeFallback = crossFilesystem;
-            diag.summary = "The mount Wastebin directory "
-                + sharedUidTrashDir.string()
-                + " is owned by UID "
-                + std::to_string(static_cast<unsigned long>(subStat.st_uid))
-                + " instead of your user UID "
-                + std::to_string(static_cast<unsigned long>(euid))
-                + ".";
-            return diag;
-          }
-        }
-      }
-      if (access(diag.mountRoot.c_str(), W_OK | X_OK) != 0) {
-        diag.eligibleForHomeFallback = crossFilesystem;
-        diag.summary = "Cannot create the mount Wastebin directory "
-            + uidTrashDir.string()
-            + " because the mount root "
-            + diag.mountRoot.string()
-            + " is not writable.";
-        return diag;
-      }
+    diag.trashDirPath = uidTrashDir;
+
+    if (g_error_matches(gioError, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED)
+        && S_ISDIR(sourceStat.st_mode)
+        && faccessat(AT_FDCWD, sourcePath.c_str(), W_OK | X_OK, AT_EACCESS | AT_SYMLINK_NOFOLLOW) != 0
+        && (errno == EACCES || errno == EPERM)) {
+      // Moving a directory to a different parent can require write access to the directory itself.
+      diag.sourcePermissionDenied = true;
+      diag.summary = "The filesystem denied moving "
+          + sourcePath.string()
+          + " to Wastebin. Your account lacks write or search permission on the source folder.";
+      return diag;
+    }
+
+    if (g_error_matches(gioError, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED)
+        && attempt != MountWastebinAttempt::Unavailable) {
+      diag.sourcePermissionDenied = true;
+      diag.summary =
+          "Permission was denied while moving " + sourcePath.string() + " to Wastebin.\n\n" + diag.technicalDetail;
+      return diag;
     }
 
     if (crossFilesystem
-        && (gioError == nullptr
-            || g_error_matches(gioError, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED)
-            || g_error_matches(gioError, G_IO_ERROR, G_IO_ERROR_FAILED)
-            || g_error_matches(gioError, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED))) {
+        && (attempt == MountWastebinAttempt::Unavailable
+            || g_error_matches(gioError, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED))) {
       diag.eligibleForHomeFallback = true;
-      diag.summary = "The filesystem at "
-          + diag.mountRoot.string()
-          + " could not open or create a per-mount Wastebin ("
-          + uidTrashDir.string()
-          + "): "
-          + diag.technicalDetail;
+      diag.summary = "The Wastebin on " + diag.mountRoot.string() + " is unavailable.";
       return diag;
     }
 
@@ -488,6 +437,260 @@ namespace filemanager::wastebin_fallback {
     return buf;
   }
 
+  namespace {
+    constexpr int trashDirectoryFlags = O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC;
+
+    int openWastebinSubdirectory(int parent, const char* name) {
+      int fd = openat(parent, name, trashDirectoryFlags);
+      if (fd < 0 && errno == ENOENT && (mkdirat(parent, name, 0700) == 0 || errno == EEXIST))
+        fd = openat(parent, name, trashDirectoryFlags);
+      if (fd >= 0 && faccessat(fd, "", R_OK | W_OK | X_OK, AT_EACCESS | AT_EMPTY_PATH) != 0) {
+        close(fd);
+        return -1;
+      }
+      return fd;
+    }
+
+    bool mountAllowsWastebin(GUnixMountEntry* mount) {
+      const char* options = g_unix_mount_entry_get_options(mount);
+      if (options != nullptr && g_strstr_len(options, -1, "x-gvfs-trash") != nullptr)
+        return true;
+      if (options != nullptr && g_strstr_len(options, -1, "x-gvfs-notrash") != nullptr)
+        return false;
+
+      const bool internal = g_unix_mount_entry_is_system_internal(mount);
+      if (options == nullptr || internal) {
+        g_autoptr(GUnixMountPoint) point = g_unix_mount_point_at(g_unix_mount_entry_get_mount_path(mount), nullptr);
+        if (point != nullptr) {
+          options = g_unix_mount_point_get_options(point);
+          if (options != nullptr && g_strstr_len(options, -1, "x-gvfs-trash") != nullptr)
+            return true;
+          if (options != nullptr && g_strstr_len(options, -1, "x-gvfs-notrash") != nullptr)
+            return false;
+        }
+      }
+      return !internal;
+    }
+
+    bool reserveTrashEntry(
+        const std::filesystem::path& originalPath, int infoDirFd, int filesDirFd, std::string& nameOut, GError** error
+    ) {
+      const std::filesystem::path filename = originalPath.filename();
+      const std::string baseName = filename.empty() ? "item" : filename.string();
+      const auto dotPos = baseName.find('.', 1);
+      const std::string stem = dotPos == std::string::npos ? baseName : baseName.substr(0, dotPos);
+      const std::string ext = dotPos == std::string::npos ? std::string{} : baseName.substr(dotPos);
+
+      const std::string encodedPath = filemanager::wastebin_fallback::encodeTrashInfoPath(originalPath);
+      const std::string deletionDate = filemanager::wastebin_fallback::formatTrashDeletionDate(std::time(nullptr));
+      const std::string payload = "[Trash Info]\nPath=" + encodedPath + "\nDeletionDate=" + deletionDate + "\n";
+
+      for (unsigned suffix = 1; suffix < 10000; ++suffix) {
+        std::string candidate = suffix == 1 ? baseName : stem;
+        if (suffix == 9999) {
+          g_autofree char* uuid = g_uuid_string_random();
+          candidate.append(".").append(uuid).append(ext);
+        } else if (suffix != 1) {
+          candidate.append(".").append(std::to_string(suffix)).append(ext);
+        }
+        struct stat existingFileStat{};
+        if (fstatat(filesDirFd, candidate.c_str(), &existingFileStat, AT_SYMLINK_NOFOLLOW) == 0)
+          continue;
+        if (errno != ENOENT) {
+          const int saved = errno;
+          g_set_error(
+              error, G_IO_ERROR, g_io_error_from_errno(saved), "Could not inspect Wastebin files: %s", g_strerror(saved)
+          );
+          return false;
+        }
+
+        const std::string infoLeaf = candidate + ".trashinfo";
+        const int infoFd =
+            openat(infoDirFd, infoLeaf.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+        if (infoFd < 0) {
+          if (errno == EEXIST)
+            continue;
+          const int saved = errno;
+          g_set_error(
+              error, G_IO_ERROR, g_io_error_from_errno(saved), "Could not create Wastebin metadata file: %s",
+              g_strerror(saved)
+          );
+          return false;
+        }
+
+        int writeErr = 0;
+        const bool wrote = writeAllFd(infoFd, payload.data(), payload.size(), writeErr);
+        const int closeRes = close(infoFd);
+        if (!wrote || closeRes != 0) {
+          const int saved = !wrote ? writeErr : errno;
+          unlinkat(infoDirFd, infoLeaf.c_str(), 0);
+          g_set_error(
+              error, G_IO_ERROR, g_io_error_from_errno(saved ? saved : EIO),
+              "Could not write Wastebin metadata file: %s", g_strerror(saved ? saved : EIO)
+          );
+          return false;
+        }
+
+        // Verify no orphan appeared in Trash/files/<candidate> after reserving the .trashinfo file.
+        if (fstatat(filesDirFd, candidate.c_str(), &existingFileStat, AT_SYMLINK_NOFOLLOW) == 0) {
+          unlinkat(infoDirFd, infoLeaf.c_str(), 0);
+          continue;
+        }
+        if (errno != ENOENT) {
+          const int saved = errno;
+          unlinkat(infoDirFd, infoLeaf.c_str(), 0);
+          g_set_error(
+              error, G_IO_ERROR, g_io_error_from_errno(saved), "Could not inspect Wastebin files: %s", g_strerror(saved)
+          );
+          return false;
+        }
+
+        nameOut = std::move(candidate);
+        return true;
+      }
+
+      g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_EXISTS, "Could not allocate a unique name in the Wastebin.");
+      return false;
+    }
+
+  } // namespace
+
+  MountWastebinAttempt
+  retryInMountWastebin(const std::filesystem::path& sourcePath, GCancellable* cancellable, GError** error) {
+    std::error_code ec;
+    const auto parent = std::filesystem::canonical(sourcePath.parent_path(), ec);
+    if (ec)
+      return MountWastebinAttempt::NotApplicable;
+    const auto source = parent / sourcePath.filename();
+    std::filesystem::path mountRoot;
+    if (productionWastebinForbidden()) {
+      std::string reason;
+      if (!validateIsolatedTrashTarget(source, reason)
+          || !canonicalOwnedEnvDirectory("NYTHERA_TEST_FIXTURE_ROOT", mountRoot, reason))
+        return MountWastebinAttempt::NotApplicable;
+    } else {
+      struct stat homeStat{};
+      struct stat parentStat{};
+      if (stat(g_get_home_dir(), &homeStat) != 0
+          || stat(parent.c_str(), &parentStat) != 0
+          || homeStat.st_dev == parentStat.st_dev)
+        return MountWastebinAttempt::NotApplicable;
+      g_autoptr(GUnixMountEntry) mount = g_unix_mount_entry_for(parent.c_str(), nullptr);
+      if (mount == nullptr || g_unix_mount_entry_is_readonly(mount) || !mountAllowsWastebin(mount))
+        return MountWastebinAttempt::Unavailable;
+      mountRoot = g_unix_mount_entry_get_mount_path(mount);
+    }
+    GError* moveError = nullptr;
+    if (trashInExistingMountWastebin(source, mountRoot, cancellable, &moveError))
+      return MountWastebinAttempt::Moved;
+    if (moveError == nullptr || g_error_matches(moveError, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED)) {
+      g_clear_error(&moveError);
+      return MountWastebinAttempt::Unavailable;
+    }
+    g_propagate_error(error, moveError);
+    return MountWastebinAttempt::Failed;
+  }
+
+  bool trashInExistingMountWastebin(
+      const std::filesystem::path& sourcePath, const std::filesystem::path& mountRoot, GCancellable* cancellable,
+      GError** error
+  ) {
+    if (g_cancellable_set_error_if_cancelled(cancellable, error))
+      return false;
+    const auto relative = sourcePath.lexically_relative(mountRoot);
+    if (relative.empty() || relative == "." || relative.begin()->string() == "..")
+      return false;
+    if (productionWastebinForbidden()) {
+      std::filesystem::path fixture;
+      std::string reason;
+      if (!canonicalOwnedEnvDirectory("NYTHERA_TEST_FIXTURE_ROOT", fixture, reason))
+        return false;
+      std::error_code ec;
+      if (std::filesystem::canonical(mountRoot, ec) != mountRoot
+          || !isComponentSubpath(mountRoot, fixture)
+          || std::filesystem::canonical(sourcePath.parent_path(), ec) != sourcePath.parent_path())
+        return false;
+    }
+
+    int sourceErr = 0;
+    const auto source = fs_compat::PinnedEntry::open(sourcePath.c_str(), sourceErr);
+    if (!source || faccessat(source->dirFd(), "", W_OK | X_OK, AT_EACCESS | AT_EMPTY_PATH) != 0) {
+      const int saved = source ? errno : sourceErr;
+      g_set_error(
+          error, G_IO_ERROR, g_io_error_from_errno(saved), "Cannot access the source location: %s", g_strerror(saved)
+      );
+      return false;
+    }
+    const auto identity = fs_compat::queryEntryIdentityAt(source->dirFd(), source->leaf().c_str());
+    g_autofd int mountFd = open(mountRoot.c_str(), trashDirectoryFlags);
+    struct stat mountStat{};
+    if (!identity || mountFd < 0 || fstat(mountFd, &mountStat) != 0 || identity->device != mountStat.st_dev)
+      return false;
+
+    const auto uid = std::to_string(geteuid());
+    g_autofd int sharedFd = openat(mountFd, ".Trash", trashDirectoryFlags);
+    struct stat sharedStat{};
+    const bool sharedValid = sharedFd >= 0 && fstat(sharedFd, &sharedStat) == 0 && (sharedStat.st_mode & S_ISVTX) != 0;
+    const auto privateName = ".Trash-" + uid;
+    if (*relative.begin() == ".Trash" || *relative.begin() == privateName)
+      return false;
+    for (const bool shared : {true, false}) {
+      if (shared && !sharedValid)
+        continue;
+      g_autofd int trashFd =
+          openat(shared ? sharedFd : mountFd, shared ? uid.c_str() : privateName.c_str(), trashDirectoryFlags);
+      if (trashFd < 0)
+        continue;
+      // The filesystem may grant effective access even when the reported owner or mode would suggest otherwise.
+      g_autofd int infoFd = openWastebinSubdirectory(trashFd, "info");
+      g_autofd int filesFd = openWastebinSubdirectory(trashFd, "files");
+      if (infoFd < 0 || filesFd < 0)
+        continue;
+
+      std::string name;
+      g_autoptr(GError) reserveError = nullptr;
+      if (!reserveTrashEntry(relative, infoFd, filesFd, name, &reserveError)) {
+        if (g_error_matches(reserveError, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED))
+          continue;
+        g_propagate_error(error, g_steal_pointer(&reserveError));
+        return false;
+      }
+      const std::string infoName = name + ".trashinfo";
+      if (g_cancellable_set_error_if_cancelled(cancellable, error)) {
+        unlinkat(infoFd, infoName.c_str(), 0);
+        return false;
+      }
+
+      int moved = renameat2(source->dirFd(), source->leaf().c_str(), filesFd, name.c_str(), RENAME_NOREPLACE);
+      if (moved != 0 && fs_compat::isNoReplaceUnsupportedErrno(errno)) {
+        // The exclusive .trashinfo reservation serialises Trash writers on filesystems lacking RENAME_NOREPLACE.
+        struct stat entry{};
+        if (fstatat(filesFd, name.c_str(), &entry, AT_SYMLINK_NOFOLLOW) == 0)
+          errno = EEXIST;
+        else if (errno == ENOENT)
+          moved = renameat(source->dirFd(), source->leaf().c_str(), filesFd, name.c_str());
+      }
+      if (moved == 0)
+        return true;
+      const int saved = errno;
+      if (fs_compat::isAmbiguousNetworkErrno(saved)) {
+        const auto destination = fs_compat::queryEntryIdentityAt(filesFd, name.c_str());
+        if (destination
+            && fs_compat::sameEntryIdentity(*destination, *identity)
+            && !fs_compat::queryEntryIdentityAt(source->dirFd(), source->leaf().c_str()))
+          return true;
+      }
+
+      unlinkat(infoFd, infoName.c_str(), 0);
+      g_set_error(
+          error, G_IO_ERROR, g_io_error_from_errno(saved), "Could not move item to mount Wastebin: %s",
+          g_strerror(saved)
+      );
+      return false;
+    }
+    return false;
+  }
+
   bool
   reserveHomeTrashEntry(const std::filesystem::path& originalAbsolutePath, ReservedTrashEntry& out, GError** error) {
     std::filesystem::path rootDir;
@@ -496,17 +699,7 @@ namespace filemanager::wastebin_fallback {
     if (!ensureHomeWastebinDirs(rootDir, infoDir, filesDir, error))
       return false;
 
-    const std::filesystem::path filename = originalAbsolutePath.filename();
-    const std::string baseName = filename.empty() ? "item" : filename.string();
-    const auto dotPos = baseName.find('.', 1);
-    const std::string stem = dotPos == std::string::npos ? baseName : baseName.substr(0, dotPos);
-    const std::string ext = dotPos == std::string::npos ? std::string{} : baseName.substr(dotPos);
-
-    const std::string encodedPath = encodeTrashInfoPath(originalAbsolutePath);
-    const std::string deletionDate = formatTrashDeletionDate(std::time(nullptr));
-    const std::string payload = "[Trash Info]\nPath=" + encodedPath + "\nDeletionDate=" + deletionDate + "\n";
-
-    const int infoDirFd = ::open(infoDir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    g_autofd int infoDirFd = ::open(infoDir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (infoDirFd < 0) {
       const int saved = errno;
       g_set_error(
@@ -515,10 +708,9 @@ namespace filemanager::wastebin_fallback {
       );
       return false;
     }
-    const int filesDirFd = ::open(filesDir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    g_autofd int filesDirFd = ::open(filesDir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (filesDirFd < 0) {
       const int saved = errno;
-      close(infoDirFd);
       g_set_error(
           error, G_IO_ERROR, g_io_error_from_errno(saved), "Could not open Home Wastebin files directory: %s",
           g_strerror(saved)
@@ -526,69 +718,16 @@ namespace filemanager::wastebin_fallback {
       return false;
     }
 
-    for (unsigned suffix = 1; suffix < 10000; ++suffix) {
-      std::string candidate = suffix == 1 ? baseName : stem;
-      if (suffix == 9999) {
-        g_autofree char* uuid = g_uuid_string_random();
-        candidate.append(".").append(uuid).append(ext);
-      } else if (suffix != 1) {
-        candidate.append(".").append(std::to_string(suffix)).append(ext);
-      }
-      struct stat existingFileStat{};
-      if (fstatat(filesDirFd, candidate.c_str(), &existingFileStat, AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT)
-        continue;
+    std::string name;
+    if (!reserveTrashEntry(originalAbsolutePath, infoDirFd, filesDirFd, name, error))
+      return false;
 
-      const std::string infoLeaf = candidate + ".trashinfo";
-      const int infoFd =
-          openat(infoDirFd, infoLeaf.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
-      if (infoFd < 0) {
-        if (errno == EEXIST)
-          continue;
-        const int saved = errno;
-        close(filesDirFd);
-        close(infoDirFd);
-        g_set_error(
-            error, G_IO_ERROR, g_io_error_from_errno(saved), "Could not create Home Wastebin metadata file: %s",
-            g_strerror(saved)
-        );
-        return false;
-      }
-
-      int writeErr = 0;
-      const bool wrote = writeAllFd(infoFd, payload.data(), payload.size(), writeErr);
-      const int closeRes = close(infoFd);
-      if (!wrote || closeRes != 0) {
-        const int saved = !wrote ? writeErr : errno;
-        unlinkat(infoDirFd, infoLeaf.c_str(), 0);
-        close(filesDirFd);
-        close(infoDirFd);
-        g_set_error(
-            error, G_IO_ERROR, g_io_error_from_errno(saved ? saved : EIO),
-            "Could not write Home Wastebin metadata file: %s", g_strerror(saved ? saved : EIO)
-        );
-        return false;
-      }
-
-      // Verify no orphan appeared in Trash/files/<candidate> after reserving the .trashinfo file.
-      if (fstatat(filesDirFd, candidate.c_str(), &existingFileStat, AT_SYMLINK_NOFOLLOW) == 0) {
-        unlinkat(infoDirFd, infoLeaf.c_str(), 0);
-        continue;
-      }
-
-      close(filesDirFd);
-      close(infoDirFd);
-      out = ReservedTrashEntry{
-          .trashName = candidate,
-          .infoPath = infoDir / infoLeaf,
-          .filesPath = filesDir / candidate,
-      };
-      return true;
-    }
-
-    close(filesDirFd);
-    close(infoDirFd);
-    g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_EXISTS, "Could not allocate a unique name in the Home Wastebin.");
-    return false;
+    out = ReservedTrashEntry{
+        .trashName = name,
+        .infoPath = infoDir / (name + ".trashinfo"),
+        .filesPath = filesDir / name,
+    };
+    return true;
   }
 
   std::optional<std::uint64_t> queryAvailableBytes(const std::filesystem::path& path) {

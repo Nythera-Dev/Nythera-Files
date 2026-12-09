@@ -826,21 +826,38 @@ namespace filemanager::wastebin_operations {
         } else {
           result.ok = g_file_trash(source, cancellable, &error);
         }
+        using wastebin_fallback::MountWastebinAttempt;
+        auto attempt = MountWastebinAttempt::NotApplicable;
+        if (!result.ok
+            && (g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED)
+                || g_error_matches(error, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED))) {
+          // GIO checks descendants for future deletion. A whole-entry rename uses the filesystem's move permissions.
+          GError* retryError = nullptr;
+          attempt = wastebin_fallback::retryInMountWastebin(sourcePath, cancellable, &retryError);
+          result.ok = attempt == MountWastebinAttempt::Moved;
+          if (result.ok || retryError != nullptr) {
+            g_clear_error(&error);
+            error = retryError;
+          }
+        }
         result.mutated |= result.ok;
         if (result.ok) {
           result.movedSources.push_back(sourcePath);
         } else if (error == nullptr || !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
-          const auto diag = wastebin_fallback::diagnoseTrashFailure(sourcePath, error);
+          const auto diag = wastebin_fallback::diagnoseTrashFailure(sourcePath, error, attempt);
           if (!diag.summary.empty()) {
             result.message = diag.summary;
             result.customDescription = diag.summary;
           }
-          if (diag.eligibleForHomeFallback) {
+          if (diag.sourcePermissionDenied)
+            result.customTitle = "Unable to Move to Wastebin";
+          if (diag.eligibleForHomeFallback || diag.sourcePermissionDenied) {
             result.trashFallback = FallbackOffer{
                 .sources = std::vector<std::string>(sources.begin() + static_cast<std::ptrdiff_t>(i), sources.end()),
                 .mountPath = diag.mountRoot.string(),
                 .trashDirectory = diag.trashDirPath.string(),
                 .diagnostic = diag.summary,
+                .sourcePermissionDenied = diag.sourcePermissionDenied,
             };
           }
         }

@@ -117,6 +117,140 @@ namespace {
     return *found;
   }
 
+  void testTrashDirectoryPermissions(FileOperationManager& manager, const nythera::test::ScopedTestEnv& env) {
+    const auto source = env.work() / "folder-permissions";
+    const auto payload = source / "payload.txt";
+    const auto trash = env.data() / "Trash";
+    const auto trashed = trash / "files" / source.filename();
+    const auto info = trash / "info" / "folder-permissions.trashinfo";
+    write(payload, "original contents");
+
+    TEST_CHECK(chmod(source.c_str(), 0555) == 0);
+    const auto restoreMode = nythera::test::makeScopeExit([&] {
+      if (std::filesystem::exists(source))
+        chmod(source.c_str(), 0700);
+    });
+    // A privileged test process may still have effective write access to a 0555 directory.
+    if (faccessat(AT_FDCWD, source.c_str(), W_OK | X_OK, AT_EACCESS) != 0) {
+      const auto denied = manager.trash({source.string()});
+      TEST_CHECK(!waitFor(manager, denied));
+      TEST_CHECK(operation(manager, denied).resultTitle == "Unable to Move to Wastebin");
+      TEST_CHECK(operation(manager, denied).resultDescription.contains("permission on the source folder"));
+      TEST_CHECK(operation(manager, denied).trashFallback->sourcePermissionDenied);
+      TEST_CHECK(read(payload) == "original contents");
+      TEST_CHECK(!std::filesystem::exists(trashed));
+      TEST_CHECK(!std::filesystem::exists(info));
+
+      const auto mountTrash = env.work() / (".Trash-" + std::to_string(geteuid()));
+      std::filesystem::create_directories(mountTrash / "files");
+      std::filesystem::create_directory(mountTrash / "info");
+      g_autoptr(GError) retryError = nullptr;
+      TEST_CHECK(
+          !filemanager::wastebin_fallback::trashInExistingMountWastebin(source, env.work(), nullptr, &retryError)
+      );
+      TEST_CHECK(g_error_matches(retryError, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED));
+      TEST_CHECK(read(payload) == "original contents");
+      TEST_CHECK(std::filesystem::is_empty(mountTrash / "files"));
+      TEST_CHECK(std::filesystem::is_empty(mountTrash / "info"));
+    }
+
+    TEST_CHECK(chmod(source.c_str(), 0700) == 0);
+    const auto allowed = manager.trash({source.string()});
+    TEST_CHECK(waitFor(manager, allowed));
+    TEST_CHECK(!std::filesystem::exists(source));
+    TEST_CHECK(read(trashed / payload.filename()) == "original contents");
+    TEST_CHECK(std::filesystem::is_regular_file(info));
+  }
+
+  void
+  testTrashDirectoryWithProtectedDescendant(FileOperationManager& manager, const nythera::test::ScopedTestEnv& env) {
+    const auto source = env.work() / "directory-tree";
+    const auto child = source / "backups";
+    write(child / "payload", "kept by rename");
+    TEST_CHECK(chmod(child.c_str(), 0555) == 0);
+    const auto trash = env.root() / (".Trash-" + std::to_string(geteuid()));
+    const auto moved = trash / "files" / source.filename();
+    std::filesystem::create_directories(trash / "files");
+    std::filesystem::create_directory(trash / "info");
+    const auto restorePermissions = nythera::test::makeScopeExit([&] {
+      for (const auto& path : {child, moved / child.filename()}) {
+        if (std::filesystem::exists(path))
+          chmod(path.c_str(), 0700);
+      }
+    });
+
+    struct stat before{};
+    TEST_CHECK(stat(child.c_str(), &before) == 0);
+    const auto resetHook = nythera::test::makeScopeExit([] { setFileOperationTrashHookForTesting({}); });
+    // Model GIO's rejection of a foreign-owned descendant without privileged fixture setup.
+    setFileOperationTrashHookForTesting([&](const char* path) { return source == path ? EACCES : 0; });
+    const auto operationId = manager.trash({source.string()});
+    TEST_CHECK(waitFor(manager, operationId));
+    TEST_CHECK(!operation(manager, operationId).trashFallback);
+    TEST_CHECK(!std::filesystem::exists(source));
+    TEST_CHECK(read(moved / "backups" / "payload") == "kept by rename");
+    struct stat after{};
+    TEST_CHECK(stat((moved / "backups").c_str(), &after) == 0);
+    TEST_CHECK(after.st_ino == before.st_ino && after.st_mode == before.st_mode);
+    TEST_CHECK(read(trash / "info" / "directory-tree.trashinfo").contains("Path=work/directory-tree\n"));
+  }
+
+  void testMountWastebin(const std::filesystem::path& root) {
+    using filemanager::wastebin_fallback::trashInExistingMountWastebin;
+    const auto mount = root / "mount";
+    const auto uid = std::to_string(geteuid());
+    const auto trash = mount / (".Trash-" + uid);
+    const auto info = trash / "info";
+    const auto files = trash / "files";
+    const auto shared = mount / ".Trash" / uid;
+    const auto source = mount / "subdir" / "New Item.txt";
+    const auto leaf = source.filename();
+    write(source, "mount payload");
+    write(files / leaf, "previous payload");
+    std::filesystem::create_directory(info);
+    std::filesystem::create_directories(shared / "files");
+    std::filesystem::create_directory(shared / "info");
+    TEST_CHECK(chmod(shared.parent_path().c_str(), 0700) == 0);
+
+    // The existing files/info are usable even when the per-user directory itself is not writable.
+    TEST_CHECK(chmod(trash.c_str(), 0500) == 0);
+    const auto restoreMode = nythera::test::makeScopeExit([&] { chmod(trash.c_str(), 0700); });
+    g_autoptr(GError) error = nullptr;
+    TEST_CHECK(trashInExistingMountWastebin(source, mount, nullptr, &error));
+    TEST_CHECK(error == nullptr);
+    TEST_CHECK(!std::filesystem::exists(source));
+    TEST_CHECK(read(files / leaf) == "previous payload");
+    TEST_CHECK(read(files / "New Item.2.txt") == "mount payload");
+    TEST_CHECK(read(info / "New Item.2.txt.trashinfo").contains("\nPath=subdir/New%20Item.txt\nDeletionDate="));
+    TEST_CHECK(std::filesystem::is_empty(shared / "files"));
+
+    // A sticky shared directory is preferred. A symlink in its per-user path is rejected.
+    TEST_CHECK(chmod(shared.parent_path().c_str(), 01700) == 0);
+    const auto relocatedShared = mount / "relocated-shared";
+    std::filesystem::rename(shared, relocatedShared);
+    std::filesystem::create_directory_symlink(relocatedShared, shared);
+    write(source, "second payload");
+    TEST_CHECK(trashInExistingMountWastebin(source, mount, nullptr, &error));
+    TEST_CHECK(read(files / "New Item.3.txt") == "second payload");
+    TEST_CHECK(std::filesystem::is_empty(relocatedShared / "files"));
+    std::filesystem::remove(shared);
+    std::filesystem::rename(relocatedShared, shared);
+    write(source, "shared payload");
+    TEST_CHECK(trashInExistingMountWastebin(source, mount, nullptr, &error));
+    TEST_CHECK(read(shared / "files" / leaf) == "shared payload");
+
+    // Never follow a linked files directory or move the source when both routes fail.
+    TEST_CHECK(chmod(shared.parent_path().c_str(), 0700) == 0);
+    TEST_CHECK(chmod(trash.c_str(), 0700) == 0);
+    const auto relocatedFiles = mount / "relocated-files";
+    std::filesystem::rename(files, relocatedFiles);
+    std::filesystem::create_directory_symlink(relocatedFiles, files);
+    write(source, "intact payload");
+    TEST_CHECK(!trashInExistingMountWastebin(source, mount, nullptr, &error));
+    TEST_CHECK(read(source) == "intact payload");
+    TEST_CHECK(!std::filesystem::exists(info / "New Item.4.txt.trashinfo"));
+  }
+
   void runTests(const nythera::test::ScopedTestEnv& env) {
     const auto resetHooks = nythera::test::makeScopeExit([] {
       setFileOperationRenameNoReplaceHookForTesting({});
@@ -136,6 +270,8 @@ namespace {
         },
         fixture.backend()
     );
+    testTrashDirectoryPermissions(manager, env);
+    testTrashDirectoryWithProtectedDescendant(manager, env);
 
     // Default restore destinations come from original-location metadata.
     const auto originalDirectory = root / "original";
@@ -617,6 +753,7 @@ namespace {
 int main() {
   return nythera::test::runTest([] {
     nythera::test::ScopedTestEnv env({.prefix = "nythera-wastebin-test"});
+    testMountWastebin(env.work());
     runTests(env);
   });
 }

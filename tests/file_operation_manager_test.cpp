@@ -2928,7 +2928,7 @@ namespace {
       {
         const auto trashHookGuard = nythera::test::makeScopeExit([] { setFileOperationTrashHookForTesting({}); });
         setFileOperationTrashHookForTesting([&](const char* path) -> int {
-          return path != nullptr && std::string(path) == trashTarget.string() ? EACCES : 0;
+          return path != nullptr && std::string(path) == trashTarget.string() ? EOPNOTSUPP : 0;
         });
         TEST_CHECK(!waitFor(nfsMgr, nfsMgr.trash({trashTarget.string()})));
       }
