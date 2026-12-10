@@ -21,4 +21,4 @@ The Help menu's **Keyboard Shortcuts** list shows the full action catalogue. In 
 
 By default, open items with a double-click. Preferences can switch to single-click activation. Middle-clicking a folder opens it in a background tab by default; choose a foreground tab, new window or no action instead. Right-click an item, Places entry or tab for its context menu.
 
-Drag tabs to reorder them. Drag files to another folder or pane to transfer them; Files previews the target and action where supported. Resize pane dividers, the preview pane and list columns by dragging their handles.
+Drag tabs to reorder them. Drag files to another folder or pane to transfer them; Files previews the target and action where supported. Resize pane dividers, the preview pane, list columns and Column view dividers by dragging their handles; double-click a Column view divider to reset its width.

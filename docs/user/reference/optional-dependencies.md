@@ -5,6 +5,7 @@ The Arch package declares several integrations as optional. Install them only if
 | Package | Enables |
 |---|---|
 | `7zip` | Password-protected 7z archive creation and extraction |
+| `xdg-desktop-portal` | Use Nythera Files as the native XDG portal file picker |
 | `fzf` | Enhanced filename matching, including fuzzy matching. Basic filename search works without it. |
 | `ripgrep` | Required for all file-content search modes |
 | `ripgrep-all` | Extracted text from supported documents and archives. Requires `ripgrep` and the `rga-preproc` helper. |

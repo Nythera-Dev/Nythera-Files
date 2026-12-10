@@ -23,7 +23,7 @@ The recipe builds Files from the `testing` branch, enables native archive suppor
 
 ## Updating
 
-Update `nythera-files-git` with your usual AUR helper or rebuild the checked-out recipe with `makepkg -si`. Because this is a development package, updates may include behaviour changes. Keep NytheraLib updated with it; the package dependency enforces a compatible library version range.
+Update `nythera-files-git` with your usual AUR helper or rebuild the checked-out recipe with `makepkg -si`. Because this is a development package, updates may include behaviour changes. Keep NytheraLib updated with it; the package dependency enforces the minimum library version and SONAME.
 
 ## Other systems
 

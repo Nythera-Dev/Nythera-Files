@@ -112,7 +112,7 @@ Keep Nythera lightweight, responsive, reliable and maintainable. Prefer proven a
 
 - `nythera-files` owns its user-facing documentation in `docs/user/` and screenshots and supporting assets in `docs/assets/`.
 - `nythera-shell` owns its `docs/user/`, `docs/assets/` and `docs/plugin-api.json`; `nythera-lib` owns its `docs/user/` and `docs/assets/`.
-- [NytheraDocs](https://github.com/Nythera-Dev/NytheraDocs) synchronises and publishes this content as a unified MkDocs website, replacing individual project GitHub Wikis. [NytheraKnowledgeBase](https://github.com/Nythera-Dev/NytheraKnowledgeBase) retains architectural decisions, rationale and development workflows.
+- [NytheraDocs](https://github.com/Nythera-Dev/NytheraDocs) synchronises and publishes this content as a unified Astro Starlight website at `https://nythera.kangy.uk`, replacing individual project GitHub Wikis. [NytheraKnowledgeBase](https://github.com/Nythera-Dev/NytheraKnowledgeBase) retains architectural decisions, rationale and development workflows.
 
 ### Automatic documentation maintenance
 
@@ -126,11 +126,10 @@ Keep Nythera lightweight, responsive, reliable and maintainable. Prefer proven a
 
 When the maintainer gives the instruction **Publish NytheraDocs**:
 
-1. Use the existing NytheraDocs synchronisation tooling (`tools/sync-docs.sh`) to synchronise Shell, Files and Lib documentation from their owning repositories.
+1. Use the existing NytheraDocs synchronisation tooling (`tools/sync-docs.sh`) to synchronise Shell, Files and Lib documentation, assets, `_nav.yml` manifests and Shell plugin API metadata from their owning repositories into `NytheraDocs`.
 2. Preserve unrelated changes in all repositories.
-3. Validate the synchronised content, navigation and assets.
-4. Run the existing strict MkDocs build.
-5. Commit and push the resulting NytheraDocs changes to `main`.
-6. Report what was synchronised, validation results and any outstanding issues.
+3. Run `/mnt/Vegito/containers/nytheradocs-starlight/sync-from-nytheradocs.sh --host kangylabs` to validate links, convert content, build the static Astro Starlight + Pagefind bundle and redeploy `nytheradocs-starlight` (`https://nythera.kangy.uk`).
+4. Commit and push the resulting NytheraDocs changes to `main`.
+5. Report what was synchronised, validation results and any outstanding issues.
 
 This instruction explicitly authorises the documentation publishing operation only. It does not authorise application releases, AUR publication, application code changes or unrelated commits. Do not automatically publish NytheraDocs following ordinary development commits or pushes.

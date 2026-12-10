@@ -4,6 +4,8 @@ Switch among **List**, **Grid** and **Column** views from the View menu or the c
 
 Use the column headers to sort by name, size, dates, type or available metadata. Choose which columns appear and resize or reorder them. Preferences can save folder-specific view settings, so a directory can retain its own layout.
 
+In Column view, drag the dividers between columns to resize them (saved per directory) and double-click a divider to reset its width. Single-clicking a folder or a symbolic link to a directory previews its contents in the next column without overwriting saved per-directory view preferences; double-clicking opens the folder using its saved view preference where one exists.
+
 Press `Space` to open Quick Look for the selected item. Press `Escape` to close it. Press `F8` to toggle the preview pane. The pane can show information or a fuller preview, depending on its selected mode; it can be resized. Image previews fit the available area, and supported file types may provide thumbnails.
 
 Thumbnail generation can be disabled, limited to local filesystems or allowed on all filesystems. Restricting remote thumbnail work can reduce network traffic. Installed preview providers affect which files can be rendered. See [Optional dependencies](../reference/optional-dependencies.md).

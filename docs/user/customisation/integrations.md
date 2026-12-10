@@ -21,3 +21,11 @@ Context-menu layout controls let you reorder or hide built-in actions and place 
 ## Administrator Mode
 
 Administrator Mode is a time-limited Polkit session for supported privileged file and property operations. Enable it from Tools and authenticate through the system prompt. The session expires after its configured idle interval. It does not run custom commands as root or elevate ordinary application associations. See [Properties and permissions](../guide/properties.md) for supported permission changes.
+
+## Native file chooser portal
+
+Nythera Files includes an opt-in `org.freedesktop.impl.portal.FileChooser` backend (`nythera-files`, D-Bus service `org.freedesktop.impl.portal.desktop.nythera_files`, launching `nythera-file-manager --file-chooser-service` as `dev.nythera.FileManager.Picker`). It requires `xdg-desktop-portal` (see [Optional dependencies](../reference/optional-dependencies.md)).
+
+To use it as your desktop file chooser without replacing other portal interfaces, set `org.freedesktop.impl.portal.FileChooser=nythera-files` under `[preferred]` in `~/.config/xdg-desktop-portal/portals.conf`.
+
+The picker provides List, Grid and Column views, Quick Look, the preview pane, search, shared Recent history, an independent **Show All Files** toggle that preserves caller-supplied filters, and its own defaults in **Preferences → File Picker**.
