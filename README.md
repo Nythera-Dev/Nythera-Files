@@ -2,27 +2,24 @@
 
 User-facing changes for `nythera-files-git` testing snapshots.
 
-## Latest Update: 0.2.0-1 (2026-12-09)
-
-### New Features
-
-- Added a native XDG Desktop Portal file chooser for opening and saving files with matching browsing views, previews, and dedicated File Picker preferences.
-- Added main-window decoration negotiation and client-side window controls with a configurable Window decorations preference in Appearance settings.
-- Added interactive column resize dividers in Column View with double-click width reset and per-directory width persistence.
+## Latest Update: 0.2.1-1 (2026-12-10)
 
 ### Improvements
 
-- Refined Column View browsing to preserve Column View during single-click folder traversal, preview directory symlink targets on selection, and keep the leftmost column anchored when resizing ancestors.
-- Made the version number in the About dialog clickable to copy to the clipboard with confirmation feedback.
+- Refined grid and list zoom sizing across file views and removed the permanent frame around grid tile artwork.
+- Updated ghost action buttons across the file manager, file picker, properties, settings, and dialogs to use foreground hover styling.
+- Updated the About dialog to display the package version and refreshed the packaged application icon.
 
 ### Fixes
 
-- Fixed the About dialog border and repository link layout so the repository URL displays without truncation.
+- Fixed moving items to the Wastebin on mounted drives when an accessible per-mount Wastebin is available, and now show a clear permission error instead of a Home Wastebin fallback prompt when access to the source item or folder is denied.
+- Fixed the Configure View zoom setting to allow the full 80%–300% zoom range.
 
 ---
 
 ## Previous Updates
 
+- [0.2.0-1](2026/0.2.0-1.md) — 2026-12-09
 - [0.1.2.r128.g75ed8f0d50cd](2026/0.1.2.r128.g75ed8f0d50cd.md) — 2026-12-06
 - [0.1.1.r111.gfb6fe106b31a](2026/0.1.1.r111.gfb6fe106b31a.md) — 2026-12-04
 - [0.1.0.r86.g50d4ecbf0858](2026/0.1.0.r86.g50d4ecbf0858.md) — 2026-12-01
