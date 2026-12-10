@@ -1,7 +1,7 @@
+#include "filemanager/file_view_zoom.h"
 #include "test_isolation.h"
 #include "ui/dialogs/file_artwork.h"
 #include "ui/dialogs/file_icon.h"
-#include "ui/dialogs/file_view_metrics.h"
 
 #include <algorithm>
 #include <chrono>
@@ -71,17 +71,21 @@ int main() {
     g_file_info_set_file_type(missingType, G_FILE_TYPE_SYMBOLIC_LINK);
     TEST_CHECK(gFileInfoTypeOrUnknown(missingType) == G_FILE_TYPE_SYMBOLIC_LINK);
     g_object_unref(missingType);
-    const auto minimum = filemanager::fileViewMetrics(0.8F);
-    const auto normal = filemanager::fileViewMetrics(1.0F);
-    const auto maximum = filemanager::fileViewMetrics(1.8F);
-    TEST_CHECK(minimum.listIcon == 16 && normal.listIcon == 22 && maximum.listIcon == 56);
-    TEST_CHECK(minimum.gridIcon == 32 && normal.gridIcon == 48 && maximum.gridIcon == 112);
+    const auto minimum = filemanager::view_zoom::metrics(0.8F);
+    const auto normal = filemanager::view_zoom::metrics(1.0F);
+    const auto maximum = filemanager::view_zoom::metrics(3.0F);
+    TEST_CHECK(minimum.listIcon == 16 && normal.listIcon == 22 && maximum.listIcon == 107);
+    TEST_CHECK(minimum.gridIcon == 38 && normal.gridIcon == 48 && maximum.gridIcon == 144);
+    TEST_CHECK(minimum.gridCellWidth < normal.gridCellWidth && normal.gridCellWidth < maximum.gridCellWidth);
+    TEST_CHECK(maximum.gridCellWidth - normal.gridCellWidth < maximum.gridIcon - normal.gridIcon);
     for (const auto metrics : {minimum, normal, maximum}) {
       TEST_CHECK(metrics.listRowHeight >= metrics.listIcon + 10);
       TEST_CHECK(metrics.gridCellWidth >= metrics.gridIcon + 24);
       TEST_CHECK(metrics.gridCellHeight == metrics.gridIcon + 52);
     }
-    TEST_CHECK(filemanager::fileViewMetrics(std::numeric_limits<float>::infinity()).listIcon == normal.listIcon);
+    TEST_CHECK(filemanager::view_zoom::metrics(0.5F).gridIcon == minimum.gridIcon);
+    TEST_CHECK(filemanager::view_zoom::metrics(4.0F).gridIcon == maximum.gridIcon);
+    TEST_CHECK(filemanager::view_zoom::metrics(std::numeric_limits<float>::infinity()).listIcon == normal.listIcon);
 
     const auto& root = env.work();
     std::filesystem::create_directory(root / "target");

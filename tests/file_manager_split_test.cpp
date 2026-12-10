@@ -11,9 +11,11 @@
 #include "render/scene/input_dispatcher.h"
 #include "test_check.h"
 #include "test_isolation.h"
+#include "ui/controls/box.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/glyph.h"
+#include "ui/controls/image.h"
 #include "ui/controls/label.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/virtual_grid_view.h"
@@ -252,6 +254,9 @@ public:
     auto row1Texts = collectLabelTexts(*rowNode);
     TEST_CHECK(std::ranges::find(row1Texts, "alpha.txt") != row1Texts.end());
     TEST_CHECK(row1Texts.size() >= 2);
+    manager.adjustViewScale(4.0F);
+    TEST_CHECK(slot0.listHeader->viewScale() == 3.0F);
+    manager.adjustViewScale(1.0F);
 
     // Switching the slot to grid mode via applyPaneViewState resets the adapter cleanly.
     tab.viewState.gridMode = true;
@@ -264,6 +269,50 @@ public:
     TEST_CHECK(tile->boundIndex() == 1);
     auto tileTexts = collectLabelTexts(*tileNode);
     TEST_CHECK(std::ranges::find(tileTexts, "alpha.txt") != tileTexts.end());
+    const auto* highlight = dynamic_cast<const Box*>(tile->children().at(0).get());
+    const auto* artworkFrame = dynamic_cast<const Box*>(tile->children().at(1).get());
+    TEST_CHECK(highlight != nullptr && highlight->visible());
+    TEST_CHECK(artworkFrame != nullptr && !artworkFrame->visible());
+    tile->setVisualState(false, true, false);
+    TEST_CHECK(highlight->style().fill == colorForRole(ColorRole::Hover));
+    tile->setVisualState(true, false, false, false, true);
+    TEST_CHECK(highlight->style().fill == colorForRole(ColorRole::PrimaryContainer));
+    TEST_CHECK(highlight->style().borderWidth == Style::focusRingWidth);
+    TEST_CHECK(!artworkFrame->visible());
+
+    const auto gridArtworkSize = [&](float scale, float expectedScale) {
+      manager.adjustViewScale(scale);
+      TEST_CHECK(slot0.listHeader->viewScale() == expectedScale);
+      TEST_CHECK(tab.viewState.gridScale == expectedScale);
+      slot0.grid->layout(renderer);
+      float iconSize = 0.0F;
+      float previewHeight = 0.0F;
+      float cellHeight = 0.0F;
+      slot0.grid->visitVisibleTiles([&](Node& node, std::size_t index) {
+        auto& gridTile = static_cast<FileEntryTile&>(node);
+        if (index == 0) {
+          iconSize = gridTile.fileIcon()->height();
+          cellHeight = node.height();
+        } else if (index == 1) {
+          gridTile.showThumbnail(renderer, {.id = TextureId(1), .width = 192, .height = 192});
+          gridTile.layout(renderer);
+          for (const auto& child : gridTile.children()) {
+            if (const auto* image = dynamic_cast<const Image*>(child.get()); image != nullptr && image->visible())
+              previewHeight = image->height();
+          }
+        }
+      });
+      TEST_CHECK(iconSize > 0.0F && previewHeight > 0.0F);
+      return std::array{iconSize, previewHeight, cellHeight};
+    };
+    const auto normalZoom = gridArtworkSize(1.0F, 1.0F);
+    const auto maximumZoom = gridArtworkSize(4.0F, 3.0F);
+    TEST_CHECK(manager.directoryViewForPath(dirA).gridScale == 3.0F);
+    TEST_CHECK(maximumZoom[0] == 3.0F * normalZoom[0]);
+    TEST_CHECK(maximumZoom[1] - normalZoom[1] == maximumZoom[0] - normalZoom[0]);
+    TEST_CHECK(maximumZoom[2] - normalZoom[2] == maximumZoom[0] - normalZoom[0]);
+    const auto minimumZoom = gridArtworkSize(0.5F, 0.8F);
+    TEST_CHECK(minimumZoom[0] < normalZoom[0]);
 
     tab.viewState.setMode(filemanager::BrowseViewMode::Column);
     tab.selectSingle(subFolder);
@@ -316,6 +365,8 @@ public:
     }
     TEST_CHECK(sawParent && sawChild);
     TEST_CHECK(slot0.listHeader->columnMode());
+    manager.adjustViewScale(4.0F);
+    TEST_CHECK(slot0.listHeader->viewScale() == 3.0F && tab.viewState.viewScale == 3.0F);
 
     tab.clearSelection();
     manager.syncSplitLayout(renderer);

@@ -21,6 +21,7 @@
 #include "filemanager/file_transfer_payload.h"
 #include "filemanager/file_view_items.h"
 #include "filemanager/file_view_menu.h"
+#include "filemanager/file_view_zoom.h"
 #include "filemanager/files_window_chrome.h"
 #include "filemanager/folder_size.h"
 #include "filemanager/job_view_reporter.h"
@@ -61,7 +62,6 @@
 #include "ui/dialogs/file_entry_row.h"
 #include "ui/dialogs/file_entry_tile.h"
 #include "ui/dialogs/file_icon.h"
-#include "ui/dialogs/file_view_metrics.h"
 #include "ui/palette.h"
 #include "ui/scroll_into_view.h"
 #include "ui/style.h"
@@ -3977,16 +3977,13 @@ void FileManager::applyViewScale() {
     return;
   cancelFileGesture();
   auto& header = activeListHeader();
-  const auto metrics = filemanager::fileViewMetrics(header.viewScale());
+  const auto metrics = filemanager::view_zoom::metrics(header.viewScale());
   auto* adapter = m_paneSlots[activePaneSlotIndex()].adapter.get();
   m_grid->setAdapter(nullptr);
   m_grid->setAdapter(adapter != nullptr ? adapter : m_adapter.get());
   m_grid->setColumns(header.gridMode() ? 0 : 1);
   m_grid->setMinCellWidth(metrics.gridCellWidth);
-  m_grid->setCellHeight(
-      header.gridMode() ? metrics.gridCellHeight + (header.searchView() ? 18.0F * header.viewScale() : 0.0F)
-                        : metrics.listRowHeight
-  );
+  m_grid->setCellHeight(header.gridMode() ? metrics.gridHeight(header.searchView()) : metrics.listRowHeight);
   m_grid->setRowGap(header.gridMode() ? 3.0F : 1.0F);
   restoreSelection();
   if (m_surface)
@@ -4856,7 +4853,7 @@ void FileManager::dispatchPointer(const PointerEvent& event) {
       if (delta != 0 && event.axis == 0) {
         adjustViewScale(
             activeListHeader().viewScale()
-            + (delta < 0 ? filemanager::kFileViewZoomStep : -filemanager::kFileViewZoomStep)
+            + (delta < 0 ? filemanager::view_zoom::kStep : -filemanager::view_zoom::kStep)
         );
       }
       return;

@@ -17,6 +17,7 @@
 #include "filemanager/file_list_columns.h"
 #include "filemanager/file_list_header.h"
 #include "filemanager/file_view_items.h"
+#include "filemanager/file_view_zoom.h"
 #include "filemanager/files_appearance_controller.h"
 #include "filemanager/files_runtime_state.h"
 #include "filemanager/files_window_chrome.h"
@@ -43,7 +44,6 @@
 #include "ui/dialogs/file_entry_row.h"
 #include "ui/dialogs/file_entry_tile.h"
 #include "ui/dialogs/file_icon.h"
-#include "ui/dialogs/file_view_metrics.h"
 #include "ui/tooltip/tooltip_manager.h"
 #include "wayland/key_repeat_poll_source.h"
 #include "wayland/text_input_service.h"
@@ -1386,7 +1386,7 @@ namespace filemanager::picker {
     void PickerWindow::applyViewScale() {
       if (!m_grid)
         return;
-      const auto metrics = fileViewMetrics(m_listHeader.viewScale());
+      const auto metrics = view_zoom::metrics(m_listHeader.viewScale());
       m_grid->setAdapter(nullptr);
       m_grid->setColumns(gridMode() ? 0U : 1U);
       m_grid->setMinCellWidth(metrics.gridCellWidth);

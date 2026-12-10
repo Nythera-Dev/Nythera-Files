@@ -3,6 +3,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/file_list_columns.h"
 #include "filemanager/file_manager_settings.h"
+#include "filemanager/file_view_zoom.h"
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
 #include "render/scene/input_dispatcher.h"
@@ -13,7 +14,6 @@
 #include "ui/controls/separator.h"
 #include "ui/controls/virtual_grid_view.h"
 #include "ui/dialogs/file_entry_row.h"
-#include "ui/dialogs/file_view_metrics.h"
 #include "ui/palette.h"
 #include "ui/style.h"
 #include "wayland/wayland_connection.h"
@@ -281,7 +281,7 @@ namespace filemanager {
   void FileListHeaderController::adjustViewScale(float value) {
     if (!m_grid || gestureActive() || (m_callbacks.canAdjustScale && !m_callbacks.canAdjustScale()))
       return;
-    const float scale = clampFileViewScale(value);
+    const float scale = view_zoom::clamp(value);
     if (scale == m_viewScale)
       return;
     m_viewScale = scale;
@@ -340,7 +340,7 @@ namespace filemanager {
 
   float FileListHeaderController::columnTextInset(ViewColumn column) const {
     if (column == ViewColumn::Name)
-      return fileViewMetrics(m_viewScale).listIcon + Style::spaceSm;
+      return view_zoom::metrics(m_viewScale).listIcon + Style::spaceSm;
     return fileColumnTextInset(column == m_visibleColumns.back(), Style::spaceSm);
   }
 

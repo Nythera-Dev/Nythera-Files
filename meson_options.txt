@@ -1,6 +1,8 @@
 option('archives', type: 'feature', value: 'auto', description: 'Build the native Files archive backend')
 option('tests', type: 'feature', value: 'auto', description: 'Build unit tests (auto: on for unsanitized debug builds)')
 option('jemalloc', type: 'feature', value: 'auto', description: 'Use jemalloc on glibc builds')
+option('about_package_version', type: 'string', value: '',
+  description: 'Arch package version displayed in About (empty: use the published AUR version)')
 option(
   'native_optimizations',
   type: 'boolean',

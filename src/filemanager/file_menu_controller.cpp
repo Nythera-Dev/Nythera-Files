@@ -6,6 +6,7 @@
 #include "filemanager/file_interaction.h"
 #include "filemanager/file_sort.h"
 #include "filemanager/file_view_menu.h"
+#include "filemanager/file_view_zoom.h"
 #include "filemanager/search_dropdown.h"
 #include "filemanager/view_columns.h"
 #include "render/render_context.h"
@@ -13,7 +14,6 @@
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/label.h"
-#include "ui/dialogs/file_view_metrics.h"
 #include "ui/palette.h"
 #include "ui/tooltip/tooltip_manager.h"
 
@@ -703,15 +703,15 @@ namespace filemanager {
             {.separator = true},
             {.id = menu_id::kZoomIn,
              .label = "Zoom In",
-             .enabled = !renaming && listHeader().viewScale() < filemanager::kFileViewMaxScale,
+             .enabled = !renaming && listHeader().viewScale() < filemanager::view_zoom::kMaxScale,
              .actionGlyph = "zoom-in"},
             {.id = menu_id::kZoomOut,
              .label = "Zoom Out",
-             .enabled = !renaming && listHeader().viewScale() > filemanager::kFileViewMinScale,
+             .enabled = !renaming && listHeader().viewScale() > filemanager::view_zoom::kMinScale,
              .actionGlyph = "zoom-out"},
             {.id = menu_id::kResetZoom,
              .label = "Reset Zoom",
-             .enabled = !renaming && listHeader().viewScale() != filemanager::kFileViewDefaultScale,
+             .enabled = !renaming && listHeader().viewScale() != filemanager::view_zoom::kDefaultScale,
              .actionGlyph = "zoom-reset"},
             {.separator = true},
             {.id = menu_id::kRefresh, .label = "Refresh", .actionGlyph = "refresh"},
@@ -2342,8 +2342,8 @@ namespace filemanager {
       if (m_callbacks.adjustViewScale)
         m_callbacks.adjustViewScale(
             entry.id == menu_id::kResetZoom
-                ? kFileViewDefaultScale
-                : listHeader().viewScale() + (entry.id == menu_id::kZoomIn ? kFileViewZoomStep : -kFileViewZoomStep)
+                ? view_zoom::kDefaultScale
+                : listHeader().viewScale() + (entry.id == menu_id::kZoomIn ? view_zoom::kStep : -view_zoom::kStep)
         );
       return true;
     }

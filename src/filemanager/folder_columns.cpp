@@ -5,6 +5,7 @@
 #include "filemanager/folder_columns.h"
 
 #include "cursor-shape-v1-client-protocol.h"
+#include "filemanager/file_view_zoom.h"
 #include "filemanager/tab_manager.h"
 #include "render/scene/input_area.h"
 #include "ui/controls/box.h"
@@ -12,7 +13,6 @@
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/virtual_grid_view.h"
 #include "ui/dialogs/file_entry_row.h"
-#include "ui/dialogs/file_view_metrics.h"
 
 #include <algorithm>
 #include <cmath>
@@ -278,7 +278,7 @@ namespace filemanager {
       session.setHiddenLast(view.hiddenLast);
       if (scale != view.viewScale) {
         scale = view.viewScale;
-        grid->setCellHeight(fileViewMetrics(scale).listRowHeight);
+        grid->setCellHeight(view_zoom::metrics(scale).listRowHeight);
         grid->setAdapter(nullptr);
         grid->setAdapter(this);
       }
@@ -327,7 +327,7 @@ namespace filemanager {
       return entryAt(index).absPath == highlighted;
     }
     std::unique_ptr<Node> createTile() override {
-      auto row = std::make_unique<FileEntryRow>(1.0F, fileViewMetrics(scale).listIcon);
+      auto row = std::make_unique<FileEntryRow>(1.0F, view_zoom::metrics(scale).listIcon);
       row->setSelectionRoles(ColorRole::PrimaryContainer, ColorRole::OnPrimaryContainer);
       row->setAllowThumbnailsAndMetadata(false);
       return row;

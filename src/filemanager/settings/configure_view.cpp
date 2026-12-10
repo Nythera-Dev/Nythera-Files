@@ -1,5 +1,6 @@
 #include "filemanager/settings/configure_view.h"
 
+#include "filemanager/file_view_zoom.h"
 #include "filemanager/settings/settings_presentation.h"
 #include "filemanager/standard_toggle.h"
 #include "ui/controls/button.h"
@@ -269,7 +270,9 @@ namespace filemanager {
         ui.row(
             card, key, std::move(label),
             ui.number(
-                80, 180, 5, static_cast<int>(std::lround(view.*member * 100.0F)), "%",
+                static_cast<int>(std::lround(view_zoom::kMinScale * 100.0F)),
+                static_cast<int>(std::lround(view_zoom::kMaxScale * 100.0F)), 5,
+                static_cast<int>(std::lround(view_zoom::clamp(view.*member) * 100.0F)), "%",
                 [set = ui.setter(member)](int value) { set(static_cast<float>(value) / 100.0F); }
             )
         );

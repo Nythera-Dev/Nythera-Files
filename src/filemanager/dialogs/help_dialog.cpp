@@ -94,7 +94,7 @@ namespace filemanager {
   HelpDialogController::AboutInfo HelpDialogController::aboutInfo() {
     return AboutInfo{
         .appName = "Nythera Files",
-        .version = nythera::build_info::displayVersion(),
+        .version = std::string(nythera::build_info::displayVersion()),
         .description = "A native C++ Wayland file manager built with Nythera's UI and rendering infrastructure.",
         .licence = "MIT License",
         .copyright = "Copyright © 2026 Kangy",

@@ -219,27 +219,14 @@ _nythera_files_sources = files(
   'src/filemanager/gio_poll_source.cpp',
 )
 
-git_program = find_program('git', required: false)
-if git_program.found()
-  _git_revision_h = vcs_tag(
-    input: 'src/core/git_revision.h.in',
-    output: 'nythera_git_revision.h',
-    command: [git_program, 'describe', '--tags', '--always', '--dirty=-dirty', '--abbrev=12'],
-    fallback: 'unknown',
-  )
-else
-  _git_revision_config = configuration_data()
-  _git_revision_config.set('VCS_TAG', 'unknown')
-  _git_revision_h = configure_file(
-    input: 'src/core/git_revision.h.in',
-    output: 'nythera_git_revision.h',
-    configuration: _git_revision_config,
-  )
-endif
-
-if git_program.found()
-  alias_target('generated-headers', [_git_revision_h])
-endif
+about_package_version = get_option('about_package_version')
+about_version_h = custom_target('about-package-version',
+  output: 'nythera_about_version.h',
+  command: [find_program('python3', native: true), files('tools/generate-about-version.py'),
+    '@OUTPUT@', about_package_version],
+  build_always_stale: about_package_version == '',
+)
+alias_target('generated-headers', [about_version_h])
 
 _nythera_inc = [
   include_directories('src'),
@@ -331,7 +318,7 @@ if build_archives
 endif
 
 app_build_info = static_library('nythera_app_build_info',
-  sources: files('src/core/build_info.cpp') + [_git_revision_h],
+  sources: files('src/core/build_info.cpp') + [about_version_h],
   include_directories: _nythera_inc,
   cpp_args: _nythera_cpp_args,
 )

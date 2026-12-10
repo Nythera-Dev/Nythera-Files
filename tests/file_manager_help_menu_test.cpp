@@ -753,6 +753,8 @@ public:
       const auto info = filemanager::HelpDialogController::aboutInfo();
       TEST_CHECK(info.appName == "Nythera Files");
       TEST_CHECK(info.version == nythera::build_info::displayVersion());
+      TEST_CHECK(info.version.starts_with('v') && info.version.contains('-'));
+      TEST_CHECK(info.version.find_first_of(" ()") == std::string::npos);
       TEST_CHECK(!info.description.empty());
       TEST_CHECK(info.licence == "MIT License");
       TEST_CHECK(info.copyright == "Copyright \xC2\xA9 2026 Kangy");

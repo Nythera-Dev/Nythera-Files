@@ -1,5 +1,6 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/file_manager.h"
+#include "filemanager/file_view_zoom.h"
 #include "filemanager/files_window_chrome.h"
 #include "ui/builders.h"
 #include "ui/controls/box.h"
@@ -9,7 +10,6 @@
 #include "ui/controls/label.h"
 #include "ui/controls/separator.h"
 #include "ui/controls/virtual_grid_view.h"
-#include "ui/dialogs/file_view_metrics.h"
 #include "ui/palette.h"
 #include "ui/style.h"
 
@@ -240,13 +240,11 @@ void FileManager::buildSplitWorkspace(Flex& fileViewRow) {
     slot.grid->setAdapter(slot.adapter.get());
     slot.grid->setSquareCells(false);
     slot.listHeader->ensureViewScaleLoaded();
-    const auto metrics = filemanager::fileViewMetrics(slot.listHeader->viewScale());
+    const auto metrics = filemanager::view_zoom::metrics(slot.listHeader->viewScale());
     slot.grid->setColumns(slot.listHeader->gridMode() ? 0 : 1);
     slot.grid->setMinCellWidth(metrics.gridCellWidth);
     slot.grid->setCellHeight(
-        slot.listHeader->gridMode()
-            ? metrics.gridCellHeight + (slot.listHeader->searchView() ? 18.0F * slot.listHeader->viewScale() : 0.0F)
-            : metrics.listRowHeight
+        slot.listHeader->gridMode() ? metrics.gridHeight(slot.listHeader->searchView()) : metrics.listRowHeight
     );
     slot.grid->setRowGap(slot.listHeader->gridMode() ? 3.0F : 1.0F);
     slot.grid->setOnRubberBandSelection([this, i](const std::vector<std::size_t>& hits, bool finished, bool cancelled) {
@@ -452,13 +450,11 @@ void FileManager::applyPaneViewState(std::size_t slotIndex) {
     slot.grid->setAdapter(nullptr);
     slot.grid->setAdapter(slot.adapter.get());
   }
-  const auto metrics = filemanager::fileViewMetrics(slot.listHeader->viewScale());
+  const auto metrics = filemanager::view_zoom::metrics(slot.listHeader->viewScale());
   slot.grid->setColumns(slot.listHeader->gridMode() ? 0 : 1);
   slot.grid->setMinCellWidth(metrics.gridCellWidth);
   slot.grid->setCellHeight(
-      slot.listHeader->gridMode()
-          ? metrics.gridCellHeight + (slot.listHeader->searchView() ? 18.0F * slot.listHeader->viewScale() : 0.0F)
-          : metrics.listRowHeight
+      slot.listHeader->gridMode() ? metrics.gridHeight(slot.listHeader->searchView()) : metrics.listRowHeight
   );
   slot.grid->setRowGap(slot.listHeader->gridMode() ? 3.0F : 1.0F);
   slot.grid->bindScrollState(&pane->displayedScrollState());
