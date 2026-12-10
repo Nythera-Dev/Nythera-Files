@@ -1651,21 +1651,140 @@ namespace {
       TEST_CHECK(read(nrRenameSource) == "rename payload");
       simulatedErrno = EINVAL;
 
-      // When BOTH RENAME_NOREPLACE and linkat are unsupported on a destination for
-      // regular files, preflightTransferDestination fails fast before copying data.
+      // When BOTH RENAME_NOREPLACE and linkat are unsupported on a destination
+      // (such as rclone FUSE mounts), regular-file Copy, Duplicate, same-FS
+      // Rename/Move, and Replace succeed via the Option A fallback while
+      // collisions without Replace approval fail closed without clobbering.
       setFileOperationLinkAtHookForTesting([&](const char*, const char* dstPath) -> int {
         if (dstPath != nullptr && std::string(dstPath).starts_with(noReplacePrefix)) {
-          errno = EOPNOTSUPP;
+          errno = EPERM;
           return -1;
         }
         return 0;
       });
       std::filesystem::remove(noReplaceDir / "nr-copy-source.txt");
+      TEST_CHECK(waitFor(raceManager, raceManager.copy({nrCopySource.string()}, noReplaceDir.string())));
+      TEST_CHECK(read(noReplaceDir / "nr-copy-source.txt") == "copied via linkat fallback");
+      for (const auto& entry : std::filesystem::directory_iterator(noReplaceDir))
+        TEST_CHECK(!entry.path().filename().string().starts_with(".nythera-partial-"));
+
+      // Collision without Replace approval (regular file and dangling symlink) fails closed.
+      write(nrCopySource, "must not clobber existing");
       TEST_CHECK(!waitFor(raceManager, raceManager.copy({nrCopySource.string()}, noReplaceDir.string())));
-      TEST_CHECK(
-          raceManager.operations().back().resultDescription.contains("does not support atomic non-overwriting moves")
-      );
-      TEST_CHECK(!std::filesystem::exists(noReplaceDir / "nr-copy-source.txt"));
+      TEST_CHECK(read(noReplaceDir / "nr-copy-source.txt") == "copied via linkat fallback");
+      const auto nrDanglingCollision = noReplaceDir / "nr-dangling-collision.txt";
+      const auto nrDanglingSource = raceRoot / "nr-dangling-collision.txt";
+      std::filesystem::create_symlink("missing-target", nrDanglingCollision);
+      write(nrDanglingSource, "must not clobber dangling symlink");
+      TEST_CHECK(!waitFor(raceManager, raceManager.copy({nrDanglingSource.string()}, noReplaceDir.string())));
+      TEST_CHECK(std::filesystem::is_symlink(std::filesystem::symlink_status(nrDanglingCollision)));
+      TEST_CHECK(std::filesystem::read_symlink(nrDanglingCollision) == "missing-target");
+
+      // Duplicate, same-FS Rename, and same-FS Move succeed to absent destinations and fail on occupied ones.
+      TEST_CHECK(waitFor(
+          raceManager, raceManager.duplicate({(noReplaceDir / "nr-copy-source.txt").string()}, noReplaceDir.string())
+      ));
+      TEST_CHECK(read(noReplaceDir / "nr-copy-source (copy).txt") == "copied via linkat fallback");
+      TEST_CHECK(waitFor(
+          raceManager,
+          raceManager.rename(
+              (noReplaceDir / "nr-copy-source (copy).txt").string(), (noReplaceDir / "nr-copy-renamed.txt").string()
+          )
+      ));
+      TEST_CHECK(!std::filesystem::exists(noReplaceDir / "nr-copy-source (copy).txt"));
+      TEST_CHECK(read(noReplaceDir / "nr-copy-renamed.txt") == "copied via linkat fallback");
+      TEST_CHECK(!waitFor(
+          raceManager,
+          raceManager.rename(
+              (noReplaceDir / "nr-copy-renamed.txt").string(), (noReplaceDir / "nr-copy-source.txt").string()
+          )
+      ));
+      TEST_CHECK(read(noReplaceDir / "nr-copy-renamed.txt") == "copied via linkat fallback");
+      TEST_CHECK(read(noReplaceDir / "nr-copy-source.txt") == "copied via linkat fallback");
+
+      const auto nrMoveSubdir = noReplaceDir / "nr-move-sub";
+      std::filesystem::create_directory(nrMoveSubdir);
+      TEST_CHECK(waitFor(
+          raceManager, raceManager.move({(noReplaceDir / "nr-copy-renamed.txt").string()}, nrMoveSubdir.string())
+      ));
+      TEST_CHECK(!std::filesystem::exists(noReplaceDir / "nr-copy-renamed.txt"));
+      TEST_CHECK(read(nrMoveSubdir / "nr-copy-renamed.txt") == "copied via linkat fallback");
+      write(noReplaceDir / "nr-copy-renamed.txt", "keep occupied move target");
+      TEST_CHECK(!waitFor(
+          raceManager, raceManager.move({(nrMoveSubdir / "nr-copy-renamed.txt").string()}, noReplaceDir.string())
+      ));
+      TEST_CHECK(read(nrMoveSubdir / "nr-copy-renamed.txt") == "copied via linkat fallback");
+      TEST_CHECK(read(noReplaceDir / "nr-copy-renamed.txt") == "keep occupied move target");
+
+      // Replace succeeds when both RENAME_NOREPLACE and linkat are unsupported,
+      // including when renameat() assigns a new inode to the backup entry (rclone FUSE).
+      const auto nrOptARepSrc = raceRoot / "nr-opta-replace.txt";
+      const auto nrOptARepDst = noReplaceDir / "nr-opta-replace.txt";
+      write(nrOptARepSrc, "opta replacement payload");
+      write(nrOptARepDst, "opta original payload");
+      raceManager.setConflictResolver([](const std::string&, const std::string&, bool, const auto&, GCancellable*) {
+        return FileOperationManager::ConflictDecision{FileOperationManager::ConflictAction::Replace, false};
+      });
+      TEST_CHECK(waitFor(raceManager, raceManager.copy({nrOptARepSrc.string()}, noReplaceDir.string())));
+      TEST_CHECK(read(nrOptARepDst) == "opta replacement payload");
+
+      write(nrOptARepSrc, "opta unstable inode replacement");
+      bool simulatedInodeChange = false;
+      setFileOperationReplaceBackupHookForTesting([&](const char* targetPath, const char* backupPath, bool afterMove) {
+        if (!afterMove
+            || simulatedInodeChange
+            || targetPath == nullptr
+            || backupPath == nullptr
+            || targetPath != nrOptARepDst)
+          return;
+        simulatedInodeChange = true;
+        struct stat st{};
+        if (lstat(backupPath, &st) != 0)
+          return;
+        const std::filesystem::path cloned = std::filesystem::path(backupPath).parent_path() / "reassigned-inode";
+        {
+          std::ifstream in(backupPath, std::ios::binary);
+          std::ofstream out(cloned, std::ios::binary | std::ios::trunc);
+          out << in.rdbuf();
+        }
+        const struct timespec times[2] = {st.st_atim, st.st_mtim};
+        utimensat(AT_FDCWD, cloned.c_str(), times, AT_SYMLINK_NOFOLLOW);
+        std::filesystem::rename(cloned, backupPath);
+      });
+      TEST_CHECK(waitFor(raceManager, raceManager.copy({nrOptARepSrc.string()}, noReplaceDir.string())));
+      setFileOperationReplaceBackupHookForTesting({});
+      TEST_CHECK(simulatedInodeChange);
+      TEST_CHECK(read(nrOptARepDst) == "opta unstable inode replacement");
+      for (const auto& entry : std::filesystem::directory_iterator(noReplaceDir)) {
+        const auto fname = entry.path().filename().string();
+        TEST_CHECK(!fname.starts_with(".nythera-backup-") && !fname.starts_with(".nythera-partial-"));
+      }
+
+      // Concurrent target swap during Replace on a RENAME_NOREPLACE/linkat-unsupported
+      // mount still fails closed and restores the swapped target intact.
+      const auto nrSwapTarget = noReplaceDir / "nr-opta-swap.txt";
+      const auto nrSwapSrc = raceRoot / "nr-opta-swap.txt";
+      const auto nrSwapHeld = raceRoot / "nr-opta-swap-held.txt";
+      write(nrSwapTarget, "approved before swap");
+      write(nrSwapSrc, "incoming swap payload");
+      bool swappedOptATarget = false;
+      setFileOperationReplaceBackupHookForTesting([&](const char* targetPath, const char*, bool afterMove) {
+        if (!afterMove && !swappedOptATarget && targetPath != nullptr && targetPath == nrSwapTarget) {
+          swappedOptATarget = true;
+          std::filesystem::rename(nrSwapTarget, nrSwapHeld);
+          write(nrSwapTarget, "unapproved different size payload");
+        }
+      });
+      TEST_CHECK(!waitFor(raceManager, raceManager.copy({nrSwapSrc.string()}, noReplaceDir.string())));
+      setFileOperationReplaceBackupHookForTesting({});
+      TEST_CHECK(swappedOptATarget);
+      TEST_CHECK(read(nrSwapTarget) == "unapproved different size payload");
+      TEST_CHECK(read(nrSwapHeld) == "approved before swap");
+      for (const auto& entry : std::filesystem::directory_iterator(noReplaceDir)) {
+        const auto fname = entry.path().filename().string();
+        TEST_CHECK(!fname.starts_with(".nythera-backup-") && !fname.starts_with(".nythera-partial-"));
+      }
+      raceManager.setConflictResolver({});
 
       // For symlinks, when linkat returns EOPNOTSUPP, exclusive symlinkat fallback succeeds!
       const auto nrSymSrc = noReplaceDir / "sym-src";

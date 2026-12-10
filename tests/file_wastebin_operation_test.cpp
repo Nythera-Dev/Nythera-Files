@@ -445,25 +445,46 @@ namespace {
       TEST_CHECK(!fname.starts_with(".nythera-backup-") && !fname.starts_with(".nythera-restore-"));
     }
 
-    // When both RENAME_NOREPLACE and linkat are unsupported, Restore fails closed without clobbering.
+    // When both RENAME_NOREPLACE and linkat are unsupported, Restore succeeds via Option A
+    // while collisions without Replace approval fail closed without clobbering.
     const auto nrUnsupportedItem = batchRoot / "nr-unsupported.txt";
-    write(nrUnsupportedItem, "blocked restore");
+    const auto nrUnsupportedOccupied = batchRoot / "nr-unsupported-occupied.txt";
+    write(nrUnsupportedItem, "restored via option A");
+    write(nrUnsupportedOccupied, "incoming restore collision");
+    write(noReplaceRestoreDir / "nr-unsupported-occupied.txt", "keep existing occupied");
     const auto nrUnsupportedUri = fixture.uriFor(nrUnsupportedItem);
+    const auto nrUnsupportedOccupiedUri = fixture.uriFor(nrUnsupportedOccupied);
     fixture.originals[nrUnsupportedUri] = (root / "unused-original" / "nr-unsupported.txt").string();
+    fixture.originals[nrUnsupportedOccupiedUri] = (root / "unused-original" / "nr-unsupported-occupied.txt").string();
     setFileOperationLinkAtHookForTesting([&](const char*, const char* dstPath) -> int {
       if (dstPath != nullptr && std::string(dstPath).starts_with(nrRestorePrefix)) {
-        errno = EOPNOTSUPP;
+        errno = EPERM;
         return -1;
       }
       return 0;
     });
     const auto nrUnsupportedId = manager.restore({nrUnsupportedUri}, noReplaceRestoreDir.string());
-    TEST_CHECK(!waitFor(manager, nrUnsupportedId));
-    TEST_CHECK(
-        operation(manager, nrUnsupportedId).resultDescription.contains("does not support atomic non-overwriting moves")
-    );
-    TEST_CHECK(read(nrUnsupportedItem) == "blocked restore");
-    TEST_CHECK(!std::filesystem::exists(noReplaceRestoreDir / "nr-unsupported.txt"));
+    TEST_CHECK(waitFor(manager, nrUnsupportedId));
+    TEST_CHECK(!std::filesystem::exists(nrUnsupportedItem));
+    TEST_CHECK(read(noReplaceRestoreDir / "nr-unsupported.txt") == "restored via option A");
+
+    manager.setConflictResolver({});
+    const auto nrCollisionId = manager.restore({nrUnsupportedOccupiedUri}, noReplaceRestoreDir.string());
+    TEST_CHECK(!waitFor(manager, nrCollisionId));
+    TEST_CHECK(read(nrUnsupportedOccupied) == "incoming restore collision");
+    TEST_CHECK(read(noReplaceRestoreDir / "nr-unsupported-occupied.txt") == "keep existing occupied");
+
+    manager.setConflictResolver([](const std::string&, const std::string&, bool, const auto&, GCancellable*) {
+      return FileOperationManager::ConflictDecision{FileOperationManager::ConflictAction::Replace, false};
+    });
+    const auto nrReplaceId = manager.restore({nrUnsupportedOccupiedUri}, noReplaceRestoreDir.string());
+    TEST_CHECK(waitFor(manager, nrReplaceId));
+    TEST_CHECK(!std::filesystem::exists(nrUnsupportedOccupied));
+    TEST_CHECK(read(noReplaceRestoreDir / "nr-unsupported-occupied.txt") == "incoming restore collision");
+    for (const auto& entry : std::filesystem::directory_iterator(noReplaceRestoreDir)) {
+      const auto fname = entry.path().filename().string();
+      TEST_CHECK(!fname.starts_with(".nythera-backup-") && !fname.starts_with(".nythera-restore-"));
+    }
     setFileOperationLinkAtHookForTesting({});
 
     const auto crossSimId = manager.restore({crossSimUri}, selectedDestination.string());

@@ -381,24 +381,11 @@ namespace filemanager::fs_compat {
     return caps;
   }
 
-  bool preflightTransferDestination(
-      const std::filesystem::path& destinationDirectory, bool isDirectory, bool isSymlink, bool replaceExisting,
-      GError** error
-  ) {
-    const auto caps = probeCapabilities(destinationDirectory);
-    if (caps.renameNoReplace != CapabilitySupport::Unsupported)
-      return true;
-    if (isDirectory && !replaceExisting)
-      return true;
-    if (isSymlink && !replaceExisting)
-      return true;
-    if (caps.hardLink != CapabilitySupport::Unsupported)
-      return true;
-    g_set_error_literal(
-        error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED,
-        "The filesystem does not support atomic non-overwriting moves (RENAME_NOREPLACE) or hard-link publication."
-    );
-    return false;
+  bool preflightTransferDestination(const std::filesystem::path&, bool, bool, bool, GError**) {
+    // Non-directory transfers fall back to Option A (fstatat + renameat) when both
+    // RENAME_NOREPLACE and hard-link publication are unsupported, matching directories
+    // and symlink creation fallbacks.
+    return true;
   }
 
   std::optional<std::uint64_t> queryAvailableBytes(const std::filesystem::path& path) {
@@ -773,6 +760,44 @@ namespace filemanager::fs_compat {
               + src->fullPath();
           return out;
         }
+      } else if (!S_ISLNK(srcIdentity->mode) && isHardLinkUnsupportedErrno(linkErr)) {
+        // 2b. Approved Option A fallback for non-symlinks when both RENAME_NOREPLACE and
+        //     linkat are unsupported (e.g. cloud FUSE mounts):
+        //     Perform an immediate dirfd-relative existence check before ordinary renameat().
+        //     Accepted residual limitation (not equivalent to RENAME_NOREPLACE): an entry
+        //     created concurrently between fstatat() and renameat() may be replaced.
+        int dstProbeErr = 0;
+        if (probeEntryAt(dst->dirFd(), dst->leaf().c_str(), dstProbeErr).has_value()) {
+          out.savedErrno = EEXIST;
+          out.message = g_strerror(EEXIST);
+          return out;
+        }
+        if (dstProbeErr != ENOENT) {
+          out.savedErrno = dstProbeErr;
+          out.message = g_strerror(out.savedErrno);
+          return out;
+        }
+
+        if (renameat(src->dirFd(), src->leaf().c_str(), dst->dirFd(), dst->leaf().c_str()) == 0) {
+          out.ok = true;
+          out.destinationCommitted = true;
+          out.sourceRemoved = true;
+          return out;
+        }
+        const int fallbackErr = errno;
+        if (isAmbiguousNetworkErrno(fallbackErr)) {
+          const auto dstNow = queryEntryIdentityAt(dst->dirFd(), dst->leaf().c_str());
+          const auto srcNow = queryEntryIdentityAt(src->dirFd(), src->leaf().c_str());
+          if (dstNow && sameEntryIdentity(*dstNow, *srcIdentity) && !srcNow) {
+            out.ok = true;
+            out.destinationCommitted = true;
+            out.sourceRemoved = true;
+            return out;
+          }
+        }
+        out.savedErrno = fallbackErr;
+        out.message = g_strerror(fallbackErr);
+        return out;
       } else if (isHardLinkUnsupportedErrno(linkErr)) {
         out.unsupported = true;
         out.savedErrno = linkErr;
@@ -987,6 +1012,23 @@ namespace filemanager::fs_compat {
       setErrorFromErrno(error, targetOpenErr ? targetOpenErr : EINVAL);
       return false;
     }
+    struct stat beforeStat{};
+    if (lstat(targetPath, &beforeStat) != 0
+        || !sameEntryIdentity(fromStat(beforeStat), *expectedTarget)
+        || S_ISDIR(beforeStat.st_mode)) {
+      g_set_error_literal(
+          error, G_IO_ERROR, G_IO_ERROR_FAILED, "The destination item changed before it could be replaced."
+      );
+      return false;
+    }
+    std::string beforeLinkTarget;
+    if (S_ISLNK(beforeStat.st_mode)) {
+      int linkReadErr = 0;
+      if (!readSymlinkAtPath(targetPin->dirFd(), targetPin->leaf().c_str(), beforeLinkTarget, linkReadErr)) {
+        setErrorFromErrno(error, linkReadErr ? linkReadErr : EIO);
+        return false;
+      }
+    }
     const std::filesystem::path targetFsPath(targetPin->fullPath());
     const std::filesystem::path parent = targetFsPath.parent_path();
     if (parent.empty()) {
@@ -1044,18 +1086,10 @@ namespace filemanager::fs_compat {
       return false;
     }
 
-    // RENAME_NOREPLACE unsupported: verify destination supports safe non-overwriting
-    // publication/rollback BEFORE moving the existing target into a private backup container.
-    if (!S_ISLNK(expectedTarget->mode)) {
-      const auto caps = probeCapabilities(parent);
-      if (caps.hardLink == CapabilitySupport::Unsupported) {
-        g_set_error_literal(
-            error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED,
-            "The filesystem does not support atomic non-overwriting moves (RENAME_NOREPLACE) or hard-link publication."
-        );
-        return false;
-      }
-    }
+    // RENAME_NOREPLACE unsupported: query capabilities for post-rename verification
+    // on filesystems (such as rclone FUSE) where neither RENAME_NOREPLACE nor
+    // hard-link publication is supported and renameat() may assign a new inode.
+    const auto caps = probeCapabilities(parent);
 
     std::string containerTemplate = (parent / ".nythera-backup-XXXXXX").string();
     if (g_mkdtemp(containerTemplate.data()) == nullptr) {
@@ -1097,8 +1131,34 @@ namespace filemanager::fs_compat {
     };
 
     if (!verifyReplaceableTarget(backupItemPath.c_str(), expectedTarget, error)) {
-      restoreOrReportBackup(allocated, "The destination item changed before it could be replaced.", *error, message);
-      return false;
+      bool verifiedWithUnstableInode = false;
+      if (caps.renameNoReplace == CapabilitySupport::Unsupported && caps.hardLink == CapabilitySupport::Unsupported) {
+        struct stat afterStat{};
+        if (lstat(backupItemPath.c_str(), &afterStat) == 0
+            && afterStat.st_dev == beforeStat.st_dev
+            && (afterStat.st_mode & S_IFMT) == (beforeStat.st_mode & S_IFMT)
+            && !S_ISDIR(afterStat.st_mode)
+            && afterStat.st_size == beforeStat.st_size
+            && afterStat.st_mtim.tv_sec == beforeStat.st_mtim.tv_sec
+            && afterStat.st_mtim.tv_nsec == beforeStat.st_mtim.tv_nsec) {
+          bool linkTargetMatches = true;
+          if (S_ISLNK(afterStat.st_mode)) {
+            std::string afterLinkTarget;
+            int afterLinkErr = 0;
+            linkTargetMatches = readSymlinkAtPath(AT_FDCWD, backupItemPath.c_str(), afterLinkTarget, afterLinkErr)
+                && afterLinkTarget == beforeLinkTarget;
+          }
+          if (linkTargetMatches) {
+            g_clear_error(error);
+            allocated.expectedTarget = fromStat(afterStat);
+            verifiedWithUnstableInode = true;
+          }
+        }
+      }
+      if (!verifiedWithUnstableInode) {
+        restoreOrReportBackup(allocated, "The destination item changed before it could be replaced.", *error, message);
+        return false;
+      }
     }
 
     backup = std::move(allocated);
