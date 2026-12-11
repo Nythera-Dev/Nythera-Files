@@ -191,7 +191,7 @@ namespace filemanager {
         continue;
       const auto row =
           std::ranges::find_if(m_placeRows, [&](const auto& entry) { return entry.second.identity == id; });
-      if (id != "end:" + std::string(group) && (row == m_placeRows.end() || placeGroup(row->second) != group))
+      if (id != "end:" + std::string(group) && (row == m_placeRows.end() || placeSection(row->second) != group))
         continue;
       float lx = 0, ly = 0;
       Node::absolutePosition(line, lx, ly);
@@ -209,7 +209,7 @@ namespace filemanager {
       for (const auto& [id, line] : m_insertionLines) {
         const auto row =
             std::ranges::find_if(m_placeRows, [&](const auto& entry) { return entry.second.identity == id; });
-        if (id == "end:" + std::string(group) || (row != m_placeRows.end() && placeGroup(row->second) == group)) {
+        if (id == "end:" + std::string(group) || (row != m_placeRows.end() && placeSection(row->second) == group)) {
           float lx = 0, ly = 0;
           Node::absolutePosition(line, lx, ly);
           first = std::min(first, ly);
@@ -720,47 +720,65 @@ namespace filemanager {
     };
     const auto hidden = m_settings.loadHiddenMounts();
     const bool showCapacity = m_settings.showPlacesCapacity();
-    bool firstSection = true;
-    for (const auto& [nameRaw, keyRaw] : groups) {
-      const std::string name(nameRaw), key(keyRaw);
-      if ((name == "Personal" && !m_settings.showPlacesPersonal())
-          || (name == "Devices" && !m_settings.showPlacesDevices())
-          || (name == "Network" && !m_settings.showPlacesNetwork()))
-        continue;
+    auto addSection = [&](Flex& parent, const std::string& name, const std::string& key, bool subsection = false) {
       const bool expanded = m_runtimeState.placesSectionExpanded(key);
       auto group = std::make_unique<Flex>();
-      Flex* groupPtr = group.get();
-      auto headingPtr = std::make_shared<Button*>(nullptr);
-      auto heading = makeButton(
-          name,
-          [this, key, groupPtr, headingPtr] {
-            const bool expand = !m_runtimeState.placesSectionExpanded(key);
-            (void)m_runtimeState.setPlacesSectionExpanded(key, expand);
-            groupPtr->setVisible(expand);
-            groupPtr->setParticipatesInLayout(expand);
-            if (*headingPtr)
-              (*headingPtr)->setGlyph(expand ? "chevron-down" : "chevron-right");
-            if (m_callbacks.onRequestLayout)
-              m_callbacks.onRequestLayout();
-          },
-          headingPtr.get()
-      );
-      *headingPtr = static_cast<Button*>(heading.get());
-      if (auto* area = (*headingPtr)->inputArea())
+      auto* groupPtr = group.get();
+      auto heading = makeButton(name, {});
+      auto* headingPtr = heading.get();
+      headingPtr->setOnClick([this, key, groupPtr, headingPtr] {
+        const bool expand = !m_runtimeState.placesSectionExpanded(key);
+        (void)m_runtimeState.setPlacesSectionExpanded(key, expand);
+        groupPtr->setVisible(expand);
+        groupPtr->setParticipatesInLayout(expand);
+        headingPtr->setGlyph(expand ? "chevron-down" : "chevron-right");
+        if (m_callbacks.onRequestLayout)
+          m_callbacks.onRequestLayout();
+      });
+      if (auto* area = headingPtr->inputArea())
         area->setTabFocusKey("place-group:" + key);
-      (*headingPtr)->setGlyph(expanded ? "chevron-down" : "chevron-right");
-      (*headingPtr)->setVariant(ButtonVariant::Ghost);
-      (*headingPtr)->setContentAlign(ButtonContentAlign::Start);
-      (*headingPtr)->setFontSize(Style::fontSizeBody * 1.15F);
-      (*headingPtr)->setControlHeight(32.0F);
-      if (auto* headingLabel = (*headingPtr)->label())
+      headingPtr->setGlyph(expanded ? "chevron-down" : "chevron-right");
+      headingPtr->setVariant(ButtonVariant::Ghost);
+      headingPtr->setContentAlign(ButtonContentAlign::Start);
+      headingPtr->setFontSize(Style::fontSizeBody * (subsection ? 1.0F : 1.15F));
+      headingPtr->setControlHeight(subsection ? 28.0F : 32.0F);
+      if (auto* headingLabel = headingPtr->label())
         headingLabel->setFontWeight(FontWeight::SemiBold);
       if (name != "Personal")
-        (*headingPtr)->setOnRightClickWithPointer([this](float x, float y, std::uint32_t serial, std::uint32_t) {
+        headingPtr->setOnRightClickWithPointer([this](float x, float y, std::uint32_t serial, std::uint32_t) {
           if (m_callbacks.onInputSerial)
             m_callbacks.onInputSerial(serial);
           openPlacesVisibilityMenu(x, y);
         });
+      group->setDirection(FlexDirection::Vertical);
+      group->setAlign(FlexAlign::Stretch);
+      group->setGap(2.0F);
+      group->setPadding(0.0F, 0.0F, 0.0F, 12.0F);
+      group->setVisible(expanded);
+      group->setParticipatesInLayout(expanded);
+      parent.addChild(std::move(heading));
+      parent.addChild(std::move(group));
+      return groupPtr;
+    };
+    auto insertionLine = [&](Flex& parent, std::string identity) {
+      auto line = std::make_unique<Flex>();
+      line->setMinHeight(2);
+      line->setMaxHeight(2);
+      line->setFill(clearColorSpec());
+      m_insertionLines.emplace_back(std::move(identity), line.get());
+      parent.addChild(std::move(line));
+    };
+    const auto isHidden = [&](const Place& place) {
+      return !place.personal && std::ranges::find(hidden, place.identity) != hidden.end();
+    };
+
+    bool firstSection = true;
+    for (const auto& [nameRaw, keyRaw] : groups) {
+      const std::string name(nameRaw);
+      if ((name == "Personal" && !m_settings.showPlacesPersonal())
+          || (name == "Devices" && !m_settings.showPlacesDevices())
+          || (name == "Network" && !m_settings.showPlacesNetwork()))
+        continue;
       if (!firstSection) {
         auto sectionSpacer = std::make_unique<Flex>();
         sectionSpacer->setMinHeight(10.0F);
@@ -769,13 +787,7 @@ namespace filemanager {
         m_content->addChild(std::move(sectionSpacer));
       }
       firstSection = false;
-      m_content->addChild(std::move(heading));
-      group->setDirection(FlexDirection::Vertical);
-      group->setAlign(FlexAlign::Stretch);
-      group->setGap(2.0F);
-      group->setPadding(0.0F, 0.0F, 0.0F, 12.0F);
-      group->setVisible(expanded);
-      group->setParticipatesInLayout(expanded);
+      auto* group = addSection(*m_content, name, keyRaw);
       if (name == "Network") {
         auto browseRow = makeButton("Browse Network", [this] {
           if (m_callbacks.onNavigate)
@@ -809,27 +821,30 @@ namespace filemanager {
         browseSpacer->setFill(clearColorSpec());
         group->addChild(std::move(browseSpacer));
       }
+      Flex* smbGroup = nullptr;
+      Flex* nfsGroup = nullptr;
+      if (name == "Network") {
+        const auto hasSection = [&](std::string_view section) {
+          return std::ranges::any_of(places, [&](const Place& place) {
+            return placeSection(place) == section && (m_showHiddenMounts || !isHidden(place));
+          });
+        };
+        if (hasSection("SMB"))
+          smbGroup = addSection(*group, "SMB", "network_smb_expanded", true);
+        if (hasSection("NFS"))
+          nfsGroup = addSection(*group, "NFS", "network_nfs_expanded", true);
+      }
       for (const auto& place : places) {
-        if ((name == "Personal" && !place.personal)
-            || (name == "Devices" && (place.personal || place.network))
-            || (name == "Network" && !place.network))
+        if (placeGroup(place) != name || (isHidden(place) && !m_showHiddenMounts))
           continue;
-        const bool isHidden = !place.personal && std::ranges::find(hidden, place.identity) != hidden.end();
-        if (isHidden && !m_showHiddenMounts)
-          continue;
+        const auto section = placeSection(place);
+        auto& rows = section == "SMB" ? *smbGroup : section == "NFS" ? *nfsGroup : *group;
         std::string caption = place.label;
-        if (isHidden)
+        if (isHidden(place))
           caption += " (hidden)";
-        {
-          auto line = std::make_unique<Flex>();
-          line->setMinHeight(2);
-          line->setMaxHeight(2);
-          line->setFill(clearColorSpec());
-          m_insertionLines.emplace_back(place.identity, line.get());
-          group->addChild(std::move(line));
-        }
+        insertionLine(rows, place.identity);
         if (place.identity == kRecentPlaceId) {
-          group->addChild(buildRecentRow(place));
+          rows.addChild(buildRecentRow(place));
           continue;
         }
         auto row = makeButton(caption, [this, place] {
@@ -867,7 +882,7 @@ namespace filemanager {
         }
         if (place.mounted)
           m_placeButtons.emplace_back(row.get(), place.path);
-        auto* rowPtr = static_cast<Button*>(group->addChild(std::move(row)));
+        auto* rowPtr = static_cast<Button*>(rows.addChild(std::move(row)));
         if (auto* area = rowPtr->inputArea())
           area->setTabFocusKey("place:" + place.identity);
         m_placeRows.emplace_back(rowPtr, place);
@@ -894,21 +909,17 @@ namespace filemanager {
           bar->setTrackColor(colorSpecFromRole(ColorRole::SurfaceContainerHighest, kStorageMeterTrackOpacity));
           bar->setVisible(false);
           bar->setParticipatesInLayout(false);
-          auto* barPtr = static_cast<ProgressBar*>(group->addChild(std::move(bar)));
+          auto* barPtr = static_cast<ProgressBar*>(rows.addChild(std::move(bar)));
           const std::string capacityKey = place.capacityIdentity.empty() ? place.identity : place.capacityIdentity;
           m_placeCapacities.push_back({place.identity, capacityKey, place.path, labelPtr, barPtr, rowPtr});
           requestPlaceCapacity(m_placeCapacities.back(), m_refreshCapacity);
         }
       }
-      {
-        auto line = std::make_unique<Flex>();
-        line->setMinHeight(2);
-        line->setMaxHeight(2);
-        line->setFill(clearColorSpec());
-        m_insertionLines.emplace_back("end:" + name, line.get());
-        group->addChild(std::move(line));
-      }
-      m_content->addChild(std::move(group));
+      if (smbGroup != nullptr)
+        insertionLine(*smbGroup, "end:SMB");
+      if (nfsGroup != nullptr)
+        insertionLine(*nfsGroup, "end:NFS");
+      insertionLine(*group, "end:" + name);
     }
     updateCapacityBarWidths(sidebarWidth);
     m_refreshCapacity = false;
@@ -1135,14 +1146,7 @@ namespace filemanager {
       if (m_callbacks.onPointerAxis)
         m_callbacks.onPointerAxis(event, x, y);
       if (source != m_placeRows.end()) {
-        const auto& place = source->second;
-        m_reorderBefore = placeInsertionAt(
-            x, y,
-            place.personal      ? "Personal"
-                : place.network ? "Network"
-                                : "Devices",
-            false
-        );
+        m_reorderBefore = placeInsertionAt(x, y, placeSection(source->second), false);
         showPlaceInsertion(m_reorderBefore);
         if (m_callbacks.onRequestRedraw)
           m_callbacks.onRequestRedraw();
@@ -1154,14 +1158,7 @@ namespace filemanager {
         m_reordering = true;
       m_reorderBefore.reset();
       if (m_reordering && source != m_placeRows.end()) {
-        const auto& place = source->second;
-        m_reorderBefore = placeInsertionAt(
-            x, y,
-            place.personal      ? "Personal"
-                : place.network ? "Network"
-                                : "Devices",
-            false
-        );
+        m_reorderBefore = placeInsertionAt(x, y, placeSection(source->second), false);
       }
       showPlaceInsertion(m_reorderBefore);
       if (pointerSerial && m_reordering && m_callbacks.onSetCursorShape)

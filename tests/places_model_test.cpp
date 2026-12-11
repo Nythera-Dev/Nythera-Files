@@ -263,6 +263,21 @@ int main() {
     order = filemanager::reorderedPlaces(entries, order, "net-z", "net-a");
     const auto unchanged = filemanager::reorderedPlaces(entries, order, "zulu", "downloads");
     TEST_CHECK(unchanged == order); // Cross-group moves cannot reclassify resources.
+    const std::vector<filemanager::Place> protocols{
+        {.identity = "smb", .mountUri = "smb://kangy@kangylabs.local/Broly"},
+        {.identity = "nfs", .filesystemType = "nfs4", .network = true},
+        {.identity = "cifs", .filesystemType = "cifs", .network = true},
+        {.identity = "sftp", .network = true},
+        {.identity = "personal", .personal = true, .mountUri = "smb://kangylabs.local/Broly"},
+    };
+    TEST_CHECK(filemanager::placeGroup(protocols[0]) == "Network" && filemanager::placeSection(protocols[0]) == "SMB");
+    TEST_CHECK(filemanager::placeSection(protocols[1]) == "NFS");
+    TEST_CHECK(filemanager::placeSection(protocols[2]) == "SMB");
+    TEST_CHECK(filemanager::placeSection(protocols[3]) == "Network");
+    TEST_CHECK(filemanager::placeSection(protocols[4]) == "Personal");
+    TEST_CHECK(filemanager::reorderedPlaces(protocols, {}, "cifs", "nfs").empty());
+    TEST_CHECK(filemanager::reorderedPlaces(protocols, {}, "smb", "end:NFS").empty());
+    TEST_CHECK(filemanager::reorderedPlaces(protocols, {}, "cifs", "smb").front() == "cifs");
     std::erase_if(entries, [](const auto& p) { return p.identity == "zulu"; });
     entries.push_back({.label = "Beta", .identity = "beta"});
     entries.push_back({.label = "Able", .identity = "able"});

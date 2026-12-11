@@ -20,6 +20,11 @@ int main() {
   return nythera::test::runTest([] {
     nythera::test::ScopedTestEnv env({.prefix = "nythera-file-interaction"});
     constexpr auto testHome = "/home/example";
+    TEST_CHECK(filemanager::isSmbLocationInput("smb://kangylabs.local/Broly"));
+    TEST_CHECK(filemanager::isSmbLocationInput("SMB://kangylabs.local/Broly/subfolder"));
+    TEST_CHECK(!filemanager::isSmbLocationInput("/mnt/Broly"));
+    TEST_CHECK(!filemanager::isSmbLocationInput("~/Documents"));
+    TEST_CHECK(!filemanager::isSmbLocationInput("smb:notes"));
     TEST_CHECK(filemanager::expandHomePath("~", testHome) == testHome);
     TEST_CHECK(filemanager::expandHomePath("~/", testHome) == testHome);
     TEST_CHECK(filemanager::expandHomePath("~/.config", testHome) == "/home/example/.config");
@@ -293,6 +298,23 @@ int main() {
     const auto nested = filemanager::fileBreadcrumbs("trash:///folder/child/");
     TEST_CHECK(nested.size() == 3 && nested.back().path == "trash:/folder/child");
     TEST_CHECK(filemanager::fileBreadcrumbs(nested[1].path).size() == 2);
+
+    const auto smbRoot = std::filesystem::path(g_get_user_runtime_dir()) / "gvfs" / "smb-share:mount";
+    const auto smbPath = smbRoot / "Folder with spaces" / "Child";
+    TEST_CHECK(filemanager::smbGvfsMountRoot(smbPath) == smbRoot);
+    TEST_CHECK(filemanager::smbGvfsMountRoot("/mnt/smb-share:local").empty());
+    TEST_CHECK(filemanager::fileLocationText("/mnt/smb-share:local") == "/mnt/smb-share:local");
+    const auto smb = filemanager::smbBreadcrumbs(smbPath, smbRoot, "smb://kangy@kangylabs.local/Broly%20Share/");
+    TEST_CHECK(smb.size() == 4 && smb[0].label == "kangylabs");
+    TEST_CHECK(smb[0].path.native() == "smb://kangy@kangylabs.local/");
+    TEST_CHECK(smb[1].label == "Broly Share" && smb[1].path == smbRoot);
+    TEST_CHECK(smb[2].label == "Folder with spaces" && smb[2].path == smbPath.parent_path());
+    TEST_CHECK(smb[3].label == "Child" && smb[3].path == smbPath);
+    const auto numericSmb = filemanager::smbBreadcrumbs(smbRoot, smbRoot, "smb://192.168.50.45/media/");
+    TEST_CHECK(numericSmb.size() == 2 && numericSmb[0].path.native() == "smb://192.168.50.45/");
+    const auto ipv6Smb =
+        filemanager::smbBreadcrumbs(smbRoot, smbRoot, "smb://user:fixture-password@[fd9a::20]:4445/share/");
+    TEST_CHECK(ipv6Smb.size() == 2 && ipv6Smb[0].path.native() == "smb://user@[fd9a::20]:4445/");
 
     std::filesystem::create_directory(root / "labels");
     std::filesystem::create_symlink(root / "file", root / "labels/Test\\x20Volume");

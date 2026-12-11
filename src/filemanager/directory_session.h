@@ -37,6 +37,8 @@ namespace filemanager {
 
   class DirectorySession {
   public:
+    using SmbBrowse =
+        std::function<void(std::string, GCancellable*, std::function<void(std::vector<FileEntry>, std::string)>)>;
     struct PendingMonitorChange {
       GFileMonitorEvent event;
       std::filesystem::path path;
@@ -71,6 +73,7 @@ namespace filemanager {
       std::function<void(bool empty)> onEnumerateCompletedStatus;
       std::function<std::optional<std::string>(const std::string&, bool, GCancellable*)> archivePassword;
       std::function<std::vector<RecentActivityItem>()> recentItems;
+      SmbBrowse browseSmbServer;
     };
 
     struct PrivilegedBackend {
@@ -164,6 +167,7 @@ namespace filemanager {
           && !m_browsingTrash
           && !m_browsingRecent
           && !m_browsingNetwork
+          && !m_browsingSmbServer
           && !isPrivilegedBackendActive();
     }
     [[nodiscard]] bool searchOpen() const noexcept { return m_searchOpen; }
@@ -189,6 +193,7 @@ namespace filemanager {
     [[nodiscard]] bool browsingTrash() const noexcept { return m_browsingTrash; }
     [[nodiscard]] bool browsingRecent() const noexcept { return m_browsingRecent; }
     [[nodiscard]] bool browsingNetwork() const noexcept { return m_browsingNetwork; }
+    [[nodiscard]] bool browsingSmbServer() const noexcept { return m_browsingSmbServer; }
     [[nodiscard]] const std::vector<FileEntry>& entries() const noexcept {
       return m_search.active() ? m_search.entries() : m_entries;
     }
@@ -240,6 +245,8 @@ namespace filemanager {
     void sortFileEntries(std::vector<FileEntry>& entries);
     std::string unprivilegedEnumerationError(const GError* error);
     void fetchNext(GFileEnumerator* enumerator, std::uint64_t generation);
+    void loadSmbWastebin(std::uint64_t generation);
+    void finishEnumeration();
     void enqueueFolderCount(const std::string& path);
     void startNextFolderCount();
     void handleMonitorEvent(GFile* file, GFile* otherFile, GFileMonitorEvent event);
@@ -257,8 +264,10 @@ namespace filemanager {
     bool m_browsingTrash = false;
     bool m_browsingRecent = false;
     bool m_browsingNetwork = false;
+    bool m_browsingSmbServer = false;
     std::unordered_map<std::string, std::string> m_trashUris;
     std::unordered_map<std::string, std::string> m_trashOriginalPaths;
+    std::unordered_map<std::string, std::string> m_smbTrashRoots;
     std::vector<BrowserLocation> m_backHistory;
     std::vector<BrowserLocation> m_forwardHistory;
     struct ArchiveFallback {

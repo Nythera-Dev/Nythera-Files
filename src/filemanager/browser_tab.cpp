@@ -104,7 +104,7 @@ namespace filemanager {
       caps.canUndo = false;
       return caps;
     }
-    if (session.browsingNetwork())
+    if (session.browsingNetwork() || session.browsingSmbServer())
       return TabCapabilities::forNetwork();
     if (session.browsingTrash())
       return TabCapabilities::forWastebin();
@@ -114,6 +114,17 @@ namespace filemanager {
       );
     }
     return TabCapabilities::forLocal(session.currentDirectoryWritable());
+  }
+
+  const char* BrowserTab::mutationUnavailableMessage() const noexcept {
+    if (hasActiveAdminSession() || administratorBrowsing)
+      return "This action is unavailable in Administrator Mode";
+    if (session.browsingArchive()
+        || session.browsingTrash()
+        || session.browsingNetwork()
+        || session.browsingSmbServer())
+      return "This action is unavailable in this view";
+    return "This action requires a writable folder";
   }
 
   std::vector<std::string> BrowserTab::selectedPathsOrdered() const {

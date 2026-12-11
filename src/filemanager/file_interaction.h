@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <glib.h>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -11,6 +12,11 @@
 #include <vector>
 
 namespace filemanager {
+  inline bool isSmbLocationInput(std::string_view input) {
+    constexpr std::string_view prefix = "smb://";
+    return input.size() >= prefix.size() && g_ascii_strncasecmp(input.data(), prefix.data(), prefix.size()) == 0;
+  }
+
   inline bool userCanReadPath(const std::filesystem::path& path, bool directory = false) {
     return ::access(path.c_str(), directory ? R_OK | X_OK : R_OK) == 0;
   }

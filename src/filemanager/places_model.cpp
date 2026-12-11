@@ -273,16 +273,38 @@ namespace filemanager {
     return UnixUnmountBackend::None;
   }
 
+  namespace {
+    std::string_view networkProtocol(const Place& place) {
+      const auto& type = place.filesystemType;
+      if (place.mountUri.starts_with("smb://") || type == "cifs" || type == "smb3" || type == "smbfs")
+        return "SMB";
+      if (place.mountUri.starts_with("nfs://") || type == "nfs" || type == "nfs4")
+        return "NFS";
+      return {};
+    }
+  } // namespace
+
   std::string_view placeGroup(const Place& place) {
-    return place.personal ? "Personal" : place.network ? "Network" : "Devices";
+    return place.personal ? "Personal" : (place.network || !networkProtocol(place).empty()) ? "Network" : "Devices";
+  }
+
+  std::string_view placeSection(const Place& place) {
+    if (placeGroup(place) == "Network") {
+      if (const auto protocol = networkProtocol(place); !protocol.empty())
+        return protocol;
+    }
+    return placeGroup(place);
   }
 
   void orderPlaces(std::vector<Place>& places, const std::vector<std::string>& order) {
     std::set<std::string> seen;
     std::erase_if(places, [&](const Place& place) { return !seen.insert(place.identity).second; });
+    const auto groupRank = [](const Place& place) {
+      return place.personal ? 0 : placeGroup(place) == "Network" ? 2 : 1;
+    };
     std::ranges::stable_sort(places, [&](const Place& a, const Place& b) {
       if (placeGroup(a) != placeGroup(b))
-        return (a.personal ? 0 : a.network ? 2 : 1) < (b.personal ? 0 : b.network ? 2 : 1);
+        return groupRank(a) < groupRank(b);
       const auto ai = std::ranges::find(order, a.identity), bi = std::ranges::find(order, b.identity);
       if (ai != order.end() || bi != order.end())
         return ai < bi;
@@ -304,8 +326,8 @@ namespace filemanager {
     if (source == places.end() || identity == before)
       return order;
     const auto target = std::ranges::find(places, before, &Place::identity);
-    if (target == places.end() ? before != "end:" + std::string(placeGroup(*source))
-                               : placeGroup(*source) != placeGroup(*target))
+    if (target == places.end() ? before != "end:" + std::string(placeSection(*source))
+                               : placeSection(*source) != placeSection(*target))
       return order;
     // Keep missing identities in the saved sequence for reconnection.
     std::set<std::string> seen;
@@ -582,8 +604,11 @@ namespace filemanager {
           );
         }
         auto added = findMountedPath(path);
-        if (added != result.end())
+        if (added != result.end()) {
+          if (uri != nullptr)
+            added->mountUri = uri;
           setCapabilities(*added, mount, volume);
+        }
         g_free(uri);
         g_free(name);
         g_free(uuid);

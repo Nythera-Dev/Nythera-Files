@@ -164,6 +164,7 @@ public:
   std::uint64_t trashToHomeWastebin(std::vector<std::string> sources);
   std::uint64_t restore(std::vector<std::string> trashUris, std::string destinationDirectory = {});
   std::uint64_t emptyWastebin(bool confirmed);
+  std::uint64_t removeWastebinItems(std::vector<std::string> trashUris);
   std::uint64_t autoCleanupWastebin(AutoCleanupOptions options);
   [[nodiscard]] bool hasActiveWastebinAutoCleanup() const noexcept;
   void setWastebinLockPath(std::filesystem::path path) { m_wastebinLockPath = std::move(path); }

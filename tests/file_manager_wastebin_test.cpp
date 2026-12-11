@@ -162,6 +162,54 @@ public:
     TEST_CHECK(!roDiag.eligibleForHomeFallback);
     TEST_CHECK(roDiag.summary.contains("permission to remove items"));
     g_error_free(fakeNotSupported);
+
+    // The host dismisses custom content before dispatching the selected action.
+    auto& dialogHost = manager.m_modalDialog;
+    auto& fallbackDialog = manager.m_trashFallbackDialog;
+    dialogHost.m_presentToplevelForTest = [](auto&, auto*, auto) {};
+    const auto wastebin = filemanager::wastebin_fallback::homeWastebinRoot();
+    std::filesystem::create_directories(wastebin);
+    using Fallback = filemanager::TrashFallbackDialogController;
+    for (const int choice : {Fallback::kMoveToHomeResponse, Fallback::kPermanentDeleteResponse}) {
+      const bool moveToHome = choice == Fallback::kMoveToHomeResponse;
+      const auto item = root / (moveToHome ? "home-fallback.txt" : "permanent-fallback.txt");
+      std::ofstream(item) << "disposable";
+      std::uint64_t chosenOperation = 0;
+      fallbackDialog.show(
+          {.sources = {item.string()}, .diagnostic = "The mount Wastebin is unavailable."},
+          [&](auto sources) {
+            TEST_CHECK(moveToHome);
+            chosenOperation = manager.m_operations.trashToHomeWastebin(std::move(sources));
+          },
+          [&](auto sources) {
+            TEST_CHECK(!moveToHome);
+            chosenOperation = manager.m_operations.removePermanently(std::move(sources));
+          }
+      );
+      bool timedOut = false;
+      const auto timer = g_timeout_add(
+          5000,
+          [](gpointer data) -> gboolean {
+            *static_cast<bool*>(data) = true;
+            return G_SOURCE_REMOVE;
+          },
+          &timedOut
+      );
+      while (!timedOut && !fallbackDialog.calculationFinished())
+        g_main_context_iteration(nullptr, TRUE);
+      if (!timedOut)
+        g_source_remove(timer);
+      TEST_CHECK(!timedOut && fallbackDialog.moveToHomeEnabled());
+      dialogHost.closeDialog(choice);
+      while (dialogHost.isOpen())
+        g_main_context_iteration(nullptr, TRUE);
+      TEST_CHECK(!fallbackDialog.isOpen() && chosenOperation != 0);
+      pumpOperationsAndSession(session.m_enumerationGeneration, false);
+      const auto& chosen = manager.m_operations.operations().back();
+      TEST_CHECK(chosen.id == chosenOperation && chosen.finished && chosen.succeeded);
+      TEST_CHECK(!std::filesystem::exists(item));
+      TEST_CHECK(std::filesystem::exists(wastebin / "files" / item.filename()) == moveToHome);
+    }
   }
 };
 

@@ -197,6 +197,8 @@ namespace filemanager {
       return "recent:/";
     if (isNetworkTabPath(path))
       return "network:/";
+    if (!smbServerHost(path.native()).empty())
+      return path;
     if (path.empty() || isTrashTabPath(path))
       return path == "trash:" ? std::filesystem::path("trash:/") : path.lexically_normal();
     auto normalized = path.lexically_normal();

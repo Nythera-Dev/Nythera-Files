@@ -19,6 +19,7 @@
 #include "filemanager/dialogs/progress_window.h"
 #include "filemanager/dialogs/trash_fallback_dialog.h"
 #include "filemanager/external_tools.h"
+#include "filemanager/file_breadcrumbs.h"
 #include "filemanager/file_clipboard_controller.h"
 #include "filemanager/file_list_columns.h"
 #include "filemanager/file_list_header.h"
@@ -132,10 +133,13 @@ private:
   [[nodiscard]] const filemanager::DirectorySession& activeSession() const noexcept { return activeTab().session; }
   void navigate(const std::filesystem::path& path, bool recordHistory = true, std::string_view revealName = {}) {
     auto& tab = activeTab();
-    if (tab.hasActiveAdminSession() && (filemanager::isTrashTabPath(path) || filemanager::isNetworkTabPath(path))) {
+    if (tab.hasActiveAdminSession()
+        && (filemanager::isTrashTabPath(path)
+            || filemanager::isNetworkTabPath(path)
+            || !filemanager::smbServerHost(path.native()).empty())) {
       setStatus(
-          filemanager::isNetworkTabPath(path) ? "Network browsing is unavailable in Administrator Mode"
-                                              : "Wastebin is unavailable in Administrator Mode"
+          filemanager::isTrashTabPath(path) ? "Wastebin is unavailable in Administrator Mode"
+                                            : "Network browsing is unavailable in Administrator Mode"
       );
       return;
     }
@@ -302,6 +306,7 @@ private:
   void confirmPermanentDelete();
   void createNewItem(int id);
   void handleLocationInputAction(int id);
+  void submitLocationInput(std::string value);
   void rebuildBreadcrumbs();
   void refreshSearchQuery(std::string query);
   void focusSearch();

@@ -75,6 +75,7 @@ namespace filemanager {
       std::function<void(const std::filesystem::path& path)> onResolvePathAsync;
       std::function<std::optional<std::string>(const std::string&, bool, GCancellable*)> archivePassword;
       std::function<std::vector<RecentActivityItem>()> recentItems;
+      DirectorySession::SmbBrowse browseSmbServer;
     };
 
     TabManager(const std::filesystem::path& initialPath, TabViewState initialViewState, Callbacks callbacks);

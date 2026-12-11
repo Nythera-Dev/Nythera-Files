@@ -1,6 +1,8 @@
 #include "filemanager/wastebin_fallback.h"
 
+#include "core/files/display_text.h"
 #include "filemanager/byte_size_format.h"
+#include "filemanager/file_breadcrumbs.h"
 #include "filemanager/fs_compat.h"
 
 #include <array>
@@ -378,6 +380,12 @@ namespace filemanager::wastebin_fallback {
             || g_error_matches(gioError, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED))) {
       diag.eligibleForHomeFallback = true;
       diag.summary = "The Wastebin on " + diag.mountRoot.string() + " is unavailable.";
+      if (const auto root = smbGvfsMountRoot(sourcePath); !root.empty()) {
+        const auto crumbs = smbBreadcrumbs(root, root, fileLocationText(root));
+        if (crumbs.size() >= 2)
+          diag.summary =
+              "The Wastebin for the SMB share “" + sanitizeFilenameForDisplay(crumbs[1].label) + "” is unavailable.";
+      }
       return diag;
     }
 

@@ -72,6 +72,8 @@ namespace filemanager {
         G_CALLBACK((+[](GMountOperation* op, const char*, const char* user, const char* domain, GAskPasswordFlags flags,
                         gpointer data) {
           const auto* cb = static_cast<std::shared_ptr<MountPromptCallbacks>*>(data);
+          // The base handler would queue an UNHANDLED reply before the dialog closes.
+          g_signal_stop_emission_by_name(op, "ask-password");
           handleAskPassword(op, **cb, flags, user ? user : "", domain ? domain : "", 0);
         })),
         g_object_get_data(G_OBJECT(raw), "nythera-mount-prompt-state")
@@ -80,6 +82,7 @@ namespace filemanager {
     g_signal_connect(
         raw, "ask-question",
         G_CALLBACK((+[](GMountOperation* op, const char* message, const char* const* choices, gpointer data) {
+          g_signal_stop_emission_by_name(op, "ask-question");
           const auto* cb = static_cast<std::shared_ptr<MountPromptCallbacks>*>(data);
           auto retained = std::shared_ptr<GMountOperation>(G_MOUNT_OPERATION(g_object_ref(op)), g_object_unref);
           if (!(*cb)->onShowDialog) {
@@ -107,6 +110,7 @@ namespace filemanager {
     g_signal_connect(
         raw, "show-processes",
         G_CALLBACK((+[](GMountOperation* op, const char*, GArray*, const char* const*, gpointer) {
+          g_signal_stop_emission_by_name(op, "show-processes");
           g_object_set_data(G_OBJECT(op), "nythera-busy", GINT_TO_POINTER(1));
           g_mount_operation_reply(op, G_MOUNT_OPERATION_ABORTED);
         })),

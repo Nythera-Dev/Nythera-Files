@@ -65,9 +65,6 @@ namespace filemanager {
     }
 
     m_state = std::make_unique<DialogState>();
-    m_state->offer = offer;
-    m_state->onMoveToHome = std::move(onMoveToHome);
-    m_state->onPermanentDelete = std::move(onPermanentDelete);
 
     std::string headerMessage = offer.diagnostic;
     if (headerMessage.empty())
@@ -98,20 +95,15 @@ namespace filemanager {
         .preferredWidth = 480,
     };
 
-    startCalculation();
+    startCalculation(offer.sources);
 
     m_dialogHost.showDialog(
         "Wastebin Unavailable", std::move(headerMessage),
         {{"Cancel", kCancelResponse, filemanager::DialogChoiceStyle::Cancel},
          {"Move to Home Wastebin", kMoveToHomeResponse},
          {"Permanently Delete…", kPermanentDeleteResponse, filemanager::DialogChoiceStyle::Destructive}},
-        [this](int response) {
-          if (!m_state)
-            return;
-          auto sources = std::move(m_state->offer.sources);
-          auto moveCb = std::move(m_state->onMoveToHome);
-          auto deleteCb = std::move(m_state->onPermanentDelete);
-          dismiss();
+        [sources = offer.sources, moveCb = std::move(onMoveToHome),
+         deleteCb = std::move(onPermanentDelete)](int response) mutable {
           if (response == kMoveToHomeResponse && moveCb)
             moveCb(std::move(sources));
           else if (response == kPermanentDeleteResponse && deleteCb)
@@ -119,6 +111,8 @@ namespace filemanager {
         },
         nullptr, std::move(custom)
     );
+    if (!m_dialogHost.isOpen())
+      dismiss();
   }
 
   bool TrashFallbackDialogController::interceptResponse(int response) {
@@ -232,11 +226,9 @@ namespace filemanager {
       m_state->moveButton->setEnabled(m_state->calculated && m_state->sufficientSpace);
   }
 
-  void TrashFallbackDialogController::startCalculation() {
-    if (!m_state)
-      return;
+  void TrashFallbackDialogController::startCalculation(const std::vector<std::string>& sources) {
     auto job = std::make_shared<SizeJob>();
-    job->sources = m_state->offer.sources;
+    job->sources = sources;
     m_state->job = job;
 
     struct TaskContext {

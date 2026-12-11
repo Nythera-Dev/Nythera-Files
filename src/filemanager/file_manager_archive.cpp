@@ -113,7 +113,9 @@ void FileManager::navigateUp() {
   const auto& session = activeSession();
   if (session.browsingRecent() || session.browsingNetwork())
     return;
-  if (session.browsingArchive() && !session.archiveDirectory()->empty()) {
+  if (session.browsingSmbServer()) {
+    navigate("network:/");
+  } else if (session.browsingArchive() && !session.archiveDirectory()->empty()) {
     navigateLocation({session.path(), std::filesystem::path(*session.archiveDirectory()).parent_path().native()});
   } else if (
       !(session.browsingTrash() && session.path() == std::filesystem::path("trash:/"))

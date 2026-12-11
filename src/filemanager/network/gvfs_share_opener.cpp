@@ -32,10 +32,19 @@ namespace filemanager {
     m_activePrompts.clear();
   }
 
-  void GvfsShareOpener::enumerateSmbShares(
-      std::string smbHostUri,
-      std::function<void(std::vector<net::discovery::FilesystemDestination>, std::string error)> callback
-  ) {
+  struct GvfsShareOpener::EnumRequest {
+    GvfsShareOpener* self;
+    std::weak_ptr<bool> alive;
+    GCancellable* cancellable;
+    std::string hostUri;
+    SharesCallback callback;
+    std::vector<net::discovery::FilesystemDestination> shares;
+    GFileEnumerator* enumerator = nullptr;
+
+    ~EnumRequest() { g_clear_object(&enumerator); }
+  };
+
+  void GvfsShareOpener::enumerateSmbShares(std::string smbHostUri, SharesCallback callback, GCancellable* cancellable) {
     if (smbHostUri.empty()) {
       if (callback)
         callback({}, "Invalid SMB host URI");
@@ -48,49 +57,51 @@ namespace filemanager {
       return;
     }
 
-    GCancellable* cancellable = g_cancellable_new();
+    cancellable = cancellable != nullptr ? G_CANCELLABLE(g_object_ref(cancellable)) : g_cancellable_new();
     m_activeCancellables.insert(cancellable);
 
-    struct EnumRequest {
-      GvfsShareOpener* self;
-      std::weak_ptr<bool> alive;
-      GCancellable* cancellable;
-      std::string hostUri;
-      std::function<void(std::vector<net::discovery::FilesystemDestination>, std::string)> callback;
-    };
-    auto* req = new EnumRequest{
-        this, m_alive, cancellable, std::move(smbHostUri), std::move(callback),
-    };
-
+    auto* pending = new EnumRequest{this, m_alive, cancellable, std::move(smbHostUri), std::move(callback), {}};
     g_file_enumerate_children_async(
         root, "standard::name,standard::display-name,standard::target-uri", G_FILE_QUERY_INFO_NONE, G_PRIORITY_DEFAULT,
         cancellable,
         +[](GObject* source, GAsyncResult* result, gpointer data) {
-          std::unique_ptr<EnumRequest> reqPtr(static_cast<EnumRequest*>(data));
-          const auto locked = reqPtr->alive.lock();
+          std::unique_ptr<EnumRequest> request(static_cast<EnumRequest*>(data));
           g_autoptr(GError) error = nullptr;
-          g_autoptr(GFileEnumerator) enumerator = g_file_enumerate_children_finish(G_FILE(source), result, &error);
-          if (!locked || !*locked)
+          request->enumerator = g_file_enumerate_children_finish(G_FILE(source), result, &error);
+          const auto life = request->alive.lock();
+          if (!life || !*life)
             return;
+          if (request->enumerator != nullptr)
+            fetchShareBatch(std::move(request));
+          else
+            finishShareList(std::move(request), error ? error->message : "Unable to enumerate SMB shares");
+        },
+        pending
+    );
+  }
 
-          auto* self = reqPtr->self;
-          if (auto it = self->m_activeCancellables.find(reqPtr->cancellable); it != self->m_activeCancellables.end()) {
-            g_object_unref(*it);
-            self->m_activeCancellables.erase(it);
+  void GvfsShareOpener::fetchShareBatch(std::unique_ptr<EnumRequest> pending) {
+    auto* enumerator = pending->enumerator;
+    auto* cancellable = pending->cancellable;
+    g_file_enumerator_next_files_async(
+        enumerator, 64, G_PRIORITY_DEFAULT, cancellable,
+        +[](GObject* source, GAsyncResult* result, gpointer data) {
+          std::unique_ptr<EnumRequest> request(static_cast<EnumRequest*>(data));
+          g_autoptr(GError) error = nullptr;
+          GList* infos = g_file_enumerator_next_files_finish(G_FILE_ENUMERATOR(source), result, &error);
+          const auto life = request->alive.lock();
+          if (!life || !*life) {
+            g_list_free_full(infos, g_object_unref);
+            return;
+          }
+          if (infos == nullptr || error != nullptr) {
+            g_list_free_full(infos, g_object_unref);
+            finishShareList(std::move(request), error ? error->message : "");
+            return;
           }
 
-          if (!enumerator) {
-            if (reqPtr->callback)
-              reqPtr->callback({}, error ? error->message : "Unable to enumerate SMB shares");
-            return;
-          }
-
-          std::vector<net::discovery::FilesystemDestination> shares;
-          for (;;) {
-            g_autoptr(GError) nextError = nullptr;
-            g_autoptr(GFileInfo) info = g_file_enumerator_next_file(enumerator, nullptr, &nextError);
-            if (!info)
-              break;
+          for (auto* item = infos; item != nullptr; item = item->next) {
+            auto* info = G_FILE_INFO(item->data);
             const char* rawName = g_file_info_get_name(info);
             if (!rawName || !*rawName)
               continue;
@@ -101,23 +112,53 @@ namespace filemanager {
             const char* display = g_file_info_get_display_name(info);
             const char* targetUri = g_file_info_get_attribute_string(info, G_FILE_ATTRIBUTE_STANDARD_TARGET_URI);
             std::string shareUri =
-                (targetUri && *targetUri) ? std::string(targetUri) : buildSmbChildUri(reqPtr->hostUri, name);
-            if (shareUri.empty())
-              continue;
-            shares.push_back(
-                net::discovery::FilesystemDestination{
-                    .protocol = net::discovery::FilesystemProtocol::Smb,
-                    .label = (display && *display) ? std::string(display) : name,
-                    .uri = std::move(shareUri),
-                    .mountedPath = {},
-                }
-            );
+                (targetUri && *targetUri) ? std::string(targetUri) : buildSmbChildUri(request->hostUri, name);
+            if (!shareUri.empty())
+              request->shares.push_back({
+                  .protocol = net::discovery::FilesystemProtocol::Smb,
+                  .label = (display && *display) ? std::string(display) : name,
+                  .uri = std::move(shareUri),
+                  .mountedPath = {},
+              });
           }
-          g_file_enumerator_close(enumerator, nullptr, nullptr);
-          if (reqPtr->callback)
-            reqPtr->callback(std::move(shares), {});
+          g_list_free_full(infos, g_object_unref);
+          fetchShareBatch(std::move(request));
         },
-        req
+        pending.release()
+    );
+  }
+
+  void GvfsShareOpener::finishShareList(std::unique_ptr<EnumRequest> request, std::string error) {
+    if (request->enumerator != nullptr)
+      g_file_enumerator_close_async(request->enumerator, G_PRIORITY_DEFAULT, nullptr, nullptr, nullptr);
+    auto& active = request->self->m_activeCancellables;
+    if (auto it = active.find(request->cancellable); it != active.end()) {
+      g_object_unref(*it);
+      active.erase(it);
+    }
+    if (request->callback) {
+      if (!error.empty())
+        request->shares.clear();
+      request->callback(std::move(request->shares), std::move(error));
+    }
+  }
+
+  void GvfsShareOpener::browseSmbServer(std::string uri, GCancellable* cancellable, SharesCallback callback) {
+    g_autoptr(GFile) file = g_file_new_for_uri(uri.c_str());
+    // GVfs mounts an SMB browse session for the server root. It has no local
+    // filesystem path, but can enumerate the individual disk shares afterward.
+    auto keepCancellation = std::shared_ptr<GCancellable>(G_CANCELLABLE(g_object_ref(cancellable)), g_object_unref);
+    mountLocation(
+        file, cancellable,
+        [this, uri = std::move(uri), keepCancellation,
+         callback = std::move(callback)](GFile* mounted, std::string error) mutable {
+          if (mounted == nullptr) {
+            if (callback)
+              callback({}, std::move(error));
+            return;
+          }
+          enumerateSmbShares(std::move(uri), std::move(callback), keepCancellation.get());
+        }
     );
   }
 
@@ -143,7 +184,7 @@ namespace filemanager {
       return;
     }
 
-    GFile* file = g_file_new_for_uri(dest.uri.c_str());
+    g_autoptr(GFile) file = g_file_new_for_uri(dest.uri.c_str());
     if (!file) {
       if (callback)
         callback(std::nullopt, "Invalid network URI");
@@ -151,14 +192,29 @@ namespace filemanager {
     }
 
     if (g_autofree gchar* existingPath = g_file_get_path(file); existingPath && *existingPath) {
-      std::filesystem::path resolved(existingPath);
-      g_object_unref(file);
       if (callback)
-        callback(std::move(resolved), {});
+        callback(std::filesystem::path(existingPath), {});
       return;
     }
+    mountLocation(file, nullptr, [callback = std::move(callback)](GFile* mounted, std::string error) {
+      if (!callback)
+        return;
+      if (mounted == nullptr) {
+        callback(std::nullopt, std::move(error));
+        return;
+      }
+      g_autofree gchar* localPath = g_file_get_path(mounted);
+      if (!localPath || !*localPath)
+        callback(std::nullopt, "Mounted location has no local GVfs path");
+      else
+        callback(std::filesystem::path(localPath), {});
+    });
+  }
 
-    GCancellable* cancellable = g_cancellable_new();
+  void GvfsShareOpener::mountLocation(
+      GFile* file, GCancellable* cancellable, std::function<void(GFile*, std::string)> callback
+  ) {
+    cancellable = cancellable != nullptr ? G_CANCELLABLE(g_object_ref(cancellable)) : g_cancellable_new();
     m_activeCancellables.insert(cancellable);
     auto prompt = createMountPromptOperation(m_promptCallbacks);
     m_activePrompts.push_back(prompt);
@@ -166,17 +222,12 @@ namespace filemanager {
     struct MountRequest {
       GvfsShareOpener* self;
       std::weak_ptr<bool> alive;
-      GFile* targetFile;
       GCancellable* cancellable;
       std::shared_ptr<GMountOperation> prompt;
-      std::function<void(std::optional<std::filesystem::path>, std::string)> callback;
-      ~MountRequest() {
-        if (targetFile)
-          g_object_unref(targetFile);
-      }
+      std::function<void(GFile*, std::string)> callback;
     };
     auto* req = new MountRequest{
-        this, m_alive, file, cancellable, prompt, std::move(callback),
+        this, m_alive, cancellable, prompt, std::move(callback),
     };
 
     g_file_mount_enclosing_volume(
@@ -199,18 +250,11 @@ namespace filemanager {
           const bool alreadyMounted = !ok && error && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_ALREADY_MOUNTED);
           if (!ok && !alreadyMounted) {
             if (reqPtr->callback)
-              reqPtr->callback(std::nullopt, error ? error->message : "Unable to mount network location");
-            return;
-          }
-
-          g_autofree gchar* localPath = g_file_get_path(G_FILE(source));
-          if (!localPath || !*localPath) {
-            if (reqPtr->callback)
-              reqPtr->callback(std::nullopt, "Mounted location has no local GVfs path");
+              reqPtr->callback(nullptr, error ? error->message : "Unable to mount network location");
             return;
           }
           if (reqPtr->callback)
-            reqPtr->callback(std::filesystem::path(localPath), {});
+            reqPtr->callback(G_FILE(source), {});
         },
         req
     );

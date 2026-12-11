@@ -1,10 +1,12 @@
 #include "filemanager/wastebin_operations.h"
 
+#include "filemanager/file_breadcrumbs.h"
 #include "filemanager/file_interaction.h"
 #include "filemanager/fs_compat.h"
 #include "filemanager/wastebin_fallback.h"
 
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <ctime>
 #include <filesystem>
@@ -13,8 +15,23 @@
 #include <sstream>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <unordered_set>
 
 namespace filemanager::wastebin_operations {
+  namespace {
+    constexpr std::string_view kSmbTrashPrefix = "nythera-smb-";
+  }
+
+  std::string smbTrashItemId(std::string_view leaf) {
+    // GVfs escapes the mount path into the native Trash entry's basename.
+    if (const auto separator = leaf.find_last_of('\\'); separator != std::string_view::npos)
+      leaf.remove_prefix(separator + 1);
+    if (!leaf.starts_with(kSmbTrashPrefix))
+      return {};
+    const std::string id(leaf.substr(kSmbTrashPrefix.size()));
+    return g_uuid_string_is_valid(id.c_str()) ? id : std::string{};
+  }
+
   namespace {
     namespace engine = file_operation_engine;
     using Kind = FileOperationKind;
@@ -37,6 +54,278 @@ namespace filemanager::wastebin_operations {
     using engine::transferCheckpoint;
     using engine::TransferMeasure;
     using engine::TransferProgress;
+
+    using MountAttempt = wastebin_fallback::MountWastebinAttempt;
+
+    std::string mountTrashName() { return ".Trash-" + std::to_string(geteuid()); }
+
+    bool validSharePath(const std::filesystem::path& relative) {
+      if (relative.empty() || relative.is_absolute())
+        return false;
+      for (const auto& part : relative) {
+        const auto& name = part.native();
+        if (name.empty()
+            || name == "."
+            || name == ".."
+            || name.find_first_of("\\:") != std::string::npos
+            || !filemanager::invalidFileNameReason(name).empty())
+          return false;
+      }
+      const auto& first = relative.begin()->native();
+      return g_ascii_strcasecmp(first.c_str(), ".Trash") != 0 && g_ascii_strncasecmp(first.c_str(), ".Trash-", 7) != 0;
+    }
+
+    bool isDirectory(GFile* file, GCancellable* cancellable) {
+      return g_file_query_file_type(file, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable) == G_FILE_TYPE_DIRECTORY;
+    }
+
+    bool hasSmbTrash(GFile* root, GCancellable* cancellable) {
+      if (!g_file_has_uri_scheme(root, "smb"))
+        return false;
+      g_autoptr(GFile) trash = g_file_get_child(root, mountTrashName().c_str());
+      g_autoptr(GFile) files = g_file_get_child(trash, "files");
+      g_autoptr(GFile) info = g_file_get_child(trash, "info");
+      return isDirectory(trash, cancellable) && isDirectory(files, cancellable) && isDirectory(info, cancellable);
+    }
+
+    GFile* resolveSharePath(GFile* root, const std::filesystem::path& relative) {
+      GFile* child = G_FILE(g_object_ref(root));
+      for (const auto& part : relative) {
+        auto* next = g_file_get_child(child, part.c_str());
+        g_object_unref(child);
+        child = next;
+      }
+      return child;
+    }
+
+    // Resolve a selected Wastebin URI through the live SMB mount. Do not accept
+    // arbitrary SMB paths as trash items, even if a metadata filename is provided.
+    std::filesystem::path smbTrashShare(const std::string& uri) {
+      if (!uri.starts_with("smb://") || wastebin_fallback::productionWastebinForbidden())
+        return {};
+      g_autoptr(GFile) item = g_file_new_for_uri(uri.c_str());
+      g_autofree char* path = g_file_get_path(item);
+      if (!path)
+        return {};
+      const std::filesystem::path local(path);
+      auto root = smbGvfsMountRoot(local);
+      if (root.empty() || !validSharePath(local.lexically_relative(root / mountTrashName() / "files")))
+        return {};
+      return root;
+    }
+
+    GFile* smbTrashInfo(GFile* root, const std::string& name) {
+      g_autoptr(GFile) info = resolveSharePath(root, std::filesystem::path(mountTrashName()) / "info");
+      return g_file_get_child(info, (name + ".trashinfo").c_str());
+    }
+
+    std::string readTrashMetadata(GFile* info, GCancellable* cancellable) {
+      if (g_file_query_file_type(info, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable) != G_FILE_TYPE_REGULAR)
+        return {};
+      g_autoptr(GFileInputStream) stream = g_file_read(info, cancellable, nullptr);
+      if (!stream)
+        return {};
+      std::array<char, 65536> buffer;
+      gsize size = 0;
+      if (!g_input_stream_read_all(G_INPUT_STREAM(stream), buffer.data(), buffer.size(), &size, cancellable, nullptr)
+          || size == buffer.size())
+        return {};
+      return {buffer.data(), size};
+    }
+
+    std::filesystem::path trashOriginalFromMetadata(std::string_view metadata) {
+      g_autoptr(GKeyFile) record = g_key_file_new();
+      if (metadata.empty()
+          || !g_key_file_load_from_data(record, metadata.data(), metadata.size(), G_KEY_FILE_NONE, nullptr))
+        return {};
+      g_autofree char* encoded = g_key_file_get_value(record, "Trash Info", "Path", nullptr);
+      g_autofree char* decoded = encoded ? g_uri_unescape_string(encoded, nullptr) : nullptr;
+      if (!decoded || !validSharePath(decoded))
+        return {};
+      return decoded;
+    }
+
+    bool removeSmbTrashTree(GFile* file, GCancellable* cancellable, GError** error, bool& mutated) {
+      // As in Nautilus, let GIO try deletion before treating an entry as a
+      // directory. GVfs SMB may follow server-side links even during deletion.
+      g_autoptr(GError) deleteError = nullptr;
+      if (g_file_delete(file, cancellable, &deleteError)) {
+        mutated = true;
+        return true;
+      }
+      if (!g_error_matches(deleteError, G_IO_ERROR, G_IO_ERROR_NOT_EMPTY)) {
+        g_propagate_error(error, g_steal_pointer(&deleteError));
+        return false;
+      }
+
+      g_autoptr(GError) enumerateError = nullptr;
+      g_autoptr(GFileEnumerator) children = g_file_enumerate_children(
+          file, G_FILE_ATTRIBUTE_STANDARD_NAME, G_FILE_QUERY_INFO_NONE, cancellable, &enumerateError
+      );
+      if (children) {
+        while (auto* next = g_file_enumerator_next_file(children, cancellable, &enumerateError)) {
+          g_autoptr(GFileInfo) info = next;
+          g_autoptr(GFile) child = g_file_enumerator_get_child(children, info);
+          if (!removeSmbTrashTree(child, cancellable, error, mutated))
+            return false;
+        }
+      }
+      if (enumerateError) {
+        g_propagate_error(error, g_steal_pointer(&enumerateError));
+        return false;
+      }
+      const bool removed = g_file_delete(file, cancellable, error);
+      mutated |= removed;
+      return removed;
+    }
+
+    MountAttempt trashOnSmb(
+        const std::string& path, GCancellable* cancellable, GError** error,
+        std::vector<engine::CompletedEntry>& completed
+    ) {
+      if (wastebin_fallback::productionWastebinForbidden())
+        return MountAttempt::NotApplicable;
+      const auto mount = smbGvfsMountRoot(path);
+      if (mount.empty())
+        return MountAttempt::NotApplicable;
+      const auto relative = std::filesystem::path(path).lexically_relative(mount);
+      if (!validSharePath(relative))
+        return MountAttempt::NotApplicable;
+      g_autoptr(GFile) root = g_file_new_for_path(mount.c_str());
+      if (!hasSmbTrash(root, cancellable))
+        return MountAttempt::Unavailable;
+
+      // A unique basename and exclusive sidecar creation avoid collisions with
+      // other SMB clients and the NFS Wastebin's numbered reservations.
+      g_autofree char* uuid = g_uuid_string_random();
+      const auto leaf = std::string(kSmbTrashPrefix) + uuid;
+      g_autoptr(GFile) sidecar = smbTrashInfo(root, leaf);
+      g_autoptr(GFile) target = resolveSharePath(root, std::filesystem::path(mountTrashName()) / "files" / leaf);
+      g_autoptr(GError) reservationError = nullptr;
+      g_autoptr(GFileOutputStream) stream =
+          g_file_create(sidecar, G_FILE_CREATE_PRIVATE, cancellable, &reservationError);
+      if (!stream) {
+        if (!g_error_matches(reservationError, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+          return MountAttempt::Unavailable;
+        g_propagate_error(error, g_steal_pointer(&reservationError));
+        return MountAttempt::Failed;
+      }
+
+      const auto encoded = wastebin_fallback::encodeTrashInfoPath(relative);
+      const auto date = wastebin_fallback::formatTrashDeletionDate(std::time(nullptr));
+      const auto metadata = "[Trash Info]\nPath=" + encoded + "\nDeletionDate=" + date + "\n";
+      if (!g_output_stream_write_all(
+              G_OUTPUT_STREAM(stream), metadata.data(), metadata.size(), nullptr, cancellable, error
+          )
+          || !g_output_stream_close(G_OUTPUT_STREAM(stream), cancellable, error)) {
+        (void)g_output_stream_close(G_OUTPUT_STREAM(stream), nullptr, nullptr);
+        (void)g_file_delete(sidecar, nullptr, nullptr);
+        return MountAttempt::Failed;
+      }
+      g_autoptr(GFile) source = resolveSharePath(root, relative);
+      if (g_file_move(
+              source, target,
+              static_cast<GFileCopyFlags>(G_FILE_COPY_NO_FALLBACK_FOR_MOVE | G_FILE_COPY_NOFOLLOW_SYMLINKS),
+              cancellable, nullptr, nullptr, error
+          )) {
+        g_autofree char* published = g_file_get_path(target);
+        if (published != nullptr)
+          completed.push_back({.path = published});
+        return MountAttempt::Moved;
+      }
+
+      // On an indeterminate network failure keep the metadata. A later scan
+      // will expose the entry if the server completed the rename.
+      g_autoptr(GError) checkError = nullptr;
+      g_autoptr(GFileInfo) destination = g_file_query_info(
+          target, G_FILE_ATTRIBUTE_STANDARD_TYPE, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, nullptr, &checkError
+      );
+      if (!destination && g_error_matches(checkError, G_IO_ERROR, G_IO_ERROR_NOT_FOUND)) {
+        (void)g_file_delete(sidecar, nullptr, nullptr);
+        if (error
+            && (g_error_matches(*error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED)
+                || g_error_matches(*error, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED)))
+          return MountAttempt::Unavailable;
+      }
+      return MountAttempt::Failed;
+    }
+
+    bool operateSmbTrash(
+        const std::string& uri, const std::filesystem::path& mount, bool purge, const std::string& destinationDirectory,
+        GCancellable* cancellable, GError** error, bool& mutated
+    ) {
+      g_autoptr(GFile) root = g_file_new_for_path(mount.c_str());
+      g_autoptr(GFile) source = g_file_new_for_uri(uri.c_str());
+      if (!hasSmbTrash(root, cancellable))
+        return reject(error, "The SMB Wastebin is unavailable.");
+      g_autofree char* sourcePath = g_file_get_path(source);
+      if (!sourcePath)
+        return reject(error, "Invalid SMB Wastebin item.");
+      const auto stored = std::filesystem::path(sourcePath).lexically_relative(mount / mountTrashName() / "files");
+      if (!validSharePath(stored))
+        return reject(error, "Invalid SMB Wastebin item.");
+      auto part = stored.begin();
+      g_autoptr(GFile) info = smbTrashInfo(root, part->string());
+      auto relative = trashOriginalFromMetadata(readTrashMetadata(info, cancellable));
+      if (relative.empty()) {
+        // The same entry may already have been purged through its NFS mount.
+        if (purge) {
+          g_autoptr(GError) missing = nullptr;
+          g_autoptr(GFileInfo) payload = g_file_query_info(
+              source, G_FILE_ATTRIBUTE_STANDARD_TYPE, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, &missing
+          );
+          if (!payload && g_error_matches(missing, G_IO_ERROR, G_IO_ERROR_NOT_FOUND))
+            return true;
+        }
+        return reject(error, "Original location metadata is unavailable or invalid for this SMB Wastebin item.");
+      }
+      const bool topLevel = stored == stored.filename();
+      while (++part != stored.end())
+        relative /= *part;
+      if (!purge) {
+        g_autoptr(GFile) parent = destinationDirectory.empty() ? resolveSharePath(root, relative.parent_path())
+                                                               : g_file_new_for_path(destinationDirectory.c_str());
+        if (!isDirectory(parent, cancellable))
+          return reject(error, "The original folder is unavailable. Use Restore to… to choose a folder.");
+        const auto basename = relative.filename();
+        const bool isDir = isDirectory(source, cancellable);
+        const auto initialRevision = revision(sourcePath);
+        if (!initialRevision)
+          return reject(error, "Could not verify the SMB Wastebin source before restoring.");
+        const auto stem = isDir ? basename.string() : basename.stem().string();
+        const auto ext = isDir ? std::string{} : basename.extension().string();
+        for (unsigned suffix = 0;; ++suffix) {
+          if (suffix == 10000)
+            return reject(error, "Could not find an available restore name.");
+          auto candidate = basename.string();
+          if (suffix != 0) {
+            candidate = stem;
+            candidate.append(" (").append(std::to_string(suffix)).append(")").append(ext);
+          }
+          g_autoptr(GFile) target = g_file_get_child(parent, candidate.c_str());
+          g_autoptr(GError) copyError = nullptr;
+          // The SMB rename path may unlink a concurrently created destination.
+          // Copy with exclusive creation, and remove the trash item only after
+          // the transfer has completed.
+          if (copyTree(source, target, cancellable, &copyError, nullptr, engine::CopyMetadata::Copy)) {
+            mutated = true;
+            if (revision(sourcePath) != initialRevision)
+              return reject(error, "The SMB Wastebin item changed during restore; the source was kept.");
+            break;
+          }
+          if (g_error_matches(copyError, G_IO_ERROR, G_IO_ERROR_EXISTS))
+            continue;
+          if (copyError)
+            g_propagate_error(error, g_steal_pointer(&copyError));
+          else
+            reject(error, "Could not copy the SMB Wastebin item to its restore destination.");
+          return false;
+        }
+      }
+      if (!removeSmbTrashTree(source, cancellable, error, mutated))
+        return false;
+      return !topLevel || g_file_delete(info, cancellable, error);
+    }
 
     bool queryTrashOriginalPath(GFile* file, GCancellable* cancellable, std::string& path, std::string& queryError) {
       GError* error = nullptr;
@@ -312,6 +601,54 @@ namespace filemanager::wastebin_operations {
     }
 
   } // namespace
+  std::vector<SmbTrashEntry> listSmbTrashEntries(GCancellable* cancellable) {
+    std::vector<SmbTrashEntry> result;
+    std::unordered_set<std::string> seenIds;
+    if (wastebin_fallback::productionWastebinForbidden())
+      return result;
+
+    const auto gvfs = std::filesystem::path(g_get_user_runtime_dir()) / "gvfs";
+    std::error_code ec;
+    std::filesystem::directory_iterator mount(gvfs, ec), end;
+    for (; !ec && mount != end && !g_cancellable_is_cancelled(cancellable); mount.increment(ec)) {
+      const auto path = mount->path();
+      if (smbGvfsMountRoot(path) != path)
+        continue;
+      g_autoptr(GFile) root = g_file_new_for_path(path.c_str());
+      if (!hasSmbTrash(root, cancellable))
+        continue;
+      g_autoptr(GFile) files = resolveSharePath(root, std::filesystem::path(mountTrashName()) / "files");
+      g_autoptr(GFileEnumerator) enumerator = g_file_enumerate_children(
+          files,
+          "standard::name,standard::type,standard::size,standard::content-type,"
+          "time::modified,time::created,time::access",
+          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, nullptr
+      );
+      if (!enumerator)
+        continue;
+      while (!g_cancellable_is_cancelled(cancellable)) {
+        auto* next = g_file_enumerator_next_file(enumerator, cancellable, nullptr);
+        if (!next)
+          break;
+        std::shared_ptr<GFileInfo> info(next, g_object_unref);
+        const char* name = g_file_info_get_name(info.get());
+        if (!name || !validSharePath(name))
+          continue;
+        g_autoptr(GFile) sidecar = smbTrashInfo(root, name);
+        const auto relative = trashOriginalFromMetadata(readTrashMetadata(sidecar, cancellable));
+        if (relative.empty())
+          continue;
+        if (const auto id = smbTrashItemId(name); !id.empty() && !seenIds.insert(id).second)
+          continue;
+        g_autoptr(GFile) item = g_file_get_child(files, name);
+        g_autofree char* uri = g_file_get_uri(item);
+        if (uri)
+          result.push_back({uri, (path / relative).string(), std::move(info)});
+      }
+    }
+    return result;
+  }
+
   Result execute(
       FileOperationKind kind, const std::vector<std::string>& sources, const std::string& destinationDirectory,
       const Backend& backend, const file_operation_engine::ConflictResolver& conflictResolver,
@@ -329,7 +666,7 @@ namespace filemanager::wastebin_operations {
     TransferProgress progress{.callbacks = transferCallbacks, .pause = pause, .cancellable = cancellable};
     if (kind == Kind::Restore || kind == Kind::EmptyWastebin) {
       std::vector<std::string> uris = sources;
-      if (kind == Kind::EmptyWastebin) {
+      if (kind == Kind::EmptyWastebin && sources.empty()) {
         const bool enumerated = backend.enumerateTopLevel ? backend.enumerateTopLevel(cancellable, uris, result.message)
                                                           : gioEnumerateTrash(cancellable, uris, result.message);
         if (!enumerated) {
@@ -351,6 +688,20 @@ namespace filemanager::wastebin_operations {
 
             return result;
           }
+          const auto smbEntries = listSmbTrashEntries(cancellable);
+          std::unordered_set<std::string> smbIds;
+          for (const auto& entry : smbEntries) {
+            const auto id = smbTrashItemId(g_file_info_get_name(entry.info.get()));
+            if (!id.empty())
+              smbIds.insert(id);
+          }
+          std::erase_if(uris, [&](const std::string& uri) {
+            g_autoptr(GFile) item = g_file_new_for_uri(uri.c_str());
+            g_autofree char* name = g_file_get_basename(item);
+            return name && smbIds.contains(smbTrashItemId(name));
+          });
+          for (const auto& entry : smbEntries)
+            uris.push_back(entry.uri);
         }
       }
       const std::size_t requested = uris.size();
@@ -379,7 +730,19 @@ namespace filemanager::wastebin_operations {
         }
         std::string itemError;
         bool succeeded = false;
-        if (kind == Kind::EmptyWastebin) {
+        if (const auto smbShare = smbTrashShare(uris[i]); !smbShare.empty()) {
+          g_autoptr(GError) smbError = nullptr;
+          succeeded = operateSmbTrash(
+              uris[i], smbShare, kind == Kind::EmptyWastebin, destinationDirectory, cancellable, &smbError,
+              result.mutated
+          );
+          if (!succeeded)
+            itemError = smbError ? smbError->message : "Could not handle SMB Wastebin item.";
+        } else if (kind == Kind::EmptyWastebin) {
+          if (!backend.enumerateTopLevel && !isDirectTrashChild(uris[i])) {
+            noteFailure(uris[i], "Refused to delete an item outside the Wastebin.");
+            continue;
+          }
           if (wastebin_fallback::productionWastebinForbidden()
               && (uris[i].starts_with("trash:") || isTrashUri(uris[i]))) {
             succeeded = false;
@@ -574,10 +937,14 @@ namespace filemanager::wastebin_operations {
           fail("Cancelled");
           break;
         }
-        GFile* source = g_file_new_for_path(sources[i].c_str());
-        const bool measured = measureTree(source, cancellable, measures[i], &error);
-        g_object_unref(source);
-        if (!measured) {
+        g_autoptr(GFile) source = g_file_new_for_path(sources[i].c_str());
+        if (g_file_has_uri_scheme(source, "smb") && isDirectory(source, cancellable)) {
+          fail(
+              "The SMB folder cannot be moved to the Home Wastebin safely. Open it through NFS to move it to Wastebin."
+          );
+          break;
+        }
+        if (!measureTree(source, cancellable, measures[i], &error)) {
           fail("Could not calculate transfer size");
           break;
         }
@@ -833,7 +1200,9 @@ namespace filemanager::wastebin_operations {
                 || g_error_matches(error, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED))) {
           // GIO checks descendants for future deletion. A whole-entry rename uses the filesystem's move permissions.
           GError* retryError = nullptr;
-          attempt = wastebin_fallback::retryInMountWastebin(sourcePath, cancellable, &retryError);
+          attempt = trashOnSmb(sourcePath, cancellable, &retryError, result.completedEntries);
+          if (attempt == MountWastebinAttempt::NotApplicable)
+            attempt = wastebin_fallback::retryInMountWastebin(sourcePath, cancellable, &retryError);
           result.ok = attempt == MountWastebinAttempt::Moved;
           if (result.ok || retryError != nullptr) {
             g_clear_error(&error);

@@ -555,6 +555,12 @@ namespace filemanager {
           });
       entries.push_back({.id = menu_id::kRestore, .label = "Restore", .enabled = restoring});
       entries.push_back({.id = menu_id::kRestoreTo, .label = "Restore to…", .enabled = restoring});
+      const auto paths = tab.selectedPathsOrdered();
+      if (!paths.empty() && std::ranges::all_of(paths, [&](const auto& path) {
+            const auto item = session.trashUris().find(path);
+            return item != session.trashUris().end() && item->second.starts_with("smb://");
+          }))
+        entries.push_back({.id = menu_id::kDeletePermanently, .label = "Delete Permanently", .enabled = restoring});
       entries.push_back({.separator = true});
       entries.push_back({.id = menu_id::kPreferences, .label = "Preferences…", .actionGlyph = "settings"});
       return entries;
@@ -1164,7 +1170,7 @@ namespace filemanager {
          .actionGlyph = "trash"},
         {.id = menu_id::kDeletePermanently, .label = "Delete permanently", .enabled = caps.canMutate}
     };
-    if (session.browsingTrash())
+    if (session.browsingTrash()) {
       entries = {
           {.id = menu_id::kOpen,
            .label = "Open",
@@ -1173,7 +1179,10 @@ namespace filemanager {
           {.id = menu_id::kRestore, .label = "Restore"},
           {.id = menu_id::kRestoreTo, .label = "Restore to…"},
       };
-    else {
+      const auto item = session.trashUris().find(session.entries()[index].absPath.native());
+      if (item != session.trashUris().end() && item->second.starts_with("smb://"))
+        entries.push_back({.id = menu_id::kDeletePermanently, .label = "Delete permanently"});
+    } else {
       if (!targetIsDir && caps.canLaunchApps && canOpenTarget) {
         m_launcher.appendOpenWithEntries(session.entries()[index], entries);
         if (canBrowseArchive(tab, session.entries()[index])) {
@@ -2317,7 +2326,7 @@ namespace filemanager {
       if (!session.browsingTrash()) {
         if (!caps.canMutate || !caps.canTrash) {
           if (m_callbacks.onStatus)
-            m_callbacks.onStatus("This action is unavailable in Administrator Mode");
+            m_callbacks.onStatus(tab.mutationUnavailableMessage());
           return true;
         }
         if (m_callbacks.trashSelection)
@@ -2325,7 +2334,7 @@ namespace filemanager {
       }
       return true;
     case menu_id::kDeletePermanently:
-      if (!session.browsingTrash() && m_callbacks.confirmPermanentDelete)
+      if (m_callbacks.confirmPermanentDelete)
         m_callbacks.confirmPermanentDelete();
       return true;
     default:

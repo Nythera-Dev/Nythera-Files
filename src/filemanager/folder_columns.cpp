@@ -474,6 +474,7 @@ namespace filemanager {
         || session.browsingArchive()
         || session.browsingRecent()
         || session.browsingNetwork()
+        || session.browsingSmbServer()
         || session.browsingTrash()
         || tab.administratorBrowsing
         || tab.hasActiveAdminSession()

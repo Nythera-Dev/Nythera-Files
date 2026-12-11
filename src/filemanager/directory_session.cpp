@@ -7,6 +7,7 @@
 #include "filemanager/file_sort.h"
 #include "filemanager/folder_size.h"
 #include "filemanager/wastebin_fallback.h"
+#include "filemanager/wastebin_operations.h"
 #include "ui/dialogs/file_icon.h"
 
 #include <algorithm>
@@ -92,7 +93,8 @@ namespace filemanager {
                                                                                : std::move(initialPath)
                                            ),
         m_browsingTrash(m_path == "trash:" || m_path.string().starts_with("trash:/")),
-        m_browsingRecent(isRecentTabPath(m_path)), m_browsingNetwork(isNetworkTabPath(m_path)) {}
+        m_browsingRecent(isRecentTabPath(m_path)), m_browsingNetwork(isNetworkTabPath(m_path)),
+        m_browsingSmbServer(!smbServerHost(m_path.native()).empty()) {}
 
   DirectorySession::~DirectorySession() { shutdown(); }
 
@@ -124,10 +126,12 @@ namespace filemanager {
         !target.archiveDirectory && (requestedPath == "trash:" || requestedPath.string().starts_with("trash:/"));
     const bool recent = !target.archiveDirectory && isRecentTabPath(requestedPath);
     const bool network = !target.archiveDirectory && isNetworkTabPath(requestedPath);
-    if ((trash || recent || network || target.archiveDirectory) && isPrivilegedBackendActive())
+    const bool smbServer = !target.archiveDirectory && !smbServerHost(requestedPath.native()).empty();
+    if ((trash || recent || network || smbServer || target.archiveDirectory) && isPrivilegedBackendActive())
       return;
-    auto path = (trash || recent || network) ? requestedPath.lexically_normal()
-                                             : std::filesystem::absolute(requestedPath, ec).lexically_normal();
+    auto path = smbServer              ? requestedPath
+        : (trash || recent || network) ? requestedPath.lexically_normal()
+                                       : std::filesystem::absolute(requestedPath, ec).lexically_normal();
     if (ec)
       path = requestedPath.lexically_normal();
     if (trash && !path.string().starts_with("trash:/"))
@@ -168,6 +172,7 @@ namespace filemanager {
     m_browsingTrash = trash;
     m_browsingRecent = recent;
     m_browsingNetwork = network;
+    m_browsingSmbServer = smbServer;
     m_trashUris.clear();
     m_trashOriginalPaths.clear();
     if (m_callbacks.onAfterNavigatePathSet)
@@ -351,6 +356,7 @@ namespace filemanager {
 
   std::optional<std::uint64_t> DirectorySession::folderItemCount(const FileEntry& entry) {
     if (browsingArchive()
+        || m_browsingSmbServer
         || !m_active
         || !entry.isDir
         || !(m_callbacks.isSizeColumnVisible && m_callbacks.isSizeColumnVisible()))
@@ -691,6 +697,7 @@ namespace filemanager {
         && !m_browsingTrash
         && !m_browsingRecent
         && !m_browsingNetwork
+        && !m_browsingSmbServer
         && (!privileged || static_cast<bool>(m_directoryWritableQueryHook))) {
       queryDirectoryWritableAsync(path);
     } else {
@@ -720,6 +727,37 @@ namespace filemanager {
         m_callbacks.onEntriesLoaded(chooseFirst);
       if (m_callbacks.onAfterEntriesLoaded)
         m_callbacks.onAfterEntriesLoaded();
+      return;
+    }
+
+    if (m_browsingSmbServer) {
+      auto finish = [this, alive = std::weak_ptr<bool>(m_alive),
+                     generation](std::vector<FileEntry> entries, std::string error) {
+        const auto life = alive.lock();
+        if (!life || !*life || generation != m_enumerationGeneration)
+          return;
+        m_loading = false;
+        m_entries = std::move(entries);
+        sortFileEntries(m_entries);
+        const bool chooseFirst = std::exchange(m_chooseFirstAfterLoad, false);
+        if (!error.empty()) {
+          kLog.warn("Failed to list SMB shares: {}", error);
+          if (m_callbacks.onEnumerateFailed)
+            m_callbacks.onEnumerateFailed(std::move(error));
+        } else {
+          kLog.debug("Listed {} SMB shares", m_entries.size());
+          if (m_callbacks.onEnumerateCompletedStatus)
+            m_callbacks.onEnumerateCompletedStatus(m_entries.empty());
+        }
+        if (m_callbacks.onEntriesLoaded)
+          m_callbacks.onEntriesLoaded(chooseFirst);
+        if (m_callbacks.onAfterEntriesLoaded)
+          m_callbacks.onAfterEntriesLoaded();
+      };
+      if (m_callbacks.browseSmbServer)
+        m_callbacks.browseSmbServer(m_path.native(), m_enumerationCancellable, std::move(finish));
+      else
+        finish({}, "SMB browsing is unavailable");
       return;
     }
 
@@ -957,26 +995,85 @@ namespace filemanager {
           }
           g_list_free_full(infos, g_object_unref);
           if (infos == nullptr) {
-            self->m_loading = false;
-            self->m_entries = std::move(self->m_loadingEntries);
-            self->sortFileEntries(self->m_entries);
-            kLog.debug("Enumerated '{}' ({} entries)", self->m_path.string(), self->m_entries.size());
-            const bool chooseFirst = self->m_chooseFirstAfterLoad;
-            self->m_chooseFirstAfterLoad = false;
-            if (self->m_callbacks.onEnumerateCompletedStatus)
-              self->m_callbacks.onEnumerateCompletedStatus(self->m_entries.empty());
-            if (!self->m_search.active() && self->m_callbacks.onEntriesLoaded)
-              self->m_callbacks.onEntriesLoaded(chooseFirst);
             g_object_unref(activeEnumerator);
-            self->applyPendingMonitorChanges();
-            if (self->m_callbacks.onAfterEntriesLoaded)
-              self->m_callbacks.onAfterEntriesLoaded();
+            if (self->m_browsingTrash && self->m_path == "trash:/")
+              self->loadSmbWastebin(requestGeneration);
+            else
+              self->finishEnumeration();
             return;
           }
           self->fetchNext(activeEnumerator, requestGeneration);
           g_object_unref(activeEnumerator);
         },
         new FetchNextRequest{this, m_alive, G_FILE_ENUMERATOR(g_object_ref(enumerator)), generation}
+    );
+  }
+
+  void DirectorySession::finishEnumeration() {
+    m_loading = false;
+    m_entries = std::move(m_loadingEntries);
+    sortFileEntries(m_entries);
+    kLog.debug("Enumerated '{}' ({} entries)", m_path.string(), m_entries.size());
+    const bool chooseFirst = std::exchange(m_chooseFirstAfterLoad, false);
+    if (m_callbacks.onEnumerateCompletedStatus)
+      m_callbacks.onEnumerateCompletedStatus(m_entries.empty());
+    if (!m_search.active() && m_callbacks.onEntriesLoaded)
+      m_callbacks.onEntriesLoaded(chooseFirst);
+    applyPendingMonitorChanges();
+    if (m_callbacks.onAfterEntriesLoaded)
+      m_callbacks.onAfterEntriesLoaded();
+  }
+
+  void DirectorySession::loadSmbWastebin(std::uint64_t generation) {
+    using Entries = std::vector<wastebin_operations::SmbTrashEntry>;
+    struct Request {
+      DirectorySession* session;
+      std::weak_ptr<bool> alive;
+      std::uint64_t generation;
+    };
+    g_autoptr(GTask) task = g_task_new(
+        nullptr, m_enumerationCancellable,
+        +[](GObject*, GAsyncResult* result, gpointer data) {
+          const std::unique_ptr<Request> request(static_cast<Request*>(data));
+          std::unique_ptr<Entries> entries(static_cast<Entries*>(g_task_propagate_pointer(G_TASK(result), nullptr)));
+          const auto life = request->alive.lock();
+          auto* session = request->session;
+          if (!entries || !life || !*life || request->generation != session->m_enumerationGeneration)
+            return;
+          session->m_smbTrashRoots.clear();
+          for (const auto& item : *entries) {
+            if (const auto id = wastebin_operations::smbTrashItemId(g_file_info_get_name(item.info.get()));
+                !id.empty()) {
+              // GVfs includes the native mount path in its top-level Trash
+              // keys. The unique leaf identifies the same payload over NFS.
+              std::erase_if(session->m_loadingEntries, [&](const FileEntry& entry) {
+                if (wastebin_operations::smbTrashItemId(entry.absPath.filename().native()) != id)
+                  return false;
+                session->m_trashUris.erase(entry.absPath.native());
+                session->m_trashOriginalPaths.erase(entry.absPath.native());
+                return true;
+              });
+            }
+            g_autofree char* key = g_compute_checksum_for_string(G_CHECKSUM_SHA256, item.uri.c_str(), -1);
+            const auto path = session->m_path / (std::string("smb-wastebin-") + key);
+            auto entry = makeFileEntry(item.info.get(), path);
+            entry.name = std::filesystem::path(item.originalPath).filename().string();
+            session->m_trashUris[path.native()] = item.uri;
+            session->m_trashOriginalPaths[path.native()] = item.originalPath;
+            session->m_smbTrashRoots[path.filename().native()] = item.uri;
+            session->m_loadingEntries.push_back(std::move(entry));
+          }
+          session->finishEnumeration();
+        },
+        new Request{this, m_alive, generation}
+    );
+    g_task_run_in_thread(
+        task, +[](GTask* worker, gpointer, gpointer, GCancellable* cancellable) {
+          auto entries = wastebin_operations::listSmbTrashEntries(cancellable);
+          g_task_return_pointer(
+              worker, new Entries(std::move(entries)), +[](gpointer data) { delete static_cast<Entries*>(data); }
+          );
+        }
     );
   }
 
@@ -1136,35 +1233,45 @@ namespace filemanager {
       std::weak_ptr<bool> alive;
       std::uint64_t generation;
       std::filesystem::path path;
+      bool queriedLocalMount = false;
+
+      static void complete(GObject* source, GAsyncResult* result, gpointer data) {
+        std::unique_ptr<WritableRequest> request(static_cast<WritableRequest*>(data));
+        g_autoptr(GError) error = nullptr;
+        g_autoptr(GFileInfo) info = g_file_query_info_finish(G_FILE(source), result, &error);
+        const auto life = request->alive.lock();
+        auto* session = request->session;
+        if (g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)
+            || !life
+            || !*life
+            || session->m_directoryWritableGeneration != request->generation
+            || session->m_path != request->path)
+          return;
+
+        if (info != nullptr
+            && !g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE)
+            && !request->queriedLocalMount
+            && !smbGvfsMountRoot(request->path).empty()) {
+          // The SMB backend can omit access::can-write. Query the mounted
+          // filesystem through the local VFS for the effective access check.
+          request->queriedLocalMount = true;
+          g_autoptr(GFile) local = g_vfs_get_file_for_path(g_vfs_get_local(), request->path.c_str());
+          g_file_query_info_async(
+              local, G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE, G_FILE_QUERY_INFO_NONE, G_PRIORITY_DEFAULT,
+              session->m_directoryWritableCancellable, complete, request.release()
+          );
+          return;
+        }
+        session->m_directoryWritable =
+            info != nullptr && g_file_info_get_attribute_boolean(info, G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE);
+      }
     };
     m_directoryWritableCancellable = g_cancellable_new();
-    GFile* file = g_file_new_for_path(path.c_str());
+    g_autoptr(GFile) file = g_file_new_for_path(path.c_str());
     g_file_query_info_async(
         file, G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE, G_FILE_QUERY_INFO_NONE, G_PRIORITY_DEFAULT,
-        m_directoryWritableCancellable,
-        [](GObject* source, GAsyncResult* result, gpointer data) {
-          std::unique_ptr<WritableRequest> req(static_cast<WritableRequest*>(data));
-          GError* error = nullptr;
-          GFileInfo* info = g_file_query_info_finish(G_FILE(source), result, &error);
-          const bool cancelled = g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) != FALSE;
-          g_clear_error(&error);
-          const auto locked = req->alive.lock();
-          if (cancelled
-              || !locked
-              || !*locked
-              || req->session->m_directoryWritableGeneration != req->generation
-              || req->session->m_path != req->path) {
-            g_clear_object(&info);
-            return;
-          }
-          const bool writable =
-              info != nullptr && g_file_info_get_attribute_boolean(info, G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE) != FALSE;
-          g_clear_object(&info);
-          req->session->m_directoryWritable = writable;
-        },
-        new WritableRequest{this, alive, generation, path}
+        m_directoryWritableCancellable, WritableRequest::complete, new WritableRequest{this, alive, generation, path}
     );
-    g_object_unref(file);
   }
 
   bool DirectorySession::currentDirectoryWritable() const {
@@ -1176,6 +1283,19 @@ namespace filemanager {
   GFile* DirectorySession::browsingFile() const {
     if (!m_browsingTrash)
       return g_file_new_for_path(m_path.c_str());
+    const auto relative = m_path.lexically_relative("trash:/");
+    if (!relative.empty()) {
+      auto part = relative.begin();
+      if (const auto smb = m_smbTrashRoots.find(part->native()); smb != m_smbTrashRoots.end()) {
+        GFile* file = g_file_new_for_uri(smb->second.c_str());
+        while (++part != relative.end()) {
+          GFile* next = g_file_get_child(file, part->c_str());
+          g_object_unref(file);
+          file = next;
+        }
+        return file;
+      }
+    }
     GFile* file = g_file_new_for_uri("trash:///");
     for (const auto& part : m_path) {
       if (part == "trash:" || part == "/" || part == ".")

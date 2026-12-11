@@ -4,6 +4,7 @@
 #include "filemanager/file_operation_kind.h"
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -30,6 +31,15 @@ namespace filemanager::wastebin_operations {
     std::size_t skippedEntries = 0;
     std::optional<FallbackOffer> trashFallback;
   };
+
+  struct SmbTrashEntry {
+    std::string uri;
+    std::string originalPath;
+    std::shared_ptr<GFileInfo> info;
+  };
+
+  [[nodiscard]] std::vector<SmbTrashEntry> listSmbTrashEntries(GCancellable* cancellable);
+  [[nodiscard]] std::string smbTrashItemId(std::string_view leaf);
 
   Result execute(
       FileOperationKind kind, const std::vector<std::string>& sources, const std::string& destinationDirectory,

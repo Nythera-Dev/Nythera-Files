@@ -39,9 +39,6 @@ namespace filemanager {
   private:
     struct SizeJob;
     struct DialogState {
-      FileOperationManager::TrashFallbackOffer offer;
-      std::function<void(std::vector<std::string>)> onMoveToHome;
-      std::function<void(std::vector<std::string>)> onPermanentDelete;
       std::shared_ptr<SizeJob> job;
       Label* sizeLabel = nullptr;
       Label* freeSpaceLabel = nullptr;
@@ -56,7 +53,7 @@ namespace filemanager {
     };
 
     void buildFields(Flex& root, float width);
-    void startCalculation();
+    void startCalculation(const std::vector<std::string>& sources);
     void updateLabels();
     bool interceptResponse(int response);
 

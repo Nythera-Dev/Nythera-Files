@@ -31,6 +31,7 @@ namespace filemanager {
     bool network = false;
     bool mounted = true;
     bool personal = false;
+    std::string mountUri;
     std::shared_ptr<GVolume> volume;
     std::shared_ptr<GMount> mount;
     bool canMount = false;
@@ -56,6 +57,7 @@ namespace filemanager {
   );
 
   [[nodiscard]] std::string_view placeGroup(const Place& place);
+  [[nodiscard]] std::string_view placeSection(const Place& place);
   // Unknown resources are alphabetic; saved identities keep their relative order.
   void orderPlaces(std::vector<Place>& places, const std::vector<std::string>& order);
   [[nodiscard]] std::vector<std::string> reorderedPlaces(

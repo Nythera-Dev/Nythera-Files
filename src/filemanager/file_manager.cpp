@@ -468,7 +468,7 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
             }
             rebuildBreadcrumbs();
             if (m_locationInput != nullptr)
-              m_locationInput->setValue(active.session.path().string());
+              m_locationInput->setValue(filemanager::fileLocationText(active.session.path()));
             updateNavigationControls();
             updateStatusBar();
             updateWindowTitle();
@@ -544,7 +544,7 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
       .onActiveAfterNavigatePathSet =
           [this](filemanager::BrowserTab& active, const std::filesystem::path& path, bool) {
             if (m_locationInput != nullptr)
-              m_locationInput->setValue(path.string());
+              m_locationInput->setValue(filemanager::fileLocationText(path));
             applyActiveView();
             rebuildBreadcrumbs();
             updateNavigationControls();
@@ -572,7 +572,7 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
             setStatus("Loading…");
             rebuildBreadcrumbs();
             if (m_locationInput != nullptr)
-              m_locationInput->setValue(path.string());
+              m_locationInput->setValue(filemanager::fileLocationText(path));
             if (m_surface)
               m_surface->requestLayout();
           },
@@ -744,6 +744,24 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
               return std::vector<filemanager::RecentActivityItem>{};
             (void)m_recentActivity.load();
             return m_recentActivity.recentItems();
+          },
+      .browseSmbServer =
+          [this](std::string uri, GCancellable* cancellable, auto complete) {
+            m_shareOpener.browseSmbServer(
+                std::move(uri), cancellable, [complete = std::move(complete)](auto shares, std::string error) {
+                  std::vector<FileEntry> entries;
+                  entries.reserve(shares.size());
+                  for (auto& share : shares) {
+                    FileEntry entry;
+                    entry.name = std::move(share.label);
+                    entry.absPath = std::move(share.uri);
+                    entry.isDir = true;
+                    entry.type = "inode/directory";
+                    entries.push_back(std::move(entry));
+                  }
+                  complete(std::move(entries), std::move(error));
+                }
+            );
           },
   };
 }
@@ -2099,7 +2117,7 @@ void FileManager::confirmTrashSelection() {
   if (session.browsingTrash())
     return;
   if (!tab.capabilities().canMutate || !tab.capabilities().canTrash) {
-    setStatus("This action is unavailable in Administrator Mode");
+    setStatus(tab.mutationUnavailableMessage());
     return;
   }
   auto targets = selectedOperationPaths();
@@ -2213,16 +2231,63 @@ void FileManager::handleLocationInputAction(int id) {
   }
 }
 
+void FileManager::submitLocationInput(std::string value) {
+  if (!filemanager::isSmbLocationInput(value)) {
+    navigate(filemanager::expandHomePath(value, g_get_home_dir()));
+    setLocationEditMode(false);
+    return;
+  }
+
+  setLocationEditMode(false);
+  if (activeTab().hasActiveAdminSession()) {
+    setStatus("Network browsing is unavailable in Administrator Mode");
+    return;
+  }
+
+  value.replace(0, 3, "smb");
+  openNetworkDestination({
+      .protocol = net::discovery::FilesystemProtocol::Smb,
+      .label = "SMB location",
+      .uri = std::move(value),
+      .mountedPath = {},
+  });
+}
+
 void FileManager::confirmPermanentDelete() {
   const auto& tab = activeTab();
   const auto& session = tab.session;
   if (!tab.capabilities().canMutate) {
-    setStatus("This action is unavailable in Administrator Mode");
+    setStatus(tab.mutationUnavailableMessage());
     return;
   }
   auto targets = selectedOperationPaths();
   if (targets.empty())
     return;
+  if (session.browsingTrash()) {
+    std::vector<std::string> uris;
+    for (const auto& path : targets) {
+      const auto item = session.trashUris().find(path);
+      if (item == session.trashUris().end()) {
+        setStatus("A selected Wastebin item is no longer available; refresh the view");
+        return;
+      }
+      if (!item->second.starts_with("smb://"))
+        return;
+      uris.push_back(item->second);
+    }
+    const auto prompt = filemanager::permanentDeletePrompt(targets, targets.size());
+    showDialog(
+        "Permanently delete?", prompt,
+        {{"Cancel", 0, filemanager::DialogChoiceStyle::Cancel},
+         {"Delete", 1, filemanager::DialogChoiceStyle::Destructive}},
+        [this, uris = std::move(uris)](int response) mutable {
+          if (response == 1 && m_windowOpen)
+            m_operations.removeWastebinItems(std::move(uris));
+        },
+        nullptr, filemanager::DialogStyle::Warning
+    );
+    return;
+  }
   const auto prompt = filemanager::permanentDeletePrompt(targets, targets.size());
   showDialog(
       "Permanently delete?", prompt,
@@ -2346,7 +2411,7 @@ void FileManager::createNewItem(int id) {
     return;
   }
   if (!caps.canCreate) {
-    setStatus("This action is unavailable in Administrator Mode");
+    setStatus(tab.mutationUnavailableMessage());
     return;
   }
   if (session.browsingTrash() || !currentDirectoryWritable()) {
@@ -3054,6 +3119,15 @@ void FileManager::activatePath(const std::filesystem::path& path) {
   if (found == session.entries().end())
     return;
   const auto& entry = *found;
+  if (session.browsingSmbServer()) {
+    openNetworkDestination({
+        .protocol = net::discovery::FilesystemProtocol::Smb,
+        .label = entry.name,
+        .uri = entry.absPath.native(),
+        .mountedPath = {},
+    });
+    return;
+  }
   if (session.browsingArchive()) {
     if (entry.isDir)
       navigateLocation({session.path(), entry.absPath.native()});
@@ -3769,7 +3843,7 @@ bool FileManager::enterAdministratorMode(
           if (completedTabId == m_tabs.activeTabId()) {
             rebuildBreadcrumbs();
             if (m_locationInput != nullptr)
-              m_locationInput->setValue(currentTab->session.path().string());
+              m_locationInput->setValue(filemanager::fileLocationText(currentTab->session.path()));
             updateNavigationControls();
             updateWindowTitle();
             updateAdminHeaderUi();
@@ -3839,7 +3913,7 @@ void FileManager::finishAdministratorMode(
       m_grid->notifyDataChanged();
     rebuildBreadcrumbs();
     if (m_locationInput != nullptr)
-      m_locationInput->setValue(tab->session.path().string());
+      m_locationInput->setValue(filemanager::fileLocationText(tab->session.path()));
     updateNavigationControls();
     updateWindowTitle();
     updateAdminHeaderUi();
@@ -4136,14 +4210,14 @@ void FileManager::setLocationEditMode(bool editing, bool preserveOutsideClickFoc
     m_locationInput->setVisible(showPath);
     m_locationInput->setParticipatesInLayout(showPath);
     if (!editing)
-      m_locationInput->setValue(activeSession().path().string());
+      m_locationInput->setValue(filemanager::fileLocationText(activeSession().path()));
   }
   if (m_breadcrumbBar != nullptr) {
     m_breadcrumbBar->setVisible(!showPath);
     m_breadcrumbBar->setParticipatesInLayout(!showPath);
   }
   if (editing && m_locationInput != nullptr) {
-    m_locationInput->setValue(activeSession().path().string());
+    m_locationInput->setValue(filemanager::fileLocationText(activeSession().path()));
     m_dispatcher.setFocus(m_locationInput->inputArea());
     m_locationInput->selectAll();
   } else if (
@@ -4397,7 +4471,7 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     filemanager::chrome::styleLocationBar(*locationBar);
     auto location = std::make_unique<Input>();
     m_locationInput = location.get();
-    m_locationInput->setValue(activeSession().path().string());
+    m_locationInput->setValue(filemanager::fileLocationText(activeSession().path()));
     m_locationInput->setPlaceholder("Enter a folder path");
     m_locationInput->setFlexGrow(1.0F);
     // This standalone file-manager process does not share the shell's global Input clipboard.
@@ -4409,10 +4483,7 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     m_locationInput->setVisible(fullPath);
     m_locationInput->setParticipatesInLayout(fullPath);
     m_locationInput->setOnFocusGain([this] { m_editingLocation = true; });
-    m_locationInput->setOnSubmit([this](const std::string& value) {
-      navigate(filemanager::expandHomePath(value, g_get_home_dir()));
-      setLocationEditMode(false);
-    });
+    m_locationInput->setOnSubmit([this](const std::string& value) { submitLocationInput(value); });
     m_locationInput->setOnFocusLoss([this] { deferCancelLocationEdit(); });
     locationBar->addChild(std::move(location));
     auto crumb = std::make_unique<Flex>();
@@ -5302,10 +5373,8 @@ void FileManager::handleWindowKeyEvent(const KeyboardEvent& event) {
       if (!event.repeat)
         m_locationInput->selectAll();
     } else if (mods == 0U && KeySymbol::isEnter(event.sym)) {
-      if (!event.repeat) {
-        navigate(filemanager::expandHomePath(m_locationInput->value(), g_get_home_dir()));
-        setLocationEditMode(false);
-      }
+      if (!event.repeat)
+        submitLocationInput(m_locationInput->value());
     } else if (chord == KeyChord{XKB_KEY_v, KeyMod::Ctrl} || (mods == KeyMod::Shift && event.sym == XKB_KEY_Insert)) {
       if (!event.repeat)
         pasteLocationFromClipboard();
@@ -5622,7 +5691,7 @@ void FileManager::activatePointerMiddleItem(std::size_t index) {
   if (m_renamePath || m_places.hasActiveDeviceOperations())
     return;
   const auto& entry = entries[index];
-  if (!entry.isDir || session.browsingTrash())
+  if (!entry.isDir || session.browsingTrash() || session.browsingSmbServer())
     return;
   openFolderWithMiddleClick(
       session.browsingArchive() ? filemanager::BrowserLocation(session.path(), entry.absPath.native())
@@ -5751,6 +5820,10 @@ void FileManager::handleNetworkDeviceActivated(const std::string& deviceId) {
 }
 
 void FileManager::openNetworkDestination(const net::discovery::FilesystemDestination& dest) {
+  if (!filemanager::smbServerHost(dest.uri).empty()) {
+    navigate(dest.uri);
+    return;
+  }
   setStatus("Opening " + (dest.label.empty() ? dest.uri : dest.label) + "…");
   m_shareOpener.openDestination(
       dest, m_places.discoverPlaces(),

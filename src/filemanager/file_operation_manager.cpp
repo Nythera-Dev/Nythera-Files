@@ -732,6 +732,9 @@ std::uint64_t FileOperationManager::emptyWastebin(bool confirmed) {
     return 0;
   return start(Kind::EmptyWastebin, {}, {});
 }
+std::uint64_t FileOperationManager::removeWastebinItems(std::vector<std::string> trashUris) {
+  return trashUris.empty() ? 0 : start(Kind::EmptyWastebin, std::move(trashUris), {});
+}
 std::uint64_t FileOperationManager::autoCleanupWastebin(AutoCleanupOptions options) {
   if (hasActiveWastebinAutoCleanup())
     return 0;

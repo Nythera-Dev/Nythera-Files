@@ -64,6 +64,7 @@ namespace filemanager {
     void shutdown();
 
     [[nodiscard]] TabCapabilities capabilities() const noexcept;
+    [[nodiscard]] const char* mutationUnavailableMessage() const noexcept;
     [[nodiscard]] bool hasActiveAdminSession() const noexcept { return adminSession.isActive(); }
     [[nodiscard]] AdminSessionState adminSessionState() const noexcept { return adminSession.state(); }
     void leaveAdministratorMode(bool modeDisabled = false);
@@ -88,7 +89,9 @@ namespace filemanager {
     );
     void setSelectionWithAnchor(std::unordered_set<std::string> paths, std::optional<std::filesystem::path> primary);
     void applyPatternSelection();
-    [[nodiscard]] bool canSelectByPattern() const { return !session.browsingArchive() && !session.browsingNetwork(); }
+    [[nodiscard]] bool canSelectByPattern() const {
+      return !session.browsingArchive() && !session.browsingNetwork() && !session.browsingSmbServer();
+    }
     PatternSelection patternSelection;
 
     void toggleSelection(const std::filesystem::path& path);
@@ -132,7 +135,11 @@ namespace filemanager {
     }
 
     [[nodiscard]] std::filesystem::path viewDirectory() const {
-      if (session.browsingArchive() || session.browsingRecent() || session.browsingTrash() || session.browsingNetwork())
+      if (session.browsingArchive()
+          || session.browsingRecent()
+          || session.browsingTrash()
+          || session.browsingNetwork()
+          || session.browsingSmbServer())
         return {};
       return session.path();
     }

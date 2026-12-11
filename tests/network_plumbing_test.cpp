@@ -1,5 +1,7 @@
+#include "filemanager/directory_session.h"
 #include "filemanager/file_breadcrumbs.h"
 #include "filemanager/files_runtime_state.h"
+#include "filemanager/mount_prompt_helper.h"
 #include "filemanager/network/network_device_presentation.h"
 #include "filemanager/network/network_discovery_controller.h"
 #include "filemanager/network/network_mount_matching.h"
@@ -29,6 +31,78 @@ int main() {
   const nythera::test::ScopedTestEnv env({.prefix = "files-net-plumbing", .setXdgDirs = true});
   const nythera::test::ScopedEnvVar vfs("GIO_USE_VFS", "local");
   const nythera::test::ScopedEnvVar dbus("DBUS_SESSION_BUS_ADDRESS", "");
+
+  {
+    std::function<void(std::optional<std::string>)> answer;
+    std::string question;
+    bool masked = false;
+    auto operation = createMountPromptOperation({
+        .onTextPrompt = [&](const std::string&, std::string message, bool password, auto callback) {
+          question = std::move(message);
+          masked = password;
+          answer = std::move(callback);
+        },
+    });
+    std::vector<GMountOperationResult> replies;
+    g_signal_connect(
+        operation.get(), "reply", G_CALLBACK(+[](GMountOperation*, GMountOperationResult result, void* data) {
+          static_cast<std::vector<GMountOperationResult>*>(data)->push_back(result);
+        }),
+        &replies
+    );
+    g_signal_emit_by_name(
+        operation.get(), "ask-password", "Authentication Required", "kangy", "WORKGROUP",
+        G_ASK_PASSWORD_NEED_USERNAME | G_ASK_PASSWORD_NEED_DOMAIN | G_ASK_PASSWORD_NEED_PASSWORD
+    );
+    while (g_main_context_iteration(nullptr, FALSE)) {
+    }
+    TEST_CHECK(replies.empty() && question.starts_with("Username"));
+    auto submit = [&](std::optional<std::string> value) {
+      auto response = std::exchange(answer, {});
+      response(std::move(value));
+    };
+    submit(std::string{});
+    TEST_CHECK(replies.empty() && question.starts_with("Domain"));
+    submit(std::string{});
+    TEST_CHECK(replies.empty() && masked && question == "Password");
+    submit("fixture-password");
+    while (g_main_context_iteration(nullptr, FALSE)) {
+    }
+    TEST_CHECK(replies == std::vector{G_MOUNT_OPERATION_HANDLED});
+    TEST_CHECK(std::string_view(g_mount_operation_get_username(operation.get())) == "kangy");
+    TEST_CHECK(std::string_view(g_mount_operation_get_domain(operation.get())) == "WORKGROUP");
+    TEST_CHECK(std::string_view(g_mount_operation_get_password(operation.get())) == "fixture-password");
+  }
+
+  {
+    const std::string serverUri = "smb://nas.local/";
+    const std::string shareUri = "smb://nas.local/Broly";
+    TEST_CHECK(smbServerHost(serverUri) == "nas.local");
+    TEST_CHECK(smbServerHost("smb://kangy@[fd9a::20]:4445") == "fd9a::20");
+    TEST_CHECK(smbServerHost(shareUri).empty());
+    TEST_CHECK(smbServerHost("smb://").empty());
+    DirectorySession session(
+        env.root(),
+        {
+            .browseSmbServer = [&](const std::string& uri, GCancellable* cancellable, const auto& complete) {
+              TEST_CHECK(uri == serverUri && !g_cancellable_is_cancelled(cancellable));
+              FileEntry share;
+              share.name = "Broly";
+              share.absPath = shareUri;
+              share.isDir = true;
+              complete({share}, {});
+            },
+        }
+    );
+    session.navigate(serverUri);
+    TEST_CHECK(session.browsingSmbServer() && !session.browsingNetwork());
+    TEST_CHECK(session.path().native() == serverUri && !session.canSearch());
+    TEST_CHECK(normalizeTabPath(session.path()).native() == serverUri);
+    TEST_CHECK(tabDisplayLabel(session.path(), env.root()) == "nas.local");
+    TEST_CHECK(session.entries().size() == 1 && session.entries().front().absPath.native() == shareUri);
+    TEST_CHECK(session.backHistory().back().path == env.root());
+    TEST_CHECK(fileBreadcrumbs(session.path()).front().label == "nas.local");
+  }
 
   {
     const auto path = env.root() / "network-zoom.toml";

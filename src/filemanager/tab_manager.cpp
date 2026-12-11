@@ -1081,6 +1081,7 @@ namespace filemanager {
             },
         .archivePassword = m_callbacks.archivePassword,
         .recentItems = m_callbacks.recentItems,
+        .browseSmbServer = m_callbacks.browseSmbServer,
     };
   }
 
