@@ -152,6 +152,10 @@ namespace filemanager {
           OptionalDependency::Pandoc, "Pandoc", "Search text in additional document formats such as DOCX and EPUB.",
           "pandoc"
       );
+      optionalRow(OptionalDependency::Nmap, "Nmap", "General local network host discovery.", "nmap");
+      optionalRow(
+          OptionalDependency::Avahi, "Avahi", "Discover advertised local network services and device metadata.", "avahi"
+      );
       addPreferenceRow(
           dependencies, ctx,
           {

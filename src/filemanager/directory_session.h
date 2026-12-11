@@ -113,6 +113,7 @@ namespace filemanager {
     [[nodiscard]] std::function<std::optional<std::string>(bool, GCancellable*)> archivePassword() const;
     void navigateTrash();
     void navigateRecent();
+    void navigateNetwork();
     void enumerate(const std::filesystem::path& path, bool refreshSearch = true);
     void refreshPreservingSelection(bool refreshSearch = true);
     void reloadArchive();
@@ -159,7 +160,11 @@ namespace filemanager {
     void setSearchFiltersExpanded(bool expanded) { m_searchFiltersExpanded = expanded; }
     void closeSearch();
     [[nodiscard]] bool canSearch() const {
-      return !browsingArchive() && !m_browsingTrash && !m_browsingRecent && !isPrivilegedBackendActive();
+      return !browsingArchive()
+          && !m_browsingTrash
+          && !m_browsingRecent
+          && !m_browsingNetwork
+          && !isPrivilegedBackendActive();
     }
     [[nodiscard]] bool searchOpen() const noexcept { return m_searchOpen; }
     void openSearch() noexcept { m_searchOpen = true; }
@@ -183,6 +188,7 @@ namespace filemanager {
     [[nodiscard]] const std::filesystem::path& path() const noexcept { return m_path; }
     [[nodiscard]] bool browsingTrash() const noexcept { return m_browsingTrash; }
     [[nodiscard]] bool browsingRecent() const noexcept { return m_browsingRecent; }
+    [[nodiscard]] bool browsingNetwork() const noexcept { return m_browsingNetwork; }
     [[nodiscard]] const std::vector<FileEntry>& entries() const noexcept {
       return m_search.active() ? m_search.entries() : m_entries;
     }
@@ -250,6 +256,7 @@ namespace filemanager {
     std::filesystem::path m_path;
     bool m_browsingTrash = false;
     bool m_browsingRecent = false;
+    bool m_browsingNetwork = false;
     std::unordered_map<std::string, std::string> m_trashUris;
     std::unordered_map<std::string, std::string> m_trashOriginalPaths;
     std::vector<BrowserLocation> m_backHistory;

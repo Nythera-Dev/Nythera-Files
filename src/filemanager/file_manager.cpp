@@ -549,6 +549,8 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
             updateWindowTitle();
             m_tabBar.markDirty();
             recordLocationVisit(active);
+            if (active.session.browsingNetwork())
+              (void)m_networkDiscovery.refresh();
             if (m_settings.addressBarMode() == filemanager::AddressBarMode::FullPath && !m_editingLocation) {
               if (m_locationInput != nullptr) {
                 m_locationInput->setVisible(true);
@@ -637,8 +639,10 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
             const bool wasColumnMode = tab.viewState.columnMode;
             const bool keepColumn = m_preserveColumnModeTabId == tab.id;
             const auto viewDir = tab.viewDirectory();
-            const bool isDirectory =
-                !viewDir.empty() && !filemanager::isTrashTabPath(viewDir) && !filemanager::isRecentTabPath(viewDir);
+            const bool isDirectory = !viewDir.empty()
+                && !filemanager::isTrashTabPath(viewDir)
+                && !filemanager::isRecentTabPath(viewDir)
+                && !filemanager::isNetworkTabPath(viewDir);
             tab.viewState = directoryViewForPath(viewDir);
             if (isDirectory && (keepColumn || (wasColumnMode && !hasSavedDirectoryViewMode(viewDir))))
               tab.viewState.setMode(filemanager::BrowseViewMode::Column);
@@ -1079,6 +1083,11 @@ FileManager::FileManager(StartupOptions options)
                                 ) { moveTabToActiveSplit(sourceTabId, dir); },
               .closeSplitPane = [this] { closeSplitPane(activeTab().id); },
               .focusNextPane = [this] { focusNextSplitPane(); },
+              .refreshNetwork =
+                  [this] {
+                    if (m_networkDiscovery.refresh())
+                      setStatus("Scanning local network…");
+                  },
           }
       ),
       m_tabBar(
@@ -1163,6 +1172,17 @@ FileManager::FileManager(StartupOptions options)
   m_operations.setAdminConflictResolver(
       m_modalDialog.makeConflictResolver(filemanager::ConflictPathAccess::ExecutorOnly)
   );
+  m_networkDiscovery.setPlacesProvider([this] { return m_places.discoverPlaces(); });
+  m_networkDiscovery.setOnSnapshotChanged([this](const net::discovery::NetworkDiscoverySnapshot& snap) {
+    if (m_windowOpen && activeSession().browsingNetwork()) {
+      setStatus(
+          snap.scanning ? "Scanning local network…"
+                        : "Discovered " + std::to_string(snap.devices.size()) + " network device(s)"
+      );
+      if (m_surface)
+        m_surface->requestRedraw();
+    }
+  });
   m_operations.setWastebinLockPath(m_runtimeState.wastebinLockPath());
   installInputHooks();
 }
@@ -1552,6 +1572,8 @@ FileManager::~FileManager() {
   m_columnMetadata.reset();
   *m_alive = false;
   m_wastebinMaintenance.shutdown();
+  m_networkDiscovery.shutdown();
+  m_shareOpener.shutdown();
   uninstallInputHooks();
   m_operations.shutdown();
   m_checksumDialog.dismiss();
@@ -1703,6 +1725,7 @@ int FileManager::run() {
   m_surface->setCloseRequestCallback([this] { return handleWindowCloseRequest(); });
   m_surface->setHazeProfile("files-main");
   m_surface->setClosedCallback([this] {
+    m_networkDiscovery.cancel();
     saveWindowSessionState();
     m_instanceRetryTimer.stop();
     m_instanceCoordinator.stop();
@@ -1824,6 +1847,21 @@ int FileManager::run() {
   if (!m_surface->initialize(output, config))
     throw std::runtime_error("could not create xdg_toplevel");
   m_dispatcher.setTextInputContext(m_surface->wlSurface(), &m_textInputService);
+
+  struct InitialScanRequest {
+    FileManager* self;
+    std::weak_ptr<bool> alive;
+  };
+  g_idle_add_full(
+      G_PRIORITY_DEFAULT_IDLE,
+      +[](gpointer data) -> gboolean {
+        std::unique_ptr<InitialScanRequest> req(static_cast<InitialScanRequest*>(data));
+        if (const auto locked = req->alive.lock(); locked && *locked && req->self->m_windowOpen)
+          (void)req->self->m_networkDiscovery.startInitialScan();
+        return G_SOURCE_REMOVE;
+      },
+      new InitialScanRequest{this, m_alive}, nullptr
+  );
 
   m_thumbnailPendingSub = m_pickerThumbnails.subscribePendingUpload([this] {
     if (m_surface)
@@ -2232,6 +2270,7 @@ void FileManager::createNewItem(int id) {
     if (session.browsingTrash()
         || session.browsingArchive()
         || session.browsingRecent()
+        || session.browsingNetwork()
         || !currentDirectoryWritable()) {
       setStatus("This directory does not support file creation");
       return;
@@ -2652,7 +2691,10 @@ void FileManager::syncRelativeTimeRefreshTimer() {
 }
 
 filemanager::TabViewState FileManager::directoryViewForPath(const std::filesystem::path& path) const {
-  if (path.empty() || filemanager::isTrashTabPath(path) || filemanager::isRecentTabPath(path))
+  if (path.empty()
+      || filemanager::isTrashTabPath(path)
+      || filemanager::isRecentTabPath(path)
+      || filemanager::isNetworkTabPath(path))
     return m_settings.loadDirectoryView();
   std::error_code error;
   const auto absolute = std::filesystem::absolute(path, error);
@@ -2664,7 +2706,10 @@ filemanager::TabViewState FileManager::directoryViewForPath(const std::filesyste
 }
 
 bool FileManager::hasSavedDirectoryViewMode(const std::filesystem::path& path) const {
-  if (path.empty() || filemanager::isTrashTabPath(path) || filemanager::isRecentTabPath(path))
+  if (path.empty()
+      || filemanager::isTrashTabPath(path)
+      || filemanager::isRecentTabPath(path)
+      || filemanager::isNetworkTabPath(path))
     return false;
   std::error_code error;
   const auto absolute = std::filesystem::absolute(path, error);

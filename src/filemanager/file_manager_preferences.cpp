@@ -244,6 +244,7 @@ void FileManager::recordLocationVisit(filemanager::BrowserTab& tab) {
   if (!m_surface
       || session.browsingTrash()
       || session.browsingRecent()
+      || session.browsingNetwork()
       || session.browsingArchive()
       || tab.administratorBrowsing
       || tab.hasActiveAdminSession()

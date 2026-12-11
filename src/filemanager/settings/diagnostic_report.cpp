@@ -53,7 +53,7 @@ namespace filemanager {
     );
 
     constexpr std::array<std::string_view, static_cast<std::size_t>(OptionalDependency::Count)> names{
-        "7-Zip", "ffmpegthumbnailer", "fzf", "ripgrep", "ripgrep-all", "Pandoc",
+        "7-Zip", "ffmpegthumbnailer", "fzf", "ripgrep", "ripgrep-all", "Pandoc", "nmap", "avahi",
     };
     const auto dependencies = findOptionalDependencies();
     for (std::size_t i = 0; i < names.size(); ++i)

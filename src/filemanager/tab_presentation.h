@@ -166,6 +166,26 @@ namespace filemanager {
     [[nodiscard]] static constexpr TabCapabilities forAdministratorReadOnly() noexcept {
       return forAdministrator(false);
     }
+
+    [[nodiscard]] static constexpr TabCapabilities forNetwork() noexcept {
+      return TabCapabilities{
+          .canCreate = false,
+          .canCreateBasic = false,
+          .canRename = false,
+          .canMutate = false,
+          .canTrash = false,
+          .canLaunchApps = false,
+          .canRunExternalTools = false,
+          .canGenerateThumbnails = false,
+          .canChecksum = false,
+          .canPinToPlaces = false,
+          .canUndo = false,
+          .canDragSource = false,
+          .canAcceptDrop = false,
+          .canOpenProperties = false,
+          .canCopyItems = false,
+      };
+    }
   };
 
   [[nodiscard]] inline bool isTrashTabPath(const std::filesystem::path& path) {
@@ -175,6 +195,8 @@ namespace filemanager {
   [[nodiscard]] inline std::filesystem::path normalizeTabPath(const std::filesystem::path& path) {
     if (isRecentTabPath(path))
       return "recent:/";
+    if (isNetworkTabPath(path))
+      return "network:/";
     if (path.empty() || isTrashTabPath(path))
       return path == "trash:" ? std::filesystem::path("trash:/") : path.lexically_normal();
     auto normalized = path.lexically_normal();
@@ -189,6 +211,8 @@ namespace filemanager {
       return "Wastebin";
     if (isRecentTabPath(path))
       return "Recent";
+    if (isNetworkTabPath(path))
+      return "Network";
     const auto normalized = normalizeTabPath(path);
     const auto normalizedHome = normalizeTabPath(homePath);
     if (!normalizedHome.empty() && normalized == normalizedHome)
@@ -214,6 +238,8 @@ namespace filemanager {
       return "Wastebin";
     if (isRecentTabPath(path))
       return "Recent";
+    if (isNetworkTabPath(path))
+      return "Network";
     return sanitizeFilenameForDisplay(normalizeTabPath(path).string());
   }
 
@@ -223,6 +249,8 @@ namespace filemanager {
       return {"user-trash", "user-trash-symbolic"};
     if (isRecentTabPath(path))
       return {"document-open-recent"};
+    if (isNetworkTabPath(path))
+      return {"network-workgroup", "network-workgroup-symbolic", "folder-remote"};
     const auto normalized = normalizeTabPath(path);
     const auto normalizedHome = normalizeTabPath(homePath);
     if (!normalizedHome.empty() && normalized == normalizedHome)

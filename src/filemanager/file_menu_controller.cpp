@@ -2336,7 +2336,10 @@ namespace filemanager {
     if (entry.id == menu_id::kRefresh) {
       if (session.browsingArchive())
         session.reloadArchive();
-      else if (m_callbacks.enumerate)
+      else if (session.browsingNetwork()) {
+        if (m_callbacks.refreshNetwork)
+          m_callbacks.refreshNetwork();
+      } else if (m_callbacks.enumerate)
         m_callbacks.enumerate(session.path());
       return true;
     }

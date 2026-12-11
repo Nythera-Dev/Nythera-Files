@@ -6,6 +6,7 @@
 #include "filemanager/file_view_menu.h"
 #include "filemanager/files_window_chrome.h"
 #include "filemanager/menu_ids.h"
+#include "filemanager/mount_prompt_helper.h"
 #include "filemanager/place_metadata.h"
 #include "filemanager/runtime_file_lock.h"
 #include "render/scene/input_dispatcher.h"
@@ -82,10 +83,8 @@ namespace filemanager {
 
   void PlacesSidebarController::shutdown() {
     *m_alive = false;
-    for (const auto& prompt : m_mountPrompts) {
-      g_signal_handlers_disconnect_by_data(prompt.get(), this);
+    for (const auto& prompt : m_mountPrompts)
       g_mount_operation_reply(prompt.get(), G_MOUNT_OPERATION_ABORTED);
-    }
     m_mountPrompts.clear();
     m_placesAlive.reset();
     cancelCapacityQueries();
@@ -441,53 +440,6 @@ namespace filemanager {
       m_callbacks.onShowMenu(std::move(entries), x, y);
   }
 
-  void PlacesSidebarController::mountPassword(
-      GMountOperation* operation, GAskPasswordFlags flags, std::string user, std::string domain, unsigned step
-  ) {
-    auto prompt = std::shared_ptr<GMountOperation>(G_MOUNT_OPERATION(g_object_ref(operation)), g_object_unref);
-    if (step == 0 && (flags & G_ASK_PASSWORD_NEED_USERNAME)) {
-      m_callbacks.onTextPrompt(
-          "Mount authentication", "Username (leave blank to use " + user + ")", false,
-          [this, prompt, flags, user, domain](auto value) {
-            if (!value) {
-              g_mount_operation_reply(prompt.get(), G_MOUNT_OPERATION_ABORTED);
-              return;
-            }
-            mountPassword(prompt.get(), flags, value->empty() ? user : *value, domain, 1);
-          }
-      );
-      return;
-    }
-    if (step <= 1 && (flags & G_ASK_PASSWORD_NEED_DOMAIN)) {
-      m_callbacks.onTextPrompt(
-          "Mount authentication", "Domain (leave blank to use " + domain + ")", false,
-          [this, prompt, flags, user, domain](auto value) {
-            if (!value) {
-              g_mount_operation_reply(prompt.get(), G_MOUNT_OPERATION_ABORTED);
-              return;
-            }
-            mountPassword(prompt.get(), flags, user, value->empty() ? domain : *value, 2);
-          }
-      );
-      return;
-    }
-    g_mount_operation_set_username(operation, user.c_str());
-    g_mount_operation_set_domain(operation, domain.c_str());
-    g_mount_operation_set_password_save(operation, G_PASSWORD_SAVE_NEVER);
-    if (flags & G_ASK_PASSWORD_NEED_PASSWORD) {
-      m_callbacks.onTextPrompt("Mount authentication", "Password", true, [prompt](auto value) {
-        if (!value) {
-          g_mount_operation_reply(prompt.get(), G_MOUNT_OPERATION_ABORTED);
-          return;
-        }
-        g_mount_operation_set_password(prompt.get(), value->c_str());
-        std::fill(value->begin(), value->end(), '\0');
-        g_mount_operation_reply(prompt.get(), G_MOUNT_OPERATION_HANDLED);
-      });
-    } else
-      g_mount_operation_reply(operation, G_MOUNT_OPERATION_HANDLED);
-  }
-
   void PlacesSidebarController::operatePlace(const Place& place, PlaceOperation operation) {
     if (m_operations.replaying()) {
       if (m_callbacks.onStatus)
@@ -525,57 +477,23 @@ namespace filemanager {
       m_deviceWastebinLocks[place.identity] = std::move(wastebinLock);
     if (m_callbacks.onStatus)
       m_callbacks.onStatus("Working on " + place.label + "…");
-    GMountOperation* prompt = g_mount_operation_new();
-    m_mountPrompts.emplace_back(G_MOUNT_OPERATION(g_object_ref(prompt)), g_object_unref);
-    g_signal_connect(
-        prompt, "ask-password",
-        G_CALLBACK((+[](GMountOperation* op, const char*, const char* user, const char* domain, GAskPasswordFlags flags,
-                        gpointer data) {
-          static_cast<PlacesSidebarController*>(data)->mountPassword(
-              op, flags, user ? user : "", domain ? domain : "", 0
-          );
-        })),
-        this
+    auto prompt = createMountPromptOperation(
+        MountPromptCallbacks{
+            .onTextPrompt = m_callbacks.onTextPrompt,
+            .onShowDialog = m_callbacks.onShowDialog,
+        }
     );
-    g_signal_connect(
-        prompt, "ask-question",
-        G_CALLBACK((+[](GMountOperation* op, const char* message, const char* const* choices, gpointer data) {
-          auto* self = static_cast<PlacesSidebarController*>(data);
-          auto retained = std::shared_ptr<GMountOperation>(G_MOUNT_OPERATION(g_object_ref(op)), g_object_unref);
-          std::vector<std::pair<std::string, int>> actions;
-          for (int i = 0; choices && choices[i]; ++i)
-            actions.emplace_back(choices[i], i);
-          self->m_callbacks.onShowDialog(
-              "Device operation", message ? message : "Choose an action", std::move(actions), [retained](int choice) {
-                if (choice < 0)
-                  g_mount_operation_reply(retained.get(), G_MOUNT_OPERATION_ABORTED);
-                else {
-                  g_mount_operation_set_choice(retained.get(), choice);
-                  g_mount_operation_reply(retained.get(), G_MOUNT_OPERATION_HANDLED);
-                }
-              }
-          );
-        })),
-        this
-    );
-    // Busy-device requests never offer to force removal or terminate processes.
-    g_signal_connect(
-        prompt, "show-processes",
-        G_CALLBACK((+[](GMountOperation* op, const char*, GArray*, const char* const*, gpointer) {
-          g_object_set_data(G_OBJECT(op), "nythera-busy", GINT_TO_POINTER(1));
-          g_mount_operation_reply(op, G_MOUNT_OPERATION_ABORTED);
-        })),
-        nullptr
-    );
+    m_mountPrompts.push_back(prompt);
     std::weak_ptr<bool> alive = m_alive;
     m_model->operateDevice(
-        place, operation, prompt, nullptr, [this, alive, prompt, identity = place.identity](std::string error) {
+        place, operation, prompt.get(), nullptr,
+        [this, alive, rawPrompt = prompt.get(), identity = place.identity](std::string error) {
           const auto locked = alive.lock();
           if (!locked || !*locked)
             return;
-          if (g_object_get_data(G_OBJECT(prompt), "nythera-busy"))
+          if (g_object_get_data(G_OBJECT(rawPrompt), "nythera-busy"))
             error = "This device is busy; close files and wait for other applications before trying again";
-          std::erase_if(m_mountPrompts, [prompt](const auto& retained) { return retained.get() == prompt; });
+          std::erase_if(m_mountPrompts, [rawPrompt](const auto& retained) { return retained.get() == rawPrompt; });
           m_deviceOperations.erase(identity);
           m_deviceWastebinLocks.erase(identity);
           if (m_callbacks.onStatus)
@@ -583,7 +501,6 @@ namespace filemanager {
           markDirty(true);
         }
     );
-    g_object_unref(prompt);
   }
 
   std::unique_ptr<Flex> PlacesSidebarController::buildRecentRow(const Place& place) {
@@ -803,6 +720,7 @@ namespace filemanager {
     };
     const auto hidden = m_settings.loadHiddenMounts();
     const bool showCapacity = m_settings.showPlacesCapacity();
+    bool firstSection = true;
     for (const auto& [nameRaw, keyRaw] : groups) {
       const std::string name(nameRaw), key(keyRaw);
       if ((name == "Personal" && !m_settings.showPlacesPersonal())
@@ -833,20 +751,64 @@ namespace filemanager {
       (*headingPtr)->setGlyph(expanded ? "chevron-down" : "chevron-right");
       (*headingPtr)->setVariant(ButtonVariant::Ghost);
       (*headingPtr)->setContentAlign(ButtonContentAlign::Start);
-      (*headingPtr)->setFontSize(Style::fontSizeBody * 1.02F);
-      (*headingPtr)->setControlHeight(30.0F);
+      (*headingPtr)->setFontSize(Style::fontSizeBody * 1.15F);
+      (*headingPtr)->setControlHeight(32.0F);
+      if (auto* headingLabel = (*headingPtr)->label())
+        headingLabel->setFontWeight(FontWeight::SemiBold);
       if (name != "Personal")
         (*headingPtr)->setOnRightClickWithPointer([this](float x, float y, std::uint32_t serial, std::uint32_t) {
           if (m_callbacks.onInputSerial)
             m_callbacks.onInputSerial(serial);
           openPlacesVisibilityMenu(x, y);
         });
+      if (!firstSection) {
+        auto sectionSpacer = std::make_unique<Flex>();
+        sectionSpacer->setMinHeight(10.0F);
+        sectionSpacer->setMaxHeight(10.0F);
+        sectionSpacer->setFill(clearColorSpec());
+        m_content->addChild(std::move(sectionSpacer));
+      }
+      firstSection = false;
       m_content->addChild(std::move(heading));
       group->setDirection(FlexDirection::Vertical);
       group->setAlign(FlexAlign::Stretch);
       group->setGap(2.0F);
+      group->setPadding(0.0F, 0.0F, 0.0F, 12.0F);
       group->setVisible(expanded);
       group->setParticipatesInLayout(expanded);
+      if (name == "Network") {
+        auto browseRow = makeButton("Browse Network", [this] {
+          if (m_callbacks.onNavigate)
+            m_callbacks.onNavigate(std::filesystem::path("network:/"), true);
+        });
+        browseRow->setOnMiddleClick([this] {
+          if (m_callbacks.onMiddleClickPlace) {
+            Place networkPlace;
+            networkPlace.label = "Network";
+            networkPlace.identity = "network:browse";
+            networkPlace.path = std::filesystem::path("network:/");
+            networkPlace.network = true;
+            m_callbacks.onMiddleClickPlace(networkPlace);
+          }
+        });
+        browseRow->setContentAlign(ButtonContentAlign::Start);
+        browseRow->setFocusHighlightEnabled(false);
+        useSubtleSelection(*browseRow, false);
+        browseRow->setTooltip("Discover and browse local network devices and shares");
+        browseRow->setGlyph("network");
+        browseRow->setGlyphSize(18.0F);
+        browseRow->setVariant(ButtonVariant::Ghost);
+        browseRow->setControlHeight(32.0F);
+        browseRow->setPadding(0.0F, Style::spaceSm);
+        browseRow->setGap(Style::spaceSm);
+        browseRow->setFontSize(Style::fontSizeBody);
+        group->addChild(std::move(browseRow));
+        auto browseSpacer = std::make_unique<Flex>();
+        browseSpacer->setMinHeight(6.0F);
+        browseSpacer->setMaxHeight(6.0F);
+        browseSpacer->setFill(clearColorSpec());
+        group->addChild(std::move(browseSpacer));
+      }
       for (const auto& place : places) {
         if ((name == "Personal" && !place.personal)
             || (name == "Devices" && (place.personal || place.network))

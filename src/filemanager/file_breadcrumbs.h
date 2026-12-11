@@ -14,11 +14,17 @@ namespace filemanager {
     return path == "recent:" || path == "recent:/";
   }
 
+  [[nodiscard]] inline bool isNetworkTabPath(const std::filesystem::path& path) {
+    return path == "network:" || path == "network:/";
+  }
+
   inline std::vector<FileBreadcrumb> fileBreadcrumbs(const std::filesystem::path& path) {
     const bool trash = path == "trash:" || path.string().starts_with("trash:/");
     const bool recent = isRecentTabPath(path);
     if (recent)
       return {{"Recent", std::filesystem::path("recent:/")}};
+    if (isNetworkTabPath(path))
+      return {{"Network", std::filesystem::path("network:/")}};
     auto normalized = path.lexically_normal();
     std::filesystem::path current = trash ? std::filesystem::path("trash:/") : normalized.root_path();
     std::vector<FileBreadcrumb> crumbs;

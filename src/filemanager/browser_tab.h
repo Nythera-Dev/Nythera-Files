@@ -88,7 +88,7 @@ namespace filemanager {
     );
     void setSelectionWithAnchor(std::unordered_set<std::string> paths, std::optional<std::filesystem::path> primary);
     void applyPatternSelection();
-    [[nodiscard]] bool canSelectByPattern() const { return !session.browsingArchive(); }
+    [[nodiscard]] bool canSelectByPattern() const { return !session.browsingArchive() && !session.browsingNetwork(); }
     PatternSelection patternSelection;
 
     void toggleSelection(const std::filesystem::path& path);
@@ -132,7 +132,7 @@ namespace filemanager {
     }
 
     [[nodiscard]] std::filesystem::path viewDirectory() const {
-      if (session.browsingArchive() || session.browsingRecent() || session.browsingTrash())
+      if (session.browsingArchive() || session.browsingRecent() || session.browsingTrash() || session.browsingNetwork())
         return {};
       return session.path();
     }

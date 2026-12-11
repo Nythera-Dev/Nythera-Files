@@ -178,6 +178,10 @@ _nythera_files_sources = files(
   'src/filemanager/file_manager_bus.cpp',
   'src/filemanager/recent_activity_store.cpp',
   'src/filemanager/places_sidebar.cpp',
+  'src/filemanager/mount_prompt_helper.cpp',
+  'src/filemanager/network/network_mount_matching.cpp',
+  'src/filemanager/network/gvfs_share_opener.cpp',
+  'src/filemanager/network/network_discovery_controller.cpp',
   'src/filemanager/protected_file_manager.cpp',
   'src/filemanager/dialogs/progress_window.cpp',
   'src/filemanager/dialogs/modal_dialog_host.cpp',
@@ -689,6 +693,13 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   test('places_model', places_model_test_exe, timeout: 30)
+
+  network_plumbing_test_exe = executable('network_plumbing_test',
+    sources: files('tests/network_plumbing_test.cpp'),
+    dependencies: nythera_files_test_dep,
+    override_options: ['b_ndebug=false'],
+  )
+  test('network_plumbing', network_plumbing_test_exe, timeout: 30)
 
   mount_backends_test_exe = executable('mount_backends_test',
     sources: files('tests/mount_backends_test.cpp'),

@@ -111,7 +111,7 @@ void FileManager::navigateForward() { jumpForwardHistory(1); }
 
 void FileManager::navigateUp() {
   const auto& session = activeSession();
-  if (session.browsingRecent())
+  if (session.browsingRecent() || session.browsingNetwork())
     return;
   if (session.browsingArchive() && !session.archiveDirectory()->empty()) {
     navigateLocation({session.path(), std::filesystem::path(*session.archiveDirectory()).parent_path().native()});

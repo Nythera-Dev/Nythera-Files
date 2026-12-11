@@ -3,6 +3,8 @@
 #include "filemanager/fzf_search.h"
 #include "filemanager/preview/thumbnail_provider.h"
 #include "filemanager/search_content.h"
+#include "net/discovery/avahi_discovery.h"
+#include "net/discovery/nmap_discovery.h"
 
 #ifdef NYTHERA_FILES_ARCHIVES
 #include "filemanager/archive/archive_backend.h"
@@ -28,6 +30,10 @@ namespace filemanager {
       return !findContentBackends().rga.empty();
     case OptionalDependency::Pandoc:
       return hasContentSearchTool("pandoc");
+    case OptionalDependency::Nmap:
+      return net::discovery::isNmapAvailable();
+    case OptionalDependency::Avahi:
+      return net::discovery::isAvahiBrowseAvailable();
     case OptionalDependency::Count:
       return false;
     }

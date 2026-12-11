@@ -104,6 +104,8 @@ namespace filemanager {
       caps.canUndo = false;
       return caps;
     }
+    if (session.browsingNetwork())
+      return TabCapabilities::forNetwork();
     if (session.browsingTrash())
       return TabCapabilities::forWastebin();
     if (hasActiveAdminSession() || administratorBrowsing) {

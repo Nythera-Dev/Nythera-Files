@@ -33,6 +33,8 @@
 #include "filemanager/folder_columns.h"
 #include "filemanager/gio_poll_source.h"
 #include "filemanager/instance_coordinator.h"
+#include "filemanager/network/gvfs_share_opener.h"
+#include "filemanager/network/network_discovery_controller.h"
 #include "filemanager/path_resolution_cache.h"
 #include "filemanager/pattern_selection_bar.h"
 #include "filemanager/places_model.h"
@@ -126,8 +128,11 @@ private:
   [[nodiscard]] const filemanager::DirectorySession& activeSession() const noexcept { return activeTab().session; }
   void navigate(const std::filesystem::path& path, bool recordHistory = true, std::string_view revealName = {}) {
     auto& tab = activeTab();
-    if (tab.hasActiveAdminSession() && filemanager::isTrashTabPath(path)) {
-      setStatus("Wastebin is unavailable in Administrator Mode");
+    if (tab.hasActiveAdminSession() && (filemanager::isTrashTabPath(path) || filemanager::isNetworkTabPath(path))) {
+      setStatus(
+          filemanager::isNetworkTabPath(path) ? "Network browsing is unavailable in Administrator Mode"
+                                              : "Wastebin is unavailable in Administrator Mode"
+      );
       return;
     }
     tab.session.setNextEnumerateUserInitiated(tab.hasActiveAdminSession());
@@ -649,6 +654,8 @@ private:
               [this](const filemanager::Place& place) {
                 if (place.identity == "personal:trash")
                   openFolderInNewTab(std::filesystem::path("trash:/"), false);
+                else if (place.identity == "network:browse")
+                  openFolderInNewTab(std::filesystem::path("network:/"), false);
                 else if (place.mounted && !place.path.empty())
                   openFolderWithMiddleClick(place.path);
               },
@@ -698,6 +705,27 @@ private:
               },
       },
   };
+  filemanager::NetworkDiscoveryController m_networkDiscovery;
+  filemanager::GvfsShareOpener m_shareOpener{filemanager::MountPromptCallbacks{
+      .onTextPrompt = [this](
+                          std::string title, std::string message, bool password,
+                          std::function<void(std::optional<std::string>)> cb
+                      ) { m_modalDialog.textPrompt(std::move(title), std::move(message), password, std::move(cb)); },
+      .onShowDialog =
+          [this](
+              std::string title, std::string message, std::vector<std::pair<std::string, int>> choices,
+              std::function<void(int)> response
+          ) {
+            std::vector<filemanager::DialogChoice> actions;
+            actions.reserve(choices.size());
+            for (auto& [label, result] : choices) {
+              const auto style =
+                  label == "Cancel" ? filemanager::DialogChoiceStyle::Cancel : filemanager::DialogChoiceStyle::Normal;
+              actions.push_back({std::move(label), result, style});
+            }
+            showDialog(std::move(title), std::move(message), std::move(actions), std::move(response));
+          },
+  }};
   filemanager::WastebinMaintenanceController m_wastebinMaintenance{
       m_settings,
       m_runtimeState,

@@ -19,6 +19,8 @@ optdepends=(
   'ripgrep: plain-text file content search'
   'ripgrep-all: extracted content search in supported files and archives'
   'pandoc: extended document content search'
+  'nmap: general local network host discovery'
+  'avahi: mDNS/DNS-SD service and device discovery'
 )
 makedepends=(git meson ninja pkgconf wayland-protocols)
 options=(!debug)

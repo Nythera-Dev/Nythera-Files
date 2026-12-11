@@ -82,6 +82,8 @@ namespace filemanager {
       targetPath = "trash:/";
     else if (isRecentTabPath(targetPath))
       targetPath = "recent:/";
+    else if (isNetworkTabPath(targetPath))
+      targetPath = "network:/";
     else if (!targetPath.empty())
       targetPath = normalizeTabPath(targetPath);
 
@@ -480,6 +482,8 @@ namespace filemanager {
       targetPath = "trash:/";
     else if (isRecentTabPath(targetPath))
       targetPath = "recent:/";
+    else if (isNetworkTabPath(targetPath))
+      targetPath = "network:/";
     else if (!targetPath.empty())
       targetPath = normalizeTabPath(targetPath);
 

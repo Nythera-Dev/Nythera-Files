@@ -86,12 +86,13 @@ namespace filemanager {
 
   DirectorySession::DirectorySession(std::filesystem::path initialPath, Callbacks callbacks)
       : m_callbacks(std::move(callbacks)), m_path(
-                                               initialPath == "trash:"        ? std::filesystem::path("trash:/")
-                                                   : initialPath == "recent:" ? std::filesystem::path("recent:/")
-                                                                              : std::move(initialPath)
+                                               initialPath == "trash:"         ? std::filesystem::path("trash:/")
+                                                   : initialPath == "recent:"  ? std::filesystem::path("recent:/")
+                                                   : initialPath == "network:" ? std::filesystem::path("network:/")
+                                                                               : std::move(initialPath)
                                            ),
         m_browsingTrash(m_path == "trash:" || m_path.string().starts_with("trash:/")),
-        m_browsingRecent(isRecentTabPath(m_path)) {}
+        m_browsingRecent(isRecentTabPath(m_path)), m_browsingNetwork(isNetworkTabPath(m_path)) {}
 
   DirectorySession::~DirectorySession() { shutdown(); }
 
@@ -122,16 +123,19 @@ namespace filemanager {
     const bool trash =
         !target.archiveDirectory && (requestedPath == "trash:" || requestedPath.string().starts_with("trash:/"));
     const bool recent = !target.archiveDirectory && isRecentTabPath(requestedPath);
-    if ((trash || recent || target.archiveDirectory) && isPrivilegedBackendActive())
+    const bool network = !target.archiveDirectory && isNetworkTabPath(requestedPath);
+    if ((trash || recent || network || target.archiveDirectory) && isPrivilegedBackendActive())
       return;
-    auto path = (trash || recent) ? requestedPath.lexically_normal()
-                                  : std::filesystem::absolute(requestedPath, ec).lexically_normal();
+    auto path = (trash || recent || network) ? requestedPath.lexically_normal()
+                                             : std::filesystem::absolute(requestedPath, ec).lexically_normal();
     if (ec)
       path = requestedPath.lexically_normal();
     if (trash && !path.string().starts_with("trash:/"))
       path = "trash:/";
     if (recent)
       path = "recent:/";
+    if (network)
+      path = "network:/";
     const bool pathChanged = path != m_path || m_archiveDirectory != target.archiveDirectory;
     m_archiveFallback.reset();
     if (target.archiveDirectory && pathChanged && onUnsupportedArchive)
@@ -163,6 +167,7 @@ namespace filemanager {
     m_revealedHiddenNames.clear();
     m_browsingTrash = trash;
     m_browsingRecent = recent;
+    m_browsingNetwork = network;
     m_trashUris.clear();
     m_trashOriginalPaths.clear();
     if (m_callbacks.onAfterNavigatePathSet)
@@ -314,6 +319,8 @@ namespace filemanager {
   void DirectorySession::navigateTrash() { navigate(std::filesystem::path("trash:/")); }
 
   void DirectorySession::navigateRecent() { navigate(std::filesystem::path("recent:/")); }
+
+  void DirectorySession::navigateNetwork() { navigate(std::filesystem::path("network:/")); }
 
   void DirectorySession::setActive(bool active) {
     if (m_active == active)
@@ -683,6 +690,7 @@ namespace filemanager {
     if (!browsingArchive()
         && !m_browsingTrash
         && !m_browsingRecent
+        && !m_browsingNetwork
         && (!privileged || static_cast<bool>(m_directoryWritableQueryHook))) {
       queryDirectoryWritableAsync(path);
     } else {
@@ -700,6 +708,20 @@ namespace filemanager {
     if (m_callbacks.onEnumerateStarted)
       m_callbacks.onEnumerateStarted(m_path, m_browsingTrash);
     kLog.debug("Opening directory '{}'", m_path.string());
+
+    if (m_browsingNetwork) {
+      m_loading = false;
+      m_entries.clear();
+      const bool chooseFirst = m_chooseFirstAfterLoad;
+      m_chooseFirstAfterLoad = false;
+      if (m_callbacks.onEnumerateCompletedStatus)
+        m_callbacks.onEnumerateCompletedStatus(true);
+      if (m_callbacks.onEntriesLoaded)
+        m_callbacks.onEntriesLoaded(chooseFirst);
+      if (m_callbacks.onAfterEntriesLoaded)
+        m_callbacks.onAfterEntriesLoaded();
+      return;
+    }
 
     if (m_browsingRecent) {
       if (m_callbacks.recentItems) {

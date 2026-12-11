@@ -473,6 +473,7 @@ namespace filemanager {
         || session.search().active()
         || session.browsingArchive()
         || session.browsingRecent()
+        || session.browsingNetwork()
         || session.browsingTrash()
         || tab.administratorBrowsing
         || tab.hasActiveAdminSession()

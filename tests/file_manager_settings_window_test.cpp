@@ -1261,6 +1261,8 @@ public:
                std::pair{"Search plain-text file contents.", "ripgrep"},
                std::pair{"Search extracted text from supported files and archives. Uses Ripgrep.", "ripgrep-all"},
                std::pair{"Search text in additional document formats such as DOCX and EPUB.", "pandoc"},
+               std::pair{"General local network host discovery.", "nmap"},
+               std::pair{"Discover advertised local network services and device metadata.", "avahi"},
            }) {
         TEST_CHECK(has(feature));
         TEST_CHECK(has(std::string("Requires: ") + package) == missing);
@@ -1286,7 +1288,8 @@ public:
     TEST_CHECK(refreshed == 1 && *window.m_dependencyStatus == OptionalDependencyStatus{});
     checkDescriptions(true, "Missing");
 
-    for (const auto* name : {"7zz", "ffmpegthumbnailer", "fzf", "rg", "rga", "rga-preproc", "pandoc"}) {
+    for (const auto* name :
+         {"7zz", "ffmpegthumbnailer", "fzf", "rg", "rga", "rga-preproc", "pandoc", "nmap", "avahi-browse"}) {
       writeText(bin / name, "#!/bin/sh\nexit 0\n");
       fs::permissions(bin / name, fs::perms::owner_exec, fs::perm_options::add);
     }
@@ -1306,6 +1309,8 @@ public:
     TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::Ripgrep)]);
     TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::RipgrepAll)]);
     TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::Pandoc)]);
+    TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::Nmap)]);
+    TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::Avahi)]);
 #ifdef NYTHERA_FILES_ARCHIVES
     TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::SevenZip)]);
 #endif

@@ -129,6 +129,9 @@ namespace filemanager {
     [[nodiscard]] bool hasActiveDeviceOperations() const noexcept { return !m_deviceOperations.empty(); }
     [[nodiscard]] const std::optional<Place>& placeMenuTarget() const noexcept { return m_placeMenuTarget; }
     [[nodiscard]] const std::vector<std::pair<Button*, Place>>& placeRows() const noexcept { return m_placeRows; }
+    [[nodiscard]] std::vector<Place> discoverPlaces() const {
+      return m_model ? m_model->discover(false) : std::vector<Place>{};
+    }
     [[nodiscard]] ScrollView* scrollView() const noexcept { return m_scroll; }
 
   private:
@@ -152,8 +155,6 @@ namespace filemanager {
       std::chrono::steady_clock::time_point updatedAt;
     };
 
-    void
-    mountPassword(GMountOperation* op, GAskPasswordFlags flags, std::string user, std::string domain, unsigned step);
     void requestPlaceCapacity(const PlaceCapacityView& place, bool forceRefresh = false);
     void completePlaceCapacityQuery(
         const std::string& identity, const std::string& requestKey, GCancellable* cancellable, GFileInfo* info,

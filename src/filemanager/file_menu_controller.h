@@ -126,6 +126,7 @@ namespace filemanager {
       std::function<void(TabId sourceTabId, SplitDirection direction)> moveTabToSplit;
       std::function<void()> closeSplitPane;
       std::function<void()> focusNextPane;
+      std::function<void()> refreshNetwork;
     };
 
     FileMenuController(
