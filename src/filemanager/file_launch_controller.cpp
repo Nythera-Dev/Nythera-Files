@@ -13,6 +13,7 @@
 #include <array>
 #include <charconv>
 #include <gio/gdesktopappinfo.h>
+#include <tuple>
 #include <unordered_set>
 
 namespace filemanager {
@@ -432,6 +433,36 @@ namespace filemanager {
     return rows;
   }
 
+  std::pair<external_tools::Choice, external_tools::Choice>
+  FileLaunchController::primaryToolChoices(external_tools::Tool tool, const std::string& mime) const {
+    const auto apps = external_tools::discover(mime)[static_cast<std::size_t>(tool)];
+    auto choice =
+        external_tools::explicitChoice(tool, m_settings.toolPreference(tool), mime.empty() ? nullptr : mime.c_str());
+    auto fallback = external_tools::preferredChoice(apps, tool, {});
+    if (!fallback.app && !apps.choices.empty())
+      fallback = apps.choices.front();
+    return {std::move(choice), std::move(fallback)};
+  }
+
+  void FileLaunchController::openTerminalHere(const std::filesystem::path& directory) {
+    constexpr auto tool = external_tools::Tool::Terminal;
+    const auto& tab = m_tabs.activeTab();
+    const std::array targets{directory.native()};
+    if (!tab.capabilities().canRunExternalTools
+        || tab.session.loading()
+        || (tab.administratorBrowsing && !userCanReadPath(directory, true))
+        || !external_tools::validTargets(tool, targets)) {
+      if (m_callbacks.onStatus)
+        m_callbacks.onStatus("Could not open a terminal in this folder");
+      return;
+    }
+    const auto [choice, fallback] = primaryToolChoices(tool);
+    g_autoptr(GError) error = nullptr;
+    const bool launched = launchToolChoice(choice, fallback, tool, targets, &error);
+    if (m_callbacks.onStatus)
+      m_callbacks.onStatus(launched ? "" : error ? error->message : "No terminal application is available");
+  }
+
   bool FileLaunchController::launchExternalTool(std::size_t index) {
     if (!m_tabs.activeTab().capabilities().canRunExternalTools || index >= m_externalTools.size())
       return false;
@@ -447,14 +478,7 @@ namespace filemanager {
         if (entry != tab.session.entries().end())
           mime = archiveType(*entry);
       }
-      const auto apps = external_tools::discover(mime)[static_cast<std::size_t>(tool)];
-      choice =
-          external_tools::explicitChoice(tool, m_settings.toolPreference(tool), mime.empty() ? nullptr : mime.c_str());
-      fallback = external_tools::preferredChoice(apps, tool, {});
-      // Automatic compare/terminal may only offer alternatives, preserving their menu behaviour.
-      // If a configured primary disappeared after opening the menu, use an available alternative.
-      if (!fallback.app && !apps.choices.empty())
-        fallback = apps.choices.front();
+      std::tie(choice, fallback) = primaryToolChoices(tool, mime);
     }
     if (tab.hasActiveAdminSession()
         && tool == external_tools::Tool::Compare

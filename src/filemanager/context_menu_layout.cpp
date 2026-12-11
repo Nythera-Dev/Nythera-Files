@@ -33,6 +33,7 @@ namespace filemanager::context_menus {
         {kOpenInSplitSubmenu, "open_in_split", "Open in Split", target},
         {kOpenFolderNewWindow, "open_in_window", "Open in New Window", folder},
         {kOpenFolderAsAdministrator, "open_as_administrator", "Open as Administrator", folder},
+        {kOpenTerminalHere, "open_terminal_here", "Open Terminal Here", target | empty},
         {kCut, "cut", "Cut", target},
         {kCopy, "copy", "Copy", target},
         {kPaste, "paste", "Paste", target | empty},

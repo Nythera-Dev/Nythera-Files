@@ -1274,6 +1274,12 @@ namespace filemanager {
           m_callbacks.checksumMenuEntry ? m_callbacks.checksumMenuEntry() : ChecksumDialogController::menuEntry(false)
       );
     if (!session.browsingTrash()) {
+      entries.push_back({
+          .id = menu_id::kOpenTerminalHere,
+          .label = "Open Terminal Here",
+          .enabled = caps.canRunExternalTools && !session.loading() && std::filesystem::path(path).is_absolute(),
+          .actionGlyph = "terminal-2",
+      });
       entries.push_back(
           {.id = menu_id::kDuplicate,
            .label = "Duplicate",
@@ -1353,6 +1359,13 @@ namespace filemanager {
     if (session.browsingTrash())
       entries = {{.id = menu_id::kEmptyWastebin, .label = "Empty Wastebin…"}};
     else {
+      if (session.path().is_absolute() && !session.browsingArchive())
+        entries.push_back({
+            .id = menu_id::kOpenTerminalHere,
+            .label = "Open Terminal Here",
+            .enabled = caps.canRunExternalTools && !session.loading(),
+            .actionGlyph = "terminal-2",
+        });
       if ((caps.canCreate || caps.canCreateBasic) && session.currentDirectoryWritable())
         entries.push_back(newItemMenu());
       entries.push_back(
@@ -1729,6 +1742,19 @@ namespace filemanager {
   bool FileMenuController::dispatchToolsAndAdminAction(const ContextMenuControlEntry& entry) {
     auto& tab = m_tabs.activeTab();
     const auto caps = tab.capabilities();
+    if (entry.id == menu_id::kOpenTerminalHere) {
+      if (!entry.enabled)
+        return true;
+      if (!m_contextMenuTarget) {
+        m_launcher.openTerminalHere(tab.session.path());
+      } else {
+        const auto& entries = tab.session.entries();
+        const auto target = std::ranges::find(entries, *m_contextMenuTarget, &FileEntry::absPath);
+        if (target != entries.end())
+          m_launcher.openTerminalHere(target->isDir ? target->absPath : target->absPath.parent_path());
+      }
+      return true;
+    }
     if (entry.id == menu_id::kSaveProtectedChanges) {
       if (const auto selected = m_callbacks.selectedPath ? m_callbacks.selectedPath() : std::nullopt;
           selected && m_callbacks.selectedPaths().size() == 1)
