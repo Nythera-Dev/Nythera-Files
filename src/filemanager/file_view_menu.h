@@ -33,7 +33,7 @@ namespace filemanager {
       groups = {
           {menu_id::kOpen, menu_id::kOpenWithSubmenu, menu_id::kBrowseArchive, menu_id::kOpenInSplitSubmenu,
            menu_id::kQuickLook, menu_id::kGoToLinkTarget, menu_id::kOpenFolderInNewTab, menu_id::kOpenFolderNewWindow,
-           menu_id::kOpenFolderAsAdministrator},
+           menu_id::kOpenFolderAsAdministrator, menu_id::kOpenTerminalHere},
           {menu_id::kCut, menu_id::kCopy, menu_id::kPaste, menu_id::kCopyLocation},
           {menu_id::kCreateNewSubmenu},
           {menu_id::kDuplicate, menu_id::kRename, menu_id::kTrash, menu_id::kDeletePermanently},
@@ -46,6 +46,7 @@ namespace filemanager {
       groups = {
           {menu_id::kPaste},
           {menu_id::kCreateNewSubmenu},
+          {menu_id::kOpenTerminalHere},
           {menu_id::kToggleViewMode, menu_id::kShowHidden, menu_id::kSortBySubmenu},
           {menu_id::kPinCurrentToPlaces},
       };

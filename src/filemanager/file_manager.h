@@ -22,6 +22,7 @@
 #include "filemanager/file_clipboard_controller.h"
 #include "filemanager/file_list_columns.h"
 #include "filemanager/file_list_header.h"
+#include "filemanager/file_manager_bus.h"
 #include "filemanager/file_manager_settings.h"
 #include "filemanager/file_menu_controller.h"
 #include "filemanager/file_operation_manager.h"
@@ -104,6 +105,7 @@ public:
   struct StartupOptions {
     std::optional<std::filesystem::path> explicitPath;
     bool forceNewWindow = false;
+    bool fileManagerActivation = false;
   };
 
   explicit FileManager(std::string initialPath);
@@ -148,6 +150,9 @@ private:
   void saveWindowSessionState();
   void restoreWindowTabs();
   void startInstanceCoordinator();
+  void startFileManagerBus();
+  void activateWindow(std::string_view activationToken);
+  bool openExternalPaths(bool reveal, const std::vector<std::filesystem::path>& paths);
   void recordLocationVisit(filemanager::BrowserTab& tab);
   void recordFileOpen(const std::filesystem::path& path);
   void closeLocationAutocomplete();
@@ -408,6 +413,7 @@ private:
   filemanager::RecentActivityStore m_recentActivity;
   filemanager::SearchHistoryStore m_searchHistory;
   filemanager::InstanceCoordinator m_instanceCoordinator;
+  filemanager::FileManagerBus m_fileManagerBus;
   Timer m_instanceRetryTimer;
   std::optional<std::pair<filemanager::TabId, std::filesystem::path>> m_lastRecordedLocation;
   bool m_showingLocationSuggestions = false;

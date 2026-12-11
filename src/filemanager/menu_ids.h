@@ -137,6 +137,7 @@ namespace filemanager::menu_id {
   inline constexpr int kActAsAdministrator = 30150;
   inline constexpr int kOpenFolderAsAdministrator = 30151;
   inline constexpr int kSaveProtectedChanges = 30152;
+  inline constexpr int kOpenTerminalHere = 30153;
 
   inline constexpr int kCompactHelpMenu = 30200;
   inline constexpr int kKeyboardShortcuts = 30201;

@@ -14,6 +14,8 @@
 #include <gio/gio.h>
 #include <memory>
 #include <optional>
+#include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -102,7 +104,7 @@ namespace filemanager {
     navigate(const std::filesystem::path& requestedPath, bool recordHistory = true, std::string_view revealName = {});
     void navigateLocation(
         BrowserLocation target, bool recordHistory = true, std::string_view revealName = {},
-        std::function<bool()> onUnsupportedArchive = {}
+        std::function<bool()> onUnsupportedArchive = {}, std::span<const std::filesystem::path> revealItems = {}
     );
     [[nodiscard]] BrowserLocation location() const { return {m_path, m_archiveDirectory}; }
     [[nodiscard]] bool browsingArchive() const noexcept { return m_archiveDirectory.has_value(); }
@@ -212,7 +214,7 @@ namespace filemanager {
     [[nodiscard]] bool showHidden() const noexcept { return m_showHidden; }
     void setShowHidden(bool value) noexcept {
       if (value != m_showHidden)
-        m_revealedHiddenName.clear();
+        m_revealedHiddenNames.clear();
       m_showHidden = value;
     }
     [[nodiscard]] bool foldersFirst() const noexcept { return m_foldersFirst; }
@@ -307,9 +309,9 @@ namespace filemanager {
 
     bool m_active = true;
     bool m_showHidden = false;
-    std::string m_revealedHiddenName;
+    std::set<std::string, std::less<>> m_revealedHiddenNames;
     [[nodiscard]] bool hideEntry(std::string_view name) const noexcept {
-      return !m_showHidden && name.starts_with('.') && name != m_revealedHiddenName;
+      return !m_showHidden && name.starts_with('.') && !m_revealedHiddenNames.contains(name);
     }
     bool m_foldersFirst = true;
     bool m_hiddenLast = true;

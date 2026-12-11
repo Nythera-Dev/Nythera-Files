@@ -59,6 +59,7 @@ namespace filemanager {
 
     [[nodiscard]] std::vector<ContextMenuControlEntry> externalToolMenuRows();
     bool launchExternalTool(std::size_t index);
+    void openTerminalHere(const std::filesystem::path& directory);
     bool openArchiveExternally(
         const BrowserTab& tab, const FileEntry& entry, bool nativeAvailable, bool afterNativeFailure = false
     );
@@ -76,6 +77,8 @@ namespace filemanager {
     void showApplicationChooser(std::string mime, const std::filesystem::path& target);
     bool launchProtectedApplication(const BrowserTab& tab, GAppInfo* app, const std::filesystem::path& path);
     [[nodiscard]] std::vector<std::string> externalToolTargets(external_tools::Tool tool) const;
+    [[nodiscard]] std::pair<external_tools::Choice, external_tools::Choice>
+    primaryToolChoices(external_tools::Tool tool, const std::string& mime = {}) const;
 
     WaylandConnection& m_wayland;
     RenderContext& m_renderContext;

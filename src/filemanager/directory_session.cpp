@@ -113,7 +113,7 @@ namespace filemanager {
 
   void DirectorySession::navigateLocation(
       BrowserLocation target, bool recordHistory, std::string_view revealName,
-      std::function<bool()> onUnsupportedArchive
+      std::function<bool()> onUnsupportedArchive, std::span<const std::filesystem::path> revealItems
   ) {
     if (m_active && m_callbacks.onCancelFileGesture)
       m_callbacks.onCancelFileGesture();
@@ -160,13 +160,20 @@ namespace filemanager {
     }
     m_archiveDirectory = std::move(target.archiveDirectory);
     m_path = std::move(path);
-    m_revealedHiddenName = revealName.starts_with('.') ? std::string(revealName) : std::string{};
+    m_revealedHiddenNames.clear();
     m_browsingTrash = trash;
     m_browsingRecent = recent;
     m_trashUris.clear();
     m_trashOriginalPaths.clear();
     if (m_callbacks.onAfterNavigatePathSet)
       m_callbacks.onAfterNavigatePathSet(m_path, pathChanged);
+    if (revealName.starts_with('.'))
+      m_revealedHiddenNames.emplace(revealName);
+    for (const auto& item : revealItems) {
+      auto name = item.filename().native();
+      if (name.starts_with('.'))
+        m_revealedHiddenNames.insert(std::move(name));
+    }
     enumerate(m_path);
   }
 

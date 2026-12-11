@@ -23,6 +23,11 @@ public:
   }
 
   static auto emptyMenu(FileManager& manager) { return manager.m_menus.emptyContextMenuEntries(); }
+  static void
+  activate(FileManager& manager, const ContextMenuControlEntry& entry, std::optional<std::filesystem::path> target) {
+    manager.m_menus.setContextMenuTarget(std::move(target));
+    manager.m_menus.activateEntry(entry);
+  }
 
   static auto tabMenu(FileManager& manager) { return manager.m_tabBar.tabContextMenuEntries(tab(manager).id); }
 
@@ -203,6 +208,24 @@ namespace {
     tab.selectSingle(folder);
     const auto defaultFolder = FileManagerTestAccess::itemMenu(manager, folder);
     TEST_CHECK(!row(defaultFolder, kChecksum));
+    const auto terminal = env.work() / "fixture-terminal";
+    const auto marker = env.work() / "terminal-directory";
+    write(terminal, "#!/bin/sh\npwd -P > \"" + marker.native() + "\"\n");
+    TEST_CHECK(::chmod(terminal.c_str(), 0700) == 0);
+    using filemanager::external_tools::Preference;
+    TEST_CHECK(settings.setToolPreference(
+        filemanager::external_tools::Tool::Terminal, {Preference::Mode::Custom, terminal.native()}
+    ));
+    const auto checkTerminal = [&](const auto& menu, auto target, const fs::path& directory) {
+      const auto* action = row(menu, kOpenTerminalHere);
+      TEST_CHECK(action && action->enabled && action->label == "Open Terminal Here");
+      FileManagerTestAccess::activate(manager, *action, std::move(target));
+      waitFor([&] { return read(marker) == directory.native() + "\n"; });
+      TEST_CHECK(fs::remove(marker));
+    };
+    checkTerminal(defaultEmpty, std::nullopt, env.work());
+    checkTerminal(defaultFolder, folder, folder);
+    checkTerminal(defaultFile, file, env.work());
     for (const auto& [menu, baseline] :
          {std::pair{Menu::File, defaultFile}, std::pair{Menu::Folder, defaultFolder},
           std::pair{Menu::Empty, defaultEmpty}, std::pair{Menu::Places, defaultPlaces},

@@ -36,14 +36,20 @@ int main(int argc, char** argv) {
       return filemanager::picker::runService();
 
     FileManager::StartupOptions options;
-    for (int i = 1; i < argc; ++i) {
-      const std::string_view arg(argv[i]);
-      if (arg == "--new-window") {
-        options.forceNewWindow = true;
-      } else if (!options.explicitPath) {
-        options.explicitPath = std::filesystem::path(filemanager::startupPath(arg));
-      } else {
-        throw std::runtime_error("Expected at most one local directory path or file URI");
+    if (argc == 2 && std::string_view(argv[1]) == "--file-manager-service") {
+      if (!filemanager::FileManagerBus::isDefaultDirectoryHandler())
+        return 1;
+      options.fileManagerActivation = true;
+    } else {
+      for (int i = 1; i < argc; ++i) {
+        const std::string_view arg(argv[i]);
+        if (arg == "--new-window") {
+          options.forceNewWindow = true;
+        } else if (!options.explicitPath) {
+          options.explicitPath = std::filesystem::path(filemanager::startupPath(arg));
+        } else {
+          throw std::runtime_error("Expected at most one local directory path or file URI");
+        }
       }
     }
 
