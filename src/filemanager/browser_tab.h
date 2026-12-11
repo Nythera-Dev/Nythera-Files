@@ -150,7 +150,8 @@ namespace filemanager {
     }
     std::optional<float> pendingScrollOffsetAfterRefresh;
 
-    std::optional<std::filesystem::path> linkTargetToReveal;
+    std::optional<std::filesystem::path> selectionPathToReveal;
+    std::vector<std::filesystem::path> itemsToSelectAfterLoad;
 
     std::optional<PasteSelection> pendingPasteSelection;
     std::unordered_set<std::string> identityCheckedPaths;

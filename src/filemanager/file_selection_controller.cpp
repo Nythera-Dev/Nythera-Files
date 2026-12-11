@@ -90,10 +90,11 @@ namespace filemanager {
       m_restoringSelection = true;
       // Metadata/monitor refreshes before the next layout must not cancel the
       // paste's pending reveal in VirtualGridView.
-      const bool revealLink = index && tab.linkTargetToReveal && tab.selectedPath() == tab.linkTargetToReveal;
-      if (revealLink || !tab.session.loading())
-        tab.linkTargetToReveal.reset();
-      const bool reveal = revealLink
+      const bool revealSelectedPath =
+          index && tab.selectionPathToReveal && tab.selectedPath() == tab.selectionPathToReveal;
+      if (revealSelectedPath || !tab.session.loading())
+        tab.selectionPathToReveal.reset();
+      const bool reveal = revealSelectedPath
           || (index
               && tab.pendingPasteRevealPath
               && tab.selectedPath() == tab.pendingPasteRevealPath

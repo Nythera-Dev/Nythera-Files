@@ -1706,6 +1706,7 @@ int FileManager::run() {
     saveWindowSessionState();
     m_instanceRetryTimer.stop();
     m_instanceCoordinator.stop();
+    m_fileManagerBus.stop();
     m_customSearches.forceCloseImmediate();
     if (m_modalDialog.isOpen())
       m_modalDialog.forceCloseImmediate();
@@ -1929,6 +1930,7 @@ int FileManager::run() {
     );
   }
   startInstanceCoordinator();
+  startFileManagerBus();
   if (!m_instanceCoordinator.listening() && !filemanager::InstanceCoordinator::defaultSocketPath().empty()) {
     m_instanceRetryTimer.startRepeating(std::chrono::seconds(1), [this] {
       startInstanceCoordinator();
@@ -2970,7 +2972,7 @@ void FileManager::goToLinkTarget(const std::filesystem::path& link) {
   // Navigation clears the prior selection before its asynchronous listing.
   navigate(target->path.parent_path(), true, target->path.filename().native());
   tab.selectSingle(target->path);
-  tab.linkTargetToReveal = target->path;
+  tab.selectionPathToReveal = target->path;
 }
 
 void FileManager::activatePath(const std::filesystem::path& path) {
@@ -3919,7 +3921,7 @@ void FileManager::selectColumnEntryNow(
   navigate(directory, true, entry.filename().native());
   m_preserveColumnModeTabId = filemanager::kInvalidTabId;
   activeTab().selectSingle(entry);
-  activeTab().linkTargetToReveal = entry;
+  activeTab().selectionPathToReveal = entry;
   restoreSelection(false);
   if (m_grid != nullptr)
     m_dispatcher.setFocus(m_grid->focusArea());

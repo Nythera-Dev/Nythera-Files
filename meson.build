@@ -175,6 +175,7 @@ _nythera_files_sources = files(
   'src/filemanager/path_resolution_cache.cpp',
   'src/filemanager/path_autocomplete.cpp',
   'src/filemanager/instance_coordinator.cpp',
+  'src/filemanager/file_manager_bus.cpp',
   'src/filemanager/recent_activity_store.cpp',
   'src/filemanager/places_sidebar.cpp',
   'src/filemanager/protected_file_manager.cpp',
@@ -407,6 +408,10 @@ executable('nythera-file-manager',
 )
 
 picker_bus_name = 'org.freedesktop.impl.portal.desktop.nythera_files'
+configure_file(input: 'data/org.freedesktop.FileManager1.service.in',
+  output: 'org.freedesktop.FileManager1.service',
+  configuration: {'FILES_EXECUTABLE': get_option('prefix') / get_option('bindir') / 'nythera-file-manager'},
+  install_dir: get_option('datadir') / 'dbus-1' / 'services', install_tag: 'files')
 configure_file(input: 'data/portal/' + picker_bus_name + '.service.in',
   output: picker_bus_name + '.service',
   configuration: {'PICKER_EXECUTABLE': get_option('prefix') / get_option('bindir') / 'nythera-file-manager'},
@@ -557,6 +562,16 @@ if build_tests
   test('file_interaction', file_interaction_test_exe, timeout: 10)
 
   if dbus_run_session.found()
+    file_manager_bus_test_exe = executable('file_manager_bus_test',
+      sources: files('tests/file_manager_bus_test.cpp'), dependencies: nythera_files_test_dep,
+      link_depends: files_assets,
+      override_options: ['b_ndebug=false'],
+    )
+    test('file_manager_bus', dbus_run_session,
+      args: ['--', file_manager_bus_test_exe],
+      env: {'NYTHERA_TEST_PRIVATE_DBUS': '1'},
+      timeout: 15,
+    )
     configuration_notice_test_exe = executable('configuration_notice_test',
       sources: files('tests/configuration_notice_test.cpp'), dependencies: nythera_files_test_dep,
       override_options: ['b_ndebug=false'],

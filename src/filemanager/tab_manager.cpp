@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace filemanager {
@@ -883,7 +884,8 @@ namespace filemanager {
               if (tab == nullptr)
                 return;
               tab->operationResultAfterRefresh.reset();
-              tab->linkTargetToReveal.reset();
+              tab->selectionPathToReveal.reset();
+              tab->itemsToSelectAfterLoad.clear();
               tab->needsRefresh = false;
               tab->lastStatusMessage.clear();
               if (pathChanged)
@@ -949,6 +951,25 @@ namespace filemanager {
               tab->reconcileSelectionWithEntries();
               tab->applyPatternSelection();
               chooseFirst = chooseFirst && !tab->patternSelection.canApply();
+              if (!tab->itemsToSelectAfterLoad.empty()) {
+                auto requested = std::exchange(tab->itemsToSelectAfterLoad, {});
+                std::unordered_set<std::string_view> names;
+                for (const auto& item : requested)
+                  names.insert(item.native());
+                std::unordered_set<std::string> selection;
+                for (const auto& entry : tab->session.entries()) {
+                  if (names.contains(entry.absPath.native()))
+                    selection.insert(entry.absPath.native());
+                }
+                const auto first = std::ranges::find_if(requested, [&](const auto& item) {
+                  return selection.contains(item.native());
+                });
+                if (first != requested.end()) {
+                  tab->setSelectionWithAnchor(std::move(selection), *first);
+                  tab->selectionPathToReveal = *first;
+                }
+                chooseFirst = false;
+              }
               if (m_callbacks.onSearchActivityChanged)
                 m_callbacks.onSearchActivityChanged(tabId);
               if (m_callbacks.onAnyEntriesLoaded)
@@ -1034,6 +1055,7 @@ namespace filemanager {
               auto* tab = findTab(tabId);
               if (tab == nullptr)
                 return;
+              tab->itemsToSelectAfterLoad.clear();
               std::string msg = tab->operationResultAfterRefresh
                   ? *tab->operationResultAfterRefresh + "; refresh failed: " + detail
                   : detail;

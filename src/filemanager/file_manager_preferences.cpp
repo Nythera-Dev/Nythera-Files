@@ -51,7 +51,7 @@ std::filesystem::path FileManager::initialWindowLocation() const {
 }
 
 void FileManager::restoreWindowTabs() {
-  if (!m_startupOptions.explicitPath && m_settings.restoreTabs()) {
+  if (!m_startupOptions.explicitPath && !m_startupOptions.fileManagerActivation && m_settings.restoreTabs()) {
     const auto saved = m_runtimeState.loadLastWindowTabs();
     std::size_t insertion = 0;
     auto selected = m_tabs.activeTabId();
@@ -170,18 +170,72 @@ void FileManager::startInstanceCoordinator() {
       return false;
     if (openFolderInNewTab(path, true) == filemanager::kInvalidTabId)
       return false;
-    const std::weak_ptr<bool> alive = m_alive;
-    DeferredCall::callLater([this, alive, token = std::string(activationToken)] {
-      const auto life = alive.lock();
-      if (life && *life && m_windowOpen && m_surface) {
-        Logger("files-wayland").debug("Activating main window (hasToken={})", !token.empty());
-        m_wayland.activateSurface(m_surface->wlSurface(), token);
-      } else {
-        Logger("files-wayland").warn("Window activation request dropped: main window is unavailable");
-      }
-    });
+    activateWindow(activationToken);
     return true;
   });
+}
+
+void FileManager::activateWindow(std::string_view activationToken) {
+  const std::weak_ptr<bool> alive = m_alive;
+  DeferredCall::callLater([this, alive, token = std::string(activationToken)] {
+    const auto life = alive.lock();
+    if (life && *life && m_windowOpen && m_surface) {
+      Logger("files-wayland").debug("Activating main window (hasToken={})", !token.empty());
+      m_wayland.activateSurface(m_surface->wlSurface(), token);
+    } else {
+      Logger("files-wayland").warn("Window activation request dropped: main window is unavailable");
+    }
+  });
+}
+
+void FileManager::startFileManagerBus() {
+  if (!filemanager::FileManagerBus::isDefaultDirectoryHandler())
+    return;
+  g_autoptr(GDBusConnection) bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr);
+  if (bus) {
+    (void)m_fileManagerBus.start(bus, [this](bool reveal, const auto& paths, std::string_view token) {
+      if (!m_windowOpen || m_quitting || !openExternalPaths(reveal, paths))
+        return false;
+      activateWindow(token);
+      return true;
+    });
+  }
+}
+
+bool FileManager::openExternalPaths(bool reveal, const std::vector<std::filesystem::path>& paths) {
+  using std::filesystem::path;
+  std::vector<std::pair<path, std::vector<path>>> locations;
+  for (const auto& item : paths) {
+    const auto parent = reveal && item.has_relative_path() ? item.parent_path() : item;
+    auto location = std::ranges::find_if(locations, [&](const auto& group) { return group.first == parent; });
+    if (location == locations.end()) {
+      if (!isExistingDirectory(parent))
+        continue;
+      location = locations.emplace(locations.end(), parent, std::vector<path>{});
+    }
+    if (reveal && item != parent)
+      location->second.push_back(item);
+  }
+  if (locations.empty())
+    return false;
+
+  auto first = filemanager::kInvalidTabId;
+  auto index = newTabInsertIndex();
+  for (auto& [directory, items] : locations) {
+    const auto id = std::exchange(m_startupOptions.fileManagerActivation, false)
+        ? m_tabs.activeTabId()
+        : m_tabs.openTab(directory, directoryViewForPath(directory), false, index, false);
+    if (first == filemanager::kInvalidTabId)
+      first = id;
+    if (index)
+      ++*index;
+
+    auto& tab = *m_tabs.findTab(id);
+    tab.session.navigateLocation(directory, false, {}, {}, items);
+    tab.itemsToSelectAfterLoad = std::move(items);
+  }
+  (void)m_tabs.activateTab(first);
+  return true;
 }
 
 void FileManager::recordLocationVisit(filemanager::BrowserTab& tab) {
