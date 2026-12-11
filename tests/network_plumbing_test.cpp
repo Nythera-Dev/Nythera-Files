@@ -1,10 +1,15 @@
 #include "filemanager/file_breadcrumbs.h"
+#include "filemanager/files_runtime_state.h"
+#include "filemanager/network/network_device_presentation.h"
 #include "filemanager/network/network_discovery_controller.h"
 #include "filemanager/network/network_mount_matching.h"
 #include "filemanager/settings/optional_dependencies.h"
 #include "filemanager/tab_presentation.h"
+#include "net/discovery/network_discovery_merger.h"
 #include "test_isolation.h"
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -24,6 +29,79 @@ int main() {
   const nythera::test::ScopedTestEnv env({.prefix = "files-net-plumbing", .setXdgDirs = true});
   const nythera::test::ScopedEnvVar vfs("GIO_USE_VFS", "local");
   const nythera::test::ScopedEnvVar dbus("DBUS_SESSION_BUS_ADDRESS", "");
+
+  {
+    const auto path = env.root() / "network-zoom.toml";
+    FilesRuntimeState gridWindow(path);
+    FilesRuntimeState listWindow(path);
+    TEST_CHECK(gridWindow.loadNetworkGridZoom() == 1.0F);
+    TEST_CHECK(listWindow.loadNetworkListZoom() == 1.0F);
+    TEST_CHECK(gridWindow.saveNetworkGridZoom(1.5F));
+    TEST_CHECK(listWindow.saveNetworkListZoom(0.9F));
+
+    FilesRuntimeState reopened(path);
+    TEST_CHECK(reopened.loadNetworkGridZoom() == 1.5F);
+    TEST_CHECK(reopened.loadNetworkListZoom() == 0.9F);
+    TEST_CHECK(reopened.saveNetworkGridZoom(8.0F));
+
+    FilesRuntimeState reopenedAgain(path);
+    TEST_CHECK(reopenedAgain.loadNetworkGridZoom() == 3.0F);
+    TEST_CHECK(reopenedAgain.loadNetworkListZoom() == 0.9F);
+  }
+
+  {
+    using filemanager::network::deviceLabelKey;
+    using filemanager::network::presentedDeviceName;
+    NetworkDiscoveryMerger merger;
+    const auto observe = [&](std::string_view mac, std::string_view ip) {
+      DiscoveryObservation obs{
+          .source = DiscoverySource::Nmap,
+          .displayName = "Discovered Name",
+          .hostnames = {"router.local"},
+          .ipv4Addresses = {std::string(ip)}
+      };
+      if (!mac.empty())
+        obs.macAddresses.emplace_back(mac);
+      merger.addObservation(obs);
+    };
+    const auto device = [&] { return merger.buildSnapshot().devices.front(); };
+    const auto statePath = env.root() / "device-labels.toml";
+    FilesRuntimeState state(statePath);
+
+    observe("AA:BB:CC:DD:EE:01", "192.0.2.1");
+    const auto original = device();
+    TEST_CHECK(deviceLabelKey(original) == "mac:aa:bb:cc:dd:ee:01");
+    TEST_CHECK(filemanager::network::primaryMacAddress(original) == "aa:bb:cc:dd:ee:01");
+    TEST_CHECK(state.saveNetworkDeviceLabel(deviceLabelKey(original), "Upstairs Router"));
+    TEST_CHECK(state.saveNetworkDeviceLabel("ip4:192.0.2.1", "IP-only Device"));
+
+    FilesRuntimeState reopened(statePath);
+    auto labels = reopened.loadNetworkDeviceLabels();
+    TEST_CHECK(presentedDeviceName(original, labels) == "Upstairs Router");
+    TEST_CHECK(original.displayName == "Discovered Name" && original.hostnames.front() == "router");
+
+    merger.reset({});
+    observe("aa:bb:cc:dd:ee:01", "192.0.2.2");
+    TEST_CHECK(presentedDeviceName(device(), labels) == "Upstairs Router");
+    observe("aa:bb:cc:dd:ee:02", "192.0.2.2");
+    TEST_CHECK(device().macAddresses.size() == 2);
+    TEST_CHECK(deviceLabelKey(device()).empty());
+    TEST_CHECK(presentedDeviceName(device(), labels) == "Discovered Name");
+
+    merger.reset({});
+    observe("aa:bb:cc:dd:ee:02", "192.0.2.1");
+    TEST_CHECK(presentedDeviceName(device(), labels) == "Discovered Name");
+    merger.reset({});
+    observe("", "192.0.2.1");
+    TEST_CHECK(presentedDeviceName(device(), labels) == "IP-only Device");
+    TEST_CHECK(reopened.saveNetworkDeviceLabel(deviceLabelKey(device()), ""));
+    auto ipOnly = device();
+    TEST_CHECK(filemanager::network::primaryMacAddress(ipOnly).empty());
+    ipOnly.displayName = ipOnly.ipv4Addresses.front();
+    labels = state.loadNetworkDeviceLabels();
+    TEST_CHECK(presentedDeviceName(ipOnly, labels) == "192.0.2.1");
+    TEST_CHECK(presentedDeviceName(original, labels) == "Upstairs Router");
+  }
 
   // 1. URI parsing (standard + non-standard ports, IPv6 bracketed hosts, invalid URIs)
   {
@@ -143,12 +221,53 @@ int main() {
               onObs(obs);
               return WsDiscoveryResult{.observations = {obs}, .warnings = {}};
             },
-        .runNmap = [](const std::vector<AdapterInfo>&, const std::shared_ptr<std::atomic<bool>>&,
-                      const std::function<void(DiscoveryObservation)>&) { return NmapDiscoveryResult{}; },
-        .runAvahi = [](const std::shared_ptr<std::atomic<bool>>&,
-                       const std::function<void(DiscoveryObservation)>&) { return AvahiDiscoveryResult{}; },
-        .isNmapAvailable = [] { return false; },
-        .isAvahiAvailable = [] { return false; },
+        .runNmap =
+            [](const std::vector<AdapterInfo>&, const std::shared_ptr<std::atomic<bool>>&,
+               const std::function<void(DiscoveryObservation)>& onObs) {
+              onObs(DiscoveryObservation{.source = DiscoverySource::Nmap, .ipv4Addresses = {"192.0.2.50"}});
+              return NmapDiscoveryResult{};
+            },
+        .runAvahi =
+            [](const std::shared_ptr<std::atomic<bool>>&, const std::function<void(DiscoveryObservation)>& onObs) {
+              constexpr std::array excluded{
+                  "_spotify-connect._tcp",
+                  "_googlecast._tcp",
+                  "_airplay._tcp",
+                  "_raop._tcp",
+                  "_androidtvremote2._tcp",
+                  "_samsungctl._tcp",
+                  "_companion-link._tcp",
+                  "_apple-mobdev2._tcp",
+                  "_hap._tcp",
+                  "_rtsp._tcp",
+                  "_daap._tcp",
+              };
+              std::string records;
+              for (std::size_t i = 0; i < excluded.size(); ++i) {
+                const auto address = "192.0.2." + std::to_string(100 + i);
+                records += "=;eth0;IPv4;Service;"
+                    + std::string(excluded[i])
+                    + ";local;device"
+                    + std::to_string(i)
+                    + ".local;"
+                    + address
+                    + ";8000;\n";
+              }
+              records += "=;eth0;IPv4;Nmap Host;_GOOGLECAST._TCP.;local;nmap-host.local;192.0.2.50;8009;\n"
+                         "=;eth0;IPv4;Music;_daap._tcp;local;fileserver.local;192.0.2.51;3689;\n"
+                         "=;eth0;IPv4;File Server;_smb._tcp;local;fileserver.local;192.0.2.51;445;\n"
+                         "=;eth0;IPv4;File Server;_googlezone._tcp;local;fileserver.local;192.0.2.51;8008;\n"
+                         "=;eth0;IPv4;NFS Server;_nfs._tcp;local;nfsserver.local;192.0.2.52;2049;\"path=/export\"\n"
+                         "=;eth0;IPv4;ZenWiFi ET12;_alexa._tcp;local;router.local;192.0.2.53;80;\n"
+                         "=;eth0;IPv4;Cross Device;_googcrossdevice._tcp;local;cross-device.local;192.0.2.54;8008;\n"
+                         "=;eth0;IPv4;Zone Device;_GOOGLEZONE._TCP.;local;zone-device.local;192.0.2.55;8008;\n";
+              auto observations = parseAvahiBrowseOutput(records);
+              for (const auto& obs : observations)
+                onObs(obs);
+              return AvahiDiscoveryResult{.available = true, .observations = std::move(observations)};
+            },
+        .isNmapAvailable = [] { return true; },
+        .isAvahiAvailable = [] { return true; },
     };
 
     NetworkDiscoveryController controller(std::move(providers));
@@ -164,8 +283,15 @@ int main() {
     });
 
     bool sawFinal = false;
+    bool sawUnexpectedDeviceOrService = false;
     controller.setOnSnapshotChanged([&](const NetworkDiscoverySnapshot& snap) {
-      if (!snap.scanning && snap.devices.size() == 1)
+      for (const auto& device : snap.devices) {
+        for (const auto& address : device.ipv4Addresses)
+          sawUnexpectedDeviceOrService |= address.starts_with("192.0.2.10") || address == "192.0.2.110";
+        for (const auto& service : device.avahiServices)
+          sawUnexpectedDeviceOrService |= service != "_smb._tcp" && service != "_nfs._tcp" && service != "_alexa._tcp";
+      }
+      if (!snap.scanning && snap.devices.size() == 7)
         sawFinal = true;
     });
 
@@ -181,8 +307,32 @@ int main() {
         std::this_thread::sleep_for(2ms);
     }
     TEST_CHECK(sawFinal);
-    TEST_CHECK(controller.snapshot().devices.size() == 1);
-    TEST_CHECK(controller.snapshot().devices[0].destinations[0].mountedPath == "/mnt/win-share");
+    TEST_CHECK(!sawUnexpectedDeviceOrService);
+    const auto& devices = controller.snapshot().devices;
+    const auto deviceAt = [&](std::string_view address) {
+      return std::ranges::find_if(devices, [address](const auto& device) {
+        return std::ranges::find(device.ipv4Addresses, address) != device.ipv4Addresses.end();
+      });
+    };
+    const auto workstation = deviceAt("192.168.50.25");
+    TEST_CHECK(workstation != devices.end() && workstation->destinations.size() == 1);
+    TEST_CHECK(workstation->destinations.front().mountedPath == "/mnt/win-share");
+    const auto nmapOnly = deviceAt("192.0.2.50");
+    TEST_CHECK(nmapOnly != devices.end() && nmapOnly->avahiServices.empty());
+    const auto smb = deviceAt("192.0.2.51");
+    TEST_CHECK(smb != devices.end() && smb->destinations.size() == 1);
+    TEST_CHECK(smb->destinations.front().protocol == FilesystemProtocol::Smb);
+    const auto nfs = deviceAt("192.0.2.52");
+    TEST_CHECK(nfs != devices.end() && nfs->destinations.size() == 1);
+    TEST_CHECK(nfs->destinations.front().protocol == FilesystemProtocol::Nfs);
+    const auto router = deviceAt("192.0.2.53");
+    TEST_CHECK(router != devices.end() && router->managementUrl == "http://192.0.2.53/");
+    const auto crossDevice = deviceAt("192.0.2.54");
+    TEST_CHECK(crossDevice != devices.end() && crossDevice->avahiServices.empty());
+    TEST_CHECK(crossDevice->displayName == "Cross Device");
+    const auto zoneDevice = deviceAt("192.0.2.55");
+    TEST_CHECK(zoneDevice != devices.end() && zoneDevice->avahiServices.empty());
+    TEST_CHECK(zoneDevice->displayName == "Zone Device");
     controller.shutdown();
   }
 
