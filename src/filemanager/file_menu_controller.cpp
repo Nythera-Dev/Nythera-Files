@@ -1510,6 +1510,17 @@ namespace filemanager {
     openMainContextMenu(std::move(request), highlightOnOpen, true);
   }
 
+  void FileMenuController::openNetworkDeviceMenu(
+      std::vector<ContextMenuControlEntry> entries, float x, float y, std::function<void(int)> activate
+  ) {
+    openMainContextMenu(
+        {.entries = std::move(entries), .anchor = {static_cast<std::int32_t>(x), static_cast<std::int32_t>(y), 1, 1}},
+        false, false
+    );
+    if (m_contextMenuPopup && m_contextMenuPopup->isOpen())
+      m_contextMenuPopup->setOnActivate([activate = std::move(activate)](const auto& entry) { activate(entry.id); });
+  }
+
   void FileMenuController::openMainContextMenu(
       ContextMenuPopupRequest request, bool highlightOnOpen, bool preferSurfaceOutput
   ) {

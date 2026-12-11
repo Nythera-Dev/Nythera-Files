@@ -2,6 +2,7 @@
 #include "filemanager/file_manager.h"
 #include "filemanager/file_view_zoom.h"
 #include "filemanager/files_window_chrome.h"
+#include "filemanager/network/network_explorer_view.h"
 #include "ui/builders.h"
 #include "ui/controls/box.h"
 #include "ui/controls/button.h"
@@ -221,8 +222,8 @@ void FileManager::buildSplitWorkspace(Flex& fileViewRow) {
     });
     slot.closeButton = static_cast<Button*>(container->addChild(std::move(closeBtn)));
 
-    container->addChild(slot.listHeader->buildHeader());
-    container->addChild(
+    slot.listHeaderNode = container->addChild(slot.listHeader->buildHeader());
+    slot.listHeaderSeparator = container->addChild(
         ui::separator({
             .color = colorSpecFromRole(
                 ColorRole::OutlineVariant,
@@ -278,8 +279,31 @@ void FileManager::buildSplitWorkspace(Flex& fileViewRow) {
     );
     listingRow->addChild(std::move(grid));
     slot.folderColumns->attachPreview(*listingRow);
-    container->addChild(std::move(listingRow));
-    container->addChild(slot.listHeader->buildHorizontalScrollbar());
+    slot.listingRow = static_cast<Flex*>(container->addChild(std::move(listingRow)));
+    slot.horizontalScrollbar = container->addChild(slot.listHeader->buildHorizontalScrollbar());
+
+    auto explorer = std::make_unique<filemanager::network::NetworkExplorerView>(
+        filemanager::network::NetworkExplorerView::Callbacks{
+            .onDeviceSelected = [this](const std::string& id) { handleNetworkDeviceSelected(id); },
+            .onDeviceActivated = [this](const std::string& id) { handleNetworkDeviceActivated(id); },
+            .onRefresh = [this] { (void)m_networkDiscovery.refresh(); },
+            .onDeviceContextMenu = [this](const std::string& id, float x, float y) { openNetworkDeviceMenu(id, x, y); },
+            .onZoomChanged =
+                [this](filemanager::network::NetworkExplorerView::ViewMode mode, float scale) {
+                  const bool isGrid = mode == filemanager::network::NetworkExplorerView::ViewMode::Grid;
+                  (isGrid ? m_networkGridZoom : m_networkListZoom) = scale;
+                  const bool saved =
+                      isGrid ? m_runtimeState.saveNetworkGridZoom(scale) : m_runtimeState.saveNetworkListZoom(scale);
+                  if (!saved)
+                    setStatus("Unable to save Network Explorer zoom");
+                  syncNetworkExplorerViews();
+                },
+        }
+    );
+    explorer->setAnimationManager(&m_menuAnimations);
+    explorer->setNetworkVisible(false);
+    slot.networkExplorer =
+        static_cast<filemanager::network::NetworkExplorerView*>(container->addChild(std::move(explorer)));
 
     slot.container = static_cast<Flex*>(m_splitContainer->addChild(std::move(container)));
   }
@@ -378,6 +402,11 @@ void FileManager::detachSplitWorkspace() {
     slot.adminShield = nullptr;
     slot.folderColumns.reset();
     slot.grid = nullptr;
+    slot.listHeaderNode = nullptr;
+    slot.listHeaderSeparator = nullptr;
+    slot.listingRow = nullptr;
+    slot.horizontalScrollbar = nullptr;
+    slot.networkExplorer = nullptr;
     if (slot.listHeader != nullptr)
       slot.listHeader->detachUi();
   }
@@ -435,10 +464,38 @@ const filemanager::FileListHeaderController& FileManager::activeListHeader() con
   return header != nullptr ? *header : m_listHeader;
 }
 
+void FileManager::syncPaneNetworkMode(std::size_t slotIndex) {
+  auto* pane = paneForSlot(slotIndex);
+  if (pane == nullptr || slotIndex >= m_paneSlots.size())
+    return;
+  auto& slot = m_paneSlots[slotIndex];
+  const bool isNetwork = pane->session.browsingNetwork();
+  auto setVis = [](Node* node, bool vis) {
+    if (node != nullptr) {
+      node->setVisible(vis);
+      node->setParticipatesInLayout(vis);
+    }
+  };
+  setVis(slot.listHeaderNode, !isNetwork);
+  setVis(slot.listHeaderSeparator, !isNetwork);
+  setVis(slot.listingRow, !isNetwork);
+  setVis(slot.horizontalScrollbar, !isNetwork);
+  if (slot.networkExplorer != nullptr)
+    slot.networkExplorer->setNetworkVisible(isNetwork);
+  if (isNetwork && slot.networkExplorer != nullptr) {
+    slot.networkExplorer->setZoomLevels(m_networkGridZoom, m_networkListZoom);
+    slot.networkExplorer->setSnapshot(m_networkDiscovery.snapshot(), m_networkDeviceLabels);
+    slot.networkExplorer->setSelectedDeviceId(m_selectedNetworkDeviceId);
+  }
+}
+
 void FileManager::applyPaneViewState(std::size_t slotIndex) {
   auto* pane = paneForSlot(slotIndex);
   auto& slot = m_paneSlots[slotIndex];
   if (pane == nullptr || slot.listHeader == nullptr || slot.grid == nullptr)
+    return;
+  syncPaneNetworkMode(slotIndex);
+  if (pane->session.browsingNetwork())
     return;
   const bool search = pane->session.search().active();
   const auto& state = pane->displayedViewState();
@@ -625,10 +682,13 @@ void FileManager::syncPaneBindings() {
     if (nextId != filemanager::kInvalidTabId && changed)
       applyPaneViewState(i);
     else if (nextId == filemanager::kInvalidTabId && changed && slot.grid != nullptr) {
+      if (slot.networkExplorer)
+        slot.networkExplorer->setNetworkVisible(false);
       if (slot.folderColumns)
         slot.folderColumns->clear();
       slot.grid->notifyDataChanged();
     } else if (nextId != filemanager::kInvalidTabId && slot.grid != nullptr) {
+      syncPaneNetworkMode(i);
       if (auto* pane = m_tabs.findTab(nextId))
         slot.grid->bindScrollState(&pane->displayedScrollState());
     }
@@ -659,10 +719,12 @@ void FileManager::syncSplitLayout(Renderer& renderer) {
       return;
     if (node->isLeaf()) {
       if (auto* slot = findPaneSlot(node->paneId); slot != nullptr && slot->container != nullptr) {
-        if (auto* pane = m_tabs.findTab(node->paneId); pane != nullptr && slot->folderColumns != nullptr)
+        auto* pane = m_tabs.findTab(node->paneId);
+        const bool isNetwork = pane != nullptr && pane->session.browsingNetwork();
+        if (!isNetwork && pane != nullptr && slot->folderColumns != nullptr)
           slot->folderColumns->synchronize(renderer, *pane, rect.width, rect.height - 4.0F);
         slot->container->arrange(renderer, rect);
-        if (slot->listHeader != nullptr) {
+        if (!isNetwork && slot->listHeader != nullptr) {
           slot->listHeader->applyPendingFit(renderer);
           if (slot->listHeader->applyColumnWidths()) {
             slot->container->arrange(renderer, rect);

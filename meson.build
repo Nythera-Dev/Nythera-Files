@@ -182,6 +182,11 @@ _nythera_files_sources = files(
   'src/filemanager/network/network_mount_matching.cpp',
   'src/filemanager/network/gvfs_share_opener.cpp',
   'src/filemanager/network/network_discovery_controller.cpp',
+  'src/filemanager/network/network_device_presentation.cpp',
+  'src/filemanager/network/network_radial_layout.cpp',
+  'src/filemanager/network/network_radial_canvas.cpp',
+  'src/filemanager/network/network_device_preview.cpp',
+  'src/filemanager/network/network_explorer_view.cpp',
   'src/filemanager/protected_file_manager.cpp',
   'src/filemanager/dialogs/progress_window.cpp',
   'src/filemanager/dialogs/modal_dialog_host.cpp',
@@ -700,6 +705,18 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   test('network_plumbing', network_plumbing_test_exe, timeout: 30)
+
+  network_explorer_test_exe = executable('network_explorer_test',
+    sources: files(
+      'tests/network_explorer_test.cpp',
+      'src/filemanager/network/network_device_presentation.cpp',
+      'src/filemanager/network/network_radial_layout.cpp',
+    ),
+    include_directories: include_directories('src'),
+    dependencies: nythera_files_test_dep,
+    override_options: ['b_ndebug=false'],
+  )
+  test('network_explorer', network_explorer_test_exe, timeout: 30)
 
   mount_backends_test_exe = executable('mount_backends_test',
     sources: files('tests/mount_backends_test.cpp'),

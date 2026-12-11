@@ -1,15 +1,87 @@
 #include "filemanager/network/network_discovery_controller.h"
 
+#include "filemanager/network/network_device_presentation.h"
 #include "filemanager/network/network_mount_matching.h"
 
+#include <algorithm>
+#include <array>
 #include <gio/gio.h>
+#include <span>
+#include <string_view>
 
 namespace filemanager {
 
-  NetworkDiscoveryController::NetworkDiscoveryController() { initSubscription(); }
+  namespace {
+
+    bool matchesService(std::string_view service, std::span<const std::string_view> types) {
+      if (service.ends_with('.'))
+        service.remove_suffix(1);
+      return std::ranges::any_of(types, [service](std::string_view type) {
+        return service.size() == type.size() && g_ascii_strncasecmp(service.data(), type.data(), type.size()) == 0;
+      });
+    }
+
+    bool keepAvahiObservation(net::discovery::DiscoveryObservation& observation) {
+      constexpr std::array<std::string_view, 11> excluded{
+          "_spotify-connect._tcp",
+          "_googlecast._tcp",
+          "_airplay._tcp",
+          "_raop._tcp",
+          "_androidtvremote2._tcp",
+          "_samsungctl._tcp",
+          "_companion-link._tcp",
+          "_apple-mobdev2._tcp",
+          "_hap._tcp",
+          "_rtsp._tcp",
+          "_daap._tcp",
+      };
+      constexpr std::array<std::string_view, 2> hiddenServices{"_googcrossdevice._tcp", "_googlezone._tcp"};
+
+      // These advertisements still discover the host. Only the service name is hidden.
+      const auto hidden = std::erase_if(observation.avahiServices, [&](std::string_view service) {
+        return matchesService(service, hiddenServices);
+      });
+      const auto excludedCount = std::erase_if(observation.avahiServices, [&](std::string_view service) {
+        return matchesService(service, excluded);
+      });
+      return excludedCount == 0
+          || hidden > 0
+          || !observation.avahiServices.empty()
+          || !observation.destinations.empty()
+          || observation.isGateway
+          || observation.infrastructureHint != net::discovery::InfrastructureHint::None
+          || observation.explicitManagementUrl.has_value();
+    }
+
+    net::discovery::NetworkDiscoveryService::Providers
+    filesDiscoveryProviders(net::discovery::NetworkDiscoveryService::Providers providers) {
+      if (providers.runAvahi) {
+        // Apply both Files policies before any progressive snapshot is merged.
+        providers.runAvahi = [run = std::move(providers.runAvahi)](const auto& cancel, const auto& onObservation) {
+          auto result = run(cancel, [&onObservation](net::discovery::DiscoveryObservation observation) {
+            if (keepAvahiObservation(observation))
+              onObservation(std::move(observation));
+          });
+          std::vector<net::discovery::DiscoveryObservation> observations;
+          observations.reserve(result.observations.size());
+          for (auto& observation : result.observations) {
+            if (keepAvahiObservation(observation))
+              observations.push_back(std::move(observation));
+          }
+          result.observations = std::move(observations);
+          return result;
+        };
+      }
+      return providers;
+    }
+
+  } // namespace
+
+  NetworkDiscoveryController::NetworkDiscoveryController()
+      : NetworkDiscoveryController(net::discovery::NetworkDiscoveryService::defaultProviders()) {}
 
   NetworkDiscoveryController::NetworkDiscoveryController(net::discovery::NetworkDiscoveryService::Providers providers)
-      : m_service(std::move(providers)) {
+      : m_service(filesDiscoveryProviders(std::move(providers))) {
     initSubscription();
   }
 
@@ -74,6 +146,7 @@ namespace filemanager {
   void NetworkDiscoveryController::applySnapshot(net::discovery::NetworkDiscoverySnapshot next) {
     if (m_placesProvider)
       enrichDevicesWithMountedPlaces(next.devices, m_placesProvider());
+    network::prepareSnapshotForPresentation(next, network::localHostDisplayName());
     m_snapshot = std::move(next);
     if (m_onSnapshotChanged)
       m_onSnapshotChanged(m_snapshot);

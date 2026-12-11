@@ -1,6 +1,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/file_manager.h"
 #include "filemanager/files_window_chrome.h"
+#include "net/url_open.h"
 #include "render/core/renderer.h"
 #include "ui/controls/flex.h"
 #include "ui/style.h"
@@ -15,10 +16,37 @@ void FileManager::attachPreviewPane(Flex& host, float dividerWidth, const ColorS
   previewDivider->setMinWidth(dividerWidth);
   previewDivider->setMaxWidth(dividerWidth);
   m_previewDivider = static_cast<Flex*>(host.addChild(std::move(previewDivider)));
-  auto previewPane = m_selectionPreview.build(
+  auto previewPane = std::make_unique<Flex>();
+  previewPane->setDirection(FlexDirection::Vertical);
+  previewPane->setAlign(FlexAlign::Stretch);
+
+  auto filePreview = m_selectionPreview.build(
       [this] { setPreviewMode(filemanager::PreviewMode::Hidden); }, [this] { openPreviewed(false); },
       [this] { openPreviewed(true); }, filemanager::kFileListHeaderHeight
   );
+  filePreview->setFlexGrow(1.0F);
+  m_filePreviewRoot = static_cast<Flex*>(previewPane->addChild(std::move(filePreview)));
+
+  auto networkPreview = m_networkDevicePreview.build(
+      filemanager::network::NetworkDevicePreview::Callbacks{
+          .close = [this] { setPreviewMode(filemanager::PreviewMode::Hidden); },
+          .openDestination =
+              [this](const net::discovery::FilesystemDestination& dest) { openNetworkDestination(dest); },
+          .openManagementUrl =
+              [this](const std::string& url) {
+                if (!net::openInBrowser(url)) {
+                  setStatus("Unable to open management URL: " + url);
+                }
+              },
+          .browseSmbShares =
+              [this](const net::discovery::DiscoveredDevice& device) { browseNetworkDeviceSmbShares(device); },
+      },
+      filemanager::kFileListHeaderHeight
+  );
+  networkPreview->setFlexGrow(1.0F);
+  networkPreview->setVisible(false);
+  networkPreview->setParticipatesInLayout(false);
+  m_networkPreviewRoot = static_cast<Flex*>(previewPane->addChild(std::move(networkPreview)));
 
   filemanager::chrome::stylePreviewPane(*previewPane);
   previewPane->setFill(fill);
@@ -46,7 +74,12 @@ void FileManager::layoutPreviewPane(float available, float dividerSpace) {
 }
 
 void FileManager::renderPreviewPane(Renderer& renderer) {
+  syncPreviewPaneMode();
   if (m_previewPane->visible()) {
+    if (activeSession().browsingNetwork()) {
+      syncFilePreview(m_selectionPreview, filemanager::PreviewMode::Hidden, 0);
+      return;
+    }
     const auto mode = m_settings.previewMode();
     const float width = std::max(1.0F, m_previewPane->width() - 2.0F * Style::spaceMd);
     const float height = std::max(1.0F, m_previewPane->height() - 2.0F * Style::controlHeightSm);

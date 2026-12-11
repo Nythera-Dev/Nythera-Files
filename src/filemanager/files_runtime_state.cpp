@@ -1,6 +1,7 @@
 #include "filemanager/files_runtime_state.h"
 
 #include "config/application_paths.h"
+#include "filemanager/file_view_zoom.h"
 #include "filemanager/runtime_file_lock.h"
 #include "filemanager/tab_presentation.h"
 
@@ -161,6 +162,9 @@ namespace filemanager {
 
   namespace {
     constexpr std::string_view kFolderViews = "remembered_folder_views";
+    constexpr std::string_view kNetworkDeviceLabels = "network_device_labels";
+    constexpr std::string_view kNetworkGridZoom = "network_grid_zoom";
+    constexpr std::string_view kNetworkListZoom = "network_list_zoom";
 
     toml::table readFolderView(const StateStore& state, const std::string& path) {
       const auto views = state.stringMap(kOwner, kFolderViews);
@@ -208,6 +212,47 @@ namespace filemanager {
         return true;
       const std::pair<std::string_view, std::string_view> entry{key, {}};
       return m_state.setValues(kOwner, {}, kFolderViews, std::span(&entry, 1));
+    });
+  }
+
+  std::unordered_map<std::string, std::string> FilesRuntimeState::loadNetworkDeviceLabels() const {
+    StateStore state(m_state.path());
+    state.loadReadOnly();
+    auto labels = state.stringMap(kOwner, kNetworkDeviceLabels);
+    std::erase_if(labels, [](const auto& entry) { return entry.second.empty(); });
+    return labels;
+  }
+
+  bool FilesRuntimeState::saveNetworkDeviceLabel(std::string_view deviceKey, std::string_view label) {
+    if (deviceKey.empty())
+      return false;
+    return updateRuntimeState([&] {
+      const std::pair entry{deviceKey, label};
+      return m_state.setValues(kOwner, {}, kNetworkDeviceLabels, std::span(&entry, 1));
+    });
+  }
+
+  float FilesRuntimeState::loadNetworkGridZoom() const {
+    return loadClampedFloat(
+        m_state, kNetworkGridZoom, view_zoom::kDefaultScale, view_zoom::kMinScale, view_zoom::kMaxScale
+    );
+  }
+
+  float FilesRuntimeState::loadNetworkListZoom() const {
+    return loadClampedFloat(
+        m_state, kNetworkListZoom, view_zoom::kDefaultScale, view_zoom::kMinScale, view_zoom::kMaxScale
+    );
+  }
+
+  bool FilesRuntimeState::saveNetworkGridZoom(float scale) {
+    return updateRuntimeState([&] {
+      return m_state.setString(kOwner, kNetworkGridZoom, std::to_string(view_zoom::clamp(scale)));
+    });
+  }
+
+  bool FilesRuntimeState::saveNetworkListZoom(float scale) {
+    return updateRuntimeState([&] {
+      return m_state.setString(kOwner, kNetworkListZoom, std::to_string(view_zoom::clamp(scale)));
     });
   }
 

@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -58,6 +59,13 @@ namespace filemanager {
     [[nodiscard]] toml::table loadFolderView(const std::filesystem::path& directory) const;
     [[nodiscard]] bool saveFolderView(const std::filesystem::path& directory, const toml::table& changes);
     [[nodiscard]] bool resetFolderView(const std::filesystem::path& directory);
+
+    [[nodiscard]] std::unordered_map<std::string, std::string> loadNetworkDeviceLabels() const;
+    [[nodiscard]] bool saveNetworkDeviceLabel(std::string_view deviceKey, std::string_view label);
+    [[nodiscard]] float loadNetworkGridZoom() const;
+    [[nodiscard]] float loadNetworkListZoom() const;
+    [[nodiscard]] bool saveNetworkGridZoom(float scale);
+    [[nodiscard]] bool saveNetworkListZoom(float scale);
 
     [[nodiscard]] float loadPreviewWidth() const;
     [[nodiscard]] bool savePreviewWidth(float width);

@@ -192,6 +192,9 @@ namespace filemanager::menu_id {
   inline constexpr int kTabContextSplitUp = 30622;
   inline constexpr int kTabContextSplitDown = 30623;
 
+  inline constexpr int kRenameNetworkDevice = 30630;
+  inline constexpr int kClearNetworkDeviceLabel = 30631;
+
   inline constexpr int kFirstExternalToolApp = 40000;
 
   // Session-local rows. The persistent action identifier is the configuration table key.

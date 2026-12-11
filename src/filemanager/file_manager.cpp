@@ -25,6 +25,8 @@
 #include "filemanager/files_window_chrome.h"
 #include "filemanager/folder_size.h"
 #include "filemanager/job_view_reporter.h"
+#include "filemanager/network/network_device_interaction.h"
+#include "filemanager/network/network_explorer_view.h"
 #include "filemanager/path_autocomplete.h"
 #include "filemanager/permanent_delete_prompt.h"
 #include "filemanager/property_operations.h"
@@ -549,8 +551,11 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
             updateWindowTitle();
             m_tabBar.markDirty();
             recordLocationVisit(active);
-            if (active.session.browsingNetwork())
+            if (active.session.browsingNetwork()) {
               (void)m_networkDiscovery.refresh();
+              if (m_surface)
+                m_surface->requestLayout();
+            }
             if (m_settings.addressBarMode() == filemanager::AddressBarMode::FullPath && !m_editingLocation) {
               if (m_locationInput != nullptr) {
                 m_locationInput->setVisible(true);
@@ -1172,15 +1177,31 @@ FileManager::FileManager(StartupOptions options)
   m_operations.setAdminConflictResolver(
       m_modalDialog.makeConflictResolver(filemanager::ConflictPathAccess::ExecutorOnly)
   );
+  m_networkDeviceLabels = m_runtimeState.loadNetworkDeviceLabels();
   m_networkDiscovery.setPlacesProvider([this] { return m_places.discoverPlaces(); });
   m_networkDiscovery.setOnSnapshotChanged([this](const net::discovery::NetworkDiscoverySnapshot& snap) {
+    syncNetworkExplorerViews();
+    if (!m_selectedNetworkDeviceId.empty()) {
+      std::optional<net::discovery::DiscoveredDevice> selected;
+      for (const auto& dev : snap.devices) {
+        if (dev.id == m_selectedNetworkDeviceId) {
+          selected = dev;
+          break;
+        }
+      }
+      m_networkDevicePreview.setDevice(
+          std::move(selected), snap.adapters, m_enumeratingNetworkSmb, m_networkPreviewStatus
+      );
+    }
     if (m_windowOpen && activeSession().browsingNetwork()) {
       setStatus(
           snap.scanning ? "Scanning local network…"
                         : "Discovered " + std::to_string(snap.devices.size()) + " network device(s)"
       );
-      if (m_surface)
+      if (m_surface) {
+        m_surface->requestLayout();
         m_surface->requestRedraw();
+      }
     }
   });
   m_operations.setWastebinLockPath(m_runtimeState.wastebinLockPath());
@@ -1606,6 +1627,9 @@ FileManager::~FileManager() {
   m_statusSelectionSize.reset();
   releaseSearchThumbnails();
   m_selectionPreview.detach();
+  m_networkDevicePreview.detach();
+  m_filePreviewRoot = nullptr;
+  m_networkPreviewRoot = nullptr;
   TooltipManager::instance().shutdown();
   m_renderContext.cleanup();
   m_sharedContext.cleanup();
@@ -1762,6 +1786,9 @@ int FileManager::run() {
           self->m_dispatcher.setSceneRoot(nullptr);
           self->releaseSearchThumbnails();
           self->m_selectionPreview.detach();
+          self->m_networkDevicePreview.detach();
+          self->m_filePreviewRoot = nullptr;
+          self->m_networkPreviewRoot = nullptr;
           self->m_previewPane = self->m_previewDivider = nullptr;
           self->m_previewResize.reset();
           if (self->m_surface) {
@@ -4011,12 +4038,15 @@ void FileManager::applyActiveView() {
   else
     tab.applyBrowsingViewOptions();
   header.applyTabViewState(state, search);
+  syncPaneNetworkMode(activePaneSlotIndex());
   syncViewSelector();
   if (m_grid) {
     m_grid->bindScrollState(&tab.displayedScrollState());
     if (geometryChanged)
       applyViewScale();
   }
+  if (tab.session.browsingNetwork() && m_surface)
+    m_surface->requestLayout();
 }
 
 void FileManager::applyViewScale() {
@@ -4791,8 +4821,22 @@ void FileManager::dispatchPointer(const PointerEvent& event) {
     return;
   if (handleSplitPointer(event, x, y))
     return;
+  const bool browsingNetwork = activeTab().session.browsingNetwork();
+  for (const auto& slot : m_paneSlots) {
+    auto* explorer = slot.networkExplorer;
+    if (!explorer || !explorer->visible() || !slot.container || !slot.container->visible())
+      continue;
+    const bool overDivider = explorer->overListDivider(x, y);
+    if (explorer->handlePointer(event, (m_keyboardModifiers & KeyMod::Ctrl) != 0, m_dispatcher)) {
+      if (overDivider && m_pointerSerial)
+        m_wayland.setCursorShape(m_pointerSerial, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE);
+      return;
+    }
+  }
   for (const auto& slot : m_paneSlots) {
     if (slot.paneId != filemanager::kInvalidTabId
+        && slot.listHeaderNode != nullptr
+        && slot.listHeaderNode->visible()
         && slot.listHeader != nullptr
         && slot.listHeader->handlePointer(event, x, y))
       return;
@@ -4809,7 +4853,11 @@ void FileManager::dispatchPointer(const PointerEvent& event) {
         .axisLines = event.axisLines,
     };
     for (const auto& slot : m_paneSlots) {
-      if (slot.paneId == filemanager::kInvalidTabId || slot.grid == nullptr || slot.listHeader == nullptr)
+      if (slot.paneId == filemanager::kInvalidTabId
+          || slot.grid == nullptr
+          || slot.listHeader == nullptr
+          || slot.listingRow == nullptr
+          || !slot.listingRow->visible())
         continue;
       if ((slot.grid->containsScenePoint(x, y) || slot.listHeader->headerAt(x, y))
           && slot.listHeader->scrollHorizontally(scroll.scrollDelta(32.0F)))
@@ -4886,6 +4934,7 @@ void FileManager::dispatchPointer(const PointerEvent& event) {
     cancelFileGesture();
   if (event.type == PointerEvent::Type::Axis
       && (m_keyboardModifiers & KeyMod::Ctrl)
+      && !browsingNetwork
       && !m_transfers.isDragPending()
       && !m_transfers.isDraggingFiles()
       && !m_places.isReordering()
@@ -4984,7 +5033,8 @@ void FileManager::dispatchPointer(const PointerEvent& event) {
       && !isPointOverSplitCloseButton(x, y)
       && m_selection.handleDragPressSelection(x, y, event.serial))
     return;
-  if (event.type == PointerEvent::Type::Button
+  if (!browsingNetwork
+      && event.type == PointerEvent::Type::Button
       && event.button == BTN_LEFT
       && event.pressed
       && !isPointOverSplitCloseButton(x, y)
@@ -5007,7 +5057,7 @@ void FileManager::dispatchPointer(const PointerEvent& event) {
       m_dispatcher.pointerButton(x, y, event.button, event.pressed, event.serial, event.time, false);
       // The virtual canvas only covers populated rows. The remainder of the
       // grid viewport still belongs to the directory background.
-      if (event.button == BTN_RIGHT && event.pressed && m_grid && !m_menus.isContextMenuOpen()) {
+      if (!browsingNetwork && event.button == BTN_RIGHT && event.pressed && m_grid && !m_menus.isContextMenuOpen()) {
         float gridX = 0.0F;
         float gridY = 0.0F;
         Node::absolutePosition(m_grid, gridX, gridY);
@@ -5577,5 +5627,194 @@ void FileManager::activatePointerMiddleItem(std::size_t index) {
   openFolderWithMiddleClick(
       session.browsingArchive() ? filemanager::BrowserLocation(session.path(), entry.absPath.native())
                                 : filemanager::BrowserLocation(entry.absPath)
+  );
+}
+
+void FileManager::syncNetworkExplorerViews() {
+  const auto& snap = m_networkDiscovery.snapshot();
+  for (const auto& slot : m_paneSlots) {
+    if (slot.networkExplorer == nullptr)
+      continue;
+    const auto* pane = m_tabs.findTab(slot.paneId);
+    if (pane != nullptr && pane->session.browsingNetwork()) {
+      slot.networkExplorer->setZoomLevels(m_networkGridZoom, m_networkListZoom);
+      slot.networkExplorer->setSnapshot(snap, m_networkDeviceLabels);
+      slot.networkExplorer->setSelectedDeviceId(m_selectedNetworkDeviceId);
+    }
+  }
+}
+
+void FileManager::syncPreviewPaneMode() {
+  const bool isNetwork = activeSession().browsingNetwork();
+  if (m_filePreviewRoot != nullptr) {
+    m_filePreviewRoot->setVisible(!isNetwork);
+    m_filePreviewRoot->setParticipatesInLayout(!isNetwork);
+  }
+  if (m_networkPreviewRoot != nullptr) {
+    m_networkPreviewRoot->setVisible(isNetwork);
+    m_networkPreviewRoot->setParticipatesInLayout(isNetwork);
+  }
+}
+
+void FileManager::openNetworkDeviceMenu(const std::string& deviceId, float x, float y) {
+  using namespace filemanager::menu_id;
+  const auto& devices = m_networkDiscovery.snapshot().devices;
+  const auto device = std::ranges::find(devices, deviceId, &net::discovery::DiscoveredDevice::id);
+  if (device == devices.end())
+    return;
+  const std::string key(filemanager::network::deviceLabelKey(*device));
+  if (key.empty())
+    return;
+
+  std::vector<ContextMenuControlEntry> entries{{.id = kRenameNetworkDevice, .label = "Rename Device…"}};
+  if (m_networkDeviceLabels.contains(key))
+    entries.push_back({.id = kClearNetworkDeviceLabel, .label = "Clear Custom Label"});
+  auto save = [this, key](std::string_view label) {
+    if (!m_runtimeState.saveNetworkDeviceLabel(key, label)) {
+      setStatus("Unable to save the network device label");
+      return;
+    }
+    m_networkDeviceLabels = m_runtimeState.loadNetworkDeviceLabels();
+    syncNetworkExplorerViews();
+    if (m_surface) {
+      m_surface->requestLayout();
+      m_surface->requestRedraw();
+    }
+  };
+  m_menus.openNetworkDeviceMenu(
+      std::move(entries), x, y,
+      [this, name = std::string(filemanager::network::presentedDeviceName(*device, m_networkDeviceLabels)),
+       save](int id) {
+        if (id == kClearNetworkDeviceLabel) {
+          save({});
+        } else if (id == kRenameNetworkDevice) {
+          m_modalDialog.textPrompt(
+              "Rename Network Device",
+              "Enter a custom label for " + name + ". Leave it blank to use the discovered name.", false,
+              [save](std::optional<std::string> response) {
+                if (response)
+                  save(StringUtils::trim(*response));
+              }
+          );
+        }
+      }
+  );
+}
+
+void FileManager::handleNetworkDeviceSelected(const std::string& deviceId) {
+  m_selectedNetworkDeviceId = deviceId;
+  m_enumeratingNetworkSmb = false;
+  m_networkPreviewStatus.clear();
+
+  const auto& snap = m_networkDiscovery.snapshot();
+  std::optional<net::discovery::DiscoveredDevice> selected;
+  for (const auto& dev : snap.devices) {
+    if (dev.id == deviceId) {
+      selected = dev;
+      break;
+    }
+  }
+  m_networkDevicePreview.setDevice(std::move(selected), snap.adapters, false, {});
+  for (const auto& slot : m_paneSlots) {
+    if (slot.networkExplorer == nullptr)
+      continue;
+    const auto* pane = m_tabs.findTab(slot.paneId);
+    if (pane != nullptr && pane->session.browsingNetwork()) {
+      slot.networkExplorer->setSelectedDeviceId(deviceId);
+    }
+  }
+
+  if (m_settings.previewMode() == filemanager::PreviewMode::Hidden) {
+    setPreviewMode(m_lastVisiblePreviewMode);
+  } else if (m_surface) {
+    m_surface->requestLayout();
+    m_surface->requestRedraw();
+  }
+}
+
+void FileManager::handleNetworkDeviceActivated(const std::string& deviceId) {
+  const auto& snap = m_networkDiscovery.snapshot();
+  for (const auto& dev : snap.devices) {
+    if (dev.id != deviceId)
+      continue;
+    switch (filemanager::network::decideDeviceActivation(dev)) {
+    case filemanager::network::DeviceActivationAction::OpenSingleDestination:
+      openNetworkDestination(dev.destinations.front());
+      return;
+    case filemanager::network::DeviceActivationAction::ShowMultipleDestinationsInPreview:
+    case filemanager::network::DeviceActivationAction::ShowInfrastructureInPreview:
+    case filemanager::network::DeviceActivationAction::ShowInfoInPreview:
+      handleNetworkDeviceSelected(deviceId);
+      return;
+    }
+  }
+}
+
+void FileManager::openNetworkDestination(const net::discovery::FilesystemDestination& dest) {
+  setStatus("Opening " + (dest.label.empty() ? dest.uri : dest.label) + "…");
+  m_shareOpener.openDestination(
+      dest, m_places.discoverPlaces(),
+      [this](std::optional<std::filesystem::path> localPath, const std::string& error) {
+        if (localPath.has_value() && !localPath->empty()) {
+          navigateLocation(filemanager::BrowserLocation(*localPath));
+        } else if (!error.empty()) {
+          setStatus(error);
+        } else {
+          setStatus("Mount cancelled");
+        }
+      }
+  );
+}
+
+void FileManager::browseNetworkDeviceSmbShares(const net::discovery::DiscoveredDevice& device) {
+  std::string host;
+  if (!device.ipv4Addresses.empty()) {
+    host = device.ipv4Addresses.front();
+  } else if (!device.hostnames.empty()) {
+    host = device.hostnames.front();
+  }
+  if (host.empty())
+    return;
+
+  m_enumeratingNetworkSmb = true;
+  m_networkPreviewStatus.clear();
+  const auto& snap = m_networkDiscovery.snapshot();
+  m_networkDevicePreview.setDevice(device, snap.adapters, true, {});
+
+  m_shareOpener.enumerateSmbShares(
+      "smb://" + host + "/",
+      [this,
+       deviceId = device.id](std::vector<net::discovery::FilesystemDestination> shares, const std::string& error) {
+        m_enumeratingNetworkSmb = false;
+        const auto& currentSnap = m_networkDiscovery.snapshot();
+        std::optional<net::discovery::DiscoveredDevice> target;
+        for (const auto& d : currentSnap.devices) {
+          if (d.id == deviceId) {
+            target = d;
+            break;
+          }
+        }
+        if (target.has_value() && error.empty() && !shares.empty()) {
+          for (auto& s : shares) {
+            const bool exists =
+                std::ranges::any_of(target->destinations, [&s](const auto& existing) { return existing.uri == s.uri; });
+            if (!exists) {
+              target->destinations.push_back(std::move(s));
+            }
+          }
+          m_networkPreviewStatus.clear();
+        } else if (!error.empty()) {
+          m_networkPreviewStatus = error;
+        } else if (shares.empty()) {
+          m_networkPreviewStatus = "No SMB shares advertised";
+        }
+        if (m_selectedNetworkDeviceId == deviceId) {
+          m_networkDevicePreview.setDevice(std::move(target), currentSnap.adapters, false, m_networkPreviewStatus);
+        }
+        if (m_surface) {
+          m_surface->requestLayout();
+          m_surface->requestRedraw();
+        }
+      }
   );
 }

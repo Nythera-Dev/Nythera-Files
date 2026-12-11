@@ -34,6 +34,7 @@
 #include "filemanager/gio_poll_source.h"
 #include "filemanager/instance_coordinator.h"
 #include "filemanager/network/gvfs_share_opener.h"
+#include "filemanager/network/network_device_preview.h"
 #include "filemanager/network/network_discovery_controller.h"
 #include "filemanager/path_resolution_cache.h"
 #include "filemanager/pattern_selection_bar.h"
@@ -102,6 +103,9 @@ class ScrollView;
 class Image;
 
 class SelectDropdownPopup;
+namespace filemanager::network {
+  class NetworkExplorerView;
+} // namespace filemanager::network
 class FileManager {
 public:
   struct StartupOptions {
@@ -353,6 +357,13 @@ private:
   void layoutPreviewPane(float available, float dividerSpace);
   void renderPreviewPane(Renderer& renderer);
   [[nodiscard]] bool handlePreviewDivider(const PointerEvent& event, float x, float y);
+  void syncNetworkExplorerViews();
+  void openNetworkDeviceMenu(const std::string& deviceId, float x, float y);
+  void syncPreviewPaneMode();
+  void handleNetworkDeviceSelected(const std::string& deviceId);
+  void handleNetworkDeviceActivated(const std::string& deviceId);
+  void openNetworkDestination(const net::discovery::FilesystemDestination& dest);
+  void browseNetworkDeviceSmbShares(const net::discovery::DiscoveredDevice& device);
   [[nodiscard]] bool handleSidebarKeyboardNavigation(std::uint32_t sym, std::uint32_t mods);
 
   void openLocationContextMenu(float x, float y, bool highlightOnOpen);
@@ -415,6 +426,8 @@ private:
   ConfigService m_configService{ConfigService::SettingsAccess::InheritanceOnly};
   filemanager::FileManagerSettings m_settings{m_configService};
   filemanager::FilesRuntimeState m_runtimeState;
+  float m_networkGridZoom{m_runtimeState.loadNetworkGridZoom()};
+  float m_networkListZoom{m_runtimeState.loadNetworkListZoom()};
   filemanager::RecentActivityStore m_recentActivity;
   filemanager::SearchHistoryStore m_searchHistory;
   filemanager::InstanceCoordinator m_instanceCoordinator;
@@ -475,6 +488,7 @@ private:
                                                 if (m_surface)
                                                   m_surface->requestLayout();
                                               }};
+  filemanager::network::NetworkDevicePreview m_networkDevicePreview;
   filemanager::FilePreview m_quickLook{m_pickerThumbnails, [this] { m_modalDialog.requestLayout(); }};
   ThumbnailService::Subscription m_thumbnailPendingSub;
   LayerPopupHostRegistry m_pickerHosts;
@@ -706,6 +720,7 @@ private:
       },
   };
   filemanager::NetworkDiscoveryController m_networkDiscovery;
+  std::unordered_map<std::string, std::string> m_networkDeviceLabels;
   filemanager::GvfsShareOpener m_shareOpener{filemanager::MountPromptCallbacks{
       .onTextPrompt = [this](
                           std::string title, std::string message, bool password,
@@ -755,9 +770,14 @@ private:
     AnimationManager::Id closeButtonAnimId = 0;
     std::unique_ptr<filemanager::FileListHeaderController> ownedListHeader;
     filemanager::FileListHeaderController* listHeader = nullptr;
+    Node* listHeaderNode = nullptr;
+    Node* listHeaderSeparator = nullptr;
+    Flex* listingRow = nullptr;
+    Node* horizontalScrollbar = nullptr;
     VirtualGridView* grid = nullptr;
     std::unique_ptr<VirtualGridAdapter> adapter;
     std::unique_ptr<filemanager::FolderColumns> folderColumns;
+    filemanager::network::NetworkExplorerView* networkExplorer = nullptr;
   };
 
   struct SplitDividerSlot {
@@ -788,6 +808,7 @@ private:
   void buildSplitWorkspace(Flex& fileViewRow);
   void detachSplitWorkspace();
   void syncPaneBindings();
+  void syncPaneNetworkMode(std::size_t slotIndex);
   void syncSplitLayout(Renderer& renderer);
   void updateSplitPaneHeaderStyles();
   void updateSplitPaneHover(filemanager::TabId hoveredPaneId);
@@ -840,7 +861,12 @@ private:
   Flex* m_sidebar = nullptr;
   Flex* m_sidebarDivider = nullptr;
   Flex* m_previewPane = nullptr;
+  Flex* m_filePreviewRoot = nullptr;
+  Flex* m_networkPreviewRoot = nullptr;
   Flex* m_previewDivider = nullptr;
+  std::string m_selectedNetworkDeviceId;
+  bool m_enumeratingNetworkSmb = false;
+  std::string m_networkPreviewStatus;
   Flex* m_quickLookContent = nullptr;
   filemanager::PreviewMode m_lastVisiblePreviewMode = filemanager::PreviewMode::Full;
   float m_previewWidth = 320.0F;
