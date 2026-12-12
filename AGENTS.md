@@ -114,6 +114,13 @@ Keep Nythera lightweight, responsive, reliable and maintainable. Prefer proven a
 - `nythera-shell` owns its `docs/user/`, `docs/assets/` and `docs/plugin-api.json`; `nythera-lib` owns its `docs/user/` and `docs/assets/`.
 - [NytheraDocs](https://github.com/Nythera-Dev/NytheraDocs) synchronises and publishes this content as a unified Astro Starlight website at `https://nythera.kangy.uk`, replacing individual project GitHub Wikis. [NytheraKnowledgeBase](https://github.com/Nythera-Dev/NytheraKnowledgeBase) retains architectural decisions, rationale and development workflows.
 
+### User-facing writing
+
+- Write for technically capable Linux users without assuming they are software developers.
+- Explain what features do, how to use them, and any relevant limitations.
+- Keep explanations clear, concise, and practical, with enough technical depth to be useful.
+- Avoid unnecessary implementation details, excessive hand-holding, and explanations of basic Linux concepts.
+
 ### Automatic documentation maintenance
 
 - Incremental commits and pushes during active development do not trigger documentation updates.
