@@ -20,4 +20,4 @@ Split the current tab from the View menu into up to four panes to browse related
 
 ## Mounts
 
-Mounted volumes appear under Devices or Network. Use an entry's context menu to mount, unmount or eject it when those actions are available. Files does not scan for unmounted network servers; see [Network locations](network.md).
+Mounted volumes appear under Devices or Network. Use an entry's context menu to mount, unmount or eject it when those actions are available. Use **Browse Network** to discover devices and open available SMB or NFS destinations. See [Network locations](network.md).

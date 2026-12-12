@@ -2,7 +2,11 @@
 
 ## A device or network share is missing
 
-Confirm that the share is mounted. If you connect through GVfs, check that the relevant backend is installed and running in your desktop session. A mounted share can be hidden from Places. Right-click the Network or Devices heading and enable **Show hidden mounts** to reveal it. Where supported, Files can also unmount eligible locations through a systemd mount unit. Files lists mounted locations reported by GIO and the system. It does not discover arbitrary unmounted servers or enumerate their exports. See [Network locations](../guide/network.md).
+For a missing device, open **Browse Network** and refresh. Check that the device is reachable from an active adapter and that optional discovery tools are available. Discovery can find a device even when it cannot find its shares.
+
+For SMB, try the known server or share URL in the location bar, such as `smb://server/share`. If the hostname fails to resolve, try the server’s IP address. Check the GVfs backend and your credentials. For NFS, confirm the server permits access to the export and check for an existing mount under **Network → NFS**.
+
+For a mounted share missing from Places, right-click the relevant mount group and enable **Show hidden mounts**. See [Network locations](../guide/network.md) for discovery and mounting.
 
 ## Search finds no content
 
