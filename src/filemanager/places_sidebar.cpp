@@ -808,12 +808,13 @@ namespace filemanager {
         useSubtleSelection(*browseRow, false);
         browseRow->setTooltip("Discover and browse local network devices and shares");
         browseRow->setGlyph("network");
-        browseRow->setGlyphSize(18.0F);
         browseRow->setVariant(ButtonVariant::Ghost);
         browseRow->setControlHeight(32.0F);
         browseRow->setPadding(0.0F, Style::spaceSm);
         browseRow->setGap(Style::spaceSm);
         browseRow->setFontSize(Style::fontSizeBody);
+        // Button::setFontSize also sets the glyph size.
+        browseRow->setGlyphSize(chrome::kPlaceIconSize);
         group->addChild(std::move(browseRow));
         auto browseSpacer = std::make_unique<Flex>();
         browseSpacer->setMinHeight(6.0F);
