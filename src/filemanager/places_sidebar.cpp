@@ -1010,13 +1010,9 @@ namespace filemanager {
     }
   }
 
-  void PlacesSidebarController::updateActiveHighlight(const std::filesystem::path& currentPath, bool) {
-    bool selected = false;
-    for (const auto& [button, path] : m_placeButtons) {
-      const bool match = !selected && path == currentPath;
-      button->setSelected(match);
-      selected = selected || match;
-    }
+  void PlacesSidebarController::updateActiveHighlight(const std::filesystem::path&, bool) {
+    for (const auto& [button, path] : m_placeButtons)
+      button->setSelected(false);
   }
 
   void PlacesSidebarController::placeCapacityReady(GObject* source, GAsyncResult* result, gpointer data) {
