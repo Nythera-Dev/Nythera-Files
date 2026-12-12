@@ -12,7 +12,19 @@ The Arch package declares several integrations as optional. Install them only if
 | `pandoc` | Additional document extraction adapters for ripgrep-all |
 | `ffmpegthumbnailer` | Filmstrip decoration for video thumbnails |
 
-The search tools and their coverage are described in [Search and selection](../guide/search.md). For network mounting, see [Network locations](../guide/network.md).
+The search tools and their coverage are described in [Search and selection](../guide/search.md).
+
+## Network discovery
+
+| Tool or backend | Enables |
+|---|---|
+| `nmap` (optional) | Additional local host discovery, including devices without advertised services |
+| `avahi-browse` from `avahi` (optional) | Discovery of mDNS/DNS-SD devices and advertised services. Requires a running Avahi service. |
+| `gvfs-smb` | Browsing SMB servers and opening SMB/CIFS shares |
+| `gvfs-nfs` | Opening NFS destinations through GVfs. Existing system mounts can also be opened from Places. |
+| `gvfs-dnssd` | DNS-SD locations through GVfs |
+
+Network Explorer still scans without Nmap or Avahi, with reduced coverage. See [Network locations](../guide/network.md) for browsing and mounting.
 
 The AUR recipe lists other runtime packages, including GVfs and its SMB, NFS, MTP, AFC and DNS-SD backends, UDisks, FFmpeg and Poppler, as package dependencies. The desktop session and the relevant service must still be available for a given integration to work.
 
