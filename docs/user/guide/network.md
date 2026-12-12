@@ -4,7 +4,7 @@ Choose **Network → Browse Network** in Places to open Network Explorer. It sho
 
 ## Discovery
 
-Files starts a scan on launch and refreshes when you open Network Explorer. Use the refresh button beside the view switcher or press **F5** to scan again. A refresh reuses a scan already in progress, and there is no continuous polling.
+Files starts a scan on launch and refreshes when you open Network Explorer. The address bar expands as the file view, Search and Split View controls slide out of the main toolbar. To scan again, use **Refresh** next to the address bar or beside Network Explorer’s view switcher, or press **F5**. A refresh reuses a scan already in progress, and there is no continuous polling.
 
 During a refresh, devices from the previous scan stay visible and new devices appear as results arrive. Devices missing from the new results drop out when the scan finishes.
 

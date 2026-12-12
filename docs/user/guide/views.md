@@ -1,6 +1,6 @@
 # Views and previews
 
-Switch among **List**, **Grid** and **Column** views from the View menu or the controls beside the address bar. List view supports configurable columns and sorting; Grid view emphasizes icons and previews; Column view presents folders as successive columns. Change icon and row scale with the zoom controls, or use `Ctrl+Plus`, `Ctrl+Minus` and `Ctrl+0` to zoom and reset.
+Switch among **List**, **Grid** and **Column** views from the View menu or the toolbar controls after **Refresh**. List view supports configurable columns and sorting; Grid view emphasizes icons and previews; Column view presents folders as successive columns. Change icon and row scale with the zoom controls, or use `Ctrl+Plus`, `Ctrl+Minus` and `Ctrl+0` to zoom and reset.
 
 Use the column headers to sort by name, size, dates, type or available metadata. Choose which columns appear and resize or reorder them. Preferences can save folder-specific view settings, so a directory can retain its own layout.
 

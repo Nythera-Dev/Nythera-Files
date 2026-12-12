@@ -48,6 +48,7 @@
 #include "theme/fixed_palette.h"
 #include "theme/fixed_palette_json.h"
 #include "ui/builders.h"
+#include "ui/controls/action_reveal.h"
 #include "ui/controls/box.h"
 #include "ui/controls/button.h"
 #include "ui/controls/checkbox.h"
@@ -1842,6 +1843,7 @@ int FileManager::run() {
           self->m_adminFinishButton = nullptr;
           self->m_grid = nullptr;
           self->m_splitButton = nullptr;
+          self->m_fileControlsReveal = nullptr;
           self->m_viewButtons.fill(nullptr);
           self->m_locationInput = nullptr;
           self->m_searchBarController.detachUi();
@@ -4009,6 +4011,13 @@ void FileManager::recordAdminTabUserActivity(filemanager::BrowserTab& tab) {
 void FileManager::updateNavigationControls() {
   syncSearchUi();
   const auto& session = activeSession();
+  if (m_fileControlsReveal != nullptr) {
+    const bool showFileControls = !session.browsingNetwork();
+    m_fileControlsReveal->setRevealed(showFileControls);
+    if (!showFileControls && isNodeDescendantOf(m_dispatcher.focusedArea(), m_fileControlsReveal)) {
+      m_dispatcher.setFocus(m_refreshButton->inputArea());
+    }
+  }
   if (m_backButton != nullptr)
     m_backButton->setEnabled(!session.backHistory().empty());
   if (m_forwardButton != nullptr)
@@ -4461,9 +4470,10 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     mainPane->setFlexGrow(1.0F);
     m_statusHeight = m_runtimeState.loadStatusHeight(m_statusHeight, kStatusMinHeight, kStatusMaxHeight);
 
+    constexpr float navigationGap = 2.0F;
     auto navigation = std::make_unique<Flex>();
     navigation->setAlign(FlexAlign::Center);
-    navigation->setGap(2.0F);
+    navigation->setGap(navigationGap);
     navigation->addChild(makeButton("‹", [this] { navigateBack(); }, &m_backButton));
     navigation->addChild(makeButton("›", [this] { navigateForward(); }, &m_forwardButton));
     navigation->addChild(makeButton("↑", [this] { navigateUp(); }, &m_upButton));
@@ -4495,21 +4505,26 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     crumb->setMinHeight(kToolbarHeight);
     m_breadcrumbBar = static_cast<Flex*>(locationBar->addChild(std::move(crumb)));
     navigation->addChild(std::move(locationBar));
-
     navigation->addChild(
+        makeButton("↻", [this] { activateContextMenuEntry({.id = filemanager::menu_id::kRefresh}); }, &m_refreshButton)
+    );
+
+    auto fileControls = std::make_unique<Flex>();
+    fileControls->setAlign(FlexAlign::Center);
+    fileControls->setGap(navigationGap);
+    // The gap after Refresh retracts with the file controls.
+    fileControls->setPadding(0.0F, 0.0F, 0.0F, navigationGap);
+    fileControls->addChild(
         filemanager::chrome::buildSegmentedViewSelector(m_viewButtons, [this](filemanager::BrowseViewMode mode) {
           setViewMode(mode);
         })
-    );
-    navigation->addChild(
-        makeButton("↻", [this] { activateContextMenuEntry({.id = filemanager::menu_id::kRefresh}); }, &m_refreshButton)
     );
     Button* searchBtn = nullptr;
     auto searchButton = makeButton("", [this] { toggleSearch(); }, &searchBtn);
     searchButton->setGlyph("search");
     searchButton->setTooltip("Search (Ctrl+F)");
     m_searchBarController.setSearchButton(searchBtn);
-    navigation->addChild(std::move(searchButton));
+    fileControls->addChild(std::move(searchButton));
     auto splitButton = makeButton(
         "",
         [this] {
@@ -4525,7 +4540,11 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     splitButton->setGlyph("layout-columns");
     splitButton->setTooltip("Split View");
     splitButton->setSelected(m_tabs.isSplit(activeTab().id));
-    navigation->addChild(std::move(splitButton));
+    fileControls->addChild(std::move(splitButton));
+    auto fileControlsReveal =
+        std::make_unique<ActionReveal>(std::move(fileControls), !activeSession().browsingNetwork());
+    m_fileControlsReveal = fileControlsReveal.get();
+    navigation->setChildGapExcluded(navigation->addChild(std::move(fileControlsReveal)), true);
     mainPane->addChild(std::move(navigation));
 
     mainPane->addChild(m_tabBar.buildUi());

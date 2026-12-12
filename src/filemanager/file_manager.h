@@ -89,6 +89,7 @@
 #include <utility>
 #include <vector>
 
+class ActionReveal;
 class Button;
 class Checkbox;
 class Box;
@@ -917,6 +918,7 @@ private:
   Button* m_forwardButton = nullptr;
   Button* m_upButton = nullptr;
   Button* m_refreshButton = nullptr;
+  ActionReveal* m_fileControlsReveal = nullptr;
   Button* m_splitButton = nullptr;
   std::array<Button*, 3> m_viewButtons{};
   std::unique_ptr<Adapter> m_adapter;
