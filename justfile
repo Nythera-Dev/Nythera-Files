@@ -10,6 +10,11 @@ nythera-lib-pkgconfig := env("HOME") + "/.local/opt/nythera-lib/lib/pkgconfig"
 default:
     @just --list
 
+# Run an explicitly authorised release and synchronise the released checkouts.
+release +projects:
+    #!/usr/bin/env bash
+    exec python3 "${NYTHERA_LIB_DIR:-../nythera-lib}/packaging/aur/local_release.py" -- "$@"
+
 _validate-mode m:
     #!/usr/bin/env bash
     set -euo pipefail
