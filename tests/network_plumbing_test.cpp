@@ -410,7 +410,75 @@ int main() {
     controller.shutdown();
   }
 
-  // 5. OptionalDependency::Nmap and Avahi under isolated PATH
+  // 5. Refresh keeps the completed scan visible until the new scan has finished.
+  {
+    std::atomic<bool> refreshing{false};
+    std::atomic<bool> finishRefresh{false};
+    NetworkDiscoveryService::Providers providers{};
+    providers.readSystem = [] { return NetworkSystemSnapshot{}; };
+    providers.isNmapAvailable = [] { return false; };
+    providers.isAvahiAvailable = [] { return false; };
+    providers.runWsDiscovery = [&](const std::atomic<bool>& cancel, const auto& onObservation) {
+      if (!refreshing.load()) {
+        onObservation(
+            DiscoveryObservation{
+                .source = DiscoverySource::WsDiscovery,
+                .ipv4Addresses = {"192.0.2.20"},
+                .macAddresses = {"02:00:00:00:00:20"},
+            }
+        );
+        onObservation(DiscoveryObservation{.source = DiscoverySource::WsDiscovery, .ipv4Addresses = {"192.0.2.21"}});
+      } else {
+        onObservation(DiscoveryObservation{.source = DiscoverySource::WsDiscovery, .ipv4Addresses = {"192.0.2.20"}});
+        onObservation(DiscoveryObservation{.source = DiscoverySource::WsDiscovery, .ipv4Addresses = {"192.0.2.22"}});
+        while (!finishRefresh.load() && !cancel.load())
+          std::this_thread::sleep_for(2ms);
+      }
+      return WsDiscoveryResult{};
+    };
+
+    NetworkDiscoveryController controller(std::move(providers));
+    const auto waitFor = [](const auto& condition) {
+      const auto deadline = std::chrono::steady_clock::now() + 3s;
+      while (!condition() && std::chrono::steady_clock::now() < deadline) {
+        if (!g_main_context_iteration(nullptr, false))
+          std::this_thread::sleep_for(2ms);
+      }
+      return condition();
+    };
+    const auto deviceCount = [](const NetworkDiscoverySnapshot& snapshot, std::string_view address) {
+      return std::ranges::count_if(snapshot.devices, [address](const auto& device) {
+        return std::ranges::find(device.ipv4Addresses, address) != device.ipv4Addresses.end();
+      });
+    };
+    bool sawRetainedDevices = false;
+    bool lostDeviceDuringRefresh = false;
+    controller.setOnSnapshotChanged([&](const NetworkDiscoverySnapshot& snapshot) {
+      if (!refreshing.load() || !snapshot.scanning)
+        return;
+      lostDeviceDuringRefresh |= deviceCount(snapshot, "192.0.2.20") != 1 || deviceCount(snapshot, "192.0.2.21") != 1;
+      sawRetainedDevices |= snapshot.devices.size() == 2 && deviceCount(snapshot, "192.0.2.22") == 0;
+    });
+
+    TEST_CHECK(controller.startInitialScan());
+    TEST_CHECK(waitFor([&] { return !controller.isScanning() && controller.snapshot().devices.size() == 2; }));
+    refreshing.store(true);
+    TEST_CHECK(controller.refresh());
+    TEST_CHECK(waitFor([&] { return deviceCount(controller.snapshot(), "192.0.2.22") == 1; }));
+    TEST_CHECK(controller.snapshot().scanning);
+    TEST_CHECK(sawRetainedDevices && !lostDeviceDuringRefresh);
+    TEST_CHECK(controller.snapshot().devices.size() == 3);
+
+    finishRefresh.store(true);
+    TEST_CHECK(waitFor([&] { return !controller.isScanning(); }));
+    TEST_CHECK(controller.snapshot().devices.size() == 2);
+    TEST_CHECK(deviceCount(controller.snapshot(), "192.0.2.21") == 0);
+    TEST_CHECK(deviceCount(controller.snapshot(), "192.0.2.20") == 1);
+    TEST_CHECK(deviceCount(controller.snapshot(), "192.0.2.22") == 1);
+    controller.shutdown();
+  }
+
+  // 6. OptionalDependency::Nmap and Avahi under isolated PATH
   {
     const fs::path binDir = env.work() / "opt-bin";
     fs::create_directories(binDir);

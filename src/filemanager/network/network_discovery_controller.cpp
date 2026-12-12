@@ -13,6 +13,16 @@ namespace filemanager {
 
   namespace {
 
+    bool sameDevice(const net::discovery::DiscoveredDevice& previous, const net::discovery::DiscoveredDevice& current) {
+      const auto overlaps = [](const auto& a, const auto& b) { return std::ranges::find_first_of(a, b) != a.end(); };
+      // A MAC address or another address learned during discovery can change the device ID.
+      return previous.id == current.id
+          || overlaps(previous.macAddresses, current.macAddresses)
+          || overlaps(previous.ipv4Addresses, current.ipv4Addresses)
+          || overlaps(previous.ipv6Addresses, current.ipv6Addresses)
+          || overlaps(previous.hostnames, current.hostnames);
+    }
+
     bool matchesService(std::string_view service, std::span<const std::string_view> types) {
       if (service.ends_with('.'))
         service.remove_suffix(1);
@@ -144,6 +154,21 @@ namespace filemanager {
   }
 
   void NetworkDiscoveryController::applySnapshot(net::discovery::NetworkDiscoverySnapshot next) {
+    if (next.generation < m_snapshot.generation)
+      return;
+
+    if (next.scanning) {
+      // Fill gaps in the progressive snapshot with devices from the last completed scan.
+      next.devices.reserve(next.devices.size() + m_completedDevices.size());
+      const std::span<const net::discovery::DiscoveredDevice> current = next.devices;
+      for (const auto& previous : m_completedDevices) {
+        if (std::ranges::none_of(current, [&](const auto& device) { return sameDevice(previous, device); }))
+          next.devices.push_back(previous);
+      }
+    } else {
+      m_completedDevices = next.devices;
+    }
+
     if (m_placesProvider)
       enrichDevicesWithMountedPlaces(next.devices, m_placesProvider());
     network::prepareSnapshotForPresentation(next, network::localHostDisplayName());

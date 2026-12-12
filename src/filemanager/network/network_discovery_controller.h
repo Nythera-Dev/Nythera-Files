@@ -35,6 +35,7 @@ namespace filemanager {
 
     net::discovery::NetworkDiscoveryService m_service;
     net::discovery::NetworkDiscoverySnapshot m_snapshot;
+    std::vector<net::discovery::DiscoveredDevice> m_completedDevices;
     std::function<std::vector<Place>()> m_placesProvider;
     std::function<void(const net::discovery::NetworkDiscoverySnapshot&)> m_onSnapshotChanged;
     std::size_t m_subscriptionId = 0;

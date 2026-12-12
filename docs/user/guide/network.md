@@ -4,7 +4,9 @@ Choose **Network → Browse Network** in Places to open Network Explorer. It sho
 
 ## Discovery
 
-Files starts a scan on launch and refreshes when you open Network Explorer. Use the refresh button beside the view switcher or press **F5** to scan again. Devices appear as results arrive. A refresh reuses a scan already in progress, and there is no continuous polling.
+Files starts a scan on launch and refreshes when you open Network Explorer. Use the refresh button beside the view switcher or press **F5** to scan again. A refresh reuses a scan already in progress, and there is no continuous polling.
+
+During a refresh, devices from the previous scan stay visible and new devices appear as results arrive. Devices missing from the new results drop out when the scan finishes.
 
 Files uses Linux neighbour and routing information, WS-Discovery and locations reported by GVfs. Optional [Nmap and Avahi tools](../reference/optional-dependencies.md#network-discovery) extend coverage. Nmap finds hosts without scanning service ports. Avahi adds mDNS/DNS-SD advertisements, including browseable services when a device advertises them. Discovery runs without elevated privileges.
 
