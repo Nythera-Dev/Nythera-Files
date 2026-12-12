@@ -417,8 +417,8 @@ executable('nythera-file-manager',
 )
 
 picker_bus_name = 'org.freedesktop.impl.portal.desktop.nythera_files'
-configure_file(input: 'data/org.freedesktop.FileManager1.service.in',
-  output: 'org.freedesktop.FileManager1.service',
+configure_file(input: 'data/dev.nythera.Files.FileManager1.service.in',
+  output: 'dev.nythera.Files.FileManager1.service',
   configuration: {'FILES_EXECUTABLE': get_option('prefix') / get_option('bindir') / 'nythera-file-manager'},
   install_dir: get_option('datadir') / 'dbus-1' / 'services', install_tag: 'files')
 configure_file(input: 'data/portal/' + picker_bus_name + '.service.in',
