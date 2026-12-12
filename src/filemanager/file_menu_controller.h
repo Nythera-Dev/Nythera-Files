@@ -168,6 +168,9 @@ namespace filemanager {
         std::vector<ContextMenuControlEntry> entries, float x, float y, bool highlightOnOpen = false,
         std::function<void(int)> activate = {}
     );
+    void openFrequentMenu(
+        std::vector<ContextMenuControlEntry> entries, const Node& trigger, std::function<void(int)> activate
+    );
     [[nodiscard]] std::vector<ContextMenuControlEntry> columnVisibilityEntries(bool keepOpen = false) const;
     void
     openColumnHeaderMenu(std::vector<ContextMenuControlEntry> entries, float x, float y, bool highlightOnOpen = false);

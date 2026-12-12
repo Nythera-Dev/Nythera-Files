@@ -529,9 +529,7 @@ namespace filemanager {
     m_placeRows.emplace_back(recentBtnPtr, place);
 
     if (m_settings.showFrequentLocations() && m_callbacks.frequentLocations) {
-      auto arrowPtr = std::make_shared<Button*>(nullptr);
       auto arrowBtn = std::make_unique<Button>();
-      *arrowPtr = arrowBtn.get();
       arrowBtn->setGlyph("chevron-right");
       arrowBtn->setGlyphSize(14.0F);
       arrowBtn->setVariant(ButtonVariant::Ghost);
@@ -540,8 +538,8 @@ namespace filemanager {
       arrowBtn->setPadding(0.0F, 6.0F);
       arrowBtn->setFocusHighlightEnabled(false);
       arrowBtn->setTooltip("Frequent Locations");
-      arrowBtn->setOnClick([this, arrowPtr] {
-        if (!m_callbacks.onShowFrequentMenu || !m_callbacks.frequentLocations || *arrowPtr == nullptr)
+      arrowBtn->setOnClick([this, arrow = arrowBtn.get()] {
+        if (!m_callbacks.onShowFrequentMenu || !m_callbacks.frequentLocations)
           return;
         auto frequent = m_callbacks.frequentLocations();
         std::vector<ContextMenuControlEntry> entries;
@@ -566,31 +564,27 @@ namespace filemanager {
               .activateMainSection = true,
           });
         }
-        float x = 0.0F, y = 0.0F;
-        Node::absolutePosition(*arrowPtr, x, y);
-        m_callbacks.onShowFrequentMenu(
-            std::move(entries), x + (*arrowPtr)->width(), y, [this, frequent = std::move(frequent)](int id) {
-              const auto& record = frequent.at(static_cast<std::size_t>(id / 4));
-              switch (id % 4) {
-              case 0:
-                if (m_callbacks.onNavigate)
-                  m_callbacks.onNavigate(record.path, true);
-                break;
-              case 1:
-                if (m_callbacks.onTogglePinFrequentLocation)
-                  m_callbacks.onTogglePinFrequentLocation(record.path, !record.pinned);
-                break;
-              case 2:
-                if (m_callbacks.onRemoveFrequentLocation)
-                  m_callbacks.onRemoveFrequentLocation(record.path);
-                break;
-              case 3:
-                if (m_callbacks.onExcludeFrequentLocation)
-                  m_callbacks.onExcludeFrequentLocation(record.path);
-                break;
-              }
-            }
-        );
+        m_callbacks.onShowFrequentMenu(std::move(entries), *arrow, [this, frequent = std::move(frequent)](int id) {
+          const auto& record = frequent.at(static_cast<std::size_t>(id / 4));
+          switch (id % 4) {
+          case 0:
+            if (m_callbacks.onNavigate)
+              m_callbacks.onNavigate(record.path, true);
+            break;
+          case 1:
+            if (m_callbacks.onTogglePinFrequentLocation)
+              m_callbacks.onTogglePinFrequentLocation(record.path, !record.pinned);
+            break;
+          case 2:
+            if (m_callbacks.onRemoveFrequentLocation)
+              m_callbacks.onRemoveFrequentLocation(record.path);
+            break;
+          case 3:
+            if (m_callbacks.onExcludeFrequentLocation)
+              m_callbacks.onExcludeFrequentLocation(record.path);
+            break;
+          }
+        });
       });
       recentRow->addChild(std::move(arrowBtn));
     }

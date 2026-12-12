@@ -691,8 +691,8 @@ private:
                 (void)m_recentActivity.update([&](auto& store) { return store.setPinned(path, pin); });
               },
           .onShowFrequentMenu = [this](
-                                    auto entries, float x, float y, auto activate
-                                ) { m_menus.showPlacesMenu(std::move(entries), x, y, false, std::move(activate)); },
+                                    auto entries, const Node& trigger, auto activate
+                                ) { m_menus.openFrequentMenu(std::move(entries), trigger, std::move(activate)); },
           .onRemoveFrequentLocation =
               [this](const std::filesystem::path& path) {
                 (void)m_recentActivity.update([&](auto& store) { return store.removeLocation(path); });

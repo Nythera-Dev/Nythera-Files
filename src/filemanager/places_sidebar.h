@@ -73,7 +73,7 @@ namespace filemanager {
       std::function<bool()> isBrowsingRecent;
       std::function<std::vector<LocationActivityRecord>()> frequentLocations;
       std::function<void(const std::filesystem::path& path, bool pin)> onTogglePinFrequentLocation;
-      std::function<void(std::vector<ContextMenuControlEntry>, float, float, std::function<void(int)>)>
+      std::function<void(std::vector<ContextMenuControlEntry>, const Node&, std::function<void(int)>)>
           onShowFrequentMenu;
       std::function<void(const std::filesystem::path& path)> onRemoveFrequentLocation;
       std::function<void(const std::filesystem::path& path)> onExcludeFrequentLocation;

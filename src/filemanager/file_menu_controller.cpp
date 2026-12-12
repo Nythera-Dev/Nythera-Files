@@ -16,6 +16,7 @@
 #include "ui/controls/label.h"
 #include "ui/palette.h"
 #include "ui/tooltip/tooltip_manager.h"
+#include "xdg-shell-client-protocol.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1444,6 +1445,35 @@ namespace filemanager {
     );
 
     if (activate && m_contextMenuPopup->isOpen())
+      m_contextMenuPopup->setOnActivate([activate = std::move(activate)](const auto& entry) { activate(entry.id); });
+  }
+
+  void FileMenuController::openFrequentMenu(
+      std::vector<ContextMenuControlEntry> entries, const Node& trigger, std::function<void(int)> activate
+  ) {
+    auto* surface = m_callbacks.mainSurface ? m_callbacks.mainSurface() : nullptr;
+    if (!surface)
+      return;
+    float left{}, top{}, right{}, bottom{};
+    Node::transformedBounds(&trigger, left, top, right, bottom);
+    const auto x = static_cast<std::int32_t>(std::lround(left));
+    const auto y = static_cast<std::int32_t>(std::lround(top));
+    openMainContextMenu(
+        {.entries = std::move(entries),
+         .maxMenuWidth = static_cast<float>(surface->width()),
+         .anchor =
+             {x, y, static_cast<std::int32_t>(std::lround(right)) - x,
+              static_cast<std::int32_t>(std::lround(bottom)) - y},
+         .placement =
+             ContextMenuPopupPlacement{
+                 .anchor = XDG_POSITIONER_ANCHOR_TOP_RIGHT,
+                 .gravity = XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT,
+                 .chromeAttachment = {popup_chrome::HorizontalAttachment::Left, popup_chrome::VerticalAttachment::Top},
+             },
+         .fitAvailableHeight = true},
+        false, false
+    );
+    if (activate && m_contextMenuPopup && m_contextMenuPopup->isOpen())
       m_contextMenuPopup->setOnActivate([activate = std::move(activate)](const auto& entry) { activate(entry.id); });
   }
 
