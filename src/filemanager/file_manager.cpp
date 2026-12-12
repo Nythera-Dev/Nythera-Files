@@ -4190,6 +4190,7 @@ void FileManager::rebuildBreadcrumbs() {
   }
   auto emptyField = std::make_unique<Button>();
   emptyField->setVariant(ButtonVariant::Ghost);
+  emptyField->setHoverSuppressed(true);
   emptyField->setFocusHighlightEnabled(false);
   emptyField->setTabStop(false);
   emptyField->setControlHeight(kToolbarHeight);

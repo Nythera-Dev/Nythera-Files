@@ -46,7 +46,6 @@ namespace filemanager {
     constexpr float kUnderlineDurationMs = 180.0F;
     constexpr float kDragThresholdPx = 5.0F;
 
-    constexpr float kActiveTabTintAlpha = 0.14F;
     constexpr float kHoverTabTintAlpha = 0.07F;
     constexpr float kTabBarSeparatorAlpha = 0.45F;
 
@@ -443,18 +442,12 @@ namespace filemanager {
       slot.adminShield->setParticipatesInLayout(slot.administrator);
       slot.adminShield->setColor(colorSpecFromRole(kAdminWarningColorRole));
     }
-    if (slot.active)
-      slot.container->setFill(colorSpecFromRole(ColorRole::Primary, kActiveTabTintAlpha));
-    else if (slot.hovered)
+    if (!slot.active && slot.hovered)
       slot.container->setFill(colorSpecFromRole(ColorRole::OnSurface, kHoverTabTintAlpha));
     else
       slot.container->setFill(clearColorSpec());
-    if (slot.label != nullptr) {
-      const ColorRole labelRole = slot.administrator ? kAdminWarningColorRole
-          : slot.active                              ? ColorRole::OnSurface
-                                                     : ColorRole::OnSurfaceVariant;
-      slot.label->setColor(colorSpecFromRole(labelRole));
-    }
+    if (slot.label != nullptr)
+      slot.label->setColor(slot.active ? colorSpecFromRole(ColorRole::Primary) : fixedColorSpec(hex("#FFFFFF")));
     if (slot.icon != nullptr)
       slot.icon->setColor(colorForRole(slot.active ? ColorRole::OnSurface : ColorRole::OnSurfaceVariant));
     if (slot.paneCountBadge != nullptr) {
