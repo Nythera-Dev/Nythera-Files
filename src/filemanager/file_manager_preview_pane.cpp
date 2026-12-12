@@ -24,6 +24,8 @@ void FileManager::attachPreviewPane(Flex& host, float dividerWidth, const ColorS
       [this] { setPreviewMode(filemanager::PreviewMode::Hidden); }, [this] { openPreviewed(false); },
       [this] { openPreviewed(true); }, filemanager::kFileListHeaderHeight
   );
+  const auto* entry = selectedPreviewEntry();
+  m_selectionPreview.setActionsEnabled(canOpenPreviewed(entry, false), canOpenPreviewed(entry, true));
   filePreview->setFlexGrow(1.0F);
   m_filePreviewRoot = static_cast<Flex*>(previewPane->addChild(std::move(filePreview)));
 

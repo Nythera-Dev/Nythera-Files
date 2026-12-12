@@ -633,7 +633,7 @@ namespace filemanager {
             .fontSize = Style::fontSizeCaption * scale,
             .glyphSize = Style::fontSizeCaption * scale,
             .enabled = hasAnyOverrides,
-            .variant = m_confirmingGlobalReset ? ButtonVariant::Destructive : ButtonVariant::Ghost,
+            .variant = m_confirmingGlobalReset ? ButtonVariant::Destructive : ButtonVariant::Embedded,
             .minHeight = Style::controlHeightSm * scale,
             .paddingV = Style::spaceXs * scale,
             .paddingH = Style::spaceSm * scale,
@@ -740,7 +740,7 @@ namespace filemanager {
               .text = m_folder ? (m_confirmingPageReset ? "Confirm Reset Folder" : "Reset Folder View")
                                : (m_confirmingPageReset ? "Confirm Reset Page" : "Reset Page"),
               .fontSize = Style::fontSizeCaption * scale,
-              .variant = m_confirmingPageReset ? ButtonVariant::Destructive : ButtonVariant::Ghost,
+              .variant = m_confirmingPageReset ? ButtonVariant::Destructive : ButtonVariant::Embedded,
               .minHeight = Style::controlHeightSm * scale,
               .paddingV = Style::spaceXs * scale,
               .paddingH = Style::spaceSm * scale,

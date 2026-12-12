@@ -538,7 +538,7 @@ namespace filemanager {
     };
     host.showDialog(
         profile ? "Edit Custom Search" : "Define Custom Search", "",
-        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Save", 1}},
+        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Save", 1, DialogChoiceStyle::Primary}},
         [this, editor, origin, selectSaved, refreshParent = std::move(refreshParent)](int result) {
           if (result == 1 && refreshParent)
             refreshParent();

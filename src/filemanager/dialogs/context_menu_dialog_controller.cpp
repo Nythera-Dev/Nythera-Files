@@ -223,7 +223,7 @@ namespace filemanager {
     m_host.showDialog(
         std::string(context_menus::info(menu).label) + " Context Menu",
         "Drag rows to reorder them. Turn actions off to hide them.",
-        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Save", 1, DialogChoiceStyle::Normal}}, {}, parent,
+        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Save", 1, DialogChoiceStyle::Primary}}, {}, parent,
         ModalDialogHost::CustomContent{
             .buildFields =
                 [editor, defaults](Flex& root, float) {

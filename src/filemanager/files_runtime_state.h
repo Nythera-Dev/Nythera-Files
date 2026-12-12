@@ -80,7 +80,8 @@ namespace filemanager {
     [[nodiscard]] bool setPlacesSectionExpanded(std::string_view key, bool expanded);
 
     [[nodiscard]] static std::string dialogSizeStateKey(std::string_view title, bool conflictDialog);
-    [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> loadDialogSize(std::string_view key) const;
+    [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>>
+    loadDialogSize(std::string_view key, std::uint32_t minWidth = 360, std::uint32_t minHeight = 180) const;
     [[nodiscard]] bool saveDialogSize(std::string_view key, std::uint32_t width, std::uint32_t height);
     [[nodiscard]] std::optional<std::uint32_t> loadDialogWidth(std::string_view key) const;
     [[nodiscard]] bool saveDialogWidth(std::string_view key, std::uint32_t width);

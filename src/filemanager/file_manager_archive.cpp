@@ -437,7 +437,8 @@ void FileManager::showCompressDialog(std::vector<std::string> sources, const std
     m_modalDialog.requestLayout();
   };
   m_modalDialog.showDialog(
-      "Compress To…", {}, {{"Cancel", 0, filemanager::DialogChoiceStyle::Cancel}, {"Compress", 1}},
+      "Compress To…", {},
+      {{"Cancel", 0, filemanager::DialogChoiceStyle::Cancel}, {"Compress", 1, filemanager::DialogChoiceStyle::Primary}},
       [this, form, sources = std::move(sources), tabId, navigation](int result) mutable {
         const auto* tab = m_tabs.findTab(tabId);
         if (result == 1
@@ -592,11 +593,6 @@ void FileManager::showCompressDialog(std::vector<std::string> sources, const std
                 setShown(form->error, false);
                 root.addChild(std::move(scroll));
                 sync();
-              },
-          .bindChoiceButton =
-              [](int result, Button* button) {
-                if (result == 1)
-                  button->setVariant(ButtonVariant::Primary);
               },
           .initialFocus = [form] { return form->name ? form->name->inputArea() : nullptr; },
           .onPrepareLayout =

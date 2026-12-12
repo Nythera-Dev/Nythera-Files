@@ -1535,6 +1535,7 @@ public:
 };
 
 int main(int argc, char** argv) {
+  Style::setEmbeddedControls(true);
   if (argc == 2) {
     return nythera::test::runTest([&] {
       const std::string_view part(argv[1]);

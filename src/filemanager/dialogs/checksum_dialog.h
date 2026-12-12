@@ -88,7 +88,7 @@ namespace filemanager {
     void chooseManifest();
     void pasteExpected();
     void prefillSavedChecksum();
-    std::unique_ptr<Node> wrapSaveButton(int response, std::unique_ptr<Button> button);
+    std::unique_ptr<Button> makeChoiceMenu(int response);
     void openSaveOptions();
     void chooseOutputManifest(checksum::ManifestWrite mode, bool allFiles = false);
     void setInput(std::string_view value);

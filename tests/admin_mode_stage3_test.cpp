@@ -19,6 +19,7 @@
 #include "ui/controls/flex.h"
 #include "ui/controls/glyph.h"
 #include "ui/controls/input.h"
+#include "ui/controls/joined_action_row.h"
 #include "ui/controls/label.h"
 #include "ui/controls/virtual_grid_view.h"
 #include "ui/dialogs/file_entry_row.h"
@@ -500,15 +501,16 @@ private:
     TEST_CHECK(::stat(target.c_str(), &state) == 0);
 
     FileManager manager(tmp.path.string());
-    Button close, apply;
+    JoinedActionRow footer;
+    auto& cancel = *footer.addAction(std::make_unique<Button>());
+    auto& primary = *footer.addAction(std::make_unique<Button>(), JoinedActionRow::Action::Primary);
     Label status;
-    apply.setText("Apply");
     PropertiesWindow window(
         manager.m_wayland, manager.m_renderContext, manager.m_settings, manager.m_runtimeState, manager.m_operations,
         manager.m_pickerThumbnails, {}
     );
-    window.m_closeButton = &close;
-    window.m_applyButton = &apply;
+    window.m_cancelButton = &cancel;
+    window.m_primaryFooterButton = &primary;
     window.m_footerStatus = &status;
     window.m_path = target;
     window.m_nameDraft = target.filename().string();
@@ -519,12 +521,14 @@ private:
     window.m_originalMode = 0600;
     window.m_editedMode = 0640;
     window.updateFooter();
-    TEST_CHECK(apply.enabled() && close.label()->text() == "Cancel");
+    const auto& cancelSlot = *cancel.parent()->parent();
+    TEST_CHECK(cancelSlot.visible() && primary.enabled() && primary.label()->text() == "Apply");
+    TEST_CHECK(cancel.label()->text() == "Cancel");
 
     window.applyPendingChanges();
     const auto operation = window.m_operation;
-    TEST_CHECK(operation != 0 && !apply.enabled() && apply.label()->text() == "Apply");
-    TEST_CHECK(status.text().empty() && close.label()->text() == "Cancel" && !close.enabled());
+    TEST_CHECK(operation != 0 && !primary.enabled() && primary.label()->text() == "Apply");
+    TEST_CHECK(status.text().empty() && cancel.label()->text() == "Cancel" && !cancel.enabled());
     window.deferClose();
     window.applyPendingChanges();
     TEST_CHECK(window.m_permissionError.empty() && window.m_operation == operation);
@@ -532,17 +536,17 @@ private:
 
     pumpUntil([&] { return !window.m_applying && !window.m_refreshing && !window.m_choicesLoading; });
     window.updateFooter();
-    TEST_CHECK(!apply.visible() && close.enabled() && close.label()->text() == "Close");
+    TEST_CHECK(!cancelSlot.visible() && primary.enabled() && primary.label()->text() == "Close");
     TEST_CHECK(status.text().empty() && !window.permissionsPending() && (window.m_originalMode & 0777) == 0640);
     TEST_CHECK(::stat(target.c_str(), &state) == 0 && (state.st_mode & 0777) == 0640);
 
     window.m_pendingGroup = "__nythera_missing_group_987654__";
     window.m_editedMode = 0600;
     window.applyPendingChanges();
-    TEST_CHECK(window.m_operation != 0 && !apply.enabled());
+    TEST_CHECK(window.m_operation != 0 && !primary.enabled());
     pumpUntil([&] { return !window.m_applying && !window.m_refreshing && !window.m_choicesLoading; });
     window.updateFooter();
-    TEST_CHECK(apply.visible() && apply.enabled() && close.label()->text() == "Cancel");
+    TEST_CHECK(cancelSlot.visible() && primary.enabled() && cancel.label()->text() == "Cancel");
     TEST_CHECK(window.permissionsPending() && (window.m_editedMode & 0777) == 0600 && !window.m_pendingGroup.empty());
     TEST_CHECK(window.m_permissionError.contains("selected account no longer exists"));
     TEST_CHECK(::stat(target.c_str(), &state) == 0 && (state.st_mode & 0777) == 0640);
@@ -561,7 +565,7 @@ private:
     window.m_selectionTouchedMode = 0040;
     window.applyPendingChanges();
     pumpUntil([&] { return !window.m_applying; });
-    TEST_CHECK(apply.enabled() && window.permissionsPending() && window.m_editedMode == 0600);
+    TEST_CHECK(primary.enabled() && window.permissionsPending() && window.m_editedMode == 0600);
     TEST_CHECK(window.m_permissionError.contains("Updated 1 of 2 selected items"));
 
     window.m_selectionPermissionItems[1].inode = secondState.st_ino;
@@ -569,7 +573,7 @@ private:
     window.applyPendingChanges();
     pumpUntil([&] { return !window.m_applying; });
     TEST_CHECK(manager.m_operations.operations().size() == previousOperations + 1);
-    TEST_CHECK(window.m_permissionError.empty() && !apply.visible() && close.label()->text() == "Close");
+    TEST_CHECK(window.m_permissionError.empty() && !cancelSlot.visible() && primary.label()->text() == "Close");
     TEST_CHECK(::stat(second.c_str(), &secondState) == 0 && (secondState.st_mode & 0777) == 0600);
   }
 

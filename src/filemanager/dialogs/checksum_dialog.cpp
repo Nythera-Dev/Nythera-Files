@@ -9,6 +9,7 @@
 #include "ui/controls/flex.h"
 #include "ui/controls/glyph.h"
 #include "ui/controls/input.h"
+#include "ui/controls/joined_action_row.h"
 #include "ui/controls/label.h"
 #include "ui/controls/progress_bar.h"
 #include "ui/controls/select.h"
@@ -60,6 +61,7 @@ namespace filemanager {
 
       Label* m_overflow = nullptr;
     };
+
   } // namespace
 
   struct ChecksumDialogController::ChecksumJob {
@@ -139,19 +141,21 @@ namespace filemanager {
             [this](int result, Button* button) {
               if (!m_dialog)
                 return;
-              if (result == kCalculateChecksum)
+              if (result == kCalculateChecksum) {
                 m_dialog->calculate = button;
-              else if (result == kVerifyChecksum)
+                button->setGlyph("calculator");
+              } else if (result == kVerifyChecksum) {
                 m_dialog->verify = button;
-              else if (result == kCopyChecksum)
+                button->setGlyph("file-check");
+              } else if (result == kCopyChecksum) {
                 m_dialog->copy = button;
-              else if (result == kCloseChecksum)
-                m_dialog->close = button;
-              else if (result == kSaveChecksum)
+                button->setGlyph("copy");
+              } else if (result == kSaveChecksum) {
                 m_dialog->save = button;
+                button->setGlyph("device-floppy");
+              }
             },
-        .wrapChoiceButton =
-            [this](int result, std::unique_ptr<Button> button) { return wrapSaveButton(result, std::move(button)); },
+        .buildChoiceMenu = [this](int result) { return makeChoiceMenu(result); },
         .afterBuild =
             [this] {
               updateControls();
@@ -175,20 +179,27 @@ namespace filemanager {
             },
         .onDismiss = [this] { dismiss(); },
         .hoverTooltips = true,
+        .headerCloseButton = true,
         .compositorBorder = true,
         .selectDropdowns = true,
         .sizeToContent = true,
         .preferredWidth = kChecksumDialogWidth,
-        .sizeStateKey = "checksum_dialog_width",
+        .sizeStateKey = "checksum_dialog_size",
+        .legacyWidthStateKey = "checksum_dialog_width",
+    };
+    std::vector<DialogChoice> choices{
+        {"Copy", kCopyChecksum},
+        {"Save Checksum", kSaveChecksum},
+        {"Calculate", kCalculateChecksum},
+        {"Verify", kVerifyChecksum, DialogChoiceStyle::Primary},
+    };
+    custom.titleFontSize = Style::fontSizeHeader;
+    custom.configureHeaderCloseButton = [this](Button& button) {
+      m_dialog->close = &button;
+      button.setOnClick([this] { m_dialogHost.closeDialog(kCloseChecksum); });
     };
     m_dialogHost.showDialog(
-        "Checksum", filename.get(),
-        {{"Close", kCloseChecksum},
-         {"Copy", kCopyChecksum},
-         {"Save Checksum", kSaveChecksum},
-         {"Calculate", kCalculateChecksum},
-         {"Verify", kVerifyChecksum}},
-        [this](int) { dismiss(); }, nullptr, std::move(custom)
+        "Checksum", filename.get(), std::move(choices), [this](int) { dismiss(); }, nullptr, std::move(custom)
     );
   }
 
@@ -267,32 +278,30 @@ namespace filemanager {
     std::vector<std::string> algorithmNames;
     for (const auto algorithm : checksum::manualAlgorithms)
       algorithmNames.emplace_back(checksum::name(algorithm));
+    auto algorithmSelect = std::make_unique<Select>();
+    dialog.algorithmSelect = algorithmSelect.get();
+    algorithmSelect->setOptions(std::move(algorithmNames));
+    algorithmSelect->setControlHeight(Style::controlHeightSm);
+    algorithmSelect->setNotifyOnReselect(true);
+    algorithmSelect->setOnSelectionChanged([this](std::size_t index, std::string_view) {
+      auto& state = *m_dialog;
+      ++m_inputRevision;
+      const auto algorithm = checksum::manualAlgorithms[index];
+      if (!state.manifest.empty() || (algorithm != state.algorithm && state.expectedSource != ExpectedSource::User)) {
+        state.expectedInput->setValue("");
+        state.expectedSource = ExpectedSource::None;
+        if (state.manifest.empty())
+          state.expectedAlgorithmKnown = false;
+      }
+      state.algorithm = algorithm;
+      resetResult();
+      updateControls();
+      prefillSavedChecksum();
+    });
     algorithms->addChild(
         ui::row(
             {.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween, .gap = Style::spaceSm},
-            ui::label({.text = "Algorithm"}),
-            ui::select({
-                .out = &dialog.algorithmSelect,
-                .options = std::move(algorithmNames),
-                .controlHeight = Style::controlHeightSm,
-                .notifyOnReselect = true,
-                .onSelectionChanged = [this](std::size_t index, std::string_view) {
-                  auto& state = *m_dialog;
-                  ++m_inputRevision;
-                  const auto algorithm = checksum::manualAlgorithms[index];
-                  if (!state.manifest.empty()
-                      || (algorithm != state.algorithm && state.expectedSource != ExpectedSource::User)) {
-                    state.expectedInput->setValue("");
-                    state.expectedSource = ExpectedSource::None;
-                    if (state.manifest.empty())
-                      state.expectedAlgorithmKnown = false;
-                  }
-                  state.algorithm = algorithm;
-                  resetResult();
-                  updateControls();
-                  prefillSavedChecksum();
-                },
-            })
+            ui::label({.text = "Algorithm"}), std::move(algorithmSelect)
         )
     );
     dialog.algorithmDescription = addLabel(*algorithms, {}, true);
@@ -321,17 +330,17 @@ namespace filemanager {
       });
       auto row = std::make_unique<Flex>();
       row->setAlign(FlexAlign::Center);
-      row->setGap(Style::spaceSm);
+      row->setGap(Style::spaceMd);
       row->setWrap(true);
       auto paste = std::make_unique<Button>();
       paste->setText("Paste Hash");
-      paste->setVariant(ButtonVariant::Outline);
+      paste->useEmbeddedAction("clipboard-text");
       paste->setOnClick([this] { pasteExpected(); });
       dialog.paste = paste.get();
       row->addChild(std::move(paste));
       auto browse = std::make_unique<Button>();
       browse->setText("Choose Manifest…");
-      browse->setVariant(ButtonVariant::Outline);
+      browse->useEmbeddedAction("folder-open");
       browse->setOnClick([this] { chooseManifest(); });
       dialog.browse = browse.get();
       row->addChild(std::move(browse));
@@ -519,45 +528,14 @@ namespace filemanager {
     g_object_unref(task);
   }
 
-  std::unique_ptr<Node> ChecksumDialogController::wrapSaveButton(int response, std::unique_ptr<Button> button) {
+  std::unique_ptr<Button> ChecksumDialogController::makeChoiceMenu(int response) {
     if (response != kSaveChecksum)
-      return button;
-    auto group = std::make_unique<Flex>();
-    const float radius = Style::scaledRadiusMd();
-    const float innerRadius = std::max(0.0F, radius - Style::borderWidth);
-    constexpr float segmentHeight = Style::controlHeight - 2.0F * Style::borderWidth;
-    group->setAlign(FlexAlign::Stretch);
-    group->setPadding(Style::borderWidth);
-    group->setRadius(radius);
-
-    auto palette = Button::defaultPalette(ButtonVariant::Outline);
-    palette.borderWidth = 0.0F;
-    palette.normal.bg = clearColorSpec();
-    palette.disabled.bg = clearColorSpec();
-    button->setCustomPalette(palette);
-    button->setControlHeight(segmentHeight);
-    button->setRadii({innerRadius, 0.0F, 0.0F, innerRadius});
-    group->addChild(std::move(button));
-
-    group->addChild(
-        ui::separator({
-            .color = colorSpecFromRole(ColorRole::OutlineVariant),
-            .orientation = SeparatorOrientation::VerticalRule,
-            .gradientEdges = false,
-        })
-    );
-
+      return nullptr;
     auto menu = std::make_unique<Button>();
-    menu->setGlyph("chevron-down");
-    menu->setVariant(ButtonVariant::Outline);
-    menu->setCustomPalette(palette);
-    menu->setControlHeight(segmentHeight);
-    menu->setRadii({0.0F, innerRadius, innerRadius, 0.0F});
     menu->setTooltip("Checksum save options");
     menu->setOnClick([this] { openSaveOptions(); });
     m_dialog->saveOptions = menu.get();
-    group->addChild(std::move(menu));
-    return group;
+    return menu;
   }
 
   void ChecksumDialogController::openSaveOptions() {
@@ -737,17 +715,14 @@ namespace filemanager {
     dialog.verify->setEnabled(!busy);
     const bool hasResult = !dialog.calculated->value().empty();
     dialog.progress->setVisible(busy || hasResult);
-    dialog.copy->setEnabled(!busy && hasResult);
+    const bool copyEnabled = !busy && hasResult;
+    dialog.copy->setEnabled(copyEnabled);
     const bool saveEnabled = !busy && dialog.canSave;
     dialog.save->setEnabled(saveEnabled);
     dialog.saveOptions->setEnabled(saveEnabled);
-    auto& saveGroup = static_cast<Flex&>(*dialog.save->parent());
-    saveGroup.setFill(colorSpecFromRole(ColorRole::Surface, saveEnabled ? 1.0F : Style::disabledForegroundAlpha));
-    saveGroup.setBorder(
-        colorSpecFromRole(ColorRole::OutlineVariant, saveEnabled ? 1.0F : Style::disabledOutlineAlpha),
-        Style::buttonBordersEnabled() ? Style::borderWidth : 0.0F
-    );
-    dialog.close->setText(busy ? "Cancel" : "Close");
+    JoinedActionRow::setLeadingActionRevealed(*dialog.copy, copyEnabled);
+    JoinedActionRow::setLeadingActionRevealed(*dialog.save->parent(), saveEnabled);
+    dialog.close->setTooltip(busy ? "Cancel checksum" : "Close Checksum");
     dialog.close->setEnabled(!busy || !g_cancellable_is_cancelled(dialog.job->cancel.get()));
     m_dialogHost.requestLayout();
   }

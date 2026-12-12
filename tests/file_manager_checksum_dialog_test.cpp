@@ -1,10 +1,14 @@
+#include "core/input/key_modifiers.h"
 #include "filemanager/checksum_store.h"
 #include "filemanager/file_manager.h"
 #include "render/core/renderer.h"
+#include "render/scene/glyph_node.h"
 #include "render/scene/rect_node.h"
 #include "test_isolation.h"
 #include "ui/controls/button.h"
+#include "ui/controls/glyph.h"
 #include "ui/controls/input.h"
+#include "ui/controls/joined_action_row.h"
 #include "ui/controls/label.h"
 #include "ui/controls/progress_bar.h"
 #include "ui/controls/scroll_view.h"
@@ -122,6 +126,9 @@ public:
     const auto item = std::ranges::find(menu, "Checksum…", &ContextMenuControlEntry::label);
     TEST_CHECK(item != menu.end() && item->enabled);
     TEST_CHECK(std::ranges::count(menu, "Checksum…", &ContextMenuControlEntry::label) == 1);
+    constexpr auto sizeKey = "checksum_dialog_size";
+    constexpr std::uint32_t legacyWidth = 688;
+    TEST_CHECK(manager.m_runtimeState.saveDialogWidth("checksum_dialog_width", legacyWidth));
     manager.activateContextMenuEntry(*item);
     auto& dialog = manager.m_checksumDialog;
     TEST_CHECK(host.m_title == "Checksum");
@@ -129,7 +136,7 @@ public:
     TEST_CHECK(host.isOpen());
     TEST_CHECK(host.m_customContent->selectDropdowns);
     TEST_CHECK(host.m_customContent->compositorBorder);
-    TEST_CHECK(size.first > 0 && size.second > 0 && host.m_fitScroll);
+    TEST_CHECK(size.first == legacyWidth && size.second > 0 && host.m_fitScroll);
     const auto fittedHeight = [&] { return host.contentFittedHeight(renderer, size.first); };
     const auto arrange = [&](std::uint32_t height) {
       host.m_root->arrange(renderer, {0, 0, static_cast<float>(size.first), static_cast<float>(height)});
@@ -140,7 +147,7 @@ public:
     host.m_root->setPopupContext(&dropdown);
 
     const auto buttons = collect<Button>(*host.m_root);
-    const auto findButton = [&buttons](std::string_view label) -> const Button* {
+    const auto findButton = [&buttons](std::string_view label) -> Button* {
       const auto found = std::ranges::find_if(buttons, [label](const Button* button) {
         return button->label() && button->label()->text() == label;
       });
@@ -161,11 +168,55 @@ public:
     const auto* description = dynamic_cast<const Label*>(select.parent()->parent()->children().back().get());
     TEST_CHECK(description && !description->visible());
 
+    if (Style::embeddedControls()) {
+      const auto* selectFill = dynamic_cast<const RectNode*>(select.children().front().get());
+      TEST_CHECK(
+          selectFill && selectFill->style().fillMode == FillMode::None && selectFill->style().borderWidth == 0.0F
+      );
+      const auto labels = collect<Label>(select);
+      const auto chevrons = collect<Glyph>(select);
+      TEST_CHECK(labels.size() == 1 && chevrons.size() == 1);
+      const auto* value = labels.front();
+      const auto* chevron = chevrons.front();
+      const auto* ink = dynamic_cast<const GlyphNode*>(chevron->children().front().get());
+      TEST_CHECK(ink && value->text() == "SHA-256");
+      TEST_CHECK(chevron->width() == 20.0F && chevron->height() == 20.0F);
+      TEST_CHECK(chevron->rotation() == 0.0F);
+      const float restingY = chevron->y();
+      TEST_CHECK(std::abs(chevron->x() - value->x() - value->width() - Style::spaceXs) < 0.01F);
+      TEST_CHECK(collect<RectNode>(*trigger).empty());
+      TEST_CHECK(
+          value->color() == colorForRole(ColorRole::OnSurface) && ink->color() == colorForRole(ColorRole::Primary)
+      );
+      float left = 0.0F, top = 0.0F, right = 0.0F, bottom = 0.0F;
+      Node::transformedBounds(trigger, left, top, right, bottom);
+      host.m_dispatcher.pointerEnter((left + right) / 2.0F, (top + bottom) / 2.0F, 0);
+      TEST_CHECK(host.m_dispatcher.hoveredArea() == trigger);
+      TEST_CHECK(value->color() == colorForRole(ColorRole::Primary) && ink->color() == value->color());
+      TEST_CHECK(host.m_dialogHeightAnimation.hasActive());
+      std::this_thread::sleep_for(std::chrono::milliseconds(160));
+      host.m_dialogHeightAnimation.tick(0.0F);
+      TEST_CHECK(chevron->y() == restingY + 2.5F && chevron->rotation() == 0.0F);
+      arrange(size.second);
+      TEST_CHECK(chevron->y() == restingY + 2.5F);
+      host.m_dispatcher.pointerLeave();
+      TEST_CHECK(
+          value->color() == colorForRole(ColorRole::OnSurface) && ink->color() == colorForRole(ColorRole::Primary)
+      );
+      TEST_CHECK(host.m_dialogHeightAnimation.hasActive());
+      std::this_thread::sleep_for(std::chrono::milliseconds(160));
+      host.m_dialogHeightAnimation.tick(0.0F);
+      TEST_CHECK(chevron->y() == restingY && chevron->rotation() == 0.0F);
+    }
+
     constexpr std::array<std::string_view, 7> expectedOptions{
         "SHA-256", "SHA-384", "SHA-512", "BLAKE3", "XXH3-128", "MD5", "SHA-1",
     };
     for (std::size_t index = 0; index < expectedOptions.size(); ++index) {
-      trigger->dispatchKey(XKB_KEY_space, ' ', 0, true);
+      if (index == 0)
+        trigger->dispatchKey(XKB_KEY_Down, 0, KeyMod::Alt, true);
+      else
+        trigger->dispatchKey(XKB_KEY_space, ' ', 0, true);
       TEST_CHECK(std::ranges::equal(dropdown.options, expectedOptions));
       dropdown.choose(index);
       TEST_CHECK(!select.open() && select.selectedText() == expectedOptions[index]);
@@ -184,18 +235,25 @@ public:
     std::this_thread::sleep_for(std::chrono::milliseconds(175));
     host.m_dialogHeightAnimation.tick(0.0F);
     TEST_CHECK(!host.m_dialogHeightAnimation.hasActive());
+    host.m_applyingDialogSize = true;
     host.recordConfiguredSize(size.first, expandedHeight);
+    host.m_applyingDialogSize = false;
+    TEST_CHECK(!host.m_pendingDialogSize);
     select.setSelectedIndex(0);
     host.resizeToFitContent(renderer);
     TEST_CHECK(host.m_dialogHeightAnimation.hasActive());
     TEST_CHECK(host.m_fittedSize == size);
-    host.recordConfiguredSize(size.first, expandedHeight + 20);
+    const auto resizedHeightOnly = std::pair{size.first, expandedHeight + 20};
+    host.recordConfiguredSize(resizedHeightOnly.first, resizedHeightOnly.second);
     host.resizeToFitContent(renderer);
     TEST_CHECK(!host.m_dialogHeightAnimation.hasActive());
-    const auto* calculate = findButton("Calculate");
-    const auto* verify = findButton("Verify");
+    auto* calculate = findButton("Calculate");
+    auto* verify = findButton("Verify");
     const auto* copy = findButton("Copy");
-    const auto* close = findButton("Close");
+    const bool grouped = dynamic_cast<JoinedActionRow*>(host.m_footer->children().back().get()) != nullptr;
+    TEST_CHECK(grouped);
+    const auto headerButtons = collect<Button>(*host.m_titleRow);
+    auto* close = grouped && !headerButtons.empty() ? headerButtons.front() : findButton("Close");
     const auto* save = findButton("Save Checksum");
     TEST_CHECK(calculate && calculate->enabled() && verify && verify->enabled());
     TEST_CHECK(copy && !copy->enabled() && close && close->enabled() && save && !save->enabled());
@@ -203,22 +261,63 @@ public:
     TEST_CHECK(options && options != save && !options->enabled());
     arrange(size.second);
     const auto& group = *save->parent();
-    const auto dividers = collect<Separator>(*host.m_root);
-    const auto divider =
-        std::ranges::find_if(dividers, [&](const Separator* line) { return line->parent() == &group; });
-    TEST_CHECK(dividers.size() == 3 && divider != dividers.end());
-    const auto* frame = dynamic_cast<RectNode*>(group.children().front().get());
-    TEST_CHECK(frame && frame->style().radius == Radii{Style::scaledRadiusMd()});
-    TEST_CHECK(frame->style().borderWidth == (Style::buttonBordersEnabled() ? Style::borderWidth : 0.0F));
-    for (const auto* segment : {save, options}) {
-      const auto* background = dynamic_cast<RectNode*>(segment->children().front().get());
-      TEST_CHECK(background && background->style().borderWidth == 0.0F);
-      TEST_CHECK(std::abs(segment->height() - (*divider)->height()) < 0.01F);
-      TEST_CHECK(std::abs(segment->y() - (*divider)->y()) < 0.01F);
+    const auto visibleInScene = [](const Node* node) {
+      for (; node; node = node->parent()) {
+        if (!node->visible())
+          return false;
+      }
+      return true;
+    };
+    TEST_CHECK(!visibleInScene(copy) && !visibleInScene(save) && !visibleInScene(options));
+    TEST_CHECK(visibleInScene(calculate) && visibleInScene(verify));
+    if (grouped) {
+      const auto settleButtons = [&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(Style::animFast + 10));
+        host.m_dialogHeightAnimation.tick(0.0F);
+      };
+      TEST_CHECK(host.m_titleLabel->text() == "Checksum" && host.m_titleLabel->fontSize() == Style::fontSizeHeader);
+      TEST_CHECK(!findButton("Close") && !close->label() && close->glyph() && close->parent() == host.m_titleRow);
+      constexpr float closeTargetSize = Style::controlHeight + 2.0F * Style::borderWidth;
+      TEST_CHECK(close->width() == closeTargetSize && close->height() == closeTargetSize);
+      TEST_CHECK(close->glyph()->width() == 22.0F);
+      const auto* closeFill = dynamic_cast<RectNode*>(close->children().front().get());
+      TEST_CHECK(closeFill && closeFill->style().fill.a == 0.0F);
+      close->setHoveredVisual(true);
+      settleButtons();
+      const auto* closeInk = dynamic_cast<GlyphNode*>(close->glyph()->children().front().get());
+      TEST_CHECK(closeInk && closeInk->color() == colorForRole(ColorRole::Primary));
+      TEST_CHECK(closeFill->style().fill.a == 0.0F);
+      close->setHoveredVisual(false);
+
+      const auto* verifyFill = dynamic_cast<RectNode*>(verify->children().front().get());
+      TEST_CHECK(verifyFill && verifyFill->style().fill == colorForRole(ColorRole::Primary));
+      TEST_CHECK(verifyFill->style().radius == Radii{verify->height() / 2.0F});
+      TEST_CHECK(verify->glyph() && verify->label()->color() == colorForRole(ColorRole::OnPrimary));
+      verify->setHoveredVisual(true);
+      TEST_CHECK(verifyFill->style().fill == colorForRole(ColorRole::Primary));
+      verify->setHoveredVisual(false);
+      const auto* background = dynamic_cast<RectNode*>(calculate->children().front().get());
+      TEST_CHECK(background && background->style().fill.a == 0.0F && background->style().borderWidth == 0.0F);
+      TEST_CHECK(calculate->label()->color() == colorForRole(ColorRole::OnSurface));
+      calculate->setHoveredVisual(true);
+      settleButtons();
+      TEST_CHECK(background->style().fill.a == 0.0F && calculate->label()->color() == colorForRole(ColorRole::Primary));
+      auto* priorFocus = host.focusedArea();
+      host.setFocus(calculate->inputArea());
+      calculate->setHoveredVisual(false);
+      TEST_CHECK(host.focusedArea() == calculate->inputArea());
+      TEST_CHECK(background->style().fill.a == 0.0F && calculate->label()->color() == colorForRole(ColorRole::Primary));
+      host.setFocus(priorFocus);
+      const auto* optionsInk = dynamic_cast<const GlyphNode*>(options->glyph()->children().front().get());
+      TEST_CHECK(
+          optionsInk && optionsInk->color() == colorForRole(ColorRole::OnSurface, Style::disabledForegroundAlpha)
+      );
     }
-    TEST_CHECK(std::abs(save->x() + save->width() - (*divider)->x()) < 0.01F);
-    TEST_CHECK(std::abs((*divider)->x() + (*divider)->width() - options->x()) < 0.01F);
-    TEST_CHECK(findButton("Paste Hash") && findButton("Choose Manifest…"));
+    const auto* pasteHash = findButton("Paste Hash");
+    const auto* chooseManifestButton = findButton("Choose Manifest…");
+    TEST_CHECK(pasteHash && chooseManifestButton);
+    if (grouped)
+      TEST_CHECK(std::abs(chooseManifestButton->x() - pasteHash->x() - pasteHash->width() - Style::spaceMd) < 0.01F);
     const auto inputs = collect<Input>(*host.m_root);
     TEST_CHECK(inputs.size() == 2 && inputs.front()->value().empty());
     const std::string expectedHash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -285,6 +384,78 @@ public:
     TEST_CHECK(!host.m_fitScroll->scrollable());
     waitForCompletion();
     TEST_CHECK(copy->enabled() && save->enabled() && inputs.back()->value() == expectedHash);
+    std::this_thread::sleep_for(std::chrono::milliseconds(Style::animNormal + 10));
+    host.m_dialogHeightAnimation.tick(0.0F);
+    arrange(size.second);
+    TEST_CHECK(visibleInScene(copy) && visibleInScene(save) && visibleInScene(options));
+    const auto dividers = collect<Separator>(*host.m_root);
+    const auto divider =
+        std::ranges::find_if(dividers, [&](const Separator* line) { return line->parent() == &group; });
+    TEST_CHECK(divider != dividers.end());
+    const auto* frame = dynamic_cast<RectNode*>(group.children().front().get());
+    TEST_CHECK(frame && frame->style().radius == Radii{Style::scaledRadiusMd()});
+    TEST_CHECK(frame->style().borderWidth == 0.0F && frame->style().fill.a == 0.0F);
+    for (const auto* segment : {save, options}) {
+      const auto* background = dynamic_cast<RectNode*>(segment->children().front().get());
+      TEST_CHECK(background && background->style().borderWidth == 0.0F);
+      TEST_CHECK(std::abs(segment->height() - (*divider)->height()) < 0.01F);
+      TEST_CHECK(std::abs(segment->y() - (*divider)->y()) < 0.01F);
+    }
+    TEST_CHECK(std::abs(save->x() + save->width() - (*divider)->x()) < 0.01F);
+    TEST_CHECK(std::abs((*divider)->x() + (*divider)->width() - options->x()) < 0.01F);
+
+    {
+      const auto& actions = *host.m_footer->children().back();
+      const auto positionInRow = [&actions](const Node& action) {
+        LayoutRect position;
+        float rootX = 0.0F;
+        float rootY = 0.0F;
+        Node::absolutePosition(&actions, rootX, rootY);
+        Node::absolutePosition(&action, position.x, position.y);
+        position.x -= rootX;
+        position.y -= rootY;
+        return position;
+      };
+      const auto copyPosition = positionInRow(*copy);
+      const auto splitPosition = positionInRow(group);
+      const auto& pair = *calculate->parent();
+      TEST_CHECK(verify->parent() == &pair && pair.parent() == &actions);
+      TEST_CHECK(std::abs(pair.x() - splitPosition.x - group.width() - Style::spaceMd) < 0.01F);
+      TEST_CHECK(std::abs(verify->x() - calculate->x() - calculate->width() - Style::spaceSm) < 0.01F);
+      const auto& surface = *actions.children().front();
+      const auto* surfaceFill = dynamic_cast<RectNode*>(surface.children().front().get());
+      TEST_CHECK(surfaceFill && surfaceFill->style().fill == colorForRole(ColorRole::SurfaceContainerHigh));
+      TEST_CHECK(surface.height() == Style::controlHeightSm);
+      TEST_CHECK(surfaceFill->style().radius == Radii{surface.height() / 2.0F});
+      TEST_CHECK(std::abs(copyPosition.x - surface.x() - Style::spaceMd) < 0.01F);
+      TEST_CHECK(std::abs(surface.x() + surface.width() - pair.x() - verify->x() - verify->width()) < 0.01F);
+      TEST_CHECK(pair.y() + verify->y() == surface.y() && verify->height() == surface.height());
+      constexpr float verticalPadding = Style::spaceXs / 2.0F;
+      TEST_CHECK(std::abs(copyPosition.y - surface.y() - verticalPadding) < 0.01F);
+      TEST_CHECK(std::abs(surface.y() + surface.height() - copyPosition.y - copy->height() - verticalPadding) < 0.01F);
+      TEST_CHECK(std::abs(pair.y() + calculate->y() - copyPosition.y) < 0.01F);
+      TEST_CHECK(std::abs(splitPosition.x - copyPosition.x - copy->width() - Style::spaceMd) < 0.01F);
+      TEST_CHECK(group.height() == copy->height());
+      TEST_CHECK(options->width() == 2.0F * Style::spaceMd);
+      const float chevronLeft = options->x() + options->glyph()->x();
+      const float saveLabelRight = save->x() + save->label()->x() + save->label()->width();
+      TEST_CHECK(std::abs(chevronLeft - saveLabelRight - Style::spaceSm) < 0.01F);
+      TEST_CHECK(
+          std::ranges::count_if(
+              actions.children(),
+              [&surface](const auto& child) {
+                if (child.get() == &surface || child->participatesInLayout() || !child->visible())
+                  return false;
+                TEST_CHECK(dynamic_cast<const Separator*>(child.get()));
+                const auto* fill = dynamic_cast<RectNode*>(child->children().back().get());
+                TEST_CHECK(fill && fill->style().fillMode == FillMode::LinearGradient);
+                TEST_CHECK(fill->style().fill == colorForRole(ColorRole::OutlineVariant));
+                return true;
+              }
+          )
+          == 2
+      );
+    }
     const auto hasStatus = [&](std::string_view status) {
       return std::ranges::any_of(collect<Label>(*host.m_root), [status](const Label* label) {
         return label->visible() && label->text() == status;
@@ -398,6 +569,11 @@ public:
     writeManifest(namedManifest, expectedHash);
     select.setSelectedIndex(1);
     TEST_CHECK(!save->enabled() && inputs.back()->value().empty());
+    std::this_thread::sleep_for(std::chrono::milliseconds(Style::animNormal + 10));
+    host.m_dialogHeightAnimation.tick(0.0F);
+    arrange(size.second);
+    TEST_CHECK(!visibleInScene(copy) && !visibleInScene(save) && !visibleInScene(options));
+    TEST_CHECK(visibleInScene(calculate) && visibleInScene(verify));
     const auto chooseManifest = [&](const auto& path) {
       findButton("Choose Manifest…")->inputArea()->dispatchKey(XKB_KEY_space, ' ', 0, true);
       TEST_CHECK(FileDialog::currentOptions().title == "Choose Checksum Manifest");
@@ -415,26 +591,35 @@ public:
     verify->inputArea()->dispatchKey(XKB_KEY_space, ' ', 0, true);
     waitForCompletion();
     TEST_CHECK(hasStatus("Checksums match") && inputs.front()->value() == changedHash);
-    host.forceCloseImmediate();
+    close->inputArea()->dispatchKey(XKB_KEY_space, ' ', 0, true);
+    TEST_CHECK(host.closeQueued());
+    while (host.closeQueued())
+      g_main_context_iteration(nullptr, false);
     TEST_CHECK(!dialog.isOpen());
 
-    constexpr std::uint32_t manualHeight = 700;
-    for (const auto manualWidth : {820U, 320U}) {
-      dialog.show(sample);
+    const filemanager::FilesRuntimeState heightOnlySaved(manager.m_runtimeState.statePath());
+    TEST_CHECK(heightOnlySaved.loadDialogSize(sizeKey) == resizedHeightOnly);
+    dialog.show(sample);
+    TEST_CHECK(size == resizedHeightOnly);
+    for (const auto& manualSize : {std::pair{820U, 700U}, std::pair{320U, 240U}}) {
       host.recordConfiguredSize(size.first, size.second);
-      host.recordConfiguredSize(manualWidth, manualHeight);
+      host.recordConfiguredSize(manualSize.first, manualSize.second);
       host.resizeToFitContent(renderer);
       TEST_CHECK(!host.m_dialogHeightAnimation.hasActive());
       host.forceCloseImmediate();
 
       const filemanager::FilesRuntimeState saved(manager.m_runtimeState.statePath());
-      TEST_CHECK(saved.loadDialogWidth("checksum_dialog_width") == manualWidth);
+      TEST_CHECK(saved.loadDialogSize(sizeKey, 1, 1) == manualSize);
       dialog.show(sample);
       TEST_CHECK(collect<Input>(*host.m_root).front()->value() == expectedHash);
-      TEST_CHECK(size.first == manualWidth && size.second != manualHeight);
-      TEST_CHECK(size.second == host.contentFittedHeight(renderer, manualWidth));
-      host.forceCloseImmediate();
+      TEST_CHECK(size == manualSize);
     }
+    host.recordConfiguredSize(size.first, size.second);
+    arrange(size.second);
+    TEST_CHECK(host.m_fitScroll->scrollable());
+    host.resizeToFitContent(renderer);
+    TEST_CHECK(!host.m_dialogHeightAnimation.hasActive());
+    host.forceCloseImmediate();
 
     TEST_CHECK(std::filesystem::remove(sidecar));
     dialog.show(sample);
@@ -500,6 +685,7 @@ private:
 };
 
 int main() {
+  Style::setEmbeddedControls(true);
   return nythera::test::runTest([] {
     nythera::test::ScopedTestEnv env({.prefix = "nythera-fm-checksum-dialog"});
     FileManagerTestAccess::checkChecksumDialog(env.work());

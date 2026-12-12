@@ -70,7 +70,7 @@ namespace filemanager {
     m_host.showDialog(
         id ? "Edit Custom Action" : "New Custom Action",
         "Use %f or %F for paths and %u or %U for file URLs. Without a placeholder, Files appends the selection.",
-        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Save", 1, DialogChoiceStyle::Normal}}, {}, parent,
+        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Save", 1, DialogChoiceStyle::Primary}}, {}, parent,
         ModalDialogHost::CustomContent{
             .buildFields =
                 [editor, initial](Flex& root, float) {

@@ -356,7 +356,7 @@ bool FileManager::handleWindowCloseRequest() {
         "Close window?", "This window has multiple tabs.",
         {{"Cancel", 0, DialogChoiceStyle::Cancel},
          {"Close current tab", 1, DialogChoiceStyle::Normal},
-         {"Close entire window", 2, DialogChoiceStyle::Destructive}},
+         {"Close entire window", 2, DialogChoiceStyle::Primary}},
         [this, activeId](int choice) {
           if (choice == 1)
             (void)closeTab(activeId);
@@ -408,7 +408,7 @@ void FileManager::showPreferenceColorPicker(std::string title, Color initial, st
   const auto color = std::make_shared<Color>(initial);
   m_modalDialog.showDialog(
       std::move(title), {},
-      {{"Cancel", 0, filemanager::DialogChoiceStyle::Cancel}, {"Apply", 1, filemanager::DialogChoiceStyle::Normal}},
+      {{"Cancel", 0, filemanager::DialogChoiceStyle::Cancel}, {"Apply", 1, filemanager::DialogChoiceStyle::Primary}},
       [color, apply = std::move(apply)](int result) {
         if (result == 1)
           apply(*color);

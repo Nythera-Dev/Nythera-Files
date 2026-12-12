@@ -23,7 +23,8 @@ namespace filemanager {
     m_symlinkDismissCallback = std::move(onDismiss);
     m_host.showDialog(
         "Create Symlink", "Enter a name and target path. Relative targets are resolved from this folder.",
-        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Create Symlink", 1}}, [this](int) { dismiss(); }, nullptr,
+        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Create Symlink", 1, DialogChoiceStyle::Primary}},
+        [this](int) { dismiss(); }, nullptr,
         ModalDialogHost::CustomContent{
             .buildFields = [this](Flex& root, float width) { buildFields(root, width); },
             .initialFocus = [this] { return m_symlinkName->inputArea(); },

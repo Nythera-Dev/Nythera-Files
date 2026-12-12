@@ -6,6 +6,7 @@
 #include "filemanager/wastebin_fallback.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
+#include "ui/controls/joined_action_row.h"
 #include "ui/controls/label.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -77,10 +78,8 @@ namespace filemanager {
             [this](int result, Button* button) {
               if (!m_state || button == nullptr)
                 return;
-              if (result == kMoveToHomeResponse) {
+              if (result == kMoveToHomeResponse)
                 m_state->moveButton = button;
-                button->setEnabled(m_state->calculated && m_state->sufficientSpace);
-              }
             },
         .afterBuild = [this] { updateLabels(); },
         .onThemeUpdated = [this] { updateLabels(); },
@@ -222,8 +221,11 @@ namespace filemanager {
       m_state->warningLabel->setColor(colorSpecFromRole(ColorRole::Error));
     }
 
-    if (m_state->moveButton != nullptr)
-      m_state->moveButton->setEnabled(m_state->calculated && m_state->sufficientSpace);
+    if (auto* move = m_state->moveButton) {
+      const bool canMove = m_state->calculated && m_state->sufficientSpace;
+      move->setEnabled(canMove);
+      JoinedActionRow::setLeadingActionRevealed(*move, canMove);
+    }
   }
 
   void TrashFallbackDialogController::startCalculation(const std::vector<std::string>& sources) {

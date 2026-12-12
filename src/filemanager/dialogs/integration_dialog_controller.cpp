@@ -123,7 +123,7 @@ namespace filemanager {
         "Custom Application",
         terminal ? "Files starts the terminal in the selected directory."
                  : "Files appends the selected path or paths to the command.",
-        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Save", 1, DialogChoiceStyle::Normal}}, {}, parent,
+        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Save", 1, DialogChoiceStyle::Primary}}, {}, parent,
         ModalDialogHost::CustomContent{
             .buildFields =
                 [fields, preference](Flex& root, float) {

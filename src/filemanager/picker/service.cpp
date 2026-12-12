@@ -37,6 +37,7 @@
 #include "render/scene/input_dispatcher.h"
 #include "theme/theme_service.h"
 #include "ui/builders.h"
+#include "ui/controls/joined_action_row.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/select_dropdown_popup.h"
 #include "ui/controls/separator.h"
@@ -249,6 +250,7 @@ namespace filemanager::picker {
       std::shared_ptr<FileChooserCall> m_call;
       PickerPreferences m_preferences;
       BrowserTab m_tab;
+      AnimationManager m_animations;
       ToplevelSurface m_surface;
       InputDispatcher m_input;
       SelectDropdownPopup m_dropdown;
@@ -371,6 +373,7 @@ namespace filemanager::picker {
                                                     : m_request.acceptLabel;
 
       m_surface.setRenderContext(&env.render);
+      m_surface.setAnimationManager(&m_animations);
       m_surface.setConfigureCallback([this](std::uint32_t, std::uint32_t) { m_surface.requestLayout(); });
       m_surface.setClosedCallback([this] { stop(); });
       m_surface.setPrepareFrameCallback([this](bool update, bool layout) {
@@ -528,9 +531,7 @@ namespace filemanager::picker {
       appBar->addChild(std::move(titleLabel));
 
       auto closeBtn = makeToolbarButton("", "x", "Close", [this] { stop(); });
-      closeBtn->setMinWidth(chrome::kToolbarHeight);
-      closeBtn->useForegroundHover();
-      closeBtn->setMaxWidth(chrome::kToolbarHeight);
+      closeBtn->useDialogCloseAction();
       appBar->addChild(std::move(closeBtn));
       return appBar;
     }
@@ -898,6 +899,15 @@ namespace filemanager::picker {
       if (!options->children().empty())
         footer->addChild(std::move(options));
 
+      auto footerActions = std::make_unique<JoinedActionRow>();
+      auto cancel = ui::button({.text = "Cancel", .onClick = [this] { stop(); }});
+      auto acceptButton = ui::button({
+          .out = &m_accept,
+          .text = m_acceptLabel,
+          .onClick = [this] { accept(); },
+      });
+      footerActions->addAction(std::move(cancel));
+      footerActions->addAction(std::move(acceptButton), JoinedActionRow::Action::Primary);
       footer->addChild(
           ui::row(
               {.align = FlexAlign::Center, .gap = Style::spaceSm},
@@ -908,12 +918,7 @@ namespace filemanager::picker {
                    .maxLines = 2,
                    .flexGrow = 1.F}
               ),
-              ui::button({.text = "Cancel", .onClick = [this] { stop(); }}),
-              ui::button(
-                  {.out = &m_accept, .text = m_acceptLabel, .variant = ButtonVariant::Primary, .onClick = [this] {
-                     accept();
-                   }}
-              )
+              std::move(footerActions)
           )
       );
       mainPane->addChild(std::move(footer));
@@ -923,6 +928,7 @@ namespace filemanager::picker {
       addWindowResizeAreas(*m_root);
       m_root->setPopupContext(&m_dropdown);
       m_input.setSceneRoot(m_root.get());
+      m_root->setAnimationManager(&m_animations);
       m_surface.setSceneRoot(m_root.get());
       m_input.setFocus(m_name ? m_name->inputArea() : m_grid->focusArea());
       if (m_name) {

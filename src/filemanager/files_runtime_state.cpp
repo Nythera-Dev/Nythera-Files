@@ -339,8 +339,9 @@ namespace filemanager {
     return updateRuntimeState([&] { return m_state.setString(kOwner, key, size); });
   }
 
-  std::optional<std::pair<std::uint32_t, std::uint32_t>> FilesRuntimeState::loadDialogSize(std::string_view key) const {
-    return loadWindowSize(key, 360, 180);
+  std::optional<std::pair<std::uint32_t, std::uint32_t>>
+  FilesRuntimeState::loadDialogSize(std::string_view key, std::uint32_t minWidth, std::uint32_t minHeight) const {
+    return loadWindowSize(key, minWidth, minHeight);
   }
 
   std::optional<std::uint32_t> FilesRuntimeState::loadDialogWidth(std::string_view key) const {

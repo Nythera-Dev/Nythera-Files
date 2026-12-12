@@ -60,6 +60,16 @@ namespace {
       TEST_CHECK(std::abs(actions.y() + actions.height() - bounds.height) < 1.0F);
       TEST_CHECK(viewport->y() + viewport->height() <= actions.y() + 1.0F);
     };
+    preview.setActionsEnabled(true, false);
+    pane->arrange(renderer, bounds);
+    const auto& backing = *actions.children().front();
+    const float openOnlyWidth = backing.width();
+    preview.setActionsEnabled(true, true);
+    pane->arrange(renderer, bounds);
+    TEST_CHECK(backing.width() > openOnlyWidth);
+    preview.setActionsEnabled(true, false);
+    pane->arrange(renderer, bounds);
+    TEST_CHECK(backing.width() == openOnlyWidth);
     preview.render(renderer, *pane);
     check();
     auto tallContent = std::make_unique<Box>();

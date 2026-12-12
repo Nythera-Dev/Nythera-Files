@@ -75,6 +75,7 @@ void FileManager::handleTransferReportAction(
   std::vector<filemanager::DialogChoice> choices{{"Close", 0}, {"Open destination", 1}};
   if (!operation.failedTransfers.empty())
     choices.push_back({"Retry failed", 2});
+  choices.back().style = filemanager::DialogChoiceStyle::Primary;
   m_modalDialog.showDialog(
       operation.resultTitle, {}, std::move(choices),
       [this, id](int choice) {

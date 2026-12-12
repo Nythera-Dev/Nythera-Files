@@ -33,7 +33,8 @@ bool FileManager::openQuickLook() {
   };
   m_quickLookOpen = true;
   m_modalDialog.showDialog(
-      filemanager::sanitizeFilenameForDisplay(entry->name), "", {{"Open With…", 2}, {"Open", 1}},
+      filemanager::sanitizeFilenameForDisplay(entry->name), "",
+      {{"Open With…", 2}, {"Open", 1, filemanager::DialogChoiceStyle::Primary}},
       [this](int result) {
         if (result == 1 || result == 2)
           openPreviewed(result == 2);
@@ -47,6 +48,11 @@ bool FileManager::openQuickLook() {
                 m_quickLookContent = static_cast<Flex*>(root.addChild(std::move(content)));
               },
           .bindChoiceButton = [this](int result, Button* button) { m_quickLook.bindOpenAction(result == 2, button); },
+          .afterBuild =
+              [this] {
+                const auto* selected = selectedPreviewEntry();
+                m_quickLook.setActionsEnabled(canOpenPreviewed(selected, false), canOpenPreviewed(selected, true));
+              },
           .onPrepareLayout =
               [this, layoutPreview](Renderer& renderer) {
                 const auto layout =

@@ -23,6 +23,7 @@
 #include "ui/controls/glyph.h"
 #include "ui/controls/image.h"
 #include "ui/controls/input.h"
+#include "ui/controls/joined_action_row.h"
 #include "ui/controls/label.h"
 #include "ui/controls/progress_bar.h"
 #include "ui/controls/scroll_view.h"
@@ -1604,31 +1605,33 @@ bool PropertiesWindow::permissionsPending() const {
 }
 
 void PropertiesWindow::updateFooter() {
-  if (!m_closeButton || !m_applyButton)
+  if (!m_cancelButton || !m_primaryFooterButton)
     return;
   const auto step = filemanager::propertyApplyStep(
       m_path.filename().string(), m_multipleSelection ? m_path.filename().string() : m_nameDraft, permissionsPending()
   );
   const bool dirty = step != filemanager::PropertyApplyStep::None;
   const bool busy = m_applying || m_continueAfterRename;
-  const bool showApply = dirty || (m_applying && m_refreshing);
-  m_closeButton->setText(showApply ? (m_discardRequested && !busy ? "Discard & Close" : "Cancel") : "Close");
+  m_footerApplies = m_editingName || dirty || (m_applying && m_refreshing);
+  m_cancelButton->setText(m_discardRequested && !busy ? "Discard & Close" : "Cancel");
   if (m_footerStatus)
     m_footerStatus->setText(busy ? "" : m_discardRequested ? "Discard changes?" : dirty ? "Unapplied changes" : "");
-  m_closeButton->setTooltip("");
-  m_closeButton->setEnabled(!busy);
-  m_applyButton->setVisible(showApply);
-  m_applyButton->setTooltip(
+  m_cancelButton->setEnabled(m_footerApplies && !busy);
+  JoinedActionRow::setLeadingActionRevealed(*m_cancelButton, m_footerApplies);
+  m_primaryFooterButton->setText(m_footerApplies ? "Apply" : "Close");
+  m_primaryFooterButton->setTooltip(
       permissionsPending() && step == filemanager::PropertyApplyStep::Rename
           ? "Apply rename and all other pending changes"
           : ""
   );
-  m_applyButton->setEnabled(
-      dirty
-      && (step == filemanager::PropertyApplyStep::Rename ? m_itemAvailable
-                                                         : (m_permissionEditable || m_pendingApplication != nullptr))
-      && !busy
-      && !m_refreshing
+  m_primaryFooterButton->setEnabled(
+      !busy
+      && (!m_footerApplies
+          || (dirty
+              && !m_refreshing
+              && (step == filemanager::PropertyApplyStep::Rename
+                      ? m_itemAvailable
+                      : (m_permissionEditable || m_pendingApplication != nullptr))))
   );
 }
 
@@ -1938,7 +1941,7 @@ void PropertiesWindow::close(bool finishOperation) {
   m_resizeEdges = {};
   m_nameInput = nullptr;
   m_recursiveCheck = nullptr;
-  m_closeButton = m_applyButton = nullptr;
+  m_cancelButton = m_primaryFooterButton = nullptr;
   m_footerStatus = nullptr;
   m_ownershipSelects = {};
   m_permissionChecks = {};
@@ -2415,7 +2418,7 @@ void PropertiesWindow::buildGeneralTab() {
       if (application) {
         auto change = std::make_unique<Button>();
         change->setText("Change…");
-        change->setVariant(ButtonVariant::Outline);
+        change->useEmbeddedAction("apps");
         change->setControlHeight(Style::controlHeightSm);
         change->setEnabled(!m_applying && !m_refreshing && !m_choicesLoading && !m_applications.empty());
         auto* action = change.get();
@@ -2954,10 +2957,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
     dragSpace->setFlexGrow(1.0F);
     tabs->addChild(std::move(dragSpace));
     auto headerClose = std::make_unique<Button>();
-    headerClose->setText("×");
-    headerClose->setVariant(ButtonVariant::Ghost);
-    headerClose->useForegroundHover();
-    headerClose->setControlHeight(Style::controlHeightSm);
+    headerClose->useDialogCloseAction();
     headerClose->setTooltip("Close Properties");
     headerClose->setOnClick([this] { deferClose(); });
     tabs->addChild(std::move(headerClose));
@@ -2995,20 +2995,24 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
     footerStatus->setEllipsize(TextEllipsize::End);
     m_footerStatus = footerStatus.get();
     footer->addChild(std::move(footerStatus));
-    auto closeButton = std::make_unique<Button>();
-    closeButton->setText("Close");
-    closeButton->setControlHeight(Style::controlHeightSm);
-    m_closeButton = closeButton.get();
-    closeButton->setVariant(ButtonVariant::Outline);
-    closeButton->setOnClick([this] { deferClose(m_discardRequested); });
-    footer->addChild(std::move(closeButton));
-    auto apply = std::make_unique<Button>();
-    apply->setText("Apply");
-    apply->setVariant(ButtonVariant::Primary);
-    apply->setControlHeight(Style::controlHeightSm);
-    apply->setOnClick([this] { applyPendingChanges(); });
-    m_applyButton = apply.get();
-    footer->addChild(std::move(apply));
+    auto footerActions = std::make_unique<JoinedActionRow>();
+    auto cancel = std::make_unique<Button>();
+    cancel->setOnClick([this] {
+      if (m_editingName && m_nameDraft == m_path.filename().string() && !permissionsPending())
+        cancelNameEdit();
+      else
+        deferClose(m_discardRequested);
+    });
+    m_cancelButton = footerActions->addAction(std::move(cancel));
+    auto primary = std::make_unique<Button>();
+    primary->setOnClick([this] {
+      if (m_footerApplies)
+        applyPendingChanges();
+      else
+        deferClose(m_discardRequested);
+    });
+    m_primaryFooterButton = footerActions->addAction(std::move(primary), JoinedActionRow::Action::Primary);
+    footer->addChild(std::move(footerActions));
     updateFooter();
     m_root->addChild(std::move(footer));
     const std::array<std::uint32_t, 8> edges{
@@ -3057,6 +3061,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
             next, m_surface->xdgSurface(), m_wayland.outputForSurface(m_surface->wlSurface())
         );
     });
+    m_root->setAnimationManager(&m_animations);
     m_surface->setSceneRoot(m_root.get());
     needsLayout = true;
   }
@@ -3260,7 +3265,8 @@ void PropertiesWindow::handlePointer(const PointerEvent& event) {
             && m_nameInput
             && !m_applying
             && area != m_nameInput->inputArea()
-            && area != m_applyButton->inputArea();
+            && area != m_primaryFooterButton->inputArea()
+            && area != m_cancelButton->inputArea();
       } else if (std::exchange(m_cancelNameOnRelease, false) && m_editingName && !m_applying) {
         // Leave the pressed control in place until the dispatcher delivers its release.
         cancelNameEdit();

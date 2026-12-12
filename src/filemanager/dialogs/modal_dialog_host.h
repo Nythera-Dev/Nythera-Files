@@ -41,7 +41,8 @@ namespace filemanager {
   class ConflictDialogController;
   class SymlinkDialogController;
 
-  enum class DialogChoiceStyle : std::uint8_t { Normal, Cancel, Destructive };
+  // Primary designates the final action and its end cap in a joined footer.
+  enum class DialogChoiceStyle : std::uint8_t { Normal, Cancel, Destructive, Primary };
   struct DialogChoice {
     std::string label;
     int response;
@@ -79,7 +80,8 @@ namespace filemanager {
     struct CustomContent {
       std::function<void(Flex& root, float dialogWidth)> buildFields;
       std::function<void(int result, Button* button)> bindChoiceButton;
-      std::function<std::unique_ptr<Node>(int result, std::unique_ptr<Button>)> wrapChoiceButton;
+      std::function<std::unique_ptr<Button>(int result)> buildChoiceMenu;
+      std::function<void(Button&)> configureHeaderCloseButton;
       std::function<void()> afterBuild;
       std::function<InputArea*()> initialFocus;
       std::function<void()> onThemeUpdated;
@@ -100,11 +102,13 @@ namespace filemanager {
       bool selectDropdowns = false;
       bool rememberSize = true;
       bool sizeToContent = false;
+      std::optional<float> titleFontSize;
       std::uint32_t preferredWidth = 0;
       std::uint32_t preferredHeight = 0;
       std::uint32_t minWidth = 0;
       std::uint32_t minHeight = 0;
       std::string sizeStateKey;
+      std::string legacyWidthStateKey;
     };
 
     struct Callbacks {
@@ -188,6 +192,7 @@ namespace filemanager {
     [[nodiscard]] std::uint32_t contentFittedHeight(Renderer& renderer, std::uint32_t width);
     void resizeToFitContent(Renderer& renderer);
     void animateDialogHeight(std::uint32_t width, std::uint32_t height);
+    void cancelDialogHeightAnimation();
     void prepareFrame(bool needsUpdate, bool needsLayout);
 
     WaylandConnection& m_wayland;
@@ -224,6 +229,7 @@ namespace filemanager {
     std::uint32_t m_dialogMinHeight = 0;
     bool m_applyingDialogSize = false;
     AnimationManager m_dialogHeightAnimation;
+    AnimationManager::Id m_dialogHeightAnimationId = 0;
     Timer m_dialogSizeSave;
     std::array<InputArea*, 8> m_resizeEdges{};
     InputArea* m_moveHandle = nullptr;
@@ -234,6 +240,7 @@ namespace filemanager {
     DialogCornerArtwork m_cornerArtwork;
     Image* m_deleteWarning = nullptr;
     ScrollView* m_fitScroll = nullptr;
+    bool m_fitSizeManuallySet = false;
     DialogSize m_fittedSize;
     std::uint32_t m_fitMaxHeight = 0;
     // Allows headless tests to exercise dialog contents, parenting and responses.

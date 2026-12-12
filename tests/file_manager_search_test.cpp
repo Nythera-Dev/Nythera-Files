@@ -15,6 +15,7 @@
 #include "ui/controls/checkbox.h"
 #include "ui/controls/glyph.h"
 #include "ui/controls/input.h"
+#include "ui/controls/joined_action_row.h"
 #include "ui/controls/label.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/separator.h"
@@ -712,11 +713,34 @@ class FileManagerTestAccess {
       tab.m_selectedPaths.clear();
     });
 
+    const auto checkJoinedActions = [&](std::string_view secondaryLabel, std::string_view primaryLabel,
+                                        bool secondaryVisible = true) {
+      dialog.m_root->arrange(
+          renderer, {0, 0, static_cast<float>(presented.first), static_cast<float>(presented.second)}
+      );
+      const auto* joined = dynamic_cast<const JoinedActionRow*>(dialog.m_footer->children().back().get());
+      TEST_CHECK(joined && joined->children().size() == 2);
+      const auto& pair = *joined->children().back();
+      TEST_CHECK(pair.children().size() == 2);
+      const auto* secondaryAction = pair.children().front().get();
+      TEST_CHECK(secondaryAction->visible() == secondaryVisible);
+      while (secondaryAction->children().size() == 1 && !dynamic_cast<const Button*>(secondaryAction))
+        secondaryAction = secondaryAction->children().front().get();
+      const auto* secondary = dynamic_cast<const Button*>(secondaryAction);
+      const auto* primary = dynamic_cast<const Button*>(pair.children().back().get());
+      TEST_CHECK(secondary && secondary->label()->text() == secondaryLabel);
+      TEST_CHECK(secondary->enabled() == secondaryVisible);
+      TEST_CHECK(primary && primary->label()->text() == primaryLabel);
+      TEST_CHECK(secondary->variant() == ButtonVariant::Embedded && !secondary->hasBackgroundFill());
+      TEST_CHECK(primary->variant() == ButtonVariant::PrimaryCapsule && primary->hasBackgroundFill());
+    };
+
     manager.activateContextMenuEntry({.id = kQuickLookMenuId});
     TEST_CHECK(dialog.isOpen() && dialog.m_title == selected.filename().string());
     TEST_CHECK(!dialog.surface());
     waitFor([&] { return dialog.surface() != nullptr; });
     TEST_CHECK(presented == ModalDialogHost::DialogSize{780, 620});
+    checkJoinedActions("Open With…", "Open");
     TEST_CHECK(!dialog.m_dialogHeightAnimation.hasActive());
     dialog.recordConfiguredSize(780, 620);
     dialog.recordConfiguredSize(810, 660);
@@ -747,12 +771,20 @@ class FileManagerTestAccess {
     TEST_CHECK(dialog.isOpen() && !dialog.surface());
     waitFor([&] { return dialog.surface() != nullptr; });
     TEST_CHECK(presented.first == 810 && presented.second < 660);
+    checkJoinedActions("Open With…", "Open", false);
     TEST_CHECK(dialog.m_compactDialogHeight == presented.second);
     TEST_CHECK(!dialog.m_dialogHeightAnimation.hasActive());
     dialog.recordConfiguredSize(presented.first, presented.second);
     TEST_CHECK(dialog.normalHeight() == 660);
     dialog.forceCloseImmediate();
     TEST_CHECK(manager.m_runtimeState.loadDialogSize("quick_look") == ModalDialogHost::DialogSize{810, 660});
+#ifdef NYTHERA_FILES_ARCHIVES
+    manager.showCompressDialog({selected.string()}, "fixture", false);
+    TEST_CHECK(dialog.isOpen());
+    waitFor([&] { return dialog.surface() != nullptr; });
+    checkJoinedActions("Cancel", "Compress");
+    dialog.forceCloseImmediate();
+#endif
   }
 
   static void testProfileDialogs(FileManager& manager, const fs::path& folder) {

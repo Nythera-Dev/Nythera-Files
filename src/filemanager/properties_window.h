@@ -264,8 +264,9 @@ private:
   nythera::metadata::Service::Client m_extendedMetadataClient = 0;
   Timer m_extendedMetadataDispatch;
   std::optional<filemanager::MetadataValues> m_extendedMetadata;
-  Button* m_closeButton = nullptr;
-  Button* m_applyButton = nullptr;
+  Button* m_cancelButton = nullptr;
+  Button* m_primaryFooterButton = nullptr;
+  bool m_footerApplies = false;
   filemanager::DialogCornerArtwork m_cornerArtwork;
   Node* m_footerSeparator = nullptr;
   Label* m_footerStatus = nullptr;

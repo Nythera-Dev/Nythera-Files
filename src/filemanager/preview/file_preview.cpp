@@ -7,6 +7,7 @@
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/image.h"
+#include "ui/controls/joined_action_row.h"
 #include "ui/controls/label.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/separator.h"
@@ -147,36 +148,29 @@ namespace filemanager {
     root->addChild(std::move(scroll));
 
     if (docked) {
-      auto actions = std::make_unique<Flex>();
-      actions->setAlign(FlexAlign::Center);
-      actions->setJustify(FlexJustify::End);
-      actions->setGap(Style::spaceSm);
-      actions->setWrap(true);
-      auto addAction = [&](std::string_view label, ButtonVariant variant, std::function<void()> callback) {
+      auto actions = std::make_unique<JoinedActionRow>();
+      auto addAction = [&](std::string_view label, JoinedActionRow::Action role, std::function<void()> callback) {
         auto button = std::make_unique<Button>();
         button->setText(label);
-        button->setVariant(variant);
         button->setOnClick(std::move(callback));
-        return static_cast<Button*>(actions->addChild(std::move(button)));
+        return actions->addAction(std::move(button), role);
       };
-      m_openWith = addAction("Open With…", ButtonVariant::Outline, std::move(openWith));
-      m_open = addAction("Open", ButtonVariant::Primary, std::move(open));
+      m_openWith = addAction("Open With…", JoinedActionRow::Action::Secondary, std::move(openWith));
+      m_open = addAction("Open", JoinedActionRow::Action::Primary, std::move(open));
       root->addChild(std::move(actions));
     }
     return root;
   }
 
-  void FilePreview::bindOpenAction(bool with, Button* button) {
-    (with ? m_openWith : m_open) = button;
-    if (button && !with)
-      button->setVariant(ButtonVariant::Primary);
-  }
+  void FilePreview::bindOpenAction(bool with, Button* button) { (with ? m_openWith : m_open) = button; }
 
   void FilePreview::setActionsEnabled(bool open, bool openWith) {
     if (m_open)
       m_open->setEnabled(open);
-    if (m_openWith)
+    if (m_openWith) {
       m_openWith->setEnabled(openWith);
+      JoinedActionRow::setLeadingActionRevealed(*m_openWith, openWith);
+    }
   }
 
   void FilePreview::releaseImage() {

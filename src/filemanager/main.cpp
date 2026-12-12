@@ -7,12 +7,14 @@
 #include "filemanager/preview/thumbnail_provider.h"
 #include "filemanager/startup_path.h"
 #include "net/http_client.h"
+#include "ui/style.h"
 
 #include <cstdlib>
 #include <exception>
 #include <string_view>
 
 int main(int argc, char** argv) {
+  Style::setEmbeddedControls(true);
   const bool stateLayoutReady = filemanager::FilesRuntimeState::prepareStateLayout();
   const auto stateDir = FileUtils::applicationStateDir(FileUtils::Application::Files);
   initLogFile(

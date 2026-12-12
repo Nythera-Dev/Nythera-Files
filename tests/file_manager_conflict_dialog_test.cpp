@@ -118,11 +118,12 @@ public:
           [&](int) { discarded = false; }, nullptr, std::nullopt, DialogStyle::Warning
       );
       TEST_CHECK(dialog.m_deleteWarning);
-      const auto& buttons = dialog.m_footer->children().back()->children();
-      auto* dismiss = dynamic_cast<Button*>(buttons.front().get());
-      auto* remove = dynamic_cast<Button*>(buttons.back().get());
+      const auto& pair = dialog.m_footer->children().back()->children().back();
+      TEST_CHECK(pair->children().size() == 2);
+      auto* dismiss = dynamic_cast<Button*>(pair->children().front().get());
+      auto* remove = dynamic_cast<Button*>(pair->children().back().get());
       TEST_CHECK(dismiss && dialog.focusedArea() == dismiss->inputArea());
-      TEST_CHECK(remove && remove->variant() == ButtonVariant::Destructive);
+      TEST_CHECK(remove && remove->variant() == ButtonVariant::DestructiveCapsule);
       dialog.closeDialog(1);
       dialog.forceCloseImmediate();
 
@@ -130,8 +131,8 @@ public:
       dialog.showDialog("Permanently delete?", "Plain dialog", {{"Delete", 1}}, [&](int choice) { response = choice; });
       TEST_CHECK(!dialog.m_deleteWarning);
       const auto& plainButtons = dialog.m_footer->children().back()->children();
-      auto* plain = dynamic_cast<Button*>(plainButtons.front().get());
-      TEST_CHECK(plain && plain->variant() == ButtonVariant::Outline);
+      auto* plain = dynamic_cast<Button*>(plainButtons.back().get());
+      TEST_CHECK(plain && plain->variant() == ButtonVariant::SingleActionCapsule && plain->hasBackgroundFill());
       dialog.closeDialog(1);
       TEST_CHECK(waitFor([&] { return response.has_value(); }));
       TEST_CHECK(discarded && *response == 1);

@@ -186,6 +186,10 @@ public:
             chosenOperation = manager.m_operations.removePermanently(std::move(sources));
           }
       );
+      const auto& row = *dialogHost.m_footer->children().back();
+      const auto& finalPair = *row.children().back();
+      const auto& moveSlot = *finalPair.children().front();
+      TEST_CHECK(!moveSlot.visible());
       bool timedOut = false;
       const auto timer = g_timeout_add(
           5000,
@@ -200,6 +204,7 @@ public:
       if (!timedOut)
         g_source_remove(timer);
       TEST_CHECK(!timedOut && fallbackDialog.moveToHomeEnabled());
+      TEST_CHECK(moveSlot.visible());
       dialogHost.closeDialog(choice);
       while (dialogHost.isOpen())
         g_main_context_iteration(nullptr, TRUE);
