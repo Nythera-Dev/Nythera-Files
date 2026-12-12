@@ -1073,7 +1073,8 @@ namespace filemanager {
               auto* tab = findTab(tabId);
               if (tab == nullptr)
                 return;
-              std::string msg = tab->operationResultAfterRefresh.value_or(empty ? "This folder is empty" : "");
+              const bool emptyFolder = empty && !tab->session.browsingNetwork();
+              std::string msg = tab->operationResultAfterRefresh.value_or(emptyFolder ? "This folder is empty" : "");
               tab->operationResultAfterRefresh.reset();
               tab->lastStatusMessage = msg;
               if (tabId == m_activeTabId && m_callbacks.onActiveStatus)

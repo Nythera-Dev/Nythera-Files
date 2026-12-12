@@ -133,7 +133,7 @@ namespace filemanager {
             ctx, "Choose Custom Folder…",
             [choose = ctx.chooseFile, open = ctx.configureFolderView, settings = &ctx.settings] {
               choose(
-                  {.mode = FileDialogMode::SelectFolder, .title = "Choose Folder for View Preferences"},
+                  {.mode = FileDialogMode::SelectFolder, .title = "Choose Folder for View Settings"},
                   [open, settings](const std::filesystem::path& path) {
                     auto id = FileManagerSettings::folderViewId(settings->preferences(), path);
                     if (id.empty())

@@ -24,8 +24,8 @@ Preview availability depends on file type, installed providers, file size limits
 
 ## Administrator operations are unavailable
 
-In **Edit → Preferences → Advanced**, check that **Enable Administrator Mode** is on. When starting a session, the desktop's Polkit authentication prompt must be available and authentication must succeed. Administrator Mode applies only to supported file operations and property changes; it does not elevate every Files action. See [Properties and permissions](../guide/properties.md) and [Custom actions and integrations](../customisation/integrations.md) for the supported scope.
+In **Edit → Settings → Advanced**, check that **Enable Administrator Mode** is on. When starting a session, the desktop's Polkit authentication prompt must be available and authentication must succeed. Administrator Mode applies only to supported file operations and property changes; it does not elevate every Files action. See [Properties and permissions](../guide/properties.md) and [Custom actions and integrations](../customisation/integrations.md) for the supported scope.
 
 ## Find diagnostic information
 
-Files stores logs under `~/.local/state/nythera/files/logs/` by default. The logging level is configurable in Preferences → Advanced. Logs contain operational paths and error details; review them before sharing.
+Files stores logs under `~/.local/state/nythera/files/logs/` by default. The logging level is configurable in Settings → Advanced. Logs contain operational paths and error details; review them before sharing.

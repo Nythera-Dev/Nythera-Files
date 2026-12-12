@@ -27,7 +27,7 @@ namespace filemanager::shortcuts {
       std::vector<Definition> definitions{
           define("Window & Navigation", "new-window", "New Window", Route::File, kFileNewWindow, "Ctrl+n"),
           define("Window & Navigation", "quit", "Quit", Route::File, kQuit, "Ctrl+q"),
-          define("Window & Navigation", "preferences", "Preferences", Route::Edit, kPreferences, "Ctrl+comma"),
+          define("Window & Navigation", "preferences", "Settings", Route::Edit, kPreferences, "Ctrl+comma"),
           define("Window & Navigation", "edit-location", "Edit Location", Route::Window, Location, "Ctrl+l", "Alt+d"),
           define("Window & Navigation", "parent", "Go to Parent Folder", Route::Window, Parent, "BackSpace", "Alt+Up"),
           define("Window & Navigation", "back", "Go Back", Route::Window, Back, "Alt+Left"),

@@ -2,9 +2,9 @@
 
 Switch among **List**, **Grid** and **Column** views from the View menu or the toolbar controls after **Refresh**. List view supports configurable columns and sorting; Grid view emphasizes icons and previews; Column view presents folders as successive columns. Change icon and row scale with the zoom controls, or use `Ctrl+Plus`, `Ctrl+Minus` and `Ctrl+0` to zoom and reset.
 
-Use the column headers to sort by name, size, dates, type or available metadata. Choose which columns appear and resize or reorder them. Preferences can save folder-specific view settings, so a directory can retain its own layout.
+Use the column headers to sort by name, size, dates, type or available metadata. Choose which columns appear and resize or reorder them. Use Settings to save a layout for a specific folder.
 
-In Column view, drag the dividers between columns to resize them (saved per directory) and double-click a divider to reset its width. Single-clicking a folder or a symbolic link to a directory previews its contents in the next column without overwriting saved per-directory view preferences; double-clicking opens the folder using its saved view preference where one exists.
+In Column view, drag the dividers between columns to resize them (saved per directory) and double-click a divider to reset its width. Single-clicking a folder or a symbolic link to a directory previews its contents in the next column and preserves its saved view settings. Double-clicking opens the folder using its saved view settings where available.
 
 Press `Space` to open Quick Look for the selected item. Press `Escape` to close it. Press `F8` to toggle the preview pane. The pane can show information or a fuller preview, depending on its selected mode; it can be resized. Image previews fit the available area, and supported file types may provide thumbnails.
 

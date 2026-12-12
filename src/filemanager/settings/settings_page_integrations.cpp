@@ -64,7 +64,7 @@ namespace filemanager {
       );
     }
 
-    auto* archivesCard = addPreferenceCard(parent, "Archive Preferences", "archive", ctx);
+    auto* archivesCard = addPreferenceCard(parent, "Archive Settings", "archive", ctx, "Archive Preferences");
     togglePreference(
         *archivesCard, ctx, "Prefer external archive manager",
         "Browse supported archives in Files by default. Explicit browse and extraction actions remain available.",

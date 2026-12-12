@@ -128,7 +128,7 @@ namespace filemanager {
         .minWidth = minWidth,
         .minHeight = minHeight,
         .parent = parent ? parent->xdgToplevel() : nullptr,
-        .title = m_folder ? "Configure View — " + m_folder->name : "Preferences — Nythera Files",
+        .title = m_folder ? "Configure View — " + m_folder->name : "Settings — Nythera Files",
         .appId = "dev.nythera.FileManager",
     };
     if (!m_surface->initialize(output, config)) {
@@ -350,7 +350,7 @@ namespace filemanager {
     m_confirmingGlobalReset = false;
     const auto keys = allResettablePreferenceKeys();
     if (mutatePreferences([&keys](FileManagerSettings& settings) { return settings.resetKeys(keys); })) {
-      showStatus("Reset all preferences to defaults", false);
+      showStatus("Reset all settings to defaults", false);
     }
   }
 
@@ -582,7 +582,7 @@ namespace filemanager {
     });
     sidebar->addChild(
         ui::label({
-            .text = "Preferences",
+            .text = "Settings",
             .fontSize = Style::fontSizeTitle * scale,
             .fontWeight = FontWeight::Bold,
             .color = colorSpecFromRole(ColorRole::OnSurface),
@@ -628,7 +628,7 @@ namespace filemanager {
     sidebar->addChild(std::make_unique<Separator>());
     sidebar->addChild(
         ui::button({
-            .text = m_confirmingGlobalReset ? "Confirm Reset All" : "Reset All Preferences",
+            .text = m_confirmingGlobalReset ? "Confirm Reset All" : "Reset All Settings",
             .glyph = "refresh",
             .fontSize = Style::fontSizeCaption * scale,
             .glyphSize = Style::fontSizeCaption * scale,
@@ -754,7 +754,7 @@ namespace filemanager {
             .glyph = "close",
             .glyphSize = Style::fontSizeBody * scale,
             .variant = ButtonVariant::Ghost,
-            .tooltip = m_folder ? "Close Configure View" : "Close Preferences",
+            .tooltip = m_folder ? "Close Configure View" : "Close Settings",
             .minWidth = Style::controlHeightSm * scale,
             .minHeight = Style::controlHeightSm * scale,
             .padding = Style::spaceXs * scale,

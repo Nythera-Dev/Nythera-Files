@@ -4,11 +4,11 @@ Choose **Network → Browse Network** in Places to open Network Explorer. It sho
 
 ## Discovery
 
-Files starts a scan on launch and refreshes when you open Network Explorer. The address bar expands as the file view, Search and Split View controls slide out of the main toolbar. To scan again, use **Refresh** next to the address bar or beside Network Explorer’s view switcher, or press **F5**. A refresh reuses a scan already in progress, and there is no continuous polling.
+Files starts a scan on launch and refreshes when you open Network Explorer. The address bar expands as the file view, Search and Split View controls slide out of the main toolbar. To scan again, use **Refresh** next to the address bar or press **F5**. A refresh reuses a scan already in progress, and there is no continuous polling.
 
-During a refresh, devices from the previous scan stay visible and new devices appear as results arrive. Devices missing from the new results drop out when the scan finishes.
+The status bar shows the device count and scan progress. During a refresh, devices from the previous scan stay visible and new devices appear as results arrive. Devices missing from the new results drop out when the scan finishes.
 
-Files uses Linux neighbour and routing information, WS-Discovery and locations reported by GVfs. Optional [Nmap and Avahi tools](../reference/optional-dependencies.md#network-discovery) extend coverage. Nmap finds hosts without scanning service ports. Avahi adds mDNS/DNS-SD advertisements, including browseable services when a device advertises them. Discovery runs without elevated privileges.
+Files uses Linux neighbour and routing information, WS-Discovery and locations reported by GVfs. Optional [Nmap and Avahi tools](../reference/optional-dependencies.md#network-discovery) extend coverage. Nmap finds hosts without scanning service ports. Avahi adds mDNS/DNS-SD advertisements, including browseable services when a device advertises them. Discovery runs without elevated privileges. If either optional tool is missing, the status bar shows **Reduced scan coverage**. Check **Settings → Integrations → Optional Dependencies** for details.
 
 Files groups observations that appear to describe the same device and retains the addresses and adapters it knows about. A device can appear with no browseable shares. Firewalls, network segmentation, tools that are missing or inactive, and devices that are asleep or silent can all limit coverage.
 
@@ -48,6 +48,6 @@ List shows devices in columns for **Device**, **Address**, **MAC Address**, **Ty
 
 Files uses GIO/GVfs to browse and mount remote locations. Already-mounted SMB and NFS shares appear in separate collapsible groups under **Network**. Use a mount’s context menu for the actions it supports, such as unmounting. Capacity figures depend on the mounted filesystem.
 
-Use **Preferences → Navigation** to control whether Network and capacity indicators appear in Places. Right-click a mount group and choose **Show hidden mounts** if a mounted location is missing from the sidebar. Discovery does not expand file search to unmounted devices. See [Search and selection](search.md) for mounted network locations and [Views and previews](views.md) for remote thumbnails.
+Use **Settings → Navigation** to control whether Network and capacity indicators appear in Places. Right-click a mount group and choose **Show hidden mounts** if a mounted location is missing from the sidebar. Discovery does not expand file search to unmounted devices. See [Search and selection](search.md) for mounted network locations and [Views and previews](views.md) for remote thumbnails.
 
 For backend requirements and connection failures, see [Optional dependencies](../reference/optional-dependencies.md#network-discovery) and [Troubleshooting](../reference/troubleshooting.md#a-device-or-network-share-is-missing).

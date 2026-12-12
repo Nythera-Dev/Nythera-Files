@@ -55,7 +55,7 @@ Inside the private session, start two Files instances.
 "$files_bin" --new-window "$stage6d_root/work" 2>"$stage6d_root/console-b.txt" &
 ```
 
-1. Open **Preferences → Advanced**. Check that **Logging level** starts at Debug. Open **Current log** and **Log folder**. Verify both instances append to the same dated log. The six-day-old file should remain and the seven-day-old file should be gone.
+1. Open **Settings → Advanced**. Check that **Logging level** starts at Debug. Open **Current log** and **Log folder**. Verify both instances append to the same dated log. The six-day-old file should remain and the seven-day-old file should be gone.
 2. Select Warn. In the fixture's work directory, create a new folder and compare the debug completion line in the corresponding console capture with the dated log, which should omit it. Verify that the second window picks up the change and that a new instance still shows Warn.
 3. Try the row, page and global reset actions, selecting Warn again before each reset. Each reset should restore Debug and allow new debug records on disk. The console should continue at the startup level throughout.
 4. Open **Export Diagnostic Report** and cancel once. Export on the second attempt and inspect the saved text. Check the five system and version fields and optional dependency availability. The report should contain no log lines, configuration contents, personal paths or environment dump.

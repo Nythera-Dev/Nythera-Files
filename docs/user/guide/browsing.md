@@ -2,7 +2,7 @@
 
 ## Places
 
-The sidebar provides personal locations, recent and frequent folders, Wastebin, devices and mounted network locations. Pin a folder to Places from its context menu or the File menu. Device entries can expose mount, unmount, eject and capacity actions when the filesystem and desktop services support them. Use Preferences to hide sidebar groups or adjust the number of frequent locations.
+The sidebar provides personal locations, recent and frequent folders, Wastebin, devices and mounted network locations. Pin a folder to Places from its context menu or the File menu. Device entries can expose mount, unmount, eject and capacity actions when the filesystem and desktop services support them. Use Settings to hide sidebar groups or adjust the number of frequent locations.
 
 ## Paths and history
 

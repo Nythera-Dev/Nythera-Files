@@ -27,6 +27,7 @@ namespace filemanager {
     void shutdown();
 
     [[nodiscard]] const net::discovery::NetworkDiscoverySnapshot& snapshot() const noexcept { return m_snapshot; }
+    [[nodiscard]] bool hasSnapshot() const noexcept { return m_hasSnapshot; }
     [[nodiscard]] bool isScanning() const noexcept { return m_snapshot.scanning || m_service.isScanning(); }
 
   private:
@@ -40,6 +41,7 @@ namespace filemanager {
     std::function<void(const net::discovery::NetworkDiscoverySnapshot&)> m_onSnapshotChanged;
     std::size_t m_subscriptionId = 0;
     bool m_initialScanStarted = false;
+    bool m_hasSnapshot = false;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
   };
 

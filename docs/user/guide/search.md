@@ -1,6 +1,6 @@
 # Search and selection
 
-Press `Ctrl+F` to open search. Choose a scope such as the current folder and its subfolders, the current folder only, Home, local drives, all drives or a saved custom search. Scope and inclusion settings determine which mounted locations are searched; global search can include internal, removable and network filesystems, while system directories are excluded by default. Configure default scope and inclusion options in [Preferences → Search](../customisation/preferences.md).
+Press `Ctrl+F` to open search. Choose a scope such as the current folder and its subfolders, the current folder only, Home, local drives, all drives or a saved custom search. Scope and inclusion settings determine which mounted locations are searched; global search can include internal, removable and network filesystems, while system directories are excluded by default. Configure default scope and inclusion options in [Settings → Search](../customisation/preferences.md).
 
 ## Filename search
 
@@ -24,4 +24,4 @@ Every file-content search mode requires `ripgrep`. `ripgrep-all` and its `rga-pr
 
 ## Custom scopes and pattern selection
 
-Custom searches can include or exclude paths and set hidden-file, symlink and mount options. Manage them from the search controls or **Preferences → Search**. Searches can include mounted network locations; see [Network locations](network.md). To select files by wildcard or regular-expression patterns without searching contents, use **Select by Pattern** (`Ctrl+S`). For operations on the resulting selection, see [Managing files and folders](managing-files.md).
+Custom searches can include or exclude paths and set hidden-file, symlink and mount options. Manage them from the search controls or **Settings → Search**. Searches can include mounted network locations; see [Network locations](network.md). To select files by wildcard or regular-expression patterns without searching contents, use **Select by Pattern** (`Ctrl+S`). For operations on the resulting selection, see [Managing files and folders](managing-files.md).

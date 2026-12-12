@@ -1,6 +1,6 @@
-# Preferences
+# Settings
 
-Open **Edit → Preferences** or press `Ctrl+,`. Preferences are grouped by purpose; changes are saved to the Files configuration and applied as you make them. Use each page's reset controls to restore defaults when needed.
+Open **Edit → Settings** or press `Ctrl+,`. Settings are grouped by purpose. Files saves and applies changes as you make them. Use each page's reset controls to restore defaults when needed.
 
 | Group | Settings |
 |---|---|

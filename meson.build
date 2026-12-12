@@ -925,6 +925,7 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   test('file_manager_tabs', file_manager_tabs_test_exe, timeout: 20)
+  test('network_status', file_manager_tabs_test_exe, args: ['--network-status'], timeout: 10)
 
   file_manager_split_test_exe = executable('file_manager_split_test',
     sources: files('tests/file_manager_split_test.cpp'),

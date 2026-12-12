@@ -896,6 +896,7 @@ private:
   Input* m_locationInput = nullptr;
   Label* m_statusLabel = nullptr;
   Label* m_statusDetailLabel = nullptr;
+  Label* m_networkCoverageLabel = nullptr;
   Flex* m_statusSummary = nullptr;
   filemanager::InlineSettingsHint* m_selectionDependencyHint = nullptr;
   Flex* m_transferStatusRow = nullptr;

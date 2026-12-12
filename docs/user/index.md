@@ -6,7 +6,7 @@ Nythera Files is a native Wayland file manager for browsing and managing local a
 
 *Example screenshot using fixture data. Device names and listed contents are illustrative.*
 
-Use the guides below to [install Files](getting-started/installation.md), [browse and manage files](guide/browsing.md), or [set up preferences](customisation/preferences.md).
+Use the guides below to [install Files](getting-started/installation.md), [browse and manage files](guide/browsing.md), or [configure Files](customisation/preferences.md).
 
 ## Getting started
 
@@ -28,7 +28,7 @@ Use the guides below to [install Files](getting-started/installation.md), [brows
 
 ## Customisation
 
-- [Preferences](customisation/preferences.md)
+- [Settings](customisation/preferences.md)
 - [Appearance and theming](customisation/appearance.md)
 - [Keyboard and mouse](customisation/keyboard-mouse.md)
 - [Custom actions and integrations](customisation/integrations.md)

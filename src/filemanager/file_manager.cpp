@@ -554,6 +554,7 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
             recordLocationVisit(active);
             if (active.session.browsingNetwork()) {
               (void)m_networkDiscovery.refresh();
+              updateStatusBar();
               if (m_surface)
                 m_surface->requestLayout();
             }
@@ -569,8 +570,9 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
             }
           },
       .onActiveEnumerateStarted =
-          [this](filemanager::BrowserTab&, const std::filesystem::path& path, bool) {
-            setStatus("Loading…");
+          [this](filemanager::BrowserTab& active, const std::filesystem::path& path, bool) {
+            if (!active.session.browsingNetwork())
+              setStatus("Loading…");
             rebuildBreadcrumbs();
             if (m_locationInput != nullptr)
               m_locationInput->setValue(filemanager::fileLocationText(path));
@@ -1110,7 +1112,7 @@ FileManager::FileManager(StartupOptions options)
               .refreshNetwork =
                   [this] {
                     if (m_networkDiscovery.refresh())
-                      setStatus("Scanning local network…");
+                      updateStatusBar();
                   },
           }
       ),
@@ -1213,10 +1215,7 @@ FileManager::FileManager(StartupOptions options)
       );
     }
     if (m_windowOpen && activeSession().browsingNetwork()) {
-      setStatus(
-          snap.scanning ? "Scanning local network…"
-                        : "Discovered " + std::to_string(snap.devices.size()) + " network device(s)"
-      );
+      updateStatusBar();
       if (m_surface) {
         m_surface->requestLayout();
         m_surface->requestRedraw();
@@ -1849,6 +1848,7 @@ int FileManager::run() {
           self->m_searchBarController.detachUi();
           self->m_statusLabel = nullptr;
           self->m_statusDetailLabel = nullptr;
+          self->m_networkCoverageLabel = nullptr;
           self->m_statusSummary = nullptr;
           self->m_selectionDependencyHint = nullptr;
           self->m_transferStatusRow = nullptr;
@@ -2513,7 +2513,7 @@ filemanager::SettingsWindow& FileManager::settingsWindow() {
 
 void FileManager::openPreferences() {
   if (!settingsWindow().open(m_surface.get()))
-    setStatus("Could not open Preferences window");
+    setStatus("Could not open Settings window");
 }
 
 void FileManager::openOptionalDependencies() {
@@ -2521,7 +2521,7 @@ void FileManager::openOptionalDependencies() {
   if (window.open(m_surface.get()))
     window.showOptionalDependencies();
   else
-    setStatus("Could not open Preferences window");
+    setStatus("Could not open Settings window");
 }
 
 void FileManager::openProperties(const std::filesystem::path& path) {
@@ -3256,6 +3256,22 @@ void FileManager::updateStatusBar() {
     return;
   auto& tab = activeTab();
   const auto& session = tab.session;
+  const bool browsingNetwork = session.browsingNetwork();
+  const auto& network = m_networkDiscovery.snapshot();
+  if (m_networkCoverageLabel) {
+    std::string_view notice;
+    if (browsingNetwork && m_networkDiscovery.hasSnapshot()) {
+      if (!network.nmapAvailable && !network.avahiAvailable)
+        notice = "Reduced scan coverage · Nmap and Avahi missing";
+      else if (!network.nmapAvailable)
+        notice = "Reduced scan coverage · Nmap missing";
+      else if (!network.avahiAvailable)
+        notice = "Reduced scan coverage · Avahi missing";
+    }
+    m_networkCoverageLabel->setText(notice);
+    m_networkCoverageLabel->setVisible(!notice.empty());
+    m_networkCoverageLabel->setParticipatesInLayout(!notice.empty());
+  }
   if (tab.displayedViewState().columnMode && m_surface)
     m_surface->requestLayout();
   const bool virtualSelection = session.browsingArchive() || session.browsingTrash();
@@ -3434,7 +3450,15 @@ void FileManager::updateStatusBar() {
   std::string primary;
   std::string details;
   std::string freeSpace;
-  if (!m_statusMessage.empty() && std::chrono::steady_clock::now() < m_statusMessageUntil) {
+  const bool hasStatusMessage = !m_statusMessage.empty() && std::chrono::steady_clock::now() < m_statusMessageUntil;
+  if (browsingNetwork) {
+    const auto count = network.devices.size();
+    primary = formatCount(count) + (count == 1 ? " device" : " devices");
+    if (hasStatusMessage)
+      details = m_statusMessage;
+    else if (m_networkDiscovery.isScanning())
+      details = "Scanning local network…";
+  } else if (hasStatusMessage) {
     primary = m_statusMessage;
   } else if (session.administratorAccessDenied()) {
     primary = filemanager::DirectorySession::kAdministratorAccessDeniedMessage;
@@ -3520,7 +3544,7 @@ void FileManager::updateStatusBar() {
       }
     }
   }
-  if (tab.hasSelection() && !virtualSelection && !session.administratorAccessDenied()) {
+  if (!browsingNetwork && tab.hasSelection() && !virtualSelection && !session.administratorAccessDenied()) {
     std::string sizeText;
     if (const auto& size = m_statusSelectionSize.result()) {
       if (size->failed && size->files == 0 && size->folders == 0 && size->links == 0 && size->other == 0)
@@ -4377,6 +4401,17 @@ std::unique_ptr<Flex> FileManager::buildStatusRow(float fontSize) {
 
   m_searchBarController.attachStatusArea(*statusRow, fontSize);
 
+  auto coverage = std::make_unique<Label>();
+  coverage->setFontSize(fontSize);
+  coverage->setMaxLines(1);
+  coverage->setEllipsize(TextEllipsize::End);
+  coverage->setColor(colorSpecFromRole(ColorRole::Error));
+  coverage->setTooltip("See Settings → Integrations → Optional Dependencies for details.");
+  coverage->setTooltipPlacement(TooltipPlacement::Above);
+  coverage->setVisible(false);
+  coverage->setParticipatesInLayout(false);
+  m_networkCoverageLabel = static_cast<Label*>(statusRow->addChild(std::move(coverage)));
+
   return statusRow;
 }
 
@@ -4647,6 +4682,7 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     m_statusLabel->setMaxWidth(
         std::max(1.0F, m_statusDetailLabel->text().empty() ? summaryWidth : summaryWidth * 0.6F)
     );
+    m_networkCoverageLabel->setMaxWidth(std::max(1.0F, summaryWidth * 0.6F));
     if (m_transferStatusProgress) {
       const float barWidth = std::clamp(summaryWidth * 0.18F, 64.0F, 120.0F);
       m_transferStatusProgress->setSize(barWidth, 5.0F);
@@ -4990,6 +5026,7 @@ void FileManager::dispatchPointer(const PointerEvent& event) {
       m_statusStrip->setPadding(std::clamp((m_statusHeight - fontSize) * 0.5F, 2.0F, 7.0F), 10.0F);
       m_statusLabel->setFontSize(fontSize);
       m_statusDetailLabel->setFontSize(fontSize);
+      m_networkCoverageLabel->setFontSize(fontSize);
       if (m_transferStatusIcon)
         m_transferStatusIcon->setGlyphSize(fontSize);
       if (m_transferStatusOpLabel)

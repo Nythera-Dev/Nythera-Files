@@ -297,6 +297,34 @@ public:
     ~GridHarness() { detach(); }
   };
 
+  static void testNetworkStatus(const std::filesystem::path& root) {
+    const auto dir = root / "network-status";
+    TEST_CHECK(std::filesystem::create_directory(dir));
+    FileManager manager(dir.string());
+    pumpUntil([&] { return !manager.activeSession().loading(); });
+    const auto status = manager.buildStatusRow(12.0F);
+
+    // Exercise Network enumeration status without starting real discovery.
+    auto& session = manager.activeSession();
+    session.m_browsingNetwork = true;
+    session.m_callbacks.onEnumerateCompletedStatus(true);
+    TEST_CHECK(manager.m_statusLabel->text() == "0 devices");
+    TEST_CHECK(manager.m_statusDetailLabel->text().empty());
+    TEST_CHECK(!manager.m_networkCoverageLabel->visible());
+    TEST_CHECK(manager.m_networkCoverageLabel->tooltipPlacement() == TooltipPlacement::Above);
+    const auto tooltip = manager.m_networkCoverageLabel->tooltipContent();
+    const auto* tooltipText = std::get_if<std::string>(&tooltip);
+    TEST_CHECK(tooltipText && *tooltipText == "See Settings → Integrations → Optional Dependencies for details.");
+
+    manager.setStatus("Opening share…");
+    TEST_CHECK(manager.m_statusLabel->text() == "0 devices");
+    TEST_CHECK(manager.m_statusDetailLabel->text().ends_with("Opening share…"));
+
+    session.m_browsingNetwork = false;
+    session.m_callbacks.onEnumerateCompletedStatus(true);
+    TEST_CHECK(manager.m_statusLabel->text() == "This folder is empty");
+  }
+
   static void testPatternSelection(const std::filesystem::path& root) {
     using Pattern = filemanager::PatternSelection;
     using filemanager::menu_id::kSelectByPattern;
@@ -2385,10 +2413,15 @@ public:
   }
 };
 
-int main() {
-  return nythera::test::runTest([] {
+int main(int argc, char** argv) {
+  return nythera::test::runTest([&] {
     nythera::test::ScopedTestEnv env({.prefix = "nythera-filemanager-tabs"});
     const auto& work = env.work();
+
+    if (argc == 2 && std::string_view(argv[1]) == "--network-status") {
+      FileManagerTestAccess::testNetworkStatus(work);
+      return;
+    }
 
     FileManagerTestAccess::testPatternSelection(work);
     FileManagerTestAccess::testPatternSelectionLifecycle(work);

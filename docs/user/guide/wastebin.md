@@ -16,4 +16,4 @@ For mounted drives and network shares, Files can move items into the Wastebin on
 
 Use `Shift+Delete` to permanently delete selected items without sending them to Wastebin. Permanent deletion cannot be undone. The **Permanently Delete…** option in the **Wastebin Unavailable** dialog also removes the items without sending them to any Wastebin.
 
-In Administrator Mode tabs, Wastebin actions are disabled; `Delete` permanently deletes the selection after confirmation. Wastebin cleanup can also run automatically after a chosen retention period; configure this in [Preferences](../customisation/preferences.md).
+In Administrator Mode tabs, Wastebin actions are disabled; `Delete` permanently deletes the selection after confirmation. Wastebin cleanup can also run automatically after a chosen retention period; configure this in [Settings](../customisation/preferences.md).

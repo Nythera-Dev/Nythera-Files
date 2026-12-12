@@ -563,7 +563,7 @@ namespace filemanager {
           }))
         entries.push_back({.id = menu_id::kDeletePermanently, .label = "Delete Permanently", .enabled = restoring});
       entries.push_back({.separator = true});
-      entries.push_back({.id = menu_id::kPreferences, .label = "Preferences…", .actionGlyph = "settings"});
+      entries.push_back({.id = menu_id::kPreferences, .label = "Settings…", .actionGlyph = "settings"});
       return entries;
     }
     entries.insert(
@@ -594,7 +594,7 @@ namespace filemanager {
         {.id = menu_id::kManualSymlink, .label = "Symlink…", .enabled = canCreate, .actionGlyph = "link"}
     );
     entries.push_back({.separator = true});
-    entries.push_back({.id = menu_id::kPreferences, .label = "Preferences…", .actionGlyph = "settings"});
+    entries.push_back({.id = menu_id::kPreferences, .label = "Settings…", .actionGlyph = "settings"});
     return entries;
   }
 
@@ -968,7 +968,7 @@ namespace filemanager {
                .submenuEntries = helpMenuEntries(),
                .attachSubmenuContent = true},
               {.separator = true},
-              {.id = menu_id::kPreferences, .label = "Preferences…", .actionGlyph = "settings"},
+              {.id = menu_id::kPreferences, .label = "Settings…", .actionGlyph = "settings"},
           }
       );
     }

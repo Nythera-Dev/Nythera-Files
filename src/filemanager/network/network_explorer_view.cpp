@@ -20,7 +20,6 @@
 #include <ui/controls/label.h>
 #include <ui/controls/scroll_view.h>
 #include <ui/controls/separator.h>
-#include <ui/controls/spinner.h>
 #include <ui/palette.h>
 #include <ui/style.h>
 #include <wayland-client-protocol.h>
@@ -358,30 +357,21 @@ namespace filemanager::network {
 
     auto netIcon = std::make_unique<Glyph>();
     netIcon->setGlyph("world");
-    netIcon->setGlyphSize(16.0F);
+    netIcon->setGlyphSize(24.0F);
     netIcon->setColor(colorSpecFromRole(ColorRole::Primary));
     toolbar->addChild(std::move(netIcon));
 
     auto title = std::make_unique<Label>();
     title->setText("Network");
-    title->setFontSize(13.5F);
+    title->setFontSize(20.25F);
     title->setFontWeight(FontWeight::SemiBold);
     title->setUseMarkup(false);
     title->setColor(colorSpecFromRole(ColorRole::OnSurface));
     toolbar->addChild(std::move(title));
 
-    auto spinner = std::make_unique<Spinner>();
-    spinner->setSpinnerSize(14.0F);
-    spinner->setVisible(false);
-    spinner->setParticipatesInLayout(false);
-    m_spinner = static_cast<Spinner*>(toolbar->addChild(std::move(spinner)));
-
-    auto status = std::make_unique<Label>();
-    status->setFontSize(11.5F);
-    status->setUseMarkup(false);
-    status->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
-    status->setFlexGrow(1.0F);
-    m_statusLabel = static_cast<Label*>(toolbar->addChild(std::move(status)));
+    auto spacer = std::make_unique<Flex>();
+    spacer->setFlexGrow(1.0F);
+    toolbar->addChild(std::move(spacer));
 
     auto switcher = std::make_unique<Flex>();
     switcher->setDirection(FlexDirection::Horizontal);
@@ -408,17 +398,6 @@ namespace filemanager::network {
     m_gridButton = static_cast<Button*>(switcher->addChild(makeModeBtn("layout-grid", "Grid", ViewMode::Grid)));
     m_listButton = static_cast<Button*>(switcher->addChild(makeModeBtn("list", "List", ViewMode::List)));
     toolbar->addChild(std::move(switcher));
-
-    auto refreshBtn = std::make_unique<Button>();
-    refreshBtn->setVariant(ButtonVariant::Ghost);
-    refreshBtn->setGlyph("refresh");
-    refreshBtn->setControlHeight(Style::controlHeightSm);
-    refreshBtn->setTooltip("Refresh Network Discovery (F5)");
-    refreshBtn->setOnClick([this] {
-      if (m_callbacks.onRefresh)
-        m_callbacks.onRefresh();
-    });
-    m_refreshButton = static_cast<Button*>(toolbar->addChild(std::move(refreshBtn)));
 
     addChild(std::move(toolbar));
 
@@ -465,13 +444,6 @@ namespace filemanager::network {
     updateToolbarState();
   }
 
-  void NetworkExplorerView::setAnimationManager(AnimationManager* mgr) {
-    Flex::setAnimationManager(mgr);
-    if (m_spinner != nullptr) {
-      m_spinner->setAnimationManager(mgr);
-    }
-  }
-
   void NetworkExplorerView::setSnapshot(
       const net::discovery::NetworkDiscoverySnapshot& snapshot, const DeviceLabels& labels
   ) {
@@ -499,7 +471,6 @@ namespace filemanager::network {
       m_lastStructureSignature = nextSignature;
       rebuildGridAndList(labels);
     }
-    updateToolbarState();
   }
 
   void NetworkExplorerView::setViewMode(ViewMode mode) {
@@ -719,25 +690,6 @@ namespace filemanager::network {
   }
 
   void NetworkExplorerView::updateToolbarState() {
-    if (m_spinner != nullptr) {
-      m_spinner->setVisible(m_snapshot.scanning);
-      m_spinner->setParticipatesInLayout(m_snapshot.scanning);
-      if (m_snapshot.scanning) {
-        m_spinner->start();
-      } else {
-        m_spinner->stop();
-      }
-    }
-
-    if (m_statusLabel != nullptr) {
-      const std::size_t count = m_snapshot.devices.size();
-      std::string text = (count == 1) ? "1 device" : (std::to_string(count) + " devices");
-      if (m_snapshot.scanning) {
-        text += " • Scanning...";
-      }
-      m_statusLabel->setText(text);
-    }
-
     if (m_mapButton != nullptr)
       m_mapButton->setSelected(m_viewMode == ViewMode::Map);
     if (m_gridButton != nullptr)
@@ -780,11 +732,11 @@ namespace filemanager::network {
 
     if (m_snapshot.devices.empty()) {
       m_listResize.reset();
-      auto makeEmpty = [this](Flex* container) {
+      auto makeEmpty = [](Flex* container) {
         if (container == nullptr)
           return;
         auto label = std::make_unique<Label>();
-        label->setText(m_snapshot.scanning ? "Scanning local network..." : "No network devices discovered yet");
+        label->setText("No network devices discovered yet");
         label->setFontSize(12.5F);
         label->setUseMarkup(false);
         label->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));

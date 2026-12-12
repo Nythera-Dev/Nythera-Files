@@ -16,7 +16,6 @@ class Button;
 class InputDispatcher;
 class Label;
 class ScrollView;
-class Spinner;
 struct PointerEvent;
 
 namespace filemanager::network {
@@ -26,7 +25,7 @@ namespace filemanager::network {
   class NetworkListColumns;
 
   /// Network Explorer view for `network:/` supporting Map, Grid, and List presentations
-  /// of the same discovered devices, progressive updates, and a scanning indicator.
+  /// of the same discovered devices with progressive updates.
   class NetworkExplorerView : public Flex {
   public:
     enum class ViewMode : std::uint8_t {
@@ -38,7 +37,6 @@ namespace filemanager::network {
     struct Callbacks {
       std::function<void(const std::string& deviceId)> onDeviceSelected;
       std::function<void(const std::string& deviceId)> onDeviceActivated;
-      std::function<void()> onRefresh;
       std::function<void(const std::string& deviceId, float x, float y)> onDeviceContextMenu;
       std::function<void(ViewMode mode, float scale)> onZoomChanged;
     };
@@ -54,7 +52,6 @@ namespace filemanager::network {
     void setSelectedDeviceId(const std::string& deviceId);
     [[nodiscard]] const std::string& selectedDeviceId() const noexcept { return m_selectedDeviceId; }
 
-    void setAnimationManager(AnimationManager* mgr) override;
     bool handlePointer(const PointerEvent& event, bool control, InputDispatcher& dispatcher);
     [[nodiscard]] bool overListDivider(float x, float y) const;
 
@@ -75,12 +72,9 @@ namespace filemanager::network {
     std::string m_selectedDeviceId;
     std::string m_lastStructureSignature;
 
-    Spinner* m_spinner{nullptr};
-    Label* m_statusLabel{nullptr};
     Button* m_mapButton{nullptr};
     Button* m_gridButton{nullptr};
     Button* m_listButton{nullptr};
-    Button* m_refreshButton{nullptr};
 
     NetworkRadialCanvas* m_mapCanvas{nullptr};
     NetworkMapViewport* m_mapViewport{nullptr};

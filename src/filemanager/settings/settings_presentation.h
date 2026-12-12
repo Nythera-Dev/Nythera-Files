@@ -168,11 +168,14 @@ namespace filemanager {
     return expanded;
   }
 
-  [[nodiscard]] inline Flex*
-  addPreferenceCard(Flex& parent, std::string_view title, std::string_view glyph, const SettingsPageContext& ctx) {
+  [[nodiscard]] inline Flex* addPreferenceCard(
+      Flex& parent, std::string_view title, std::string_view glyph, const SettingsPageContext& ctx,
+      std::string_view sectionId = {}
+  ) {
     const float scale = ctx.scale;
+    const auto id = sectionId.empty() ? title : sectionId;
     const std::string sectionKey =
-        ctx.categoryId.empty() ? std::string(title) : std::string(ctx.categoryId) + ":" + std::string(title);
+        ctx.categoryId.empty() ? std::string(id) : std::string(ctx.categoryId) + ":" + std::string(id);
     const bool expanded = ctx.modifiedOnly || !ctx.collapsedSections || !ctx.collapsedSections->contains(sectionKey);
 
     Flex* cardPtr = nullptr;

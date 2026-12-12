@@ -286,7 +286,6 @@ void FileManager::buildSplitWorkspace(Flex& fileViewRow) {
         filemanager::network::NetworkExplorerView::Callbacks{
             .onDeviceSelected = [this](const std::string& id) { handleNetworkDeviceSelected(id); },
             .onDeviceActivated = [this](const std::string& id) { handleNetworkDeviceActivated(id); },
-            .onRefresh = [this] { (void)m_networkDiscovery.refresh(); },
             .onDeviceContextMenu = [this](const std::string& id, float x, float y) { openNetworkDeviceMenu(id, x, y); },
             .onZoomChanged =
                 [this](filemanager::network::NetworkExplorerView::ViewMode mode, float scale) {

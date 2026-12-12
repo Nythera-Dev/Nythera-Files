@@ -4,7 +4,7 @@ Files follows the XDG base-directory environment variables and keeps its setting
 
 | Purpose | Default location |
 |---|---|
-| Preferences and Files appearance settings | `~/.config/nythera/files/config.toml` |
+| Files settings, including appearance | `~/.config/nythera/files/config.toml` |
 | Files theme overrides | `~/.config/nythera/files/theme.toml` |
 | Custom search scopes, global exclusions and standard search options | `~/.config/nythera/files/search/config.toml` |
 | Window, tab and folder-view state | `~/.local/state/nythera/files/state.toml` |
@@ -16,8 +16,8 @@ Files follows the XDG base-directory environment variables and keeps its setting
 
 For configuration and state, Files appends `/nythera/files` to the selected base directory. `NYTHERA_CONFIG_HOME` and `NYTHERA_STATE_HOME` take precedence over `XDG_CONFIG_HOME` and `XDG_STATE_HOME` respectively. Metadata and search extraction caches use `$XDG_CACHE_HOME/nythera-files/` (normally `~/.cache/nythera-files/`).
 
-Preferences are edited through **Edit → Preferences**. Files writes app-specific changes to `config.toml` and theme overrides to `theme.toml`; a separately selected theme file can live elsewhere. Avoid hand-editing while Files is running because the application may reload or save its settings. Back up the Files configuration and state directories before moving them between systems.
+To change how Files behaves, open **Edit → Settings**. Files writes app-specific changes to `config.toml` and theme overrides to `theme.toml`; a separately selected theme file can live elsewhere. Avoid hand-editing while Files is running because the application may reload or save its settings. Back up the Files configuration and state directories before moving them between systems.
 
-State data includes saved views and window state, recent and search history, checksum records, and diagnostic logs. Clearing history or cache data removes convenience data; removing the configuration resets preferences. Do not delete the entire state directory while Files is open.
+State data includes saved views and window state, recent and search history, checksum records, and diagnostic logs. Clearing history or cache data removes convenience data; removing the configuration resets settings. Do not delete the entire state directory while Files is open.
 
 Files migrates recognised data from its older flat state layout into the `databases/`, `history/`, `locks/` and `logs/` subdirectories when it detects that legacy layout.

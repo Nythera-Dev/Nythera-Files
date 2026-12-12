@@ -10,7 +10,7 @@ When the native archive backend is included in the build, Files can create and e
 
 ## Browse and export members
 
-Double-click a supported archive to browse it read-only. If **Prefer external archive manager** is enabled in Preferences → Integrations and a suitable application is available, double-clicking can open the archive in that application instead.
+Double-click a supported archive to browse it read-only. If **Prefer external archive manager** is enabled in Settings → Integrations and a suitable application is available, double-clicking can open the archive in that application instead.
 
 ![Project-Bundle.tar.gz open in Files, showing Assets, Guides and README.md](../../assets/images/nythera-files-archive-viewer.png)
 

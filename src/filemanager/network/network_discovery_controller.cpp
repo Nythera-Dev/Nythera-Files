@@ -173,6 +173,7 @@ namespace filemanager {
       enrichDevicesWithMountedPlaces(next.devices, m_placesProvider());
     network::prepareSnapshotForPresentation(next, network::localHostDisplayName());
     m_snapshot = std::move(next);
+    m_hasSnapshot = true;
     if (m_onSnapshotChanged)
       m_onSnapshotChanged(m_snapshot);
   }

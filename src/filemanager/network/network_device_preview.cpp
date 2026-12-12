@@ -18,6 +18,8 @@ namespace filemanager::network {
 
   namespace {
 
+    constexpr float kSectionInset = Style::spaceMd;
+
     Label* appendLabel(Flex& box, std::string_view text, float fontSize, FontWeight weight, ColorRole role) {
       auto label = std::make_unique<Label>();
       label->setText(text);
@@ -26,6 +28,16 @@ namespace filemanager::network {
       label->setFontWeight(weight);
       label->setColor(colorSpecFromRole(role));
       return static_cast<Label*>(box.addChild(std::move(label)));
+    }
+
+    Flex& appendSectionContent(Flex& box, std::string_view title) {
+      appendLabel(box, title, Style::fontSizeBody, FontWeight::SemiBold, ColorRole::OnSurface);
+      auto content = std::make_unique<Flex>();
+      content->setDirection(FlexDirection::Vertical);
+      content->setAlign(FlexAlign::Stretch);
+      content->setGap(Style::spaceXs);
+      content->setPadding(0.0F, 0.0F, 0.0F, kSectionInset);
+      return *static_cast<Flex*>(box.addChild(std::move(content)));
     }
 
     void appendDetailRow(Flex& box, std::string_view title, const std::string& value) {
@@ -37,8 +49,8 @@ namespace filemanager::network {
       row->setGap(1.0F);
       row->setPadding(4.0F, 0.0F, 4.0F, 0.0F);
 
-      appendLabel(*row, title, 11.0F, FontWeight::SemiBold, ColorRole::OnSurfaceVariant);
-      auto* val = appendLabel(*row, value, 12.0F, FontWeight::Normal, ColorRole::OnSurface);
+      auto& content = appendSectionContent(*row, title);
+      auto* val = appendLabel(content, value, 12.0F, FontWeight::Normal, ColorRole::OnSurface);
       val->setEllipsize(TextEllipsize::End);
       box.addChild(std::move(row));
     }
@@ -94,8 +106,7 @@ namespace filemanager::network {
       header->setMaxHeight(headerHeight);
       header->setGap(Style::spaceSm);
 
-      auto* heading =
-          appendLabel(*header, "Device", Style::fontSizeCaption, FontWeight::SemiBold, ColorRole::OnSurface);
+      auto* heading = appendLabel(*header, "Device", Style::fontSizeTitle, FontWeight::SemiBold, ColorRole::OnSurface);
       heading->setFlexGrow(1.0F);
 
       auto button = std::make_unique<Button>();
@@ -167,7 +178,7 @@ namespace filemanager::network {
     summary->setDirection(FlexDirection::Vertical);
     summary->setAlign(FlexAlign::Stretch);
     summary->setGap(6.0F);
-    summary->setPadding(10.0F);
+    summary->setPadding(kSectionInset);
     summary->setStyleRadius(10.0F);
     summary->setFill(colorSpecFromRole(ColorRole::SurfaceContainer, 0.85F));
     summary->setBorder(colorSpecFromRole(ColorRole::OutlineVariant, 0.50F), 1.0F);
@@ -221,17 +232,24 @@ namespace filemanager::network {
     }
 
     // Filesystem destinations
-    if (!dev.destinations.empty()) {
-      appendLabel(*m_body, "Destinations", 11.5F, FontWeight::SemiBold, ColorRole::OnSurfaceVariant);
+    const bool hasSmbDest = std::ranges::any_of(dev.destinations, [](const auto& d) {
+      return d.protocol == net::discovery::FilesystemProtocol::Smb;
+    });
+    const bool canBrowseSmb =
+        !hasSmbDest && canBrowseSmbShares(dev) && (!dev.ipv4Addresses.empty() || !dev.hostnames.empty());
+    if (!dev.destinations.empty() || canBrowseSmb) {
+      auto& content = appendSectionContent(*m_body, "Destinations");
       for (const auto& dest : dev.destinations) {
         auto destBtn = std::make_unique<Button>();
         destBtn->setVariant(ButtonVariant::Outline);
+        destBtn->setContentAlign(ButtonContentAlign::Start);
         destBtn->setPadding(8.0F, 10.0F, 8.0F, 10.0F);
         destBtn->setStyleRadius(8.0F);
 
         auto row = std::make_unique<Flex>();
         row->setDirection(FlexDirection::Horizontal);
         row->setAlign(FlexAlign::Center);
+        row->setFlexGrow(1.0F);
         row->setGap(8.0F);
 
         auto destIcon = std::make_unique<Glyph>();
@@ -260,25 +278,22 @@ namespace filemanager::network {
           if (m_callbacks.openDestination)
             m_callbacks.openDestination(dest);
         });
-        m_body->addChild(std::move(destBtn));
+        content.addChild(std::move(destBtn));
       }
-    }
 
-    // On-demand GVfs SMB share enumeration only where SMB browsing is applicable
-    const bool hasSmbDest = std::ranges::any_of(dev.destinations, [](const auto& d) {
-      return d.protocol == net::discovery::FilesystemProtocol::Smb;
-    });
-    if (!hasSmbDest && canBrowseSmbShares(dev) && (!dev.ipv4Addresses.empty() || !dev.hostnames.empty())) {
-      auto smbBtn = std::make_unique<Button>();
-      smbBtn->setVariant(ButtonVariant::Ghost);
-      smbBtn->setText(m_enumeratingSmb ? "Checking SMB Shares..." : "Browse SMB Shares");
-      smbBtn->setGlyph("folder-search");
-      smbBtn->setEnabled(!m_enumeratingSmb);
-      smbBtn->setOnClick([this, dev] {
-        if (m_callbacks.browseSmbShares)
-          m_callbacks.browseSmbShares(dev);
-      });
-      m_body->addChild(std::move(smbBtn));
+      if (canBrowseSmb) {
+        auto smbBtn = std::make_unique<Button>();
+        smbBtn->setVariant(ButtonVariant::Ghost);
+        smbBtn->setContentAlign(ButtonContentAlign::Start);
+        smbBtn->setText(m_enumeratingSmb ? "Checking SMB Shares..." : "Browse SMB Shares");
+        smbBtn->setGlyph("folder-search");
+        smbBtn->setEnabled(!m_enumeratingSmb);
+        smbBtn->setOnClick([this, dev] {
+          if (m_callbacks.browseSmbShares)
+            m_callbacks.browseSmbShares(dev);
+        });
+        content.addChild(std::move(smbBtn));
+      }
     }
 
     if (!m_statusMessage.empty()) {
