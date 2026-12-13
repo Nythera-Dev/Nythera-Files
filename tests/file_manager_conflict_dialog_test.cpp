@@ -460,8 +460,8 @@ public:
       Label statusPrimary, statusDetail;
       filemanager::AddressBar breadcrumbBar;
       FileManager manager(trickyDir.string());
-      manager.m_statusLabel = &statusPrimary;
-      manager.m_statusDetailLabel = &statusDetail;
+      manager.m_status.m_statusLabel = &statusPrimary;
+      manager.m_status.m_statusDetailLabel = &statusDetail;
       manager.m_navigation.m_addressBar = &breadcrumbBar;
       auto& tab = manager.activeTab();
       auto& session = tab.session;
@@ -503,8 +503,8 @@ public:
       TEST_CHECK(session.m_entries[0].absPath == trickyFile);
       TEST_CHECK(session.m_entries[0].name == trickyFileName);
 
-      manager.m_statusLabel = nullptr;
-      manager.m_statusDetailLabel = nullptr;
+      manager.m_status.m_statusLabel = nullptr;
+      manager.m_status.m_statusDetailLabel = nullptr;
       manager.m_navigation.m_addressBar = nullptr;
     }
   }

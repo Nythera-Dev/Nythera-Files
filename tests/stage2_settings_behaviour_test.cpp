@@ -133,7 +133,7 @@ public:
     const auto admin = fixture.work() / "admin";
     fs::create_directory(admin);
     FileManager manager(initial.string());
-    manager.m_surface = std::make_unique<ToplevelSurface>(manager.m_wayland);
+    manager.m_window.m_surface = std::make_unique<ToplevelSurface>(manager.m_wayland);
     const auto record = [&] { manager.recordLocationVisit(manager.activeTab()); };
     record();
     record();

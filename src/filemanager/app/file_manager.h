@@ -1,5 +1,4 @@
 #pragma once
-
 #include "app/main_loop.h"
 #include "config/config_poll_source.h"
 #include "config/config_service.h"
@@ -28,6 +27,8 @@
 #include "filemanager/directory/path_resolution_cache.h"
 #include "filemanager/integrations/external_tools.h"
 #include "filemanager/interaction/file_selection_controller.h"
+#include "filemanager/interaction/inline_edit_controller.h"
+#include "filemanager/interaction/input_router.h"
 #include "filemanager/interaction/pattern_selection_bar.h"
 #include "filemanager/interaction/status_selection_size.h"
 #include "filemanager/menus/file_menu_controller.h"
@@ -40,6 +41,7 @@
 #include "filemanager/places/places_model.h"
 #include "filemanager/places/places_sidebar.h"
 #include "filemanager/preview/file_preview.h"
+#include "filemanager/preview/preview_controller.h"
 #include "filemanager/preview/thumbnail_provider.h"
 #include "filemanager/properties/properties_window.h"
 #include "filemanager/search/search_bar_controller.h"
@@ -56,6 +58,8 @@
 #include "filemanager/views/view_preferences_controller.h"
 #include "filemanager/wastebin/wastebin_maintenance_controller.h"
 #include "filemanager/window/files_appearance_controller.h"
+#include "filemanager/window/main_window_controller.h"
+#include "filemanager/window/status_bar_controller.h"
 #include "filemanager/window/window_decorations.h"
 #include "filemanager/workspace/split_layout.h"
 #include "filemanager/workspace/tab_bar_controller.h"
@@ -167,16 +171,6 @@ private:
   void confirmEmptyWastebin();
   void emptyWastebinAfterConfirmation(filemanager::TabId originatingTab, int response);
   void pinPlace(const std::filesystem::path& path);
-  void updateWindowTitle();
-  [[nodiscard]] std::unique_ptr<Flex> buildHeaderAppBar();
-  [[nodiscard]] std::unique_ptr<Flex> buildWindowDecorationStrip();
-  void syncWindowDecorations(bool sendPreference);
-  void minimizeMainWindow();
-  void toggleMaximizeMainWindow();
-  void closeMainWindowFromDecoration();
-  void addWindowResizeAreas(Flex& root);
-  void layoutWindowDragAreas(Renderer& renderer, float width, float height);
-  void updateAdminHeaderUi(int headerWidth = 0);
   bool
   enterAdministratorMode(filemanager::TabId tabId, std::optional<std::filesystem::path> targetDirectory = std::nullopt);
   void
@@ -206,8 +200,6 @@ private:
   void launchNewWindow(const std::filesystem::path& path);
   void restoreSelection(bool chooseFirst = false) { m_selection.restoreSelection(chooseFirst); }
   using SelectionChange = filemanager::SelectionChange;
-  [[nodiscard]] bool
-  hasActiveGesture(bool includeStatusResize = true, bool includeListHeader = true, bool includeTabBar = true) const;
   [[nodiscard]] bool canChangeSelection() const;
   void changeSelection(SelectionChange change) { m_selection.changeSelection(change); }
   void activateSelected();
@@ -222,17 +214,15 @@ private:
   void activatePointerItem(std::size_t index) { m_selection.activatePointerItem(index); }
   void activatePointerMiddleItem(std::size_t index);
   void openFolderWithMiddleClick(filemanager::BrowserLocation target);
-  void setStatus(std::string text);
+  void setStatus(std::string text) { m_status.setStatus(std::move(text)); }
   void updateNavigationControls();
   void updateSelectionSummary();
-  static std::string formatCount(std::size_t count);
-  void updateStatusBar();
+  void updateStatusBar() { m_status.updateStatusBar(); }
   void togglePatternSelection();
   void closePatternSelection();
   void editPatternSelection(filemanager::PatternSelection::Options options);
   void refreshPatternSelection();
   void updateSearchStatus() { m_searchBarController.updateStatus(); }
-  std::unique_ptr<Flex> buildStatusRow(float fontSize);
   void cancelFileGesture() {
     if (!m_transfers.switchingDragTab())
       m_transfers.cancelFileGesture();
@@ -246,19 +236,8 @@ private:
   using PasteRequest = filemanager::PasteRequest;
   using PasteSelection = filemanager::PasteSelection;
   using DropValidation = filemanager::FileTransferController::DropValidation;
-  struct CreateRequest {
-    filemanager::TabId tabId = filemanager::kInvalidTabId;
-    std::uint64_t navigation = 0;
-    std::filesystem::path destination;
-  };
-  struct InlineRenameTarget {
-    std::uint64_t operationId = 0;
-    filemanager::TabId tabId = filemanager::kInvalidTabId;
-    std::filesystem::path source;
-  };
   std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
   void confirmPermanentDelete();
-  void createNewItem(int id);
   void refreshSearchQuery(std::string query);
   void focusSearch();
   void toggleSearch();
@@ -281,39 +260,18 @@ private:
   void updateSearchFolderCounts();
   void releaseSearchThumbnails();
   void prepareFrame(bool needsUpdate, bool needsLayout);
-  void handlePointer(const PointerEvent& event);
-  void dispatchPointer(const PointerEvent& event);
-  void syncTooltipHover();
-  void handleKeyboard(const KeyboardEvent& event);
-  void handleWindowKeyEvent(const KeyboardEvent& event);
   bool dispatchApplicationShortcut(
       const filemanager::shortcuts::Definition& shortcut, const KeyboardEvent& event, bool gridFocused
   );
-  [[nodiscard]] const FileEntry* selectedPreviewEntry();
-  void syncFilePreview(filemanager::FilePreview& preview, filemanager::PreviewMode mode, int side);
-  void setPreviewMode(filemanager::PreviewMode mode);
-  void togglePreviewPane();
   void applyThumbnailLimits();
   void syncRelativeTimeRefreshTimer();
-  void syncSelectionDependencyHint();
   void inspectThumbnailCache(bool clear);
   void manageCache(filemanager::FilesCache cache, bool clear, std::function<void(std::string)> onResult);
   void setThumbnailPolicy(filemanager::ThumbnailPolicy policy);
-  [[nodiscard]] bool openQuickLook();
-  void attachPreviewPane(Flex& host, float dividerWidth, const ColorSpec& fill);
-  [[nodiscard]] bool canOpenPreviewed(const FileEntry* entry, bool with);
-  void openPreviewed(bool with);
-  void layoutPreviewPane(float available, float dividerSpace);
-  void renderPreviewPane(Renderer& renderer);
-  [[nodiscard]] bool handlePreviewDivider(const PointerEvent& event, float x, float y);
   void openNetworkDeviceMenu(const std::string& deviceId, float x, float y);
-  void syncPreviewPaneMode();
   void handleNetworkDeviceSelected(const std::string& deviceId);
   void handleNetworkDeviceActivated(const std::string& deviceId);
   void browseNetworkDeviceSmbShares(const net::discovery::DiscoveredDevice& device);
-  [[nodiscard]] bool handleSidebarKeyboardNavigation(std::uint32_t sym, std::uint32_t mods);
-
-  void openFocusedContextMenu();
   void syncProgressWindow();
   [[nodiscard]] std::optional<std::filesystem::path> checksumTarget() const;
   [[nodiscard]] ContextMenuControlEntry checksumMenuEntry() const;
@@ -327,9 +285,6 @@ private:
   );
   void closeDialog(int response);
   void cancelStatusFreeSpaceQuery() { activeTab().cancelStatusFreeSpaceQuery(); }
-  void queryStatusFreeSpaceAsync(const std::filesystem::path& path) { activeTab().queryStatusFreeSpaceAsync(path); }
-  void cancelSelectionInfoQuery() { activeTab().cancelSelectionInfoQuery(); }
-  void querySelectionInfoAsync(const std::filesystem::path& path) { activeTab().querySelectionInfoAsync(path); }
   [[nodiscard]] bool currentDirectoryWritable() const { return activeSession().currentDirectoryWritable(); }
   [[nodiscard]] std::vector<std::string> selectedPaths() const { return activeTab().selectedPathsOrdered(); }
   [[nodiscard]] std::vector<std::string> selectedOperationPaths() const;
@@ -363,9 +318,6 @@ private:
   void writeDesktopClipboard(std::string payload, const char* mime) {
     m_clipboard.writeDesktopClipboard(std::move(payload), mime);
   }
-  void beginRename();
-  void beginRenamePath(const std::filesystem::path& path);
-  void cancelRename();
   void applyFilesPreferences(const toml::table& previous);
 
   ConfigService m_configService{ConfigService::SettingsAccess::InheritanceOnly};
@@ -393,8 +345,8 @@ private:
       [this] {
         if (m_settingsWindow)
           m_settingsWindow->updateTheme();
-        if (m_surface)
-          m_surface->requestLayout();
+        if (m_window.surface())
+          m_window.surface()->requestLayout();
       },
   };
   ConfigPollSource m_configPollSource{m_configService};
@@ -412,32 +364,38 @@ private:
           .close = [this] { closePatternSelection(); },
           .layout =
               [this] {
-                if (m_surface)
-                  m_surface->requestLayout();
+                if (m_window.surface())
+                  m_window.surface()->requestLayout();
               },
       },
   };
   std::unique_ptr<SelectDropdownPopup> m_patternDropdown;
-  filemanager::StatusSelectionSize m_statusSelectionSize{[this] { updateStatusBar(); }};
   GioPollSource m_gioPollSource;
   FileOperationManager m_operations;
   ThumbnailService m_pickerThumbnails{
       ThumbnailService::CacheBackend::FreedesktopPng, filemanager::preview::provideThumbnail, "Nythera Files"
   };
   filemanager::SearchThumbnails m_searchThumbnails{m_pickerThumbnails, [this] {
-                                                     if (m_surface)
-                                                       m_surface->requestUpdate();
+                                                     if (m_window.surface())
+                                                       m_window.surface()->requestUpdate();
                                                    }};
-  filemanager::FilePreview m_selectionPreview{m_pickerThumbnails, [this] {
-                                                if (m_surface)
-                                                  m_surface->requestLayout();
-                                              }};
-  filemanager::network::NetworkDevicePreview m_networkDevicePreview;
-  filemanager::FilePreview m_quickLook{m_pickerThumbnails, [this] { m_modalDialog.requestLayout(); }};
-  ThumbnailService::Subscription m_thumbnailPendingSub;
   LayerPopupHostRegistry m_pickerHosts;
   std::unique_ptr<FileDialogPopup> m_destinationPicker;
-  std::unique_ptr<ToplevelSurface> m_surface;
+  InputDispatcher m_dispatcher;
+  filemanager::MainWindowController m_window{
+      m_wayland,
+      m_renderContext,
+      m_menuAnimations,
+      m_dispatcher,
+      m_settings,
+      m_runtimeState,
+      {
+          .activeTab = [this] -> filemanager::BrowserTab& { return activeTab(); },
+          .windowOpen = [this] { return m_windowOpen; },
+          .finishAdministrator = [this] { finishAdministratorMode(activeTab().id, "Exited Administrator Mode."); },
+          .attachMenuBar = [this](Flex& bar, float height) { m_menus.attachMenuBarUi(bar, height); },
+      }
+  };
   std::unique_ptr<PropertiesWindow> m_propertiesWindow;
   std::unique_ptr<filemanager::SettingsWindow> m_settingsWindow;
   filemanager::ProgressWindow m_progressWindow{
@@ -449,9 +407,9 @@ private:
       m_settings,
       m_runtimeState,
       {
-          .defaultParent = [this] { return m_surface ? m_surface.get() : m_progressWindow.surface(); },
+          .defaultParent = [this] { return m_window.surface() ? m_window.surface() : m_progressWindow.surface(); },
           .isMainWindowOpen = [this] { return m_windowOpen; },
-          .mainSurface = [this] { return m_surface.get(); },
+          .mainSurface = [this] { return m_window.surface(); },
           .progressSurface = [this] { return m_progressWindow.surface(); },
           .syncProgressWindow = [this] { syncProgressWindow(); },
           .setStatus = [this](std::string text) { setStatus(std::move(text)); },
@@ -511,7 +469,7 @@ private:
       m_modalDialog,
       m_wayland,
       {
-          .mainSurface = [this] { return m_surface.get(); },
+          .mainSurface = [this] { return m_window.surface(); },
           .onStatus = [this](std::string text) { setStatus(std::move(text)); },
           .copyText =
               [this](const std::string& text) {
@@ -524,7 +482,6 @@ private:
           },
       },
   };
-  InputDispatcher m_dispatcher;
   filemanager::PathResolutionCache m_pathCache;
   filemanager::PlacesSidebarController m_places{
       m_settings,
@@ -535,12 +492,12 @@ private:
           .currentPath = [this] { return activeSession().path(); },
           .isBrowsingTrash = [this] { return activeSession().browsingTrash(); },
           .isQuitting = [this] { return m_quitting; },
-          .sidebarWidth = [this] { return m_sidebarWidth; },
+          .sidebarWidth = [this] { return m_window.sidebarWidth(); },
           .hasPendingClipboardOrRename =
               [this] {
                 return m_clipboard.pendingClipboardReads() > 0
-                    || m_renamePath.has_value()
-                    || m_pendingInlineRenamePath.has_value();
+                    || m_inlineEdit.renaming()
+                    || m_inlineEdit.hasPendingRename();
               },
           .onNavigate = [this](
                             const std::filesystem::path& path, bool recordHistory
@@ -554,13 +511,13 @@ private:
           .onUpdateNavigationControls = [this] { updateNavigationControls(); },
           .onRequestLayout =
               [this] {
-                if (m_surface)
-                  m_surface->requestLayout();
+                if (m_window.surface())
+                  m_window.surface()->requestLayout();
               },
           .onRequestRedraw =
               [this] {
-                if (m_surface)
-                  m_surface->requestRedraw();
+                if (m_window.surface())
+                  m_window.surface()->requestRedraw();
               },
           .onSetCursorShape =
               [this](std::uint32_t serial, std::uint32_t shape) {
@@ -612,7 +569,6 @@ private:
               },
       },
   };
-  Timer m_statusMessageTimer;
   Timer m_relativeTimeRefreshTimer;
 
   filemanager::ColumnMetadataController m_columnMetadata{
@@ -620,7 +576,7 @@ private:
       {
           .activeTab = [this] -> filemanager::BrowserTab& { return activeTab(); },
           .sortField = [this] { return m_workspace.activeListHeader().sortField(); },
-          .canReorder = [this] { return !hasActiveGesture() && !m_renamePath; },
+          .canReorder = [this] { return !m_input.hasActiveGesture() && !m_inlineEdit.renaming(); },
           .rowsChanged =
               [this](bool reordered) {
                 if (auto* grid = m_workspace.activeGrid()) {
@@ -628,8 +584,8 @@ private:
                   if (reordered)
                     restoreSelection(false);
                 }
-                if (m_surface)
-                  m_surface->requestLayout();
+                if (m_window.surface())
+                  m_window.surface()->requestLayout();
               },
       },
   };
@@ -658,79 +614,11 @@ private:
   [[nodiscard]] filemanager::WorkspaceController::Callbacks makeWorkspaceCallbacks();
 
   std::unique_ptr<Flex> m_root;
-  filemanager::DesktopDecorationPolicy m_desktopDecorationPolicy = filemanager::DesktopDecorationPolicy::Frameless;
-  Flex* m_decorationStrip = nullptr;
-  InputArea* m_decorationMoveArea = nullptr;
-  Button* m_minimizeButton = nullptr;
-  Button* m_maximizeButton = nullptr;
-  Button* m_closeButton = nullptr;
-  Flex* m_appBar = nullptr;
-  InputArea* m_windowMoveArea = nullptr;
-  std::array<InputArea*, 8> m_windowResizeAreas{};
-  Flex* m_appBrandContainer = nullptr;
-  Flex* m_adminHeaderContainer = nullptr;
-  Box* m_adminHeaderSeparator = nullptr;
-  Glyph* m_adminHeaderShield = nullptr;
-  Label* m_adminHeaderLabel = nullptr;
-  Button* m_adminFinishButton = nullptr;
-  int m_lastHeaderWidth = 1120;
   std::function<std::optional<bool>(const std::filesystem::path&)> m_unprivilegedDirectoryAccessibleHook;
-  Flex* m_sidebar = nullptr;
-  Flex* m_sidebarDivider = nullptr;
-  Flex* m_previewPane = nullptr;
-  Flex* m_filePreviewRoot = nullptr;
-  Flex* m_networkPreviewRoot = nullptr;
-  Flex* m_previewDivider = nullptr;
   std::string m_selectedNetworkDeviceId;
   bool m_enumeratingNetworkSmb = false;
   std::string m_networkPreviewStatus;
-  Flex* m_quickLookContent = nullptr;
-  filemanager::PreviewMode m_lastVisiblePreviewMode = filemanager::PreviewMode::Full;
-  float m_previewWidth = 320.0F;
-  float m_previewWidthLimit = 800.0F;
-  std::optional<float> m_previewResize;
-  bool m_quickLookOpen = false;
-  Flex* m_statusDivider = nullptr;
-  Flex* m_statusStrip = nullptr;
-  bool m_resizingStatus = false;
-  float m_statusDragY = 0.0F;
-  float m_statusDragHeight = 42.0F;
-  float m_statusHeight = 42.0F;
-  std::chrono::steady_clock::time_point m_statusMessageUntil;
-  std::string m_statusMessage;
-  float m_sidebarWidth = 220.0F;
-  bool m_resizingSidebar = false;
-  float m_sidebarDragOffset = 0.0F;
-  float m_sidebarDragWidth = 0.0F;
-  std::uint32_t m_pointerSerial = 0;
-  Label* m_statusLabel = nullptr;
-  Label* m_statusDetailLabel = nullptr;
-  Label* m_networkCoverageLabel = nullptr;
-  Flex* m_statusSummary = nullptr;
-  filemanager::InlineSettingsHint* m_selectionDependencyHint = nullptr;
-  Flex* m_transferStatusRow = nullptr;
-  Glyph* m_transferStatusIcon = nullptr;
-  Label* m_transferStatusOpLabel = nullptr;
-  ProgressBar* m_transferStatusProgress = nullptr;
-  Label* m_transferStatusPercentLabel = nullptr;
-  Label* m_transferStatusBytesLabel = nullptr;
-  Label* m_transferStatusSpeedLabel = nullptr;
-  struct TransferStatusThrottleState {
-    bool active = false;
-    std::size_t count = 0;
-    bool anyVerifying = false;
-    std::size_t pausedCount = 0;
-    std::size_t queuedCount = 0;
-    std::string opLabel;
-    std::chrono::steady_clock::time_point lastUpdated;
-  } m_transferStatusThrottle;
-  Button* m_backButton = nullptr;
-  Button* m_forwardButton = nullptr;
-  Button* m_upButton = nullptr;
-  Button* m_refreshButton = nullptr;
-  ActionReveal* m_fileControlsReveal = nullptr;
-  Button* m_splitButton = nullptr;
-  std::array<Button*, 3> m_viewButtons{};
+
   filemanager::TabManager m_tabs;
   filemanager::WorkspaceController m_workspace;
   filemanager::ProtectedFileManager m_protectedFiles{
@@ -751,10 +639,10 @@ private:
       m_dispatcher,
       {
           .grid = [this] { return m_workspace.activeGrid(); },
-          .mainSurface = [this] { return m_surface.get(); },
+          .mainSurface = [this] { return m_window.surface(); },
           .canChangeSelection = [this] { return canChangeSelection(); },
-          .keyboardModifiers = [this] { return m_keyboardModifiers; },
-          .isRenaming = [this] { return m_renamePath.has_value(); },
+          .keyboardModifiers = [this] { return m_input.keyboardModifiers(); },
+          .isRenaming = [this] { return m_inlineEdit.renaming(); },
           .hasActiveDeviceOperations = [this] { return m_places.hasActiveDeviceOperations(); },
           .isSingleClickActivation =
               [this] { return m_settings.clickActivation() == filemanager::ClickActivation::Single; },
@@ -780,7 +668,7 @@ private:
       m_protectedFiles,
       m_settings,
       {
-          .mainSurface = [this] { return m_surface.get(); },
+          .mainSurface = [this] { return m_window.surface(); },
           .selectedPaths = [this] -> const std::unordered_set<std::string>& { return activeTab().selectedPaths(); },
           .selectedPathsOrdered = [this] { return selectedPaths(); },
           .onStatus = [this](std::string text) { setStatus(std::move(text)); },
@@ -795,7 +683,7 @@ private:
       m_places,
       m_pathCache,
       {
-          .mainSurface = [this] { return m_surface.get(); },
+          .mainSurface = [this] { return m_window.surface(); },
           .grid = [this] { return m_workspace.activeGrid(); },
           .isWindowOpen = [this] { return m_windowOpen; },
           .isQuitting = [this] { return m_quitting; },
@@ -808,8 +696,8 @@ private:
           .onCutStateChanged =
               [this] {
                 m_workspace.notifyPaneGrids(filemanager::WorkspaceController::PaneGridScope::Bound);
-                if (m_surface)
-                  m_surface->requestRedraw();
+                if (m_window.surface())
+                  m_window.surface()->requestRedraw();
               },
           .onStatus = [this](std::string text) { setStatus(std::move(text)); },
           .onMaybeStopMainLoop =
@@ -833,7 +721,7 @@ private:
       m_modalDialog,
       m_customSearches,
       {
-          .mainSurface = [this] { return m_surface.get(); },
+          .mainSurface = [this] { return m_window.surface(); },
           .gridFocusArea = [this] -> InputArea* {
             return m_workspace.activeGrid() ? m_workspace.activeGrid()->focusArea() : nullptr;
           },
@@ -845,7 +733,7 @@ private:
           .selectSearchScope =
               [this](filemanager::SearchSelection selection) { selectSearchScope(std::move(selection)); },
           .toggleSearchOption = [this](bool filemanager::SearchOptions::* option) { toggleSearchOption(option); },
-          .formatCount = [](std::size_t count) { return formatCount(count); },
+          .formatCount = [](std::size_t count) { return filemanager::StatusBarController::formatCount(count); },
           .openOptionalDependencies = [this] { openOptionalDependencies(); },
           .activeListHeader = [this] -> filemanager::FileListHeaderController& {
             return m_workspace.activeListHeader();
@@ -855,14 +743,7 @@ private:
   filemanager::TabBarController m_tabBar;
   filemanager::FileTransferController m_transfers;
   filemanager::TrashFallbackDialogController m_trashFallbackDialog{m_modalDialog};
-  std::uint32_t m_keyboardModifiers = 0;
   std::uint32_t m_lastInputSerial = 0;
-  std::optional<InlineRenameTarget> m_inlineRenameTarget;
-  std::unordered_map<std::uint64_t, CreateRequest> m_createRequests;
-  std::optional<std::filesystem::path> m_renamePath;
-  std::optional<std::filesystem::path> m_pendingInlineRenamePath;
-  InputArea* m_inlineEditArea = nullptr;
-  std::string m_windowTitle = "Nythera Files";
   bool m_alwaysShowTabBar = false;
   bool m_openTabsInBackground = false;
   bool m_applyingTheme = false;
@@ -872,16 +753,77 @@ private:
   bool m_quitConfirmation = false;
   bool m_quitting = false;
   bool m_closeConfirmedBypass = false;
-  Label* m_appBrandNythera = nullptr;
-  Label* m_appBrandFiles = nullptr;
   using ConflictDialogKind = filemanager::ConflictDialogKind;
   using ConflictItemInfo = filemanager::ConflictItemInfo;
   using ConflictDialogData = filemanager::ConflictDialogData;
   [[nodiscard]] static std::string sanitizeConflictDisplayText(std::string_view text) {
     return filemanager::ModalDialogHost::sanitizeConflictDisplayText(text);
   }
-  bool m_refreshAfterRename = false;
-  std::optional<filemanager::ViewColumn> m_hoveredFileColumn;
-  std::optional<float> m_filePointerX;
   bool m_running = true;
+  filemanager::StatusBarController::Callbacks makeStatusCallbacks();
+  filemanager::PreviewController::Callbacks makePreviewCallbacks();
+  filemanager::StatusBarController m_status{m_settings,         m_runtimeState,        m_operations,
+                                            m_networkDiscovery, m_searchBarController, makeStatusCallbacks()};
+  filemanager::PreviewController m_preview{m_settings,    m_runtimeState,   m_tabs,
+                                           m_workspace,   m_protectedFiles, m_pickerThumbnails,
+                                           m_modalDialog, m_renderContext,  makePreviewCallbacks()};
+  filemanager::InlineEditController m_inlineEdit{
+      m_tabs,
+      m_workspace,
+      m_operations,
+      m_dispatcher,
+      m_wayland,
+      {
+          .surface = [this] { return m_window.surface(); },
+          .currentDirectoryWritable = [this] { return currentDirectoryWritable(); },
+          .selectedPaths = [this] { return selectedPaths(); },
+          .status = [this](std::string message) { setStatus(std::move(message)); },
+          .clearTypeahead = [this] { m_selection.clearTypeahead(); },
+          .documentTemplate = [this](int id) { return m_menus.documentTemplate(id); },
+          .enumerate = [this](const auto& path) { enumerate(path); },
+      }
+  };
+  filemanager::InputRouter m_input{
+      {
+          .wayland = m_wayland,
+          .dispatcher = m_dispatcher,
+          .transfer = m_transfer,
+          .window = m_window,
+          .tabs = m_tabs,
+          .workspace = m_workspace,
+          .tabBar = m_tabBar,
+          .places = m_places,
+          .selection = m_selection,
+          .transfers = m_transfers,
+          .clipboard = m_clipboard,
+          .menus = m_menus,
+          .modalDialog = m_modalDialog,
+          .progressWindow = m_progressWindow,
+          .settings = m_settings,
+          .navigation = m_navigation,
+          .viewPreferences = m_viewPreferences,
+          .searchBarController = m_searchBarController,
+          .status = m_status,
+          .preview = m_preview,
+          .inlineEdit = m_inlineEdit,
+          .patternDropdown = m_patternDropdown,
+          .launcher = m_launcher,
+          .destinationPicker = m_destinationPicker,
+          .propertiesWindow = m_propertiesWindow,
+          .settingsWindow = m_settingsWindow,
+          .lastInputSerial = m_lastInputSerial,
+      },
+      {
+          .activeModalDialog = [this] -> filemanager::ModalDialogHost& { return activeModalDialog(); },
+          .recordActivity = [this] { recordAdminTabUserActivity(activeTab()); },
+          .cancelQuitConfirmation = [this] { m_quitConfirmation = false; },
+          .closePatternSelection = [this] { closePatternSelection(); },
+          .togglePatternSelection = [this] { togglePatternSelection(); },
+          .focusSearch = [this] { focusSearch(); },
+          .closeSearch = [this] { closeSearch(); },
+          .dispatchApplicationShortcut = [this](
+                                             const auto& shortcut, const auto& event, bool gridFocused
+                                         ) { return dispatchApplicationShortcut(shortcut, event, gridFocused); },
+      }
+  };
 };

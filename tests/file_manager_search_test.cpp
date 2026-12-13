@@ -225,7 +225,7 @@ namespace {
 
 class FileManagerTestAccess {
   static void key(FileManager& manager, std::uint32_t sym, std::uint32_t mods = 0) {
-    manager.handleWindowKeyEvent({.sym = sym, .modifiers = mods, .pressed = true});
+    manager.m_input.handleWindowKeyEvent({.sym = sym, .modifiers = mods, .pressed = true});
   }
 
   static void query(FileManager& manager, const std::string& text) {
@@ -269,8 +269,8 @@ class FileManagerTestAccess {
     );
     TEST_CHECK(session.search().skippedFolders() == (getuid() == 0 ? 0U : 1U));
     TEST_CHECK(!manager.m_searchBarController.m_searchSpinner->spinning());
-    TEST_CHECK(manager.m_statusLabel->text() == "2 folders");
-    TEST_CHECK(manager.m_statusDetailLabel->text().starts_with("  |  3 files"));
+    TEST_CHECK(manager.m_status.m_statusLabel->text() == "2 folders");
+    TEST_CHECK(manager.m_status.m_statusDetailLabel->text().starts_with("  |  3 files"));
     if (getuid() != 0) {
       TEST_CHECK(manager.m_searchBarController.m_searchStatus->text() == "Partial results · 5 found");
       const auto rows =
@@ -285,11 +285,11 @@ class FileManagerTestAccess {
     const auto folder = root / "Needle Folder";
     manager.activeTab().m_selectedPaths = {folder.string(), (folder / "needle.txt").string()};
     manager.updateSelectionSummary();
-    TEST_CHECK(manager.m_statusLabel->text() == "2 selected");
+    TEST_CHECK(manager.m_status.m_statusLabel->text() == "2 selected");
     TEST_CHECK(manager.m_searchBarController.m_searchStatus->text().ends_with("5 found"));
     manager.activeTab().m_selectedPaths.clear();
     manager.updateSelectionSummary();
-    TEST_CHECK(manager.m_statusLabel->text() == "2 folders");
+    TEST_CHECK(manager.m_status.m_statusLabel->text() == "2 folders");
     manager.activeTab().m_selectedPaths = {folder.string(), (folder / "needle.txt").string()};
     TEST_CHECK(manager.selectedPaths().size() == 2);
     TEST_CHECK(manager.selectedOperationPaths() == std::vector<std::string>{folder.string()});
@@ -693,7 +693,7 @@ class FileManagerTestAccess {
     using namespace filemanager;
     VirtualGridView grid;
     manager.m_workspace.m_paneSlots[0].grid = &grid;
-    manager.m_surface = std::make_unique<ToplevelSurface>(manager.m_wayland);
+    manager.m_window.m_surface = std::make_unique<ToplevelSurface>(manager.m_wayland);
     auto& tab = manager.activeTab();
     // Ctrl+Space can leave the keyboard cursor on an unselected item.
     tab.m_selectedPath = selected.parent_path() / "Needle Folder";
@@ -707,7 +707,7 @@ class FileManagerTestAccess {
       dialog.forceCloseImmediate();
       dialog.m_presentToplevelForTest = {};
       dialog.m_initialLayoutRendererForTest = nullptr;
-      manager.m_surface.reset();
+      manager.m_window.m_surface.reset();
       manager.m_workspace.m_paneSlots[0].grid = nullptr;
       tab.m_selectedPath.reset();
       tab.m_selectedPaths.clear();
@@ -1543,12 +1543,12 @@ class FileManagerTestAccess {
     const bool grouped = locale && std::string_view(locale) == "en_GB.utf8";
     if (grouped) {
       TEST_CHECK(manager.m_searchBarController.m_searchStatus->text() == "12,000 found");
-      TEST_CHECK(manager.m_statusDetailLabel->text().starts_with("  |  12,000 files"));
+      TEST_CHECK(manager.m_status.m_statusDetailLabel->text().starts_with("  |  12,000 files"));
       for (const auto& entry : session.entries() | std::views::take(1000))
         manager.activeTab().m_selectedPaths.insert(entry.absPath.string());
       manager.updateSelectionSummary();
-      TEST_CHECK(manager.m_statusLabel->text() == "1,000 selected");
-      TEST_CHECK(manager.m_statusDetailLabel->text().starts_with("  |  0 folders, 1,000 files"));
+      TEST_CHECK(manager.m_status.m_statusLabel->text() == "1,000 selected");
+      TEST_CHECK(manager.m_status.m_statusDetailLabel->text().starts_with("  |  0 folders, 1,000 files"));
     }
     TEST_CHECK(heartbeats - beatsBefore > 5);
     TEST_CHECK(session.entries().front().name == "fixture-0");
@@ -1568,7 +1568,7 @@ class FileManagerTestAccess {
         !manager.m_searchBarController.m_searchStatusArea->visible()
         && !manager.m_searchBarController.m_searchSpinner->spinning()
     );
-    TEST_CHECK(manager.m_statusLabel->text() == "12 folders");
+    TEST_CHECK(manager.m_status.m_statusLabel->text() == "12 folders");
     TEST_CHECK(session.entries().size() == 12);
     // A replacement search following Escape must publish only its own results.
     key(manager, XKB_KEY_f, KeyMod::Ctrl);
@@ -1580,7 +1580,7 @@ class FileManagerTestAccess {
     if (grouped) {
       manager.m_navigation.navigate(bulk / "0");
       waitFor([&] { return !session.loading(); });
-      TEST_CHECK(manager.m_statusDetailLabel->text().starts_with("  |  1,001 files"));
+      TEST_CHECK(manager.m_status.m_statusDetailLabel->text().starts_with("  |  1,001 files"));
     }
   }
 
@@ -1801,7 +1801,7 @@ public:
     scene.addChild(std::move(addressBar));
     manager.m_searchBarController.m_searchButton = &searchButton;
     manager.m_searchBarController.buildSearchBar(scene, Style::spaceSm - scene.gap());
-    scene.addChild(manager.buildStatusRow(12.0F));
+    scene.addChild(manager.m_status.buildStatusRow(12.0F));
     scene.addChild(manager.m_workspace.activeListHeader().buildHeader());
     scene.addChild(manager.m_tabBar.buildUi());
     manager.m_dispatcher.setSceneRoot(&scene);

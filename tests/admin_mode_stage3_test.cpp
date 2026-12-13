@@ -425,7 +425,7 @@ public:
       root->setDirection(FlexDirection::Vertical);
       root->setAlign(FlexAlign::Stretch);
       root->setGap(4.0F);
-      appBar = static_cast<Flex*>(root->addChild(manager.buildHeaderAppBar()));
+      appBar = static_cast<Flex*>(root->addChild(manager.m_window.buildHeaderAppBar()));
       tabBarNode = root->addChild(manager.m_tabBar.buildUi());
 
       adapter = std::make_unique<Stage3GridAdapter>(manager, renderer);
@@ -455,7 +455,7 @@ public:
         }
       });
       manager.m_workspace.m_paneSlots[0].grid = grid;
-      manager.m_surface = std::make_unique<ToplevelSurface>(manager.m_wayland);
+      manager.m_window.m_surface = std::make_unique<ToplevelSurface>(manager.m_wayland);
       root->addChild(std::move(ownedGrid));
       manager.m_dispatcher.setSceneRoot(root.get());
       manager.m_dispatcher.setFocus(grid->focusArea());
@@ -467,15 +467,15 @@ public:
     }
 
     void relayout(FileManager& manager, float width, float height) {
-      manager.updateAdminHeaderUi(static_cast<int>(width));
+      manager.m_window.updateAdminHeaderUi(static_cast<int>(width));
       (void)manager.m_tabBar.rebuildIfDirty();
       root->setSize(width, height);
       root->layout(renderer);
       manager.m_tabBar.syncLayout(renderer);
-      if (manager.m_pendingInlineRenamePath && !manager.activeSession().loading()) {
-        const auto pending = *manager.m_pendingInlineRenamePath;
-        manager.m_pendingInlineRenamePath.reset();
-        manager.beginRenamePath(pending);
+      if (manager.m_inlineEdit.m_pendingInlineRenamePath && !manager.activeSession().loading()) {
+        const auto pending = *manager.m_inlineEdit.m_pendingInlineRenamePath;
+        manager.m_inlineEdit.m_pendingInlineRenamePath.reset();
+        manager.m_inlineEdit.beginRenamePath(pending);
         root->layout(renderer);
       }
     }
@@ -711,7 +711,7 @@ private:
     auto conflictingClipboard = encodeFileTransfer({source.string()}, true);
     conflictingClipboard["application/x-kde-cutselection"] = "0";
     std::exchange(pending, {})(std::move(conflictingClipboard));
-    TEST_CHECK(operations.empty() && manager.m_statusMessage.contains("markers disagree"));
+    TEST_CHECK(operations.empty() && manager.m_status.m_statusMessage.contains("markers disagree"));
 
     // A delayed clipboard read still belongs to the Administrator tab that requested it.
     manager.pasteClipboard();
@@ -945,7 +945,7 @@ private:
           TEST_CHECK(operation.resultDescription.contains(target.string()));
         }
         if (end == End::CloseTab)
-          TEST_CHECK(manager.m_statusMessage != operation.status);
+          TEST_CHECK(manager.m_status.m_statusMessage != operation.status);
       }
       TEST_CHECK(readFile(source) == contents);
       TEST_CHECK(std::filesystem::is_regular_file(target / first.filename()));
@@ -970,18 +970,18 @@ private:
     std::string copied;
     manager.m_navigation.m_locationInput->setOnCopyText([&](std::string text) { copied = std::move(text); });
     const auto copyKey = [&] {
-      manager.handleWindowKeyEvent({.sym = XKB_KEY_c, .modifiers = KeyMod::Ctrl, .pressed = true});
+      manager.m_input.handleWindowKeyEvent({.sym = XKB_KEY_c, .modifiers = KeyMod::Ctrl, .pressed = true});
     };
     std::function<void(std::optional<std::string>)> clipboardReply;
     manager.m_navigation.m_readLocationClipboardForTesting = [&](auto reply) { clipboardReply = std::move(reply); };
 
     const auto pasteKey = [&](std::uint32_t sym = XKB_KEY_v, std::uint32_t modifiers = KeyMod::Ctrl) {
-      manager.handleWindowKeyEvent({.sym = sym, .modifiers = modifiers, .pressed = true});
+      manager.m_input.handleWindowKeyEvent({.sym = sym, .modifiers = modifiers, .pressed = true});
       TEST_CHECK(clipboardReply);
     };
     const auto deliver = [&](std::string text) { std::exchange(clipboardReply, {})(std::move(text)); };
 
-    manager.handleWindowKeyEvent({.sym = XKB_KEY_l, .modifiers = KeyMod::Ctrl, .pressed = true});
+    manager.m_input.handleWindowKeyEvent({.sym = XKB_KEY_l, .modifiers = KeyMod::Ctrl, .pressed = true});
     copyKey();
     TEST_CHECK(copied == tmp.path.string());
     pasteKey();
@@ -1035,15 +1035,15 @@ private:
     Input::setValidateKeyMatcher({});
     manager.activeTab().m_selectedPath = dir / "initial.txt";
     manager.activeTab().m_selectedPaths = {(dir / "initial.txt").string()};
-    manager.beginRename();
-    TEST_CHECK(manager.m_renamePath == dir / "initial.txt");
-    TEST_CHECK(manager.m_inlineEditArea != nullptr);
+    manager.m_inlineEdit.beginRename();
+    TEST_CHECK(manager.m_inlineEdit.m_renamePath == dir / "initial.txt");
+    TEST_CHECK(manager.m_inlineEdit.m_inlineEditArea != nullptr);
 
     // Kill helper before submitting rename -> disconnect triggers recovery and cancels inline editor.
     fixture.killAllActiveHelpersUnexpectedly();
     pumpUntil([&] { return !manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
-    TEST_CHECK(!manager.m_renamePath.has_value());
-    TEST_CHECK(!manager.m_inlineRenameTarget.has_value());
+    TEST_CHECK(!manager.m_inlineEdit.m_renamePath.has_value());
+    TEST_CHECK(!manager.m_inlineEdit.m_inlineRenameTarget.has_value());
     TEST_CHECK(!manager.m_operations.active());
 
     manager.m_dispatcher.setSceneRoot(nullptr);
@@ -1105,13 +1105,15 @@ private:
 
     manager.activeTab().m_selectedPaths = {(normalDir / "normal.txt").string()};
     manager.m_modalDialog.m_presentToplevelForTest = [](auto&, auto*, auto) {};
-    manager.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Delete, .modifiers = KeyMod::Shift, .pressed = true});
+    manager.m_input.handleWindowKeyEvent(
+        KeyboardEvent{.sym = XKB_KEY_Delete, .modifiers = KeyMod::Shift, .pressed = true}
+    );
     TEST_CHECK(manager.m_modalDialog.isOpen() && manager.m_modalDialog.m_title == "Permanently delete?");
     manager.m_modalDialog.closeDialog(0);
     pumpUntil([&] { return !manager.m_modalDialog.isOpen(); });
     TEST_CHECK(std::filesystem::exists(normalDir / "normal.txt"));
 
-    manager.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Delete, .pressed = true});
+    manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Delete, .pressed = true});
     TEST_CHECK(!manager.m_modalDialog.isOpen());
     TEST_CHECK(manager.m_operations.operations().size() == opsBefore + 3);
     TEST_CHECK(manager.m_operations.operations().back().kind == FileOperationManager::Kind::Trash);
@@ -1152,10 +1154,15 @@ private:
     Input::setValidateKeyMatcher({});
 
     // 1. Verify the header, warning-coloured shield, active label and [Administrator] title.
-    TEST_CHECK(manager.m_adminHeaderContainer != nullptr && manager.m_adminHeaderContainer->visible());
-    TEST_CHECK(manager.m_adminHeaderLabel != nullptr && manager.m_adminHeaderLabel->text() == "Administrator Mode");
-    TEST_CHECK(manager.m_adminFinishButton != nullptr && manager.m_adminFinishButton->visible());
-    TEST_CHECK(manager.m_windowTitle == "writable \xE2\x80\x94 Nythera Files [Administrator]");
+    TEST_CHECK(
+        manager.m_window.m_adminHeaderContainer != nullptr && manager.m_window.m_adminHeaderContainer->visible()
+    );
+    TEST_CHECK(
+        manager.m_window.m_adminHeaderLabel != nullptr
+        && manager.m_window.m_adminHeaderLabel->text() == "Administrator Mode"
+    );
+    TEST_CHECK(manager.m_window.m_adminFinishButton != nullptr && manager.m_window.m_adminFinishButton->visible());
+    TEST_CHECK(manager.m_window.m_windowTitle == "writable \xE2\x80\x94 Nythera Files [Administrator]");
     TEST_CHECK(manager.m_tabBar.m_slots.size() == 1);
     TEST_CHECK(manager.m_tabBar.m_slots[0].administrator);
     const auto& adminSlot = manager.m_tabBar.m_slots[0];
@@ -1200,18 +1207,18 @@ private:
     // Pending inline rename stays armed while the directory listing refresh is still loading,
     // and opens once loading completes.
     if (manager.activeSession().loading())
-      TEST_CHECK(manager.m_pendingInlineRenamePath == writableDir / "New File");
+      TEST_CHECK(manager.m_inlineEdit.m_pendingInlineRenamePath == writableDir / "New File");
     pumpUntil([&] { return !manager.activeSession().loading(); });
     TEST_CHECK(manager.activeTab().m_selectedPath == writableDir / "New File");
     scene.relayout(manager, 1120.0F, 760.0F);
-    TEST_CHECK(manager.m_renamePath == writableDir / "New File");
-    TEST_CHECK(manager.m_inlineEditArea != nullptr);
+    TEST_CHECK(manager.m_inlineEdit.m_renamePath == writableDir / "New File");
+    TEST_CHECK(manager.m_inlineEdit.m_inlineEditArea != nullptr);
 
     typeInlineTextAndSubmit(manager.m_dispatcher, "created_doc.txt");
     pumpUntil([&] {
       return std::filesystem::exists(writableDir / "created_doc.txt")
           && !manager.m_operations.active()
-          && !manager.m_renamePath.has_value()
+          && !manager.m_inlineEdit.m_renamePath.has_value()
           && !manager.activeSession().loading();
     });
     TEST_CHECK(!std::filesystem::exists(writableDir / "New File"));
@@ -1231,11 +1238,11 @@ private:
     });
     TEST_CHECK(manager.activeTab().m_selectedPath == writableDir / "New Folder");
     scene.relayout(manager, 1120.0F, 760.0F);
-    TEST_CHECK(manager.m_renamePath == writableDir / "New Folder");
-    manager.cancelRename();
-    TEST_CHECK(!manager.m_renamePath.has_value());
+    TEST_CHECK(manager.m_inlineEdit.m_renamePath == writableDir / "New Folder");
+    manager.m_inlineEdit.cancelRename();
+    TEST_CHECK(!manager.m_inlineEdit.m_renamePath.has_value());
 
-    manager.handleWindowKeyEvent(
+    manager.m_input.handleWindowKeyEvent(
         KeyboardEvent{.sym = XKB_KEY_N, .modifiers = KeyMod::Ctrl | KeyMod::Shift, .pressed = true}
     );
     pumpUntil([&] {
@@ -1245,12 +1252,12 @@ private:
     });
     TEST_CHECK(manager.activeTab().m_selectedPath == writableDir / "New Folder 2");
     scene.relayout(manager, 1120.0F, 760.0F);
-    TEST_CHECK(manager.m_renamePath == writableDir / "New Folder 2");
+    TEST_CHECK(manager.m_inlineEdit.m_renamePath == writableDir / "New Folder 2");
     typeInlineTextAndSubmit(manager.m_dispatcher, "renamed_folder");
     pumpUntil([&] {
       return std::filesystem::is_directory(writableDir / "renamed_folder")
           && !manager.m_operations.active()
-          && !manager.m_renamePath.has_value()
+          && !manager.m_inlineEdit.m_renamePath.has_value()
           && !manager.activeSession().loading();
     });
     scene.relayout(manager, 1120.0F, 760.0F);
@@ -1261,21 +1268,21 @@ private:
     TEST_CHECK(alphaIt != manager.activeSession().entries().end());
     scene.grid->setSelectedIndex(static_cast<std::size_t>(alphaIt - manager.activeSession().entries().begin()), false);
     TEST_CHECK(manager.activeTab().m_selectedPath == alphaPath);
-    manager.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_F2, .pressed = true});
-    TEST_CHECK(manager.m_renamePath == alphaPath && manager.m_inlineEditArea != nullptr);
+    manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_F2, .pressed = true});
+    TEST_CHECK(manager.m_inlineEdit.m_renamePath == alphaPath && manager.m_inlineEdit.m_inlineEditArea != nullptr);
 
     // Invalid filename ("bad/name") -> rejected locally, editor stays open.
     typeInlineTextAndSubmit(manager.m_dispatcher, "bad/name");
-    TEST_CHECK(manager.m_renamePath == alphaPath);
-    TEST_CHECK(manager.m_statusMessage == "File and folder names cannot contain /.");
+    TEST_CHECK(manager.m_inlineEdit.m_renamePath == alphaPath);
+    TEST_CHECK(manager.m_status.m_statusMessage == "File and folder names cannot contain /.");
 
     // Existing destination collision ("existing.txt") -> rejected by helper, editor stays open, files intact.
     typeInlineTextAndSubmit(manager.m_dispatcher, "existing.txt");
     pumpUntil([&] {
-      return !manager.m_inlineRenameTarget.has_value()
-          && manager.m_statusMessage.contains("An item with that name already exists");
+      return !manager.m_inlineEdit.m_inlineRenameTarget.has_value()
+          && manager.m_status.m_statusMessage.contains("An item with that name already exists");
     });
-    TEST_CHECK(manager.m_renamePath == alphaPath);
+    TEST_CHECK(manager.m_inlineEdit.m_renamePath == alphaPath);
     TEST_CHECK(readFile(alphaPath) == "alpha");
     TEST_CHECK(readFile(writableDir / "existing.txt") == "existing");
 
@@ -1283,7 +1290,7 @@ private:
     typeInlineTextAndSubmit(manager.m_dispatcher, "beta.txt");
     pumpUntil([&] {
       return std::filesystem::exists(writableDir / "beta.txt")
-          && !manager.m_renamePath.has_value()
+          && !manager.m_inlineEdit.m_renamePath.has_value()
           && !manager.activeSession().loading();
     });
     TEST_CHECK(!std::filesystem::exists(alphaPath));
@@ -1294,7 +1301,7 @@ private:
     manager.activateContextMenuEntry(ContextMenuControlEntry{.id = 113});
     pumpUntil([&] { return !manager.m_operations.active() && !manager.activeSession().loading(); });
     TEST_CHECK(std::filesystem::is_regular_file(writableDir / "New File.txt"));
-    manager.m_pendingInlineRenamePath.reset();
+    manager.m_inlineEdit.m_pendingInlineRenamePath.reset();
     manager.activeTab().m_selectedPaths = {(writableDir / "beta.txt").string()};
     manager.activateContextMenuEntry(ContextMenuControlEntry{.id = kDuplicate});
     pumpUntil([&] { return !manager.m_operations.active() && !manager.activeSession().loading(); });
@@ -1310,15 +1317,17 @@ private:
     const auto beforeDeletion = manager.m_operations.operations().size();
     manager.activeTab().m_selectedPaths = {duplicate.string(), link.string()};
     manager.m_modalDialog.m_presentToplevelForTest = [](auto&, auto*, auto) {};
-    manager.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Delete, .pressed = true, .repeat = true});
+    manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Delete, .pressed = true, .repeat = true});
     TEST_CHECK(!manager.m_modalDialog.isOpen());
-    manager.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Delete, .modifiers = KeyMod::Shift, .pressed = true});
+    manager.m_input.handleWindowKeyEvent(
+        KeyboardEvent{.sym = XKB_KEY_Delete, .modifiers = KeyMod::Shift, .pressed = true}
+    );
     TEST_CHECK(manager.m_modalDialog.isOpen() && manager.m_modalDialog.m_title == "Permanently delete?");
     manager.m_modalDialog.closeDialog(0);
     pumpUntil([&] { return !manager.m_modalDialog.isOpen(); });
     TEST_CHECK(manager.m_operations.operations().size() == beforeDeletion);
     TEST_CHECK(std::filesystem::exists(duplicate) && std::filesystem::is_symlink(link));
-    manager.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Delete, .pressed = true});
+    manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Delete, .pressed = true});
     TEST_CHECK(manager.m_modalDialog.isOpen() && manager.m_modalDialog.m_title == "Permanently delete?");
     // Confirm while a same-directory refresh has invalidated cached writability.
     manager.activeSession().m_loading = true;
@@ -1352,8 +1361,8 @@ private:
     TEST_CHECK(!findEntryById(roEditMenu, 4)->enabled);
     manager.activateContextMenuEntry(ContextMenuControlEntry{.id = 112});
     TEST_CHECK(!std::filesystem::exists(readOnlyDir / "New File"));
-    manager.beginRename();
-    TEST_CHECK(!manager.m_renamePath.has_value());
+    manager.m_inlineEdit.beginRename();
+    TEST_CHECK(!manager.m_inlineEdit.m_renamePath.has_value());
 
     // 8. Navigate back to writableDir, start inline rename, click Finish -> cancels inline rename and
     //    recovers unprivileged browsing cleanly.
@@ -1362,13 +1371,13 @@ private:
     scene.relayout(manager, 1120.0F, 760.0F);
     manager.activeTab().m_selectedPath = writableDir / "beta.txt";
     manager.activeTab().m_selectedPaths = {(writableDir / "beta.txt").string()};
-    manager.beginRename();
-    TEST_CHECK(manager.m_renamePath == writableDir / "beta.txt");
-    dispatchClick(manager.m_dispatcher, manager.m_adminFinishButton);
+    manager.m_inlineEdit.beginRename();
+    TEST_CHECK(manager.m_inlineEdit.m_renamePath == writableDir / "beta.txt");
+    dispatchClick(manager.m_dispatcher, manager.m_window.m_adminFinishButton);
     pumpUntil([&] { return !manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
-    TEST_CHECK(!manager.m_renamePath.has_value());
-    TEST_CHECK(!manager.m_adminHeaderContainer->visible());
-    TEST_CHECK(manager.m_windowTitle == "writable \xE2\x80\x94 Nythera Files");
+    TEST_CHECK(!manager.m_inlineEdit.m_renamePath.has_value());
+    TEST_CHECK(!manager.m_window.m_adminHeaderContainer->visible());
+    TEST_CHECK(manager.m_window.m_windowTitle == "writable \xE2\x80\x94 Nythera Files");
 
     manager.m_dispatcher.setSceneRoot(nullptr);
     manager.m_workspace.m_paneSlots[0].grid = nullptr;

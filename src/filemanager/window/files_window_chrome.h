@@ -50,6 +50,7 @@ namespace filemanager::chrome {
   inline constexpr float kToolbarButtonPadding = 5.0F;
   inline constexpr float kWindowPadding = 8.0F;
   inline constexpr float kPaneGap = 2.0F;
+  inline constexpr float kResizeDividerHoverOpacity = 0.62F;
   inline constexpr float kSidebarDividerWidth = 4.0F;
   inline constexpr float kPlaceIconSize = 22.0F;
   inline constexpr float kRecentIconSize = 20.0F;

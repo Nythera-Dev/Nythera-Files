@@ -140,7 +140,7 @@ public:
     TEST_CHECK(session.m_entries.size() == 1 && session.m_entries.front().name == "destination-file");
     const auto& operation = manager.m_operations.operations().back();
     TEST_CHECK(operation.id == id && operation.finished && !operation.succeeded);
-    TEST_CHECK(manager.m_statusMessage == operation.status);
+    TEST_CHECK(manager.m_status.m_statusMessage == operation.status);
     TEST_CHECK(!tab.operationResultAfterRefresh);
 
     // Stage 4 diagnostic checks:

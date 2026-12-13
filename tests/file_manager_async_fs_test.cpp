@@ -45,13 +45,13 @@ public:
   }
 
   static void attachStatusLabels(FileManager& manager, Label& primary, Label& detail) {
-    manager.m_statusLabel = &primary;
-    manager.m_statusDetailLabel = &detail;
+    manager.m_status.m_statusLabel = &primary;
+    manager.m_status.m_statusDetailLabel = &detail;
   }
 
   static void detachStatusLabels(FileManager& manager) {
-    manager.m_statusLabel = nullptr;
-    manager.m_statusDetailLabel = nullptr;
+    manager.m_status.m_statusLabel = nullptr;
+    manager.m_status.m_statusDetailLabel = nullptr;
   }
 
   static void run(const nythera::test::ScopedTestEnv& env) {
@@ -129,7 +129,7 @@ public:
 
       // Trigger async queries for dirA without blocking.
       session.m_path = dirA;
-      manager.queryStatusFreeSpaceAsync(dirA);
+      manager.activeTab().queryStatusFreeSpaceAsync(dirA);
       session.queryDirectoryWritableAsync(dirA);
       manager.updateStatusBar();
       TEST_CHECK(freePending.size() == 1 && freePending[0].first == dirA);
@@ -139,7 +139,7 @@ public:
 
       // Navigate away to dirB while dirA queries are still unfinished.
       session.m_path = dirB;
-      manager.queryStatusFreeSpaceAsync(dirB);
+      manager.activeTab().queryStatusFreeSpaceAsync(dirB);
       session.queryDirectoryWritableAsync(dirB);
       manager.updateStatusBar();
       TEST_CHECK(freePending.size() == 2 && freePending[1].first == dirB);
@@ -226,9 +226,9 @@ public:
         };
         transientSession.m_path = dirA;
         transientTab.m_selectedPaths = {fileA.string()};
-        transient->queryStatusFreeSpaceAsync(dirA);
+        transient->activeTab().queryStatusFreeSpaceAsync(dirA);
         transientSession.queryDirectoryWritableAsync(dirA);
-        transient->querySelectionInfoAsync(fileA);
+        transient->activeTab().querySelectionInfoAsync(fileA);
       }
       TEST_CHECK(lateFree && lateWritable && lateSelection);
       lateFree(123456ULL);
@@ -244,7 +244,7 @@ public:
       auto& tab = manager.activeTab();
       auto& session = tab.session;
       session.m_path = dirB;
-      manager.queryStatusFreeSpaceAsync(dirB);
+      manager.activeTab().queryStatusFreeSpaceAsync(dirB);
       session.queryDirectoryWritableAsync(dirB);
       TEST_CHECK(waitFor([&] {
         return tab.m_statusFreeSpaceBytes.has_value() && session.m_directoryWritable.has_value();
@@ -290,7 +290,7 @@ public:
       TEST_CHECK(manager.m_places.m_savedPlaces.empty());
       placePending[0].second(FileManager::PlacePathResolution{.exists = false, .isDirectory = false});
       TEST_CHECK(manager.m_places.m_savedPlaces.empty());
-      TEST_CHECK(manager.m_statusMessage == "This folder is unavailable");
+      TEST_CHECK(manager.m_status.m_statusMessage == "This folder is unavailable");
 
       // Valid folder is pinned once resolved; symlink to the same canonical target is detected as duplicate.
       manager.m_places.savePlace(realDir);
@@ -323,7 +323,7 @@ public:
       );
       TEST_CHECK(manager.m_pathCache.samePersonalPlace(realDir, linkDir));
       TEST_CHECK(manager.m_places.m_savedPlaces.size() == 1);
-      TEST_CHECK(manager.m_statusMessage == "This folder is already saved in Places");
+      TEST_CHECK(manager.m_status.m_statusMessage == "This folder is already saved in Places");
 
       // Stale place resolution arriving after cancelPathResolutions() is ignored.
       const auto slowDir = root / "slow-place";
@@ -729,9 +729,9 @@ public:
       manager.enumerate(dirA);
       TEST_CHECK(waitFor([&] { return !session.loading() && session.entries().size() == 4; }));
       const auto fileEntry = std::ranges::find(session.entries(), fileLink, &FileEntry::absPath);
-      TEST_CHECK(fileEntry != session.entries().end() && manager.canOpenPreviewed(&*fileEntry, true));
+      TEST_CHECK(fileEntry != session.entries().end() && manager.m_preview.canOpenPreviewed(&*fileEntry, true));
       const auto folderEntry = std::ranges::find(session.entries(), folderLink, &FileEntry::absPath);
-      TEST_CHECK(folderEntry != session.entries().end() && !manager.canOpenPreviewed(&*folderEntry, true));
+      TEST_CHECK(folderEntry != session.entries().end() && !manager.m_preview.canOpenPreviewed(&*folderEntry, true));
       manager.goToLinkTarget(brokenLink);
       TEST_CHECK(session.path() == dirA && !session.loading());
 

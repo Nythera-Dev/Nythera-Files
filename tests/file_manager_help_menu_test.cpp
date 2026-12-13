@@ -204,13 +204,13 @@ public:
       const nythera::test::ScopedEnvVar missingTools("PATH", (directory / "no-optional-tools").native());
       int opened = 0;
       filemanager::InlineSettingsHint hint([&] { ++opened; });
-      manager.m_selectionDependencyHint = &hint;
-      manager.syncSelectionDependencyHint();
+      manager.m_status.m_selectionDependencyHint = &hint;
+      manager.m_preview.syncSelectionDependencyHint();
       TEST_CHECK(hint.visible() && hint.message().text() == "Encrypted 7z unavailable —");
       TEST_CHECK(!hint.message().hitTestVisible() && hint.settingsLink().text() == "see Settings");
       hint.settingsLink().dispatchKey(XKB_KEY_Return, 0, 0, true);
       TEST_CHECK(opened == 1);
-      manager.m_selectionDependencyHint = nullptr;
+      manager.m_status.m_selectionDependencyHint = nullptr;
       tab.m_selectedPaths = {zip.native(), tgz.native()};
       tab.m_selectedPath = zip;
       session.m_entries.pop_back();
@@ -432,13 +432,13 @@ public:
       tab.m_selectedPath = video;
       int opened = 0;
       filemanager::InlineSettingsHint hint([&] { ++opened; });
-      manager.m_selectionDependencyHint = &hint;
-      manager.syncSelectionDependencyHint();
+      manager.m_status.m_selectionDependencyHint = &hint;
+      manager.m_preview.syncSelectionDependencyHint();
       TEST_CHECK(hint.visible() && hint.message().text() == "Video filmstrips unavailable —");
       TEST_CHECK(!hint.message().hitTestVisible() && hint.settingsLink().text() == "see Settings");
       hint.settingsLink().dispatchKey(XKB_KEY_Return, 0, 0, true);
       TEST_CHECK(opened == 1);
-      manager.m_selectionDependencyHint = nullptr;
+      manager.m_status.m_selectionDependencyHint = nullptr;
       tab.clearSelection();
       tab.session.m_entries.clear();
     }
@@ -454,8 +454,8 @@ public:
     root.setDirection(FlexDirection::Vertical);
     root.setAlign(FlexAlign::Stretch);
     root.setPadding(8.0F);
-    root.addChild(manager.buildHeaderAppBar());
-    manager.addWindowResizeAreas(root);
+    root.addChild(manager.m_window.buildHeaderAppBar());
+    manager.m_window.addWindowResizeAreas(root);
     InputDispatcher dispatcher;
     dispatcher.setSceneRoot(&root);
     const auto areaAtCenter = [&dispatcher](const Node* node) {
@@ -466,7 +466,7 @@ public:
     const auto layoutWindow = [&](float width, float height) {
       root.setSize(width, height);
       root.layout(renderer);
-      manager.layoutWindowDragAreas(renderer, width, height);
+      manager.m_window.layoutWindowDragAreas(renderer, width, height);
       const std::array<std::pair<float, float>, 8> edgePoints{{
           {width / 2.0F, 3.0F},
           {width / 2.0F, height - 3.0F},
@@ -479,7 +479,7 @@ public:
       }};
       for (std::size_t i = 0; i < edgePoints.size(); ++i) {
         const auto [x, y] = edgePoints[i];
-        TEST_CHECK(dispatcher.inputAreaAt(x, y) == manager.m_windowResizeAreas[i]);
+        TEST_CHECK(dispatcher.inputAreaAt(x, y) == manager.m_window.m_windowResizeAreas[i]);
       }
       TEST_CHECK(dispatcher.inputAreaAt(width / 2.0F, height / 2.0F) == nullptr);
     };
@@ -493,8 +493,8 @@ public:
 
     manager.m_menus.syncResponsiveMenuBar(1120);
     layoutWindow(1120.0F, 760.0F);
-    TEST_CHECK(areaAtCenter(manager.m_appBrandContainer) == manager.m_windowMoveArea);
-    TEST_CHECK(dispatcher.inputAreaAt(12.0F, 12.0F) == manager.m_windowMoveArea);
+    TEST_CHECK(areaAtCenter(manager.m_window.m_appBrandContainer) == manager.m_window.m_windowMoveArea);
+    TEST_CHECK(dispatcher.inputAreaAt(12.0F, 12.0F) == manager.m_window.m_windowMoveArea);
     const auto* helpButton = manager.m_menus.m_applicationMenuButtons[filemanager::menu_id::kHelpMenuIndex];
     TEST_CHECK(areaAtCenter(helpButton) == helpButton->inputArea());
     TEST_CHECK(manager.m_menus.m_appMenuItems->visible());
@@ -586,7 +586,7 @@ public:
     openShouldSucceed = false;
     manager.activateContextMenuEntry({.id = filemanager::menu_id::kReportBug});
     TEST_CHECK(openedUrls.size() == 4);
-    TEST_CHECK(manager.m_statusMessage == "Could not open link in default browser");
+    TEST_CHECK(manager.m_status.m_statusMessage == "Could not open link in default browser");
     openShouldSucceed = true;
 
     // 3b. Ctrl+Shift+N creates a New Folder on both shifted XKB_KEY_N and lowercase XKB_KEY_n.
@@ -616,7 +616,7 @@ public:
       waitForPredicate([&] { return !session.m_loading && manager.currentDirectoryWritable(); });
       session.closeMonitor();
 
-      manager.handleWindowKeyEvent(
+      manager.m_input.handleWindowKeyEvent(
           KeyboardEvent{.sym = XKB_KEY_N, .modifiers = KeyMod::Ctrl | KeyMod::Shift, .pressed = true}
       );
       waitForPredicate([&] { return !manager.m_operations.active() && !session.m_loading; });
@@ -624,10 +624,13 @@ public:
       const auto firstFolder = browseDir / "New Folder";
       TEST_CHECK(std::filesystem::is_directory(firstFolder));
       TEST_CHECK(tab.m_selectedPath && *tab.m_selectedPath == firstFolder);
-      TEST_CHECK(manager.m_pendingInlineRenamePath && *manager.m_pendingInlineRenamePath == firstFolder);
+      TEST_CHECK(
+          manager.m_inlineEdit.m_pendingInlineRenamePath
+          && *manager.m_inlineEdit.m_pendingInlineRenamePath == firstFolder
+      );
 
-      manager.m_pendingInlineRenamePath.reset();
-      manager.handleWindowKeyEvent(
+      manager.m_inlineEdit.m_pendingInlineRenamePath.reset();
+      manager.m_input.handleWindowKeyEvent(
           KeyboardEvent{.sym = XKB_KEY_n, .modifiers = KeyMod::Ctrl | KeyMod::Shift, .pressed = true}
       );
       waitForPredicate([&] { return !manager.m_operations.active() && !session.m_loading; });
@@ -635,17 +638,20 @@ public:
       const auto secondFolder = browseDir / "New Folder 2";
       TEST_CHECK(std::filesystem::is_directory(secondFolder));
       TEST_CHECK(tab.m_selectedPath && *tab.m_selectedPath == secondFolder);
-      TEST_CHECK(manager.m_pendingInlineRenamePath && *manager.m_pendingInlineRenamePath == secondFolder);
+      TEST_CHECK(
+          manager.m_inlineEdit.m_pendingInlineRenamePath
+          && *manager.m_inlineEdit.m_pendingInlineRenamePath == secondFolder
+      );
 
-      manager.m_pendingInlineRenamePath.reset();
-      manager.handleWindowKeyEvent(
+      manager.m_inlineEdit.m_pendingInlineRenamePath.reset();
+      manager.m_input.handleWindowKeyEvent(
           KeyboardEvent{.sym = XKB_KEY_N, .modifiers = KeyMod::Ctrl | KeyMod::Shift | KeyMod::Alt, .pressed = true}
       );
       TEST_CHECK(!manager.m_operations.active());
       TEST_CHECK(!std::filesystem::exists(browseDir / "New Folder 3"));
 
       session.m_browsingTrash = true;
-      manager.handleWindowKeyEvent(
+      manager.m_input.handleWindowKeyEvent(
           KeyboardEvent{.sym = XKB_KEY_N, .modifiers = KeyMod::Ctrl | KeyMod::Shift, .pressed = true}
       );
       TEST_CHECK(!manager.m_operations.active());

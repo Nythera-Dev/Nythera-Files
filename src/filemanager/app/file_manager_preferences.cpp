@@ -166,9 +166,9 @@ void FileManager::activateWindow(std::string_view activationToken) {
   const std::weak_ptr<bool> alive = m_alive;
   DeferredCall::callLater([this, alive, token = std::string(activationToken)] {
     const auto life = alive.lock();
-    if (life && *life && m_windowOpen && m_surface) {
+    if (life && *life && m_windowOpen && m_window.surface()) {
       Logger("files-wayland").debug("Activating main window (hasToken={})", !token.empty());
-      m_wayland.activateSurface(m_surface->wlSurface(), token);
+      m_wayland.activateSurface(m_window.surface()->wlSurface(), token);
     } else {
       Logger("files-wayland").warn("Window activation request dropped: main window is unavailable");
     }
@@ -196,7 +196,7 @@ bool FileManager::openExternalPaths(bool reveal, const std::vector<std::filesyst
 void FileManager::recordLocationVisit(filemanager::BrowserTab& tab) {
   const auto& session = tab.session;
   const auto& path = session.path();
-  if (!m_surface
+  if (!m_window.surface()
       || session.browsingTrash()
       || session.browsingRecent()
       || session.browsingNetwork()
@@ -231,11 +231,11 @@ void FileManager::recordFileOpen(const std::filesystem::path& path) {
 }
 
 void FileManager::saveWindowSessionState() {
-  if (m_surface && m_settings.rememberWindowGeometry()) {
-    const auto width = m_surface->floatingWidth();
-    const auto height = m_surface->floatingHeight();
+  if (m_window.surface() && m_settings.rememberWindowGeometry()) {
+    const auto width = m_window.surface()->floatingWidth();
+    const auto height = m_window.surface()->floatingHeight();
     if (width != 0 && height != 0)
-      (void)m_runtimeState.saveMainWindowGeometry({width, height, m_surface->isMaximized()});
+      (void)m_runtimeState.saveMainWindowGeometry({width, height, m_window.surface()->isMaximized()});
   }
   filemanager::SavedTabsState saved;
   const auto activeLogicalId = m_tabs.activeLogicalTabId();
@@ -318,7 +318,7 @@ bool FileManager::handleWindowCloseRequest() {
           else if (choice == 2 && confirmCloseWithOperations())
             performWindowClose();
         },
-        m_surface.get()
+        m_window.surface()
     );
     return false;
   }
@@ -344,16 +344,16 @@ bool FileManager::confirmCloseWithOperations() {
         }
         performWindowClose();
       },
-      m_surface.get()
+      m_window.surface()
   );
   return false;
 }
 
 void FileManager::performWindowClose() {
-  if (!m_surface || !m_windowOpen)
+  if (!m_window.surface() || !m_windowOpen)
     return;
-  m_surface->setCloseRequestCallback({});
-  ToplevelSurface::handleToplevelClose(m_surface.get(), nullptr);
+  m_window.surface()->setCloseRequestCallback({});
+  ToplevelSurface::handleToplevelClose(m_window.surface(), nullptr);
   syncProgressWindow();
 }
 

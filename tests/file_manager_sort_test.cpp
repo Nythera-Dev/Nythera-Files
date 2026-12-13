@@ -68,9 +68,9 @@ public:
     event.sx = event.sy = 10;
     event.button = BTN_LEFT;
     event.pressed = true;
-    manager.dispatchPointer(event); // Formerly dismissed the entire menu on child press.
+    manager.m_input.dispatchPointer(event); // Formerly dismissed the entire menu on child press.
     event.pressed = false;
-    manager.dispatchPointer(event);
+    manager.m_input.dispatchPointer(event);
     for (auto& callback : DeferredCall::takePending())
       callback();
   }

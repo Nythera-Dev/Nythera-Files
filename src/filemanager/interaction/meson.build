@@ -4,4 +4,6 @@ _nythera_files_sources += files(
   'pattern_selection.cpp',
   'pattern_selection_bar.cpp',
   'status_selection_size.cpp',
+  'inline_edit_controller.cpp',
+  'input_router.cpp',
 )

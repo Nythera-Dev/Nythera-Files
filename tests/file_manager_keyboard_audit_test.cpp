@@ -222,7 +222,9 @@ public:
     manager.m_dispatcher.setFocus(view->focusArea());
 
     const auto key = [&](std::uint32_t sym, std::uint32_t mods = 0, bool repeat = false, std::uint32_t utf32 = 0) {
-      manager.handleWindowKeyEvent({.sym = sym, .utf32 = utf32, .modifiers = mods, .pressed = true, .repeat = repeat});
+      manager.m_input.handleWindowKeyEvent(
+          {.sym = sym, .utf32 = utf32, .modifiers = mods, .pressed = true, .repeat = repeat}
+      );
     };
     const auto selected = [&](std::size_t index) {
       return manager.activeTab().m_selectedPaths.contains(session.entries()[index].absPath.string());
@@ -233,6 +235,19 @@ public:
 
     key(XKB_KEY_Home);
     TEST_CHECK(view->selectedIndex() == 0 && selected(0));
+    // A divider gesture consumes Escape before the grid can clear its selection.
+    manager.m_window.m_resizingSidebar = true;
+    key(XKB_KEY_Escape, 0, true);
+    TEST_CHECK(manager.m_input.hasActiveGesture());
+    key(XKB_KEY_Escape);
+    TEST_CHECK(!manager.m_window.resizingSidebar() && selected(0));
+    manager.m_status.m_resizingStatus = true;
+    TEST_CHECK(manager.m_input.hasActiveGesture() && !manager.m_input.hasActiveGesture(false));
+    key(XKB_KEY_Escape);
+    TEST_CHECK(!manager.m_status.resizing() && selected(0));
+    manager.m_preview.m_previewResize = 320.0F;
+    key(XKB_KEY_Escape);
+    TEST_CHECK(!manager.m_preview.resizing() && selected(0));
     key(XKB_KEY_Right);
     TEST_CHECK(view->selectedIndex() == 1 && selected(1) && !selected(0));
     key(XKB_KEY_Down, KeyMod::Ctrl, true);
@@ -301,7 +316,7 @@ public:
     // A settings edit applies without rebuilding either the window or keyboard hooks.
     TEST_CHECK(manager.m_settings.setShortcut({"hidden", 1}, KeyChord{XKB_KEY_F6, 0}));
     const bool hiddenBeforeAlternative = session.showHidden();
-    manager.handleWindowKeyEvent({.sym = XKB_KEY_F6, .pressed = true, .preedit = true});
+    manager.m_input.handleWindowKeyEvent({.sym = XKB_KEY_F6, .pressed = true, .preedit = true});
     TEST_CHECK(session.showHidden() == hiddenBeforeAlternative);
     key(XKB_KEY_F6, 0, true);
     TEST_CHECK(session.showHidden() == hiddenBeforeAlternative);
@@ -330,17 +345,17 @@ public:
     manager.activeTab().selectSingle(beta);
     manager.setStatus("unchanged");
     key(XKB_KEY_F6);
-    TEST_CHECK(manager.m_statusMessage == "unchanged");
+    TEST_CHECK(manager.m_status.m_statusMessage == "unchanged");
     if (::getuid() != 0) {
       manager.activeTab().selectSingle(alpha);
       key(XKB_KEY_F6);
-      TEST_CHECK(manager.m_statusMessage == "The custom action executable could not be found.");
+      TEST_CHECK(manager.m_status.m_statusMessage == "The custom action executable could not be found.");
     }
     action.enabled = false;
     TEST_CHECK(manager.m_settings.setCustomAction(action));
     manager.setStatus("disabled");
     key(XKB_KEY_F6);
-    TEST_CHECK(manager.m_statusMessage == "disabled");
+    TEST_CHECK(manager.m_status.m_statusMessage == "disabled");
 
     const auto firstTab = manager.m_tabs.activeTabId();
     key(XKB_KEY_t, KeyMod::Ctrl, true);
@@ -374,9 +389,11 @@ public:
     );
     manager.m_dispatcher.setSceneRoot(&entry);
     manager.m_dispatcher.setFocus(area);
-    manager.m_inlineEditArea = area;
+    manager.m_inlineEdit.m_inlineEditArea = area;
     const auto key = [&](std::uint32_t sym, std::uint32_t mods = 0, bool repeat = false, std::uint32_t utf32 = 0) {
-      manager.handleWindowKeyEvent({.sym = sym, .utf32 = utf32, .modifiers = mods, .pressed = true, .repeat = repeat});
+      manager.m_input.handleWindowKeyEvent(
+          {.sym = sym, .utf32 = utf32, .modifiers = mods, .pressed = true, .repeat = repeat}
+      );
     };
     key(XKB_KEY_Tab);
     key(XKB_KEY_t, KeyMod::Ctrl, false, 't');
@@ -393,7 +410,7 @@ public:
     key(XKB_KEY_Escape);
     TEST_CHECK(cancels == 1);
 
-    manager.m_inlineEditArea = nullptr;
+    manager.m_inlineEdit.m_inlineEditArea = nullptr;
     manager.m_dispatcher.setSceneRoot(nullptr);
     entry.endInlineEdit("/fixture/old.name");
   }

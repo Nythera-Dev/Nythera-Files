@@ -19,8 +19,8 @@ class FileManagerTestAccess {
 public:
   static auto& settings(FileManager& manager) { return manager.m_settings; }
   static auto& tab(FileManager& manager) { return manager.activeTab(); }
-  static const auto& status(const FileManager& manager) { return manager.m_statusMessage; }
-  static bool creationPending(FileManager& manager) { return !manager.m_createRequests.empty(); }
+  static const auto& status(const FileManager& manager) { return manager.m_status.m_statusMessage; }
+  static bool creationPending(FileManager& manager) { return !manager.m_inlineEdit.m_createRequests.empty(); }
   static auto& menus(FileManager& manager) { return manager.m_menus; }
   static void browse(FileManager& manager, const std::filesystem::path& path) { manager.m_navigation.navigate(path); }
   static auto contextActions(FileManager& manager) {

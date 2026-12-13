@@ -420,7 +420,7 @@ void FileManager::showCompressDialog(std::vector<std::string> sources, const std
               std::move(sources), std::move(form->output), form->format, form->level, std::move(form->options)
           );
       },
-      m_surface.get(),
+      m_window.surface(),
       filemanager::ModalDialogHost::CustomContent{
           .buildFields =
               [=, this](Flex& root, float width) {

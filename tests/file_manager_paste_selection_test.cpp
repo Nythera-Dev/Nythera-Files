@@ -777,11 +777,11 @@ public:
     }));
     TEST_CHECK(tab.m_selectedPath == dstDir / "existing.txt");
     TEST_CHECK(tab.m_selectedPaths == std::unordered_set<std::string>{(dstDir / "existing.txt").string()});
-    TEST_CHECK(manager.m_statusMessage == partialOp.status);
-    TEST_CHECK(manager.m_statusMessage.contains("Moved copy remains at "));
-    TEST_CHECK(manager.m_statusMessage.contains(partialDst.string()));
-    TEST_CHECK(manager.m_statusMessage.contains("source still exists at "));
-    TEST_CHECK(manager.m_statusMessage.contains(partialSrc.string()));
+    TEST_CHECK(manager.m_status.m_statusMessage == partialOp.status);
+    TEST_CHECK(manager.m_status.m_statusMessage.contains("Moved copy remains at "));
+    TEST_CHECK(manager.m_status.m_statusMessage.contains(partialDst.string()));
+    TEST_CHECK(manager.m_status.m_statusMessage.contains("source still exists at "));
+    TEST_CHECK(manager.m_status.m_statusMessage.contains(partialSrc.string()));
     TEST_CHECK(!tab.operationResultAfterRefresh);
 
     // 2. Partial cross-filesystem Replace move: destination commits, backup survives,
@@ -808,9 +808,9 @@ public:
     manager.m_operations.setConflictResolver({});
     const auto& replaceOp = manager.m_operations.operations().back();
     TEST_CHECK(replaceOp.id == replaceId && !replaceOp.succeeded && replaceOp.mutated);
-    TEST_CHECK(manager.m_statusMessage == replaceOp.status);
-    TEST_CHECK(manager.m_statusMessage.contains("Moved copy remains at "));
-    TEST_CHECK(manager.m_statusMessage.contains("previous destination backup remains at "));
+    TEST_CHECK(manager.m_status.m_statusMessage == replaceOp.status);
+    TEST_CHECK(manager.m_status.m_statusMessage.contains("Moved copy remains at "));
+    TEST_CHECK(manager.m_status.m_statusMessage.contains("previous destination backup remains at "));
     TEST_CHECK(!tab.operationResultAfterRefresh);
 
     // 3. Non-mutating failed/cancelled move must NOT trigger an unnecessary refresh.
@@ -824,7 +824,7 @@ public:
     TEST_CHECK(noChangeOp.id == noChangeId && !noChangeOp.succeeded && noChangeOp.cancelled && !noChangeOp.mutated);
     TEST_CHECK(session.m_enumerationGeneration == genBeforeNoChange);
     TEST_CHECK(!session.m_loading);
-    TEST_CHECK(manager.m_statusMessage == noChangeOp.status);
+    TEST_CHECK(manager.m_status.m_statusMessage == noChangeOp.status);
     TEST_CHECK(tab.m_selectedPath == dstDir / "existing.txt");
 
     setFileOperationRenameNoReplaceHookForTesting({});
@@ -874,7 +874,7 @@ public:
     TEST_CHECK(!manager.m_clipboard.isPathCut(itemUncut));
 
     // 2. Pressing Escape cancels the active cut state and restores full opacity.
-    manager.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Escape, .pressed = true});
+    manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Escape, .pressed = true});
     TEST_CHECK(!manager.m_clipboard.hasActiveCutItems());
     TEST_CHECK(!manager.m_clipboard.isPathCut(itemA));
 

@@ -1,118 +1,11 @@
 #include "filemanager/app/file_manager.h"
-#include "filemanager/archive/file_archive_actions.h"
-#include "filemanager/interaction/file_interaction.h"
 #include "filemanager/preview/preview_options.h"
 #include "filemanager/preview/thumbnail_provider.h"
 #include "filemanager/search/search_content.h"
-#include "filemanager/settings/inline_settings_hint.h"
-#include "filemanager/settings/optional_dependencies.h"
 #include "filemanager/settings/settings_async.h"
 #include "filemanager/settings/settings_pages.h"
-#include "ui/controls/virtual_grid_view.h"
 
-#include <algorithm>
 #include <format>
-
-const FileEntry* FileManager::selectedPreviewEntry() {
-  auto& tab = activeTab();
-  if (!tab.capabilities().canGenerateThumbnails || tab.selectionCount() != 1)
-    return nullptr;
-  const std::filesystem::path selected(*tab.selectedPaths().begin());
-  if (!selected.is_absolute())
-    return nullptr;
-  const auto& entries = tab.session.entries();
-  if (m_workspace.activeGrid()) {
-    const auto index = m_workspace.activeGrid()->selectedIndex();
-    if (index && *index < entries.size() && entries[*index].absPath == selected)
-      return &entries[*index];
-  }
-  const auto found = std::ranges::find(entries, selected, &FileEntry::absPath);
-  return found == entries.end() ? nullptr : &*found;
-}
-
-void FileManager::syncSelectionDependencyHint() {
-  if (!m_selectionDependencyHint)
-    return;
-  using filemanager::OptionalDependency;
-  std::string_view message;
-  if (const auto* entry = selectedPreviewEntry(); entry && !entry->isDir) {
-#ifdef NYTHERA_FILES_ARCHIVES
-    if (filemanager::canRouteArchive(activeTab(), *entry)
-        && filemanager::archive_backend::formatFromName(entry->name) == filemanager::archive_backend::Format::SevenZip
-        && !filemanager::hasOptionalDependency(OptionalDependency::SevenZip))
-      message = "Encrypted 7z unavailable —";
-#endif
-    if (message.empty()
-        && m_settings.thumbnailPolicy() != filemanager::ThumbnailPolicy::Never
-        && entry->type.starts_with("video/")
-        && !filemanager::hasOptionalDependency(OptionalDependency::VideoFilmstrip))
-      message = "Video filmstrips unavailable —";
-  }
-  if (m_selectionDependencyHint->setMessage(message) && m_surface)
-    m_surface->requestLayout();
-}
-
-void FileManager::setPreviewMode(filemanager::PreviewMode mode) {
-  if (activeSession().browsingArchive())
-    return;
-  if (mode != filemanager::PreviewMode::Hidden)
-    m_lastVisiblePreviewMode = mode;
-  if (!m_settings.setPreviewMode(mode))
-    setStatus("Could not save the preview pane setting");
-  if (m_surface)
-    m_surface->requestLayout();
-}
-
-void FileManager::togglePreviewPane() {
-  if (activeSession().browsingArchive())
-    return;
-  const auto current = m_settings.previewMode();
-  if (current == filemanager::PreviewMode::Hidden) {
-    setPreviewMode(m_lastVisiblePreviewMode);
-  } else {
-    m_lastVisiblePreviewMode = current;
-    setPreviewMode(filemanager::PreviewMode::Hidden);
-  }
-}
-
-bool FileManager::canOpenPreviewed(const FileEntry* entry, bool with) {
-  return entry && activeTab().capabilities().canLaunchApps && (!with || !entry->isDir);
-}
-
-void FileManager::openPreviewed(bool with) {
-  const auto* entry = selectedPreviewEntry();
-  if (!canOpenPreviewed(entry, with))
-    return;
-  const auto path = entry->absPath;
-  if (with) {
-    m_menus.setContextMenuTarget(path);
-    m_launcher.openApplicationChooser(path);
-  } else {
-    activatePath(path);
-  }
-}
-
-void FileManager::syncFilePreview(filemanager::FilePreview& preview, filemanager::PreviewMode mode, int side) {
-  auto& tab = activeTab();
-  const auto* entry = selectedPreviewEntry();
-  preview.setActionsEnabled(canOpenPreviewed(entry, false), canOpenPreviewed(entry, true));
-  std::string source;
-  bool protectedCopy = false;
-  const auto policy = m_settings.thumbnailPolicy();
-  if (entry && mode != filemanager::PreviewMode::Hidden) {
-    if (!tab.hasActiveAdminSession() || filemanager::userCanReadPath(entry->absPath)) {
-      source = entry->absPath.string();
-    } else if (policy != filemanager::ThumbnailPolicy::Never) {
-      const auto& entries = tab.session.entries();
-      const auto index = static_cast<std::size_t>(entry - entries.data());
-      if (auto copy = m_protectedFiles.thumbnailPath(tab, *entry, index); copy && !copy->empty()) {
-        source = std::move(*copy);
-        protectedCopy = true;
-      }
-    }
-  }
-  preview.select(entry, std::move(source), protectedCopy, mode, policy, side, m_settings.displayFormat());
-}
 
 void FileManager::applyThumbnailLimits() {
   constexpr std::size_t mib = 1024 * 1024;
@@ -126,8 +19,8 @@ void FileManager::setThumbnailPolicy(filemanager::ThumbnailPolicy policy) {
     return;
   }
   m_searchThumbnails.clear();
-  if (m_surface)
-    m_surface->requestLayout();
+  if (m_window.surface())
+    m_window.surface()->requestLayout();
   if (auto* grid = m_workspace.activeGrid())
     grid->notifyDataChanged();
 }

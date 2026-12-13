@@ -374,14 +374,14 @@ public:
       root->setDirection(FlexDirection::Vertical);
       root->setAlign(FlexAlign::Stretch);
       root->setGap(4.0F);
-      appBar = static_cast<Flex*>(root->addChild(manager.buildHeaderAppBar()));
+      appBar = static_cast<Flex*>(root->addChild(manager.m_window.buildHeaderAppBar()));
       tabBarNode = root->addChild(manager.m_tabBar.buildUi());
       manager.m_dispatcher.setSceneRoot(root.get());
       relayout(manager, width, height);
     }
 
     void relayout(FileManager& manager, float width, float height) {
-      manager.updateAdminHeaderUi(static_cast<int>(width));
+      manager.m_window.updateAdminHeaderUi(static_cast<int>(width));
       (void)manager.m_tabBar.rebuildIfDirty();
       root->setSize(width, height);
       root->layout(renderer);
@@ -721,7 +721,7 @@ private:
     TEST_CHECK(manager.activeSession().enumerationGeneration() == beforeDenied);
     TEST_CHECK(!manager.activeTab().hasActiveAdminSession());
     TEST_CHECK(manager.activeSession().path() == dirA);
-    TEST_CHECK(!manager.m_windowTitle.ends_with("[Administrator]"));
+    TEST_CHECK(!manager.m_window.m_windowTitle.ends_with("[Administrator]"));
 
     // 2. Cancelled authentication leaves tab unprivileged.
     manager.m_tabs.setAdminTransportLauncherForTesting(
@@ -797,7 +797,7 @@ private:
     TEST_CHECK(manager.enterAdministratorMode(firstId));
     TEST_CHECK(manager.m_tabs.findTab(firstId)->adminSession.isAuthenticating());
     TEST_CHECK(manager.activateTab(normalId));
-    TEST_CHECK(!manager.m_windowTitle.ends_with("[Administrator]"));
+    TEST_CHECK(!manager.m_window.m_windowTitle.ends_with("[Administrator]"));
     pumpUntil([&] {
       const auto& origin = *manager.m_tabs.findTab(firstId);
       return origin.hasActiveAdminSession() && !origin.session.loading();
@@ -871,9 +871,11 @@ private:
     HeaderAndTabScene scene(manager, 1120.0F, 760.0F);
 
     // Initially unprivileged: header status hidden, branding visible, normal tab label color, normal title.
-    TEST_CHECK(manager.m_adminHeaderContainer != nullptr && !manager.m_adminHeaderContainer->visible());
-    TEST_CHECK(manager.m_appBrandContainer != nullptr && manager.m_appBrandContainer->visible());
-    TEST_CHECK(manager.m_windowTitle == "alpha \xE2\x80\x94 Nythera Files");
+    TEST_CHECK(
+        manager.m_window.m_adminHeaderContainer != nullptr && !manager.m_window.m_adminHeaderContainer->visible()
+    );
+    TEST_CHECK(manager.m_window.m_appBrandContainer != nullptr && manager.m_window.m_appBrandContainer->visible());
+    TEST_CHECK(manager.m_window.m_windowTitle == "alpha \xE2\x80\x94 Nythera Files");
 
     // Enter Administrator Mode on Tab A.
     TEST_CHECK(manager.enterAdministratorMode(tabA));
@@ -881,36 +883,39 @@ private:
     scene.relayout(manager, 1120.0F, 760.0F);
 
     // Header status is now visible beside the NYTHERA FILES branding with shield, "Administrator Mode", and "Finish".
-    TEST_CHECK(manager.m_adminHeaderContainer->visible());
-    TEST_CHECK(manager.m_appBrandContainer->visible());
-    TEST_CHECK(manager.m_adminHeaderSeparator->visible());
-    TEST_CHECK(manager.m_adminHeaderShield != nullptr && manager.m_adminHeaderShield->visible());
-    TEST_CHECK(manager.m_adminHeaderLabel != nullptr && manager.m_adminHeaderLabel->text() == "Administrator Mode");
-    TEST_CHECK(manager.m_adminHeaderLabel->color() == colorForRole(kAdminWarningColorRole));
+    TEST_CHECK(manager.m_window.m_adminHeaderContainer->visible());
+    TEST_CHECK(manager.m_window.m_appBrandContainer->visible());
+    TEST_CHECK(manager.m_window.m_adminHeaderSeparator->visible());
+    TEST_CHECK(manager.m_window.m_adminHeaderShield != nullptr && manager.m_window.m_adminHeaderShield->visible());
     TEST_CHECK(
-        manager.m_adminFinishButton != nullptr
-        && manager.m_adminFinishButton->label() != nullptr
-        && manager.m_adminFinishButton->label()->text() == "Finish"
+        manager.m_window.m_adminHeaderLabel != nullptr
+        && manager.m_window.m_adminHeaderLabel->text() == "Administrator Mode"
     );
-    TEST_CHECK(manager.m_windowTitle == "alpha \xE2\x80\x94 Nythera Files [Administrator]");
+    TEST_CHECK(manager.m_window.m_adminHeaderLabel->color() == colorForRole(kAdminWarningColorRole));
+    TEST_CHECK(
+        manager.m_window.m_adminFinishButton != nullptr
+        && manager.m_window.m_adminFinishButton->label() != nullptr
+        && manager.m_window.m_adminFinishButton->label()->text() == "Finish"
+    );
+    TEST_CHECK(manager.m_window.m_windowTitle == "alpha \xE2\x80\x94 Nythera Files [Administrator]");
 
     // Narrow window width (< 760): branding and vertical separator collapse so Administrator status + Finish remain
     // accessible.
     scene.relayout(manager, 560.0F, 760.0F);
-    TEST_CHECK(manager.m_adminHeaderContainer->visible());
-    TEST_CHECK(!manager.m_appBrandContainer->visible());
-    TEST_CHECK(!manager.m_adminHeaderSeparator->visible());
-    TEST_CHECK(manager.m_adminFinishButton->visible());
+    TEST_CHECK(manager.m_window.m_adminHeaderContainer->visible());
+    TEST_CHECK(!manager.m_window.m_appBrandContainer->visible());
+    TEST_CHECK(!manager.m_window.m_adminHeaderSeparator->visible());
+    TEST_CHECK(manager.m_window.m_adminFinishButton->visible());
     float finishX = 0.0F;
     float finishY = 0.0F;
-    Node::absolutePosition(manager.m_adminFinishButton, finishX, finishY);
-    TEST_CHECK(finishX >= 0.0F && manager.m_adminFinishButton->width() > 0.0F);
-    TEST_CHECK(finishX + manager.m_adminFinishButton->width() <= 560.0F);
+    Node::absolutePosition(manager.m_window.m_adminFinishButton, finishX, finishY);
+    TEST_CHECK(finishX >= 0.0F && manager.m_window.m_adminFinishButton->width() > 0.0F);
+    TEST_CHECK(finishX + manager.m_window.m_adminFinishButton->width() <= 560.0F);
 
     // Restore wide width -> branding returns.
     scene.relayout(manager, 1120.0F, 760.0F);
-    TEST_CHECK(manager.m_appBrandContainer->visible());
-    TEST_CHECK(manager.m_adminHeaderSeparator->visible());
+    TEST_CHECK(manager.m_window.m_appBrandContainer->visible());
+    TEST_CHECK(manager.m_window.m_adminHeaderSeparator->visible());
 
     // The shield marks Administrator Mode independently of the active tab colour.
     TEST_CHECK(manager.m_tabBar.m_slots.size() == 2);
@@ -923,8 +928,8 @@ private:
     // - Inactive administrator Tab A remains open and still carries administrator styling.
     TEST_CHECK(manager.activateTab(tabB));
     scene.relayout(manager, 1120.0F, 760.0F);
-    TEST_CHECK(!manager.m_adminHeaderContainer->visible());
-    TEST_CHECK(manager.m_windowTitle == "beta \xE2\x80\x94 Nythera Files");
+    TEST_CHECK(!manager.m_window.m_adminHeaderContainer->visible());
+    TEST_CHECK(manager.m_window.m_windowTitle == "beta \xE2\x80\x94 Nythera Files");
     TEST_CHECK(manager.m_tabBar.m_slots[0].administrator);
     const auto& adminSlot = manager.m_tabBar.m_slots[0];
     TEST_CHECK(adminSlot.label->color() == rgbHex(0xFFFFFF));
@@ -936,15 +941,15 @@ private:
     // Switch back to Tab A and click Finish in the header -> exits Administrator Mode and restores normal appearance.
     TEST_CHECK(manager.activateTab(tabA));
     scene.relayout(manager, 1120.0F, 760.0F);
-    TEST_CHECK(manager.m_adminHeaderContainer->visible());
-    TEST_CHECK(manager.m_windowTitle == "alpha \xE2\x80\x94 Nythera Files [Administrator]");
+    TEST_CHECK(manager.m_window.m_adminHeaderContainer->visible());
+    TEST_CHECK(manager.m_window.m_windowTitle == "alpha \xE2\x80\x94 Nythera Files [Administrator]");
 
-    dispatchClick(manager.m_dispatcher, manager.m_adminFinishButton);
+    dispatchClick(manager.m_dispatcher, manager.m_window.m_adminFinishButton);
     pumpUntil([&] { return !manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
     scene.relayout(manager, 1120.0F, 760.0F);
 
-    TEST_CHECK(!manager.m_adminHeaderContainer->visible());
-    TEST_CHECK(manager.m_windowTitle == "alpha \xE2\x80\x94 Nythera Files");
+    TEST_CHECK(!manager.m_window.m_adminHeaderContainer->visible());
+    TEST_CHECK(manager.m_window.m_windowTitle == "alpha \xE2\x80\x94 Nythera Files");
     TEST_CHECK(!manager.m_tabBar.m_slots[0].administrator);
 
     manager.m_tabs.shutdownAll();
@@ -1027,7 +1032,7 @@ private:
 
     // Paste with no clipboard offer must leave the directory unchanged.
     const std::size_t opsBefore = manager.m_operations.operations().size();
-    manager.beginRename();
+    manager.m_inlineEdit.beginRename();
     manager.copyToDesktopClipboard(false);
     manager.copyToDesktopClipboard(true);
     manager.pasteClipboard();
@@ -1043,10 +1048,10 @@ private:
              KeyboardEvent{.sym = XKB_KEY_F2, .pressed = true},
              KeyboardEvent{.sym = XKB_KEY_Delete, .pressed = true},
          })
-      manager.handleWindowKeyEvent(shortcut);
+      manager.m_input.handleWindowKeyEvent(shortcut);
     TEST_CHECK(manager.m_operations.operations().size() == opsBefore);
     TEST_CHECK(manager.m_clipboard.pendingClipboardReads() == 0);
-    TEST_CHECK(!manager.m_renamePath);
+    TEST_CHECK(!manager.m_inlineEdit.m_renamePath);
 
     // Files can start a drag. The disconnected test scene still has no drop surface.
     manager.m_transfers.beginFileDragPress(0, 10.0F, 10.0F, 1);
@@ -1059,7 +1064,7 @@ private:
     TEST_CHECK(::chmod(regFile.c_str(), 0000) == 0);
     manager.activatePath(regFile);
     TEST_CHECK(manager.activeSession().path() == dir);
-    pumpUntil([&] { return manager.m_statusMessage.contains("Could not open the file for transfer"); });
+    pumpUntil([&] { return manager.m_status.m_statusMessage.contains("Could not open the file for transfer"); });
     TEST_CHECK(::chmod(regFile.c_str(), 0600) == 0);
 
     // Verify FileIcon with setAllowFilesystemQueries(false) does NOT load custom .directory icon.
@@ -1116,7 +1121,7 @@ private:
       manager.m_workspace.m_paneSlots[0].grid = &grid;
       manager.m_dispatcher.setSceneRoot(&grid);
       // Use the real Files pointer routing with a disconnected surface.
-      manager.m_surface = std::make_unique<ToplevelSurface>(manager.m_wayland);
+      manager.m_window.m_surface = std::make_unique<ToplevelSurface>(manager.m_wayland);
 
       std::uint32_t time = 1000;
       const auto clickItem = [&](std::size_t index) {
@@ -1125,9 +1130,9 @@ private:
         TEST_CHECK(grid.absoluteAnchorForIndex(index, x, y));
         TEST_CHECK(grid.indexAtSurface(x, y) == index);
         for (const bool pressed : {true, false}) {
-          manager.dispatchPointer({
+          manager.m_input.dispatchPointer({
               .type = PointerEvent::Type::Button,
-              .surface = manager.m_surface->wlSurface(),
+              .surface = manager.m_window.m_surface->wlSurface(),
               .sx = x,
               .sy = y,
               .time = time,
@@ -1146,7 +1151,7 @@ private:
         TEST_CHECK(manager.activeSession().entries().size() == 2);
         TEST_CHECK(manager.activeSession().entries()[0].absPath == folder);
       };
-      const auto pressEnter = [&](std::uint32_t key) { manager.handleKeyboard({.sym = key, .pressed = true}); };
+      const auto pressEnter = [&](std::uint32_t key) { manager.m_input.handleKeyboard({.sym = key, .pressed = true}); };
       const auto verifyFolderOpened = [&](std::source_location caller = std::source_location::current()) {
         if (manager.activeSession().path() != folder)
           nythera::test::failCheck("the folder opened", caller);
@@ -1170,10 +1175,10 @@ private:
       clickItem(0);
       TEST_CHECK(manager.activeSession().path() == tmp.path);
       TEST_CHECK(!manager.m_transfers.isDragPending() && !manager.m_transfers.isDraggingFiles());
-      manager.m_keyboardModifiers = KeyMod::Ctrl;
+      manager.m_input.m_keyboardModifiers = KeyMod::Ctrl;
       clickItem(0);
       TEST_CHECK(manager.activeSession().path() == tmp.path);
-      manager.m_keyboardModifiers = 0;
+      manager.m_input.m_keyboardModifiers = 0;
       clickItem(0);
       TEST_CHECK(manager.activeSession().path() == tmp.path);
       clickItem(0);
@@ -1186,10 +1191,10 @@ private:
       showParent();
       clickItem(1);
       clickItem(1);
-      pumpUntil([&] { return manager.m_statusMessage.contains("Could not open the file for transfer"); });
+      pumpUntil([&] { return manager.m_status.m_statusMessage.contains("Could not open the file for transfer"); });
       manager.setStatus({});
       pressEnter(XKB_KEY_Return);
-      pumpUntil([&] { return manager.m_statusMessage.contains("Could not open the file for transfer"); });
+      pumpUntil([&] { return manager.m_status.m_statusMessage.contains("Could not open the file for transfer"); });
       TEST_CHECK(manager.activeSession().path() == tmp.path);
 
       manager.m_dispatcher.setSceneRoot(nullptr);

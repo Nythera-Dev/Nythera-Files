@@ -969,27 +969,27 @@ public:
     TEST_CHECK(std::filesystem::create_directory(dir));
     FileManager manager(dir.string());
     pumpUntil([&] { return !manager.activeSession().loading(); });
-    const auto status = manager.buildStatusRow(12.0F);
+    const auto status = manager.m_status.buildStatusRow(12.0F);
 
     // Exercise Network enumeration status without starting real discovery.
     auto& session = manager.activeSession();
     session.m_browsingNetwork = true;
     session.m_callbacks.onEnumerateCompletedStatus(true);
-    TEST_CHECK(manager.m_statusLabel->text() == "0 devices");
-    TEST_CHECK(manager.m_statusDetailLabel->text().empty());
-    TEST_CHECK(!manager.m_networkCoverageLabel->visible());
-    TEST_CHECK(manager.m_networkCoverageLabel->tooltipPlacement() == TooltipPlacement::Above);
-    const auto tooltip = manager.m_networkCoverageLabel->tooltipContent();
+    TEST_CHECK(manager.m_status.m_statusLabel->text() == "0 devices");
+    TEST_CHECK(manager.m_status.m_statusDetailLabel->text().empty());
+    TEST_CHECK(!manager.m_status.m_networkCoverageLabel->visible());
+    TEST_CHECK(manager.m_status.m_networkCoverageLabel->tooltipPlacement() == TooltipPlacement::Above);
+    const auto tooltip = manager.m_status.m_networkCoverageLabel->tooltipContent();
     const auto* tooltipText = std::get_if<std::string>(&tooltip);
     TEST_CHECK(tooltipText && *tooltipText == "See Settings → Integrations → Optional Dependencies for details.");
 
     manager.setStatus("Opening share…");
-    TEST_CHECK(manager.m_statusLabel->text() == "0 devices");
-    TEST_CHECK(manager.m_statusDetailLabel->text().ends_with("Opening share…"));
+    TEST_CHECK(manager.m_status.m_statusLabel->text() == "0 devices");
+    TEST_CHECK(manager.m_status.m_statusDetailLabel->text().ends_with("Opening share…"));
 
     session.m_browsingNetwork = false;
     session.m_callbacks.onEnumerateCompletedStatus(true);
-    TEST_CHECK(manager.m_statusLabel->text() == "This folder is empty");
+    TEST_CHECK(manager.m_status.m_statusLabel->text() == "This folder is empty");
   }
 
   static void testPatternSelection(const std::filesystem::path& root) {
@@ -1012,7 +1012,7 @@ public:
     status.setAlign(FlexAlign::Stretch);
     status.setSize(720.0F, 0.0F);
     manager.m_patternBar.attach(status);
-    status.addChild(manager.buildStatusRow(12.0F));
+    status.addChild(manager.m_status.buildStatusRow(12.0F));
     const auto detach = nythera::test::makeScopeExit([&] {
       manager.m_dispatcher.setSceneRoot(nullptr);
       manager.m_patternBar.detach();
@@ -1025,7 +1025,7 @@ public:
       TEST_CHECK(manager.activeTab().selectedPaths() == expected);
     };
     const auto key = [&](std::uint32_t sym, std::uint32_t mods = 0) {
-      manager.handleWindowKeyEvent({.sym = sym, .modifiers = mods, .pressed = true});
+      manager.m_input.handleWindowKeyEvent({.sym = sym, .modifiers = mods, .pressed = true});
     };
     const auto& tab = manager.activeTab();
     const auto original = tab.id;
@@ -1039,10 +1039,10 @@ public:
     manager.updateSelectionSummary();
     pumpMs(140);
     TimerManager::instance().tick();
-    pumpUntil([&] { return manager.m_statusSelectionSize.result().has_value(); });
+    pumpUntil([&] { return manager.m_status.m_statusSelectionSize.result().has_value(); });
     const auto size = filemanager::calculateSelectionSize({alpha, folder});
-    TEST_CHECK(size.bytes == 7 && manager.m_statusSelectionSize.result()->bytes == size.bytes);
-    TEST_CHECK(manager.m_statusDetailLabel->text().ends_with(
+    TEST_CHECK(size.bytes == 7 && manager.m_status.m_statusSelectionSize.result()->bytes == size.bytes);
+    TEST_CHECK(manager.m_status.m_statusDetailLabel->text().ends_with(
         filemanager::formatCompactByteSize(size.bytes, manager.m_settings.sizeFormat())
     ));
 
@@ -1252,12 +1252,12 @@ public:
     };
     const auto click = [&](const std::filesystem::path& path, std::uint32_t time, std::uint32_t mods = 0) {
       const auto index = indexOf(path);
-      manager.m_keyboardModifiers = mods;
+      manager.m_input.m_keyboardModifiers = mods;
       // A plain press on a selected item preserves the selection until release.
       if (!tab.isPathSelected(path.string()) || mods != 0)
         manager.m_selection.handleGridSelectionChanged(index);
       manager.m_selection.handleUnmovedDragClick(index, time);
-      manager.m_keyboardModifiers = 0;
+      manager.m_input.m_keyboardModifiers = 0;
       manager.restoreSelection();
     };
 
@@ -1292,7 +1292,7 @@ public:
     TEST_CHECK(input->value() == "*.txt" && tab.patternSelection.options().mode == Mode::Add);
     check({alpha, beta});
     input->selectAll();
-    manager.handleWindowKeyEvent({.sym = XKB_KEY_BackSpace, .pressed = true});
+    manager.m_input.handleWindowKeyEvent({.sym = XKB_KEY_BackSpace, .pressed = true});
     TEST_CHECK(input->value().empty());
     check({});
     type("*.log");
@@ -1596,26 +1596,26 @@ public:
 
     FileManager manager(home.string());
     pumpUntil([&] { return !manager.activeSession().m_loading; });
-    TEST_CHECK(manager.m_windowTitle == "Home \xE2\x80\x94 Nythera Files");
+    TEST_CHECK(manager.m_window.m_windowTitle == "Home \xE2\x80\x94 Nythera Files");
 
     manager.m_navigation.navigate(downloads, true);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
-    TEST_CHECK(manager.m_windowTitle == "Downloads \xE2\x80\x94 Nythera Files");
+    TEST_CHECK(manager.m_window.m_windowTitle == "Downloads \xE2\x80\x94 Nythera Files");
 
     manager.m_navigation.navigateTrash();
     pumpUntil([&] { return !manager.activeSession().m_loading; });
-    TEST_CHECK(manager.m_windowTitle == "Wastebin \xE2\x80\x94 Nythera Files");
+    TEST_CHECK(manager.m_window.m_windowTitle == "Wastebin \xE2\x80\x94 Nythera Files");
 
     manager.m_navigation.navigate(std::filesystem::path("/"), true);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
-    TEST_CHECK(manager.m_windowTitle == "/ \xE2\x80\x94 Nythera Files");
+    TEST_CHECK(manager.m_window.m_windowTitle == "/ \xE2\x80\x94 Nythera Files");
 
     manager.m_navigation.navigate(dirty, true);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
-    TEST_CHECK(!manager.m_windowTitle.contains('\x07'));
-    TEST_CHECK(!manager.m_windowTitle.contains('\n'));
-    TEST_CHECK(!manager.m_windowTitle.contains('\r'));
-    TEST_CHECK(manager.m_windowTitle.ends_with(" \xE2\x80\x94 Nythera Files"));
+    TEST_CHECK(!manager.m_window.m_windowTitle.contains('\x07'));
+    TEST_CHECK(!manager.m_window.m_windowTitle.contains('\n'));
+    TEST_CHECK(!manager.m_window.m_windowTitle.contains('\r'));
+    TEST_CHECK(manager.m_window.m_windowTitle.ends_with(" \xE2\x80\x94 Nythera Files"));
 
     manager.m_tabs.shutdownAll();
   }
@@ -1665,7 +1665,7 @@ public:
     tabB.session.m_navigationGeneration = genA; // Explicitly test matching generation across distinct TabIds.
     const bool initialWritableB = tabB.session.currentDirectoryWritable();
     const auto initialFreeB = tabB.freeSpaceBytes();
-    const auto initialTitle = manager.m_windowTitle;
+    const auto initialTitle = manager.m_window.m_windowTitle;
 
     // Fire Tab A's deferred callbacks with toggled values while Tab B is active.
     pendingWritableA(!initialWritableB);
@@ -1678,7 +1678,7 @@ public:
     TEST_CHECK(tabB.session.currentDirectoryWritable() == initialWritableB);
     TEST_CHECK(tabB.freeSpaceBytes() == initialFreeB);
     TEST_CHECK(!tabB.selectionInfo().has_value());
-    TEST_CHECK(manager.m_windowTitle == initialTitle);
+    TEST_CHECK(manager.m_window.m_windowTitle == initialTitle);
 
     TEST_CHECK(tabA.session.currentDirectoryWritable() == !initialWritableB);
     TEST_CHECK(tabA.freeSpaceBytes() == std::optional<std::uint64_t>{987654321});
@@ -1766,10 +1766,11 @@ public:
     manager.m_navigation.setLocationEditMode(true);
     TEST_CHECK(manager.m_navigation.m_editingLocation);
 
-    manager.m_renamePath = dirA / "rename_me.txt";
-    manager.m_pendingInlineRenamePath = dirA / "rename_me.txt";
-    manager.m_inlineRenameTarget = FileManager::InlineRenameTarget{0, tabAId, dirA / "rename_me.txt"};
-    manager.m_refreshAfterRename = true;
+    manager.m_inlineEdit.m_renamePath = dirA / "rename_me.txt";
+    manager.m_inlineEdit.m_pendingInlineRenamePath = dirA / "rename_me.txt";
+    manager.m_inlineEdit.m_inlineRenameTarget =
+        filemanager::InlineEditController::RenameTarget{0, tabAId, dirA / "rename_me.txt"};
+    manager.m_inlineEdit.m_refreshAfterRename = true;
 
     TEST_CHECK(harness.grid.beginRubberBand(20.0F, 350.0F));
     TEST_CHECK(harness.grid.rubberBandActive());
@@ -1780,10 +1781,10 @@ public:
 
     TEST_CHECK(manager.activateTab(tabBId));
     TEST_CHECK(!manager.m_navigation.m_editingLocation);
-    TEST_CHECK(!manager.m_renamePath.has_value());
-    TEST_CHECK(!manager.m_pendingInlineRenamePath.has_value());
-    TEST_CHECK(!manager.m_inlineRenameTarget.has_value());
-    TEST_CHECK(!manager.m_refreshAfterRename);
+    TEST_CHECK(!manager.m_inlineEdit.m_renamePath.has_value());
+    TEST_CHECK(!manager.m_inlineEdit.m_pendingInlineRenamePath.has_value());
+    TEST_CHECK(!manager.m_inlineEdit.m_inlineRenameTarget.has_value());
+    TEST_CHECK(!manager.m_inlineEdit.m_refreshAfterRename);
     TEST_CHECK(manager.m_tabs.findTab(tabAId)->needsRefresh);
     TEST_CHECK(!harness.grid.rubberBandActive());
 
@@ -1893,9 +1894,9 @@ public:
     manager.m_navigation.navigate(here, false);
     pumpUntil([&] { return !manager.activeSession().loading(); });
     TEST_CHECK(manager.m_settings.setPreviewMode(filemanager::PreviewMode::Full));
-    manager.attachPreviewPane(previewHost, 4.0F, colorSpecFromRole(ColorRole::Surface));
-    manager.layoutPreviewPane(1000.0F, 4.0F);
-    TEST_CHECK(manager.m_previewPane->visible());
+    manager.m_preview.attachPreviewPane(previewHost, 4.0F, colorSpecFromRole(ColorRole::Surface));
+    manager.m_preview.layoutPreviewPane(1000.0F, 4.0F);
+    TEST_CHECK(manager.m_preview.m_previewPane->visible());
     manager.m_navigation.m_addressBar = &breadcrumbs;
     manager.activatePath(archiveFile);
     pumpUntil([&] { return !manager.activeSession().loading(); });
@@ -1919,10 +1920,10 @@ public:
       const auto* button = dynamic_cast<const Button*>(child.get());
       return button && button->label() && button->label()->text() == "project.tar" && button->glyph();
     }));
-    manager.layoutPreviewPane(1000.0F, 4.0F);
-    TEST_CHECK(!manager.m_previewPane->visible() && !manager.m_previewDivider->visible());
-    TEST_CHECK(!manager.openQuickLook());
-    manager.togglePreviewPane();
+    manager.m_preview.layoutPreviewPane(1000.0F, 4.0F);
+    TEST_CHECK(!manager.m_preview.m_previewPane->visible() && !manager.m_preview.m_previewDivider->visible());
+    TEST_CHECK(!manager.m_preview.openQuickLook());
+    manager.m_preview.togglePreviewPane();
     TEST_CHECK(manager.m_settings.previewMode() == filemanager::PreviewMode::Full);
     auto caps = manager.activeTab().capabilities();
     TEST_CHECK(caps.canCopyItems && caps.canOpenProperties && caps.canDragSource);
@@ -2026,12 +2027,12 @@ public:
     pumpUntil([&] { return !manager.m_tabs.findTab(dropTab)->session.loading(); });
     manager.m_transfers.m_callbacks.fileDropTabAt = [dropTab](float, float) { return dropTab; };
     manager.activeTab().m_selectedPaths = {"project/sample.txt"};
-    manager.m_keyboardModifiers = KeyMod::Shift;
+    manager.m_input.m_keyboardModifiers = KeyMod::Shift;
     manager.m_transfers.beginFileDragPress(0, 0.0F, 0.0F, 1);
     TEST_CHECK(
         manager.m_transfers.handleFileDragPointer(PointerEvent{.type = PointerEvent::Type::Motion}, 10.0F, 10.0F)
     );
-    TEST_CHECK(manager.m_statusMessage.starts_with("Copy "));
+    TEST_CHECK(manager.m_status.m_statusMessage.starts_with("Copy "));
     TEST_CHECK(manager.activeTab().id == archiveTab);
     pumpMs(500);
     TimerManager::instance().tick();
@@ -2048,8 +2049,10 @@ public:
     manager.m_navigation.navigateUp();
     pumpUntil([&] { return !session.loading(); });
     TEST_CHECK(!session.browsingArchive() && session.path() == here);
-    manager.layoutPreviewPane(1000.0F, 4.0F);
-    TEST_CHECK(manager.m_previewPane->visible() && manager.m_settings.previewMode() == filemanager::PreviewMode::Full);
+    manager.m_preview.layoutPreviewPane(1000.0F, 4.0F);
+    TEST_CHECK(
+        manager.m_preview.m_previewPane->visible() && manager.m_settings.previewMode() == filemanager::PreviewMode::Full
+    );
     TEST_CHECK(std::filesystem::exists(temporary));
     manager.m_archiveTemporary.clear();
     TEST_CHECK(!std::filesystem::exists(temporary));
@@ -2083,26 +2086,27 @@ public:
     const auto newFolderPath = sharedDir / "CreatedInA";
     const auto createOp = manager.m_operations.createFolder(newFolderPath.string());
     TEST_CHECK(createOp != 0);
-    manager.m_createRequests[createOp] =
-        FileManager::CreateRequest{tabAId, manager.activeTab().session.navigationGeneration(), newFolderPath};
+    manager.m_inlineEdit.m_createRequests[createOp] = filemanager::InlineEditController::CreateRequest{
+        tabAId, manager.activeTab().session.navigationGeneration(), newFolderPath
+    };
     pumpUntil([&] { return !manager.m_operations.active() && !manager.activeSession().m_loading; });
 
     TEST_CHECK(std::filesystem::is_directory(newFolderPath));
     TEST_CHECK(manager.activeTab().m_selectedPath == newFolderPath);
-    TEST_CHECK(manager.m_pendingInlineRenamePath == newFolderPath);
+    TEST_CHECK(manager.m_inlineEdit.m_pendingInlineRenamePath == newFolderPath);
     auto& tabB = *manager.m_tabs.findTab(tabBId);
     TEST_CHECK(tabB.needsRefresh);
     TEST_CHECK(tabB.m_selectedPath == selB);
 
     // Reactivate Tab B: clears needsRefresh, refreshes preserving selection and scroll offset, no rename in B.
-    manager.m_pendingInlineRenamePath.reset();
+    manager.m_inlineEdit.m_pendingInlineRenamePath.reset();
     TEST_CHECK(manager.activateTab(tabBId));
     pumpUntil([&] { return !manager.activeSession().m_loading; });
     harness.layout();
     TEST_CHECK(!tabB.needsRefresh);
     TEST_CHECK(tabB.m_selectedPath == selB);
     TEST_CHECK(tabB.scrollState.offset == scrollB);
-    TEST_CHECK(!manager.m_pendingInlineRenamePath.has_value());
+    TEST_CHECK(!manager.m_inlineEdit.m_pendingInlineRenamePath.has_value());
 
     // Simulate background monitor event on inactive Tab A.
     const auto selA = sharedDir / "f_2.txt";
@@ -2520,7 +2524,7 @@ public:
     const auto homeNormalized = filemanager::normalizeTabPath(FileManager::defaultTabPath());
 
     // Ctrl+T opens new tab in foreground.
-    manager.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_t, .modifiers = KeyMod::Ctrl, .pressed = true});
+    manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_t, .modifiers = KeyMod::Ctrl, .pressed = true});
     TEST_CHECK(manager.m_tabs.count() == 2);
     const filemanager::TabId tabBId = manager.m_tabs.activeTabId();
     TEST_CHECK(tabBId != tabAId);
@@ -2532,21 +2536,21 @@ public:
     pumpUntil([&] { return !manager.activeSession().m_loading; });
 
     // Ctrl+Tab cycles forward [tabC -> tabA -> tabB].
-    manager.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Tab, .modifiers = KeyMod::Ctrl, .pressed = true});
+    manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Tab, .modifiers = KeyMod::Ctrl, .pressed = true});
     TEST_CHECK(manager.m_tabs.activeTabId() == tabAId);
-    manager.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Tab, .modifiers = KeyMod::Ctrl, .pressed = true});
+    manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Tab, .modifiers = KeyMod::Ctrl, .pressed = true});
     TEST_CHECK(manager.m_tabs.activeTabId() == tabBId);
 
     // Ctrl+Shift+Tab backward via Shift+Tab, Ctrl+Shift+ISO_Left_Tab, and Ctrl+ISO_Left_Tab.
-    manager.handleWindowKeyEvent(
+    manager.m_input.handleWindowKeyEvent(
         KeyboardEvent{.sym = XKB_KEY_Tab, .modifiers = KeyMod::Ctrl | KeyMod::Shift, .pressed = true}
     );
     TEST_CHECK(manager.m_tabs.activeTabId() == tabAId);
-    manager.handleWindowKeyEvent(
+    manager.m_input.handleWindowKeyEvent(
         KeyboardEvent{.sym = XKB_KEY_ISO_Left_Tab, .modifiers = KeyMod::Ctrl | KeyMod::Shift, .pressed = true}
     );
     TEST_CHECK(manager.m_tabs.activeTabId() == tabCId);
-    manager.handleWindowKeyEvent(
+    manager.m_input.handleWindowKeyEvent(
         KeyboardEvent{.sym = XKB_KEY_ISO_Left_Tab, .modifiers = KeyMod::Ctrl, .pressed = true}
     );
     TEST_CHECK(manager.m_tabs.activeTabId() == tabBId);
@@ -2561,18 +2565,18 @@ public:
     manager.m_dispatcher.setFocus(manager.m_navigation.m_locationInput->inputArea());
     TEST_CHECK(manager.m_navigation.m_editingLocation);
 
-    manager.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Tab, .modifiers = KeyMod::Ctrl, .pressed = true});
+    manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Tab, .modifiers = KeyMod::Ctrl, .pressed = true});
     TEST_CHECK(manager.m_tabs.activeTabId() == tabCId);
     TEST_CHECK(!manager.m_navigation.m_editingLocation);
     manager.m_dispatcher.setSceneRoot(nullptr);
     manager.m_navigation.m_locationInput = nullptr;
 
     // Ctrl+W closes tabC, Ctrl+Shift+T reopens tabC at dirB.
-    manager.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_w, .modifiers = KeyMod::Ctrl, .pressed = true});
+    manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_w, .modifiers = KeyMod::Ctrl, .pressed = true});
     TEST_CHECK(manager.m_tabs.count() == 2);
     TEST_CHECK(manager.m_tabs.findTab(tabCId) == nullptr);
 
-    manager.handleWindowKeyEvent(
+    manager.m_input.handleWindowKeyEvent(
         KeyboardEvent{.sym = XKB_KEY_T, .modifiers = KeyMod::Ctrl | KeyMod::Shift, .pressed = true}
     );
     TEST_CHECK(manager.m_tabs.count() == 3);
@@ -2879,7 +2883,7 @@ public:
       TEST_CHECK(manager.m_tabBar.m_dropIndicator != nullptr && manager.m_tabBar.m_dropIndicator->visible());
 
       // Pressing Escape cancels drag without reordering.
-      manager.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Escape, .pressed = true});
+      manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Escape, .pressed = true});
       TEST_CHECK(!manager.m_tabBar.gestureActive());
       TEST_CHECK(!manager.m_tabBar.m_dropIndicator->visible());
       TEST_CHECK(manager.m_tabs.tabs()[0]->id == tabA);

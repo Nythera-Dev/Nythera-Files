@@ -49,8 +49,8 @@ void FileManager::focusSearch() {
     setStatus("Search is available in regular folders");
     return;
   }
-  if (m_renamePath)
-    cancelRename();
+  if (m_inlineEdit.renaming())
+    m_inlineEdit.cancelRename();
   if (m_navigation.editingLocation())
     m_navigation.setLocationEditMode(false);
   if (!activeSession().searchOpen()) {
@@ -66,8 +66,8 @@ void FileManager::focusSearch() {
   activeSession().openSearch();
   syncSearchUi();
   m_searchBarController.focusInput();
-  if (m_surface)
-    m_surface->requestLayout();
+  if (m_window.surface())
+    m_window.surface()->requestLayout();
 }
 
 void FileManager::toggleSearch() {
@@ -274,7 +274,7 @@ void FileManager::updateSearchThumbnails(Renderer& renderer) {
 
 void FileManager::releaseSearchThumbnails() {
   m_searchThumbnails.clear();
-  if (m_surface)
-    m_renderContext.makeCurrent(m_surface->renderTarget());
+  if (m_window.surface())
+    m_renderContext.makeCurrent(m_window.surface()->renderTarget());
   m_searchThumbnails.releaseRetired();
 }

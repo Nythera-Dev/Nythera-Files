@@ -306,11 +306,11 @@ class FileManagerTestAccess {
       grid = static_cast<VirtualGridView*>(root.addChild(std::move(gridNode)));
 
       manager.m_places.m_scroll = placesScroll;
-      manager.m_sidebar = sidebar;
+      manager.m_window.m_sidebar = sidebar;
       manager.m_workspace.m_paneSlots[0].grid = grid;
       manager.m_dispatcher.setSceneRoot(&root);
-      if (!manager.m_surface)
-        manager.m_surface = std::make_unique<ToplevelSurface>(manager.m_wayland);
+      if (!manager.m_window.m_surface)
+        manager.m_window.m_surface = std::make_unique<ToplevelSurface>(manager.m_wayland);
 
       root.layout(renderer);
       TEST_CHECK(grid->scrollView().maxScrollOffset() > 100.0F);
@@ -325,7 +325,7 @@ class FileManagerTestAccess {
         grid->setAdapter(nullptr);
       }
       manager.m_workspace.m_paneSlots[0].grid = nullptr;
-      manager.m_sidebar = nullptr;
+      manager.m_window.m_sidebar = nullptr;
       manager.m_places.m_placeRows.clear();
       manager.m_places.m_scroll = nullptr;
       while (!root.children().empty())
@@ -349,7 +349,7 @@ public:
     scene.attach(manager, rootDir);
     const auto cleanup = nythera::test::makeScopeExit([&] { scene.detach(manager); });
 
-    auto* wlSurface = manager.m_surface->wlSurface();
+    auto* wlSurface = manager.m_window.m_surface->wlSurface();
     constexpr auto kCopyMove = WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY | WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
 
     // 1. Top edge at scrollOffset == 0 must NOT start the autoscroll timer.
@@ -430,7 +430,7 @@ public:
     scene.attach(manager, rootDir);
     const auto cleanup = nythera::test::makeScopeExit([&] { scene.detach(manager); });
 
-    auto* wlSurface = manager.m_surface->wlSurface();
+    auto* wlSurface = manager.m_window.m_surface->wlSurface();
     constexpr auto kCopyMove = WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY | WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
 
     // 1. Places sidebar bottom edge autoscroll activates and updates drop destination as rows scroll in.
@@ -501,7 +501,7 @@ public:
     scene.attach(manager, rootDir, 20, expectedDropIndex);
     const auto cleanup = nythera::test::makeScopeExit([&] { scene.detach(manager); });
 
-    auto* wlSurface = manager.m_surface->wlSurface();
+    auto* wlSurface = manager.m_window.m_surface->wlSurface();
     const float initialScale = manager.m_workspace.activeListHeader().viewScale();
 
     // 1. External protocol drag + Ctrl+wheel over file grid scrolls instead of zooming.
@@ -509,8 +509,8 @@ public:
     manager.m_transfers.updateProtocolDrag(wlSurface, 260.0F, 60.0F, kCopyMove);
     TEST_CHECK(manager.m_transfers.isProtocolDragInside());
     const float gridBefore = scene.grid->scrollView().scrollOffset();
-    manager.m_keyboardModifiers = KeyMod::Ctrl;
-    manager.handlePointer({
+    manager.m_input.m_keyboardModifiers = KeyMod::Ctrl;
+    manager.m_input.handlePointer({
         .type = PointerEvent::Type::Axis,
         .surface = wlSurface,
         .sx = 260.0F,
@@ -528,7 +528,7 @@ public:
     // External protocol drag moving to Places sidebar immediately re-targets wheel events to Places.
     manager.m_transfers.updateProtocolDrag(wlSurface, 90.0F, 60.0F, kCopyMove);
     const float placesBefore = scene.placesScroll->scrollOffset();
-    manager.handlePointer({
+    manager.m_input.handlePointer({
         .type = PointerEvent::Type::Axis,
         .surface = wlSurface,
         .sx = 90.0F,
@@ -541,7 +541,7 @@ public:
     });
     scene.root.layout(scene.renderer);
     TEST_CHECK(scene.placesScroll->scrollOffset() > placesBefore);
-    manager.m_keyboardModifiers = 0;
+    manager.m_input.m_keyboardModifiers = 0;
     manager.cancelFileGesture();
 
     // 2. Local fallback internal drag: press on item 0, drag past threshold, Ctrl+wheel scrolls & updates dropIndex.
@@ -562,7 +562,7 @@ public:
     const auto clearValidationHook =
         nythera::test::makeScopeExit([&] { manager.m_transfers.m_dropValidationHook = {}; });
 
-    manager.handlePointer({
+    manager.m_input.handlePointer({
         .type = PointerEvent::Type::Button,
         .surface = wlSurface,
         .sx = 260.0F,
@@ -571,7 +571,7 @@ public:
         .pressed = true,
     });
     TEST_CHECK(manager.m_transfers.isDragPending());
-    manager.handlePointer({
+    manager.m_input.handlePointer({
         .type = PointerEvent::Type::Motion,
         .surface = wlSurface,
         .sx = 260.0F,
@@ -581,9 +581,9 @@ public:
     TEST_CHECK(!manager.m_transfer.dragging());
 
     // Scroll down via Ctrl+wheel during local drag and check the drop target under the pointer.
-    manager.m_keyboardModifiers = KeyMod::Ctrl;
+    manager.m_input.m_keyboardModifiers = KeyMod::Ctrl;
     for (int i = 0; i < wheelNotches; ++i) {
-      manager.handlePointer({
+      manager.m_input.handlePointer({
           .type = PointerEvent::Type::Axis,
           .surface = wlSurface,
           .sx = 260.0F,
@@ -599,10 +599,10 @@ public:
     TEST_CHECK(std::abs(manager.m_workspace.activeListHeader().viewScale() - initialScale) < 0.0001F);
     TEST_CHECK(std::abs(scene.grid->scrollView().scrollOffset() - expectedOffset) < 0.0001F);
     TEST_CHECK(manager.m_transfers.dropIndex() == expectedDropIndex);
-    manager.m_keyboardModifiers = 0;
+    manager.m_input.m_keyboardModifiers = 0;
 
     // Local drag edge autoscroll near bottom edge also works.
-    manager.handlePointer({
+    manager.m_input.handlePointer({
         .type = PointerEvent::Type::Motion,
         .surface = wlSurface,
         .sx = 260.0F,
@@ -615,7 +615,7 @@ public:
     TEST_CHECK(manager.m_transfers.refreshDropTargetAfterScroll());
 
     // Releasing mouse button drops/ends drag and cleans up scroll timer & state.
-    manager.handlePointer({
+    manager.m_input.handlePointer({
         .type = PointerEvent::Type::Button,
         .surface = wlSurface,
         .sx = 260.0F,
@@ -634,7 +634,7 @@ public:
     scene.attach(manager, rootDir);
     const auto cleanup = nythera::test::makeScopeExit([&] { scene.detach(manager); });
 
-    auto* wlSurface = manager.m_surface->wlSurface();
+    auto* wlSurface = manager.m_window.m_surface->wlSurface();
     constexpr auto kCopyMove = WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY | WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
 
     auto armScrollTimer = [&] {
@@ -700,7 +700,7 @@ public:
     DragScene transientScene;
     transientScene.attach(transient, rootDir);
     const auto transientCleanup = nythera::test::makeScopeExit([&] { transientScene.detach(transient); });
-    auto* transientSurface = transient.m_surface->wlSurface();
+    auto* transientSurface = transient.m_window.m_surface->wlSurface();
     transient.m_transfers.updateProtocolDrag(transientSurface, 260.0F, 110.0F, kCopyMove);
     TEST_CHECK(transient.m_transfers.isDragScrollActive());
     tickDragScrollTimer(1);
@@ -723,7 +723,7 @@ public:
     scene.attach(manager, rootDir);
     const auto cleanup = nythera::test::makeScopeExit([&] { scene.detach(manager); });
 
-    auto* wlSurface = manager.m_surface->wlSurface();
+    auto* wlSurface = manager.m_window.m_surface->wlSurface();
     constexpr auto kCopyMove = WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY | WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
     auto& tab = manager.activeTab();
     auto& session = tab.session;
@@ -741,10 +741,10 @@ public:
     session.m_loading = false;
 
     // 3. Inline rename state suppresses drag autoscroll.
-    manager.m_renamePath = rootDir / "file-0.txt";
+    manager.m_inlineEdit.m_renamePath = rootDir / "file-0.txt";
     TEST_CHECK(manager.m_transfers.updateProtocolDrag(wlSurface, 260.0F, 110.0F, kCopyMove) == 0);
     TEST_CHECK(!manager.m_transfers.isDragScrollActive());
-    manager.m_renamePath.reset();
+    manager.m_inlineEdit.m_renamePath.reset();
 
     // 4. Read-only / inactive Administrator Mode suppresses drag autoscroll.
     tab.administratorBrowsing = true;
