@@ -89,6 +89,7 @@ namespace filemanager {
     m_contextMenuPopup->setHighlightOnOpen(false);
     m_contextMenuPopup->setOnActivate([this](const ContextMenuControlEntry& entry) { activateEntry(entry); });
     m_contextMenuPopup->setOnDismissed([this] {
+      m_addressBarMenuOpen = false;
       m_contextMenuPopup->setOnActivate([this](const ContextMenuControlEntry& entry) { activateEntry(entry); });
       m_applicationMenuOpen.reset();
       m_applicationMenuHovered.reset();
@@ -1448,6 +1449,37 @@ namespace filemanager {
       m_contextMenuPopup->setOnActivate([activate = std::move(activate)](const auto& entry) { activate(entry.id); });
   }
 
+  void FileMenuController::openAddressBarMenu(
+      std::vector<ContextMenuControlEntry> entries, const Node& trigger, std::uint32_t serial, bool keyboard,
+      std::function<void(int)> activate
+  ) {
+    const auto* surface = m_callbacks.mainSurface ? m_callbacks.mainSurface() : nullptr;
+    if (!surface)
+      return;
+    float left{}, top{}, right{}, bottom{};
+    Node::transformedBounds(&trigger, left, top, right, bottom);
+    openMainContextMenu(
+        {.entries = std::move(entries),
+         .maxMenuWidth = static_cast<float>(surface->width()),
+         .maxVisible = 12,
+         .anchor =
+             {static_cast<std::int32_t>(std::lround(left)), static_cast<std::int32_t>(std::lround(top)),
+              static_cast<std::int32_t>(std::lround(right - left)),
+              static_cast<std::int32_t>(std::lround(bottom - top))},
+         .inputSerial = serial,
+         .fitAvailableHeight = true},
+        keyboard, true, false
+    );
+    m_addressBarMenuOpen = isContextMenuOpen();
+    if (m_addressBarMenuOpen)
+      m_contextMenuPopup->setOnActivate([activate = std::move(activate)](const auto& entry) { activate(entry.id); });
+  }
+
+  void FileMenuController::closeAddressBarMenu() {
+    if (m_addressBarMenuOpen)
+      closeContextMenu();
+  }
+
   void FileMenuController::openFrequentMenu(
       std::vector<ContextMenuControlEntry> entries, const Node& trigger, std::function<void(int)> activate
   ) {
@@ -1561,12 +1593,13 @@ namespace filemanager {
   }
 
   void FileMenuController::openMainContextMenu(
-      ContextMenuPopupRequest request, bool highlightOnOpen, bool preferSurfaceOutput
+      ContextMenuPopupRequest request, bool highlightOnOpen, bool preferSurfaceOutput, bool showShortcuts
   ) {
     auto* surface = m_callbacks.mainSurface ? m_callbacks.mainSurface() : nullptr;
     if (!m_contextMenuPopup || !surface)
       return;
-    applyShortcutLabels(request.entries);
+    if (showShortcuts)
+      applyShortcutLabels(request.entries);
     if (request.entries.empty()) {
       closeContextMenu();
       return;
@@ -1580,7 +1613,8 @@ namespace filemanager {
     m_contextMenuPopup->setOnBoundaryHorizontalMove({});
     m_contextMenuPopup->setHighlightOnOpen(highlightOnOpen);
     request.parent = {.xdgSurface = surface->xdgSurface(), .output = output, .wlSurface = surface->wlSurface()};
-    request.inputSerial = m_callbacks.lastInputSerial ? m_callbacks.lastInputSerial() : 0;
+    if (!request.inputSerial)
+      request.inputSerial = m_callbacks.lastInputSerial ? m_callbacks.lastInputSerial() : 0;
     m_contextMenuPopup->open(std::move(request));
   }
 

@@ -168,6 +168,11 @@ namespace filemanager {
         std::vector<ContextMenuControlEntry> entries, float x, float y, bool highlightOnOpen = false,
         std::function<void(int)> activate = {}
     );
+    void openAddressBarMenu(
+        std::vector<ContextMenuControlEntry> entries, const Node& trigger, std::uint32_t serial, bool keyboard,
+        std::function<void(int)> activate
+    );
+    void closeAddressBarMenu();
     void openFrequentMenu(
         std::vector<ContextMenuControlEntry> entries, const Node& trigger, std::function<void(int)> activate
     );
@@ -200,7 +205,9 @@ namespace filemanager {
     void setContextMenuTarget(std::optional<std::filesystem::path> target) { m_contextMenuTarget = std::move(target); }
 
   private:
-    void openMainContextMenu(ContextMenuPopupRequest request, bool highlightOnOpen, bool preferSurfaceOutput);
+    void openMainContextMenu(
+        ContextMenuPopupRequest request, bool highlightOnOpen, bool preferSurfaceOutput, bool showShortcuts = true
+    );
     [[nodiscard]] std::vector<ContextMenuControlEntry>
     itemContextMenuEntries(std::size_t index, bool applyLayout = true);
     [[nodiscard]] std::vector<ContextMenuControlEntry> emptyContextMenuEntries(bool applyLayout = true) const;
@@ -240,6 +247,7 @@ namespace filemanager {
     Callbacks m_callbacks;
 
     std::unique_ptr<ContextMenuPopup> m_contextMenuPopup;
+    bool m_addressBarMenuOpen = false;
 
     Flex* m_appMenuItems = nullptr;
     Button* m_fileMenuButton = nullptr;

@@ -2,6 +2,7 @@
 
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/file_list_header.h"
+#include "filemanager/file_selection_colors.h"
 #include "filemanager/tab_presentation.h"
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
@@ -75,7 +76,7 @@ namespace filemanager::chrome {
     palette.selected = Button::ButtonStateColors{
         .bg = colorSpecFromRole(ColorRole::PrimaryContainer, kSelectionOverlayOpacity),
         .border = clearColorSpec(),
-        .label = colorSpecFromRole(ColorRole::OnPrimaryContainer),
+        .label = kFilledPrimarySelectionText,
     };
     if (muted) {
       for (auto* state : {&palette.normal, &palette.hover, &palette.pressed})

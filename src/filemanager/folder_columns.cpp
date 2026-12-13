@@ -5,6 +5,7 @@
 #include "filemanager/folder_columns.h"
 
 #include "cursor-shape-v1-client-protocol.h"
+#include "filemanager/file_selection_colors.h"
 #include "filemanager/file_view_zoom.h"
 #include "filemanager/tab_manager.h"
 #include "render/scene/input_area.h"
@@ -328,7 +329,7 @@ namespace filemanager {
     }
     std::unique_ptr<Node> createTile() override {
       auto row = std::make_unique<FileEntryRow>(1.0F, view_zoom::metrics(scale).listIcon);
-      row->setSelectionRoles(ColorRole::PrimaryContainer, ColorRole::OnPrimaryContainer);
+      row->setSelectionColors(colorSpecFromRole(ColorRole::PrimaryContainer), kFilledPrimarySelectionText);
       row->setAllowThumbnailsAndMetadata(false);
       return row;
     }

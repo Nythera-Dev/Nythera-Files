@@ -545,10 +545,18 @@ list_column_widths = "0,110,150,144,152,152"
         {"files", "click_activation"}, &FileManagerSettings::setClickActivation, &FileManagerSettings::clickActivation,
         ClickActivation::Single
     );
+    TEST_CHECK(settings.addressBarStyle() == AddressBarStyle::Precision);
     roundTrip(
         {"files", "address_bar_mode"}, &FileManagerSettings::setAddressBarMode, &FileManagerSettings::addressBarMode,
         AddressBarMode::FullPath
     );
+    TEST_CHECK(settings.setAddressBarMode(AddressBarMode::FullPath));
+    roundTrip(
+        {"files", "address_bar_style"}, &FileManagerSettings::setAddressBarStyle, &FileManagerSettings::addressBarStyle,
+        AddressBarStyle::ChevronSegments
+    );
+    TEST_CHECK(reopened.addressBarMode() == AddressBarMode::FullPath);
+    TEST_CHECK(settings.setAddressBarMode(AddressBarMode::Breadcrumbs));
     roundTrip(
         {"files", "frequent_locations_count"}, &FileManagerSettings::setFrequentLocationsCount,
         &FileManagerSettings::frequentLocationsCount, 15

@@ -458,11 +458,11 @@ public:
       writeFile(trickyFile, "exact");
 
       Label statusPrimary, statusDetail;
-      Flex breadcrumbBar;
+      filemanager::AddressBar breadcrumbBar;
       FileManager manager(trickyDir.string());
       manager.m_statusLabel = &statusPrimary;
       manager.m_statusDetailLabel = &statusDetail;
-      manager.m_breadcrumbBar = &breadcrumbBar;
+      manager.m_addressBar = &breadcrumbBar;
       auto& tab = manager.activeTab();
       auto& session = tab.session;
       session.m_path = trickyDir;
@@ -505,7 +505,7 @@ public:
 
       manager.m_statusLabel = nullptr;
       manager.m_statusDetailLabel = nullptr;
-      manager.m_breadcrumbBar = nullptr;
+      manager.m_addressBar = nullptr;
     }
   }
 };

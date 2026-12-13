@@ -1,5 +1,6 @@
 #pragma once
 
+#include "filemanager/file_selection_colors.h"
 #include "filemanager/file_view_zoom.h"
 #include "ui/controls/box.h"
 #include "ui/dialogs/file_entry_row.h"
@@ -18,11 +19,11 @@ namespace filemanager {
         if (auto* frame = dynamic_cast<Box*>(children[1].get()))
           frame->setVisible(false);
       }
-      tile->setSelectionRoles(ColorRole::PrimaryContainer, ColorRole::OnPrimaryContainer);
+      tile->setSelectionColors(colorSpecFromRole(ColorRole::PrimaryContainer), kFilledPrimarySelectionText);
       return tile;
     }
     auto row = std::make_unique<FileEntryRow>(1.F, metrics.listIcon, thumbnails);
-    row->setSelectionRoles(ColorRole::PrimaryContainer, ColorRole::OnPrimaryContainer);
+    row->setSelectionColors(colorSpecFromRole(ColorRole::PrimaryContainer), kFilledPrimarySelectionText);
     return row;
   }
 } // namespace filemanager

@@ -3,6 +3,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/file_manager_settings.h"
 #include "filemanager/file_menu_controller.h"
+#include "filemanager/file_selection_colors.h"
 #include "filemanager/tab_presentation.h"
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
@@ -457,10 +458,10 @@ namespace filemanager {
       slot.paneCountBadge->setFill(colorSpecFromRole(bgRole, 0.78F));
     }
     if (slot.paneCountLabel != nullptr) {
-      const ColorRole fgRole = slot.administrator ? kAdminWarningColorRole
-          : slot.active                           ? ColorRole::OnPrimaryContainer
-                                                  : ColorRole::OnSurfaceVariant;
-      slot.paneCountLabel->setColor(colorSpecFromRole(fgRole));
+      const auto foreground = slot.administrator ? colorSpecFromRole(kAdminWarningColorRole)
+          : slot.active                          ? kFilledPrimarySelectionText
+                                                 : colorSpecFromRole(ColorRole::OnSurfaceVariant);
+      slot.paneCountLabel->setColor(foreground);
     }
   }
 

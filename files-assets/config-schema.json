@@ -173,6 +173,12 @@
           "default": "breadcrumbs",
           "category": "navigation"
         },
+        "address_bar_style": {
+          "type": "enum",
+          "values": ["precision", "chevron_segments"],
+          "default": "precision",
+          "category": "navigation"
+        },
         "show_places_personal": {
           "type": "bool",
           "default": true,

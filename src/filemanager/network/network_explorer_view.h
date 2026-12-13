@@ -109,6 +109,7 @@ namespace filemanager::network {
       std::string deviceId;
       Button* button{nullptr};
       std::array<std::string, 6> sortKeys;
+      NetworkListColumns* columns = nullptr;
     };
     std::vector<DeviceRowItem> m_gridItems;
     std::vector<DeviceRowItem> m_listItems;

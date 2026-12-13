@@ -48,6 +48,12 @@ namespace filemanager {
         ctx.settings.addressBarMode(), &FileManagerSettings::setAddressBarMode
     );
 
+    choicePreference(
+        navigation, ctx, "Address bar style", {}, {"files", "address_bar_style"}, {"Precision", "Chevron Segments"},
+        {AddressBarStyle::Precision, AddressBarStyle::ChevronSegments}, ctx.settings.addressBarStyle(),
+        &FileManagerSettings::setAddressBarStyle
+    );
+
     auto& places = *addPreferenceCard(parent, "Places", "map-pin", ctx);
     togglePreference(
         places, ctx, "Show Personal", {}, {"files", "show_places_personal"}, ctx.settings.showPlacesPersonal(),

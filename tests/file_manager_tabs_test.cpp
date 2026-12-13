@@ -4,16 +4,19 @@
 #include "filemanager/byte_size_format.h"
 #include "filemanager/file_manager.h"
 #include "filemanager/file_transfer_payload.h"
+#include "filemanager/file_view_items.h"
 #include "filemanager/file_view_menu.h"
 #include "filemanager/tab_presentation.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
+#include "render/scene/glyph_node.h"
 #include "render/scene/input_area.h"
 #include "render/scene/rect_node.h"
 #include "test_isolation.h"
 #include "ui/controls/box.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
+#include "ui/controls/glyph.h"
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
 #include "ui/controls/scroll_view.h"
@@ -121,6 +124,8 @@ namespace {
 
   class StubRenderer final : public Renderer {
   public:
+    explicit StubRenderer(bool insetInk = false) : m_insetInk(insetInk) {}
+
     TextMetrics measureText(
         std::string_view text, float fontSize, const TextFont&, float maxWidth, int, TextAlign, TextEllipsize, bool
     ) override {
@@ -130,8 +135,10 @@ namespace {
           .width = w,
           .right = w,
           .bottom = fontSize,
-          .inkBottom = fontSize,
-          .inkRight = w,
+          .inkTop = m_insetInk ? -2.0F : 0.0F,
+          .inkBottom = m_insetInk ? (text.find_first_of("gjpqy") == std::string_view::npos ? 0.0F : 3.0F) : fontSize,
+          .inkLeft = m_insetInk ? 1.0F : 0.0F,
+          .inkRight = m_insetInk ? w - 2.0F : w,
           .capHeight = fontSize * 0.72F,
           .lineCount = text.empty() ? 0 : 1,
       };
@@ -162,12 +169,20 @@ namespace {
       outStops.assign(byteOffsets.size(), TextCursorStop{});
     }
     TextMetrics measureGlyph(char32_t, float fontSize) override {
-      return TextMetrics{.width = fontSize, .right = fontSize, .bottom = fontSize, .capHeight = fontSize};
+      return TextMetrics{
+          .width = fontSize,
+          .left = m_insetInk ? 5.0F : 0.0F,
+          .right = m_insetInk ? fontSize - 6.0F : fontSize,
+          .top = m_insetInk ? -7.0F : 0.0F,
+          .bottom = m_insetInk ? 2.0F : fontSize,
+          .capHeight = fontSize,
+      };
     }
     TextureManager& textureManager() override { return m_textures; }
     float renderScale() const noexcept override { return 1.0F; }
 
   private:
+    bool m_insetInk;
     StubTextures m_textures;
   };
 
@@ -296,6 +311,256 @@ public:
     }
     ~GridHarness() { detach(); }
   };
+
+  static void testFilledSelectionContrast(const std::filesystem::path& root) {
+    const Palette saved = palette;
+    const auto restore = nythera::test::makeScopeExit([&] { setPalette(saved); });
+    Palette red = saved;
+    red.primary = hex("#CC3344");
+    red.onPrimary = red.primary;
+    red.onPrimaryContainer = red.primary;
+    red.onHover = hex("#AABBCC");
+    setPalette(red);
+
+    StubRenderer renderer;
+    const FileEntry entry{.name = "Selection", .absPath = root / "Selection"};
+    const auto findName = [&](auto&& self, const Node& node) -> const Label* {
+      if (const auto* label = dynamic_cast<const Label*>(&node); label && label->text() == entry.name)
+        return label;
+      for (const auto& child : node.children()) {
+        if (const auto* match = self(self, *child))
+          return match;
+      }
+      return nullptr;
+    };
+
+    const auto white = resolveColorSpec(filemanager::kFilledPrimarySelectionText);
+    for (const bool grid : {false, true}) {
+      auto item = filemanager::makeFileViewItem(grid, 1.0F, nullptr);
+      if (grid) {
+        auto& tile = static_cast<FileEntryTile&>(*item);
+        tile.setAllowThumbnailsAndMetadata(false);
+        tile.bind(renderer, entry, 0, 140.0F, 100.0F, true, true, false);
+        TEST_CHECK(findName(findName, tile) && findName(findName, tile)->color() == white);
+        tile.setVisualState(false, true, false);
+        TEST_CHECK(findName(findName, tile)->color() == red.onHover);
+      } else {
+        auto& row = static_cast<FileEntryRow&>(*item);
+        row.setAllowThumbnailsAndMetadata(false);
+        row.bind(renderer, entry, 0, 180.0F, true, true, false);
+        TEST_CHECK(findName(findName, row) && findName(findName, row)->color() == white);
+        row.setVisualState(false, true, false);
+        TEST_CHECK(findName(findName, row)->color() == red.onHover);
+      }
+    }
+
+    Button toggle;
+    toggle.setText("Selection");
+    toggle.setVariant(ButtonVariant::Ghost);
+    toggle.setSelectedForeground(filemanager::kFilledPrimarySelectionText);
+    toggle.setSelected(true);
+    TEST_CHECK(toggle.label()->color() == white);
+    auto transparent = Button::defaultPalette(ButtonVariant::Ghost);
+    transparent.selected = Button::ButtonStateColors{
+        .bg = clearColorSpec(), .border = clearColorSpec(), .label = colorSpecFromRole(ColorRole::Primary)
+    };
+    toggle.setCustomPalette(transparent);
+    TEST_CHECK(toggle.label()->color() == red.primary);
+
+    filemanager::AddressBar bar;
+    bar.setCrumbs({{entry.name, filemanager::BrowserLocation(entry.absPath), {}}});
+    bar.setStyle(filemanager::AddressBarStyle::ChevronSegments);
+    bar.arrange(renderer, {0.0F, 0.0F, 250.0F, 36.0F});
+    const Label* name = findName(findName, bar);
+    TEST_CHECK(name && name->color() == white);
+    bar.setStyle(filemanager::AddressBarStyle::Precision);
+    bar.arrange(renderer, {0.0F, 0.0F, 250.0F, 36.0F});
+    TEST_CHECK(name->color() == red.onSurface);
+  }
+
+  static void testPrecisionAddressBar(const std::filesystem::path& root) {
+    const auto parent = root / "address-bar";
+    const auto current = parent / (std::string(95, 'a') + 'g');
+    std::filesystem::create_directories(current);
+    std::filesystem::create_directories(parent / "sibling");
+    std::filesystem::create_directories(parent / ".hidden");
+    writeFile(parent / "regular-file", "not a directory");
+
+    filemanager::DirectorySession session(current, {});
+    const auto before = session.location();
+    const auto crumbs = filemanager::addressBarCrumbs(session);
+    TEST_CHECK(crumbs.front().iconOnly && crumbs.front().glyph == "folder-root");
+    TEST_CHECK(crumbs.back().target == before && !crumbs.back().listChildren);
+    const auto parentIndex = crumbs.size() - 2;
+    TEST_CHECK(crumbs[parentIndex].listChildren);
+
+    StubRenderer renderer(true);
+    unsigned edits = 0;
+    std::optional<filemanager::BrowserLocation> navigated;
+    std::optional<std::size_t> menuIndex;
+    std::optional<std::uint32_t> menuSerial;
+    unsigned menus = 0;
+    filemanager::AddressBar bar({
+        .navigate = [&](const auto& target) { navigated = target; },
+        .edit =
+            [&] {
+              ++edits;
+              bar.showPath(true);
+            },
+        .openMenu =
+            [&](auto index, auto serial) {
+              ++menus;
+              menuIndex = index;
+              menuSerial = serial;
+            },
+    });
+    bar.setCrumbs(crumbs);
+    bar.arrange(renderer, {0.0F, 0.0F, 1500.0F, 36.0F});
+    TEST_CHECK(!bar.menuTrigger(crumbs.size() - 1));
+    TEST_CHECK(bar.menuTrigger(parentIndex));
+    TEST_CHECK(!bar.menuTrigger(std::nullopt));
+
+    // Check the gaps between drawn edges and the shared baseline for names with and without descenders.
+    const float textBaseline = 18.0F + renderer.measureFont(Style::fontSizeBody, {}).capHeight * 0.5F;
+    float previousRight = 0.0F;
+    for (const auto& child : bar.children()) {
+      const auto* button = dynamic_cast<const Button*>(child.get());
+      if (!button || !button->visible())
+        continue;
+      float x = 0.0F, y = 0.0F;
+      TextMetrics ink;
+      if (const auto* glyph = button->glyph()) {
+        const auto* drawing = static_cast<const GlyphNode*>(glyph->children().front().get());
+        Node::absolutePosition(drawing, x, y);
+        ink = renderer.measureGlyph(drawing->codepoint(), drawing->fontSize());
+        ink.inkLeft = ink.left;
+        ink.inkRight = ink.right;
+        TEST_CHECK(std::abs(y + (ink.top + ink.bottom) * 0.5F - 18.0F) < 0.01F);
+      } else {
+        const auto* label = button->label();
+        Node::absolutePosition(label, x, y);
+        x += label->textOriginX();
+        y += label->baselineOffset();
+        TEST_CHECK(std::abs(y - textBaseline) < 0.01F);
+        ink = renderer.measureText(
+            label->text(), label->fontSize(), label->font(), label->textWrapWidth(), 1, label->textAlign(),
+            label->ellipsize(), false
+        );
+      }
+      if (previousRight > 0.0F)
+        TEST_CHECK(std::abs(x + ink.inkLeft - previousRight - 8.0F) < 0.01F);
+      previousRight = x + ink.inkRight;
+    }
+
+    InputDispatcher dispatcher;
+    dispatcher.setSceneRoot(&bar);
+    auto click = [&](float x, float y) {
+      dispatcher.pointerEnter(x, y, 1);
+      dispatcher.pointerButton(x, y, BTN_LEFT, true, 2, 100, false);
+      dispatcher.pointerButton(x, y, BTN_LEFT, false, 3, 110, false);
+    };
+    const auto* chevron = bar.menuTrigger(parentIndex);
+    click(chevron->x() + chevron->width() * 0.5F, 16.0F);
+    TEST_CHECK(menus == 1 && menuIndex == parentIndex && menuSerial == 2U && edits == 0 && !navigated);
+    dispatcher.setFocus(chevron->inputArea());
+    dispatcher.keyEvent(XKB_KEY_space, ' ', 0, true, false);
+    TEST_CHECK(menus == 2 && menuIndex == parentIndex && !menuSerial);
+    const auto* hit = chevron->inputArea();
+    click(chevron->x() + hit->x() + hit->width() + 0.5F, 18.0F);
+    TEST_CHECK(edits == 1 && bar.editor().visible());
+    bar.showPath(false);
+
+    bar.arrange(renderer, {0.0F, 0.0F, 105.0F, 36.0F});
+    TEST_CHECK(bar.hiddenAncestors() == crumbs.size() - 1);
+    const auto* overflow = bar.menuTrigger(std::nullopt);
+    TEST_CHECK(overflow && !bar.menuTrigger(parentIndex));
+    click(overflow->x() + 6.0F, 16.0F);
+    TEST_CHECK(menus == 3 && !menuIndex);
+    click(80.0F, 18.0F);
+    TEST_CHECK(navigated == before && edits == 1);
+    click(1.0F, 1.0F);
+    TEST_CHECK(edits == 2 && bar.editor().visible());
+    bar.arrange(renderer, {0.0F, 0.0F, 105.0F, 36.0F});
+    TEST_CHECK(!bar.menuTrigger(std::nullopt));
+    // Style changes share the same controls and callbacks. A gap between two
+    // chevron silhouettes still belongs to the rectangular edit target.
+    bar.setStyle(filemanager::AddressBarStyle::ChevronSegments);
+    bar.showPath(false);
+    bar.arrange(renderer, {0.0F, 0.0F, 1500.0F, 36.0F});
+    TEST_CHECK(!bar.hasBackgroundFill() && !bar.editor().visible());
+    TEST_CHECK(!bar.menuTrigger(crumbs.size() - 1));
+    TEST_CHECK(!bar.menuTrigger(std::nullopt));
+    const auto* tip = bar.menuTrigger(0);
+    TEST_CHECK(tip);
+    const float tipRight = tip->x() + tip->inputArea()->x() + tip->inputArea()->width();
+    const float tipLeft = tip->x() + tip->inputArea()->x();
+    click(tipLeft - 10.0F, 18.0F);
+    TEST_CHECK(navigated == crumbs.front().target);
+    click((tipLeft + tipRight) * 0.5F, 18.0F);
+    TEST_CHECK(menus == 4 && menuIndex == 0 && edits == 2);
+    dispatcher.setFocus(tip->inputArea());
+    dispatcher.keyEvent(XKB_KEY_space, ' ', 0, true, false);
+    TEST_CHECK(menus == 5 && menuIndex == 0 && !menuSerial);
+    click(tipRight + 2.0F, 18.0F);
+    TEST_CHECK(edits == 3 && bar.editor().visible() && bar.hasBackgroundFill());
+
+    bar.showPath(false);
+    bar.arrange(renderer, {0.0F, 0.0F, 1500.0F, 36.0F});
+    // Near the top the gap is shifted left from the tip by the taper.
+    click(tipRight - 7.0F, 4.0F);
+    TEST_CHECK(edits == 4 && bar.editor().visible());
+
+    bar.showPath(false);
+    bar.arrange(renderer, {0.0F, 0.0F, 105.0F, 36.0F});
+    TEST_CHECK(bar.hiddenAncestors() == crumbs.size() - 1);
+    overflow = bar.menuTrigger(std::nullopt);
+    TEST_CHECK(overflow);
+    const auto* overflowHit = overflow->inputArea();
+    click(overflow->x() + overflowHit->x() + 10.0F, 18.0F);
+    TEST_CHECK(menus == 6 && !menuIndex);
+
+    bar.setStyle(filemanager::AddressBarStyle::Precision);
+    bar.arrange(renderer, {0.0F, 0.0F, 1500.0F, 36.0F});
+    TEST_CHECK(bar.hasBackgroundFill() && !bar.editor().visible());
+    TEST_CHECK(!bar.menuTrigger(std::nullopt));
+    dispatcher.setSceneRoot(nullptr);
+
+    bool complete = false;
+    auto cancel = session.listChildDirectories(parent, [&](auto children, bool ok) {
+      TEST_CHECK(ok && children.size() == 2);
+      TEST_CHECK(std::ranges::any_of(children, [&](const auto& child) { return child.target.path == current; }));
+      TEST_CHECK(std::ranges::any_of(children, [&](const auto& child) {
+        return child.target.path == parent / "sibling";
+      }));
+      complete = true;
+    });
+    pumpUntil([&] { return complete; });
+    TEST_CHECK(session.location() == before && session.backHistory().empty());
+    TEST_CHECK(!session.canListChildDirectories(std::filesystem::path("network:/")));
+    TEST_CHECK(!session.canListChildDirectories(std::filesystem::path("recent:/")));
+    TEST_CHECK(!session.canListChildDirectories(std::filesystem::path("trash:/")));
+    bool cancelledCallback = false;
+    cancel = session.listChildDirectories(parent, [&](const auto&, bool) { cancelledCallback = true; });
+    TEST_CHECK(cancel);
+    cancel();
+    pumpMs(50);
+    TEST_CHECK(!cancelledCallback && session.location() == before);
+
+    const std::filesystem::path server = "smb://fixture.local/";
+    const std::filesystem::path share = "smb://fixture.local/folder";
+    filemanager::DirectorySession remote(
+        current, {.browseSmbServer = [&](const auto& uri, auto*, const auto& reply) {
+          TEST_CHECK(uri == server.native());
+          reply({FileEntry{.name = "Shared Folder", .absPath = share, .isDir = true}}, {});
+        }}
+    );
+    bool listedShare = false;
+    auto cancelShare = remote.listChildDirectories(server, [&](auto children, bool ok) {
+      TEST_CHECK(ok && children.size() == 1 && children.front().target.path == share);
+      listedShare = true;
+    });
+    TEST_CHECK(listedShare && !cancelShare && remote.location() == before);
+  }
 
   static void testNetworkStatus(const std::filesystem::path& root) {
     const auto dir = root / "network-status";
@@ -1219,7 +1484,7 @@ public:
     std::filesystem::remove_all(source);
 
     Flex previewHost;
-    Flex breadcrumbs;
+    filemanager::AddressBar breadcrumbs;
     FileManager manager(here.native());
     manager.navigate(here, false);
     pumpUntil([&] { return !manager.activeSession().loading(); });
@@ -1227,7 +1492,7 @@ public:
     manager.attachPreviewPane(previewHost, 4.0F, colorSpecFromRole(ColorRole::Surface));
     manager.layoutPreviewPane(1000.0F, 4.0F);
     TEST_CHECK(manager.m_previewPane->visible());
-    manager.m_breadcrumbBar = &breadcrumbs;
+    manager.m_addressBar = &breadcrumbs;
     manager.activatePath(archiveFile);
     pumpUntil([&] { return !manager.activeSession().loading(); });
     const auto& session = manager.activeSession();
@@ -1239,6 +1504,13 @@ public:
     TEST_CHECK(!manager.activeTab().patternSelection.isOpen());
     TEST_CHECK(session.entries().size() == 1 && session.entries().front().isDir);
     TEST_CHECK(session.entries().front().absPath == "project");
+    bool listedArchiveDirectories = false;
+    auto cancel = session.listChildDirectories({archiveFile, std::string{}}, [&](auto children, bool ok) {
+      TEST_CHECK(ok && children.size() == 1);
+      TEST_CHECK(children.front().target == (filemanager::BrowserLocation{archiveFile, "project"}));
+      listedArchiveDirectories = true;
+    });
+    TEST_CHECK(listedArchiveDirectories && !cancel && session.archiveDirectory()->empty());
     TEST_CHECK(std::ranges::any_of(breadcrumbs.children(), [](const auto& child) {
       const auto* button = dynamic_cast<const Button*>(child.get());
       return button && button->label() && button->label()->text() == "project.tar" && button->glyph();
@@ -2420,6 +2692,16 @@ int main(int argc, char** argv) {
 
     if (argc == 2 && std::string_view(argv[1]) == "--network-status") {
       FileManagerTestAccess::testNetworkStatus(work);
+      return;
+    }
+
+    if (argc == 2 && std::string_view(argv[1]) == "--address-bar") {
+      FileManagerTestAccess::testFilledSelectionContrast(work);
+      FileManagerTestAccess::testPrecisionAddressBar(work);
+      FileManagerTestAccess::testTabKeyboardShortcutsAndEditingCancellation(work);
+#ifdef NYTHERA_FILES_ARCHIVES
+      FileManagerTestAccess::testArchiveNavigationAndExport(work);
+#endif
       return;
     }
 

@@ -4,6 +4,7 @@
 #include "core/files/display_text.h"
 #include "core/input/key_symbols.h"
 #include "filemanager/custom_search_editor_state.h"
+#include "filemanager/file_selection_colors.h"
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
 #include "ui/controls/button.h"
@@ -231,22 +232,15 @@ namespace filemanager {
                 : m_selected ? ColorRole::PrimaryContainer
                              : ColorRole::SurfaceContainerLow
         ));
-        m_title->setColor(colorSpecFromRole(
-            m_hovered        ? ColorRole::OnHover
-                : m_selected ? ColorRole::OnPrimaryContainer
-                             : ColorRole::OnSurface
-        ));
+        const auto foreground = [&](ColorRole unselected) {
+          return m_hovered ? colorSpecFromRole(ColorRole::OnHover)
+              : m_selected ? kFilledPrimarySelectionText
+                           : colorSpecFromRole(unselected);
+        };
+        m_title->setColor(foreground(ColorRole::OnSurface));
         for (auto* label : m_secondary)
-          label->setColor(colorSpecFromRole(
-              m_hovered        ? ColorRole::OnHover
-                  : m_selected ? ColorRole::OnPrimaryContainer
-                               : ColorRole::OnSurfaceVariant
-          ));
-        m_icon->setColor(colorSpecFromRole(
-            m_hovered        ? ColorRole::OnHover
-                : m_selected ? ColorRole::OnPrimaryContainer
-                             : ColorRole::Primary
-        ));
+          label->setColor(foreground(ColorRole::OnSurfaceVariant));
+        m_icon->setColor(foreground(ColorRole::Primary));
       }
 
       void doArrange(Renderer& renderer, const LayoutRect& rect) override {

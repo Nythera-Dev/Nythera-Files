@@ -1042,8 +1042,8 @@ namespace filemanager {
             return;
           session->m_smbTrashRoots.clear();
           for (const auto& item : *entries) {
-            if (const auto id = wastebin_operations::smbTrashItemId(g_file_info_get_name(item.info.get()));
-                !id.empty()) {
+            const auto id = wastebin_operations::smbTrashItemId(g_file_info_get_name(item.info.get()));
+            if (!id.empty()) {
               // GVfs includes the native mount path in its top-level Trash
               // keys. The unique leaf identifies the same payload over NFS.
               std::erase_if(session->m_loadingEntries, [&](const FileEntry& entry) {
@@ -1060,7 +1060,8 @@ namespace filemanager {
             entry.name = std::filesystem::path(item.originalPath).filename().string();
             session->m_trashUris[path.native()] = item.uri;
             session->m_trashOriginalPaths[path.native()] = item.originalPath;
-            session->m_smbTrashRoots[path.filename().native()] = item.uri;
+            session->m_smbTrashRoots[path.filename().native()] =
+                {.uri = item.uri, .label = entry.name, .itemId = id, .isDirectory = entry.isDir};
             session->m_loadingEntries.push_back(std::move(entry));
           }
           session->finishEnumeration();
@@ -1281,13 +1282,15 @@ namespace filemanager {
   }
 
   GFile* DirectorySession::browsingFile() const {
-    if (!m_browsingTrash)
-      return g_file_new_for_path(m_path.c_str());
-    const auto relative = m_path.lexically_relative("trash:/");
+    return m_browsingTrash ? wastebinFile(m_path) : g_file_new_for_path(m_path.c_str());
+  }
+
+  GFile* DirectorySession::wastebinFile(const std::filesystem::path& path) const {
+    const auto relative = path.lexically_relative("trash:/");
     if (!relative.empty()) {
       auto part = relative.begin();
       if (const auto smb = m_smbTrashRoots.find(part->native()); smb != m_smbTrashRoots.end()) {
-        GFile* file = g_file_new_for_uri(smb->second.c_str());
+        GFile* file = g_file_new_for_uri(smb->second.uri.c_str());
         while (++part != relative.end()) {
           GFile* next = g_file_get_child(file, part->c_str());
           g_object_unref(file);
@@ -1297,7 +1300,7 @@ namespace filemanager {
       }
     }
     GFile* file = g_file_new_for_uri("trash:///");
-    for (const auto& part : m_path) {
+    for (const auto& part : path) {
       if (part == "trash:" || part == "/" || part == ".")
         continue;
       GFile* child = g_file_get_child(file, part.c_str());

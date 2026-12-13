@@ -87,6 +87,7 @@ namespace filemanager {
   enum class MiddleClickFolderAction : std::uint8_t { BackgroundTab, ForegroundTab, NewWindow, None };
   enum class ClickActivation : std::uint8_t { Double, Single };
   enum class AddressBarMode : std::uint8_t { Breadcrumbs, FullPath };
+  enum class AddressBarStyle : std::uint8_t { Precision, ChevronSegments };
   enum class RecentRetention : std::uint8_t { Days7, Days30, Days90, Indefinite };
 
   using SizeFormat = nythera::files::SizeUnitFormat;
@@ -342,6 +343,8 @@ namespace filemanager {
     [[nodiscard]] bool setClickActivation(ClickActivation activation);
     [[nodiscard]] AddressBarMode addressBarMode() const;
     [[nodiscard]] bool setAddressBarMode(AddressBarMode mode);
+    [[nodiscard]] AddressBarStyle addressBarStyle() const;
+    [[nodiscard]] bool setAddressBarStyle(AddressBarStyle style);
     [[nodiscard]] bool showPlacesPersonal() const;
     [[nodiscard]] bool setShowPlacesPersonal(bool show);
     [[nodiscard]] bool showPlacesDevices() const;

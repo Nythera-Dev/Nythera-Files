@@ -267,6 +267,7 @@ public:
           && s.setThumbnailCacheMiB(2048)
           && s.setStartupLocation(StartupLocation::Last)
           && s.setAddressBarMode(AddressBarMode::FullPath)
+          && s.setAddressBarStyle(AddressBarStyle::ChevronSegments)
           && s.setThemeColorOverride(ColorRole::Primary, rgba(1.F, 0.F, 0.F, 1.F));
     }));
     TEST_CHECK(prefCallbacks == 1);
@@ -298,6 +299,7 @@ public:
     TEST_CHECK(windowB.searchSettings().exclusions == SearchLocations{excluded});
     TEST_CHECK(windowB.startupLocation() == StartupLocation::Last);
     TEST_CHECK(windowB.addressBarMode() == AddressBarMode::FullPath);
+    TEST_CHECK(windowB.addressBarStyle() == AddressBarStyle::ChevronSegments);
     TEST_CHECK(windowB.themeColorOverride(ColorRole::Primary) == rgba(1.F, 0.F, 0.F, 1.F));
     TEST_CHECK(windowB.searchSettings().profiles.size() == 1);
 
@@ -369,6 +371,7 @@ public:
     SettingsWindow win(wayland, renderContext, shellConfig, settings, runtimeState, {});
 
     TEST_CHECK(settings.setAddressBarMode(AddressBarMode::FullPath));
+    TEST_CHECK(settings.setAddressBarStyle(AddressBarStyle::ChevronSegments));
     TEST_CHECK(settings.setStartupLocation(StartupLocation::Last));
     TEST_CHECK(settings.setThemeColorOverride(ColorRole::Primary, rgba(1.F, 0.F, 0.F, 1.F)));
 
@@ -382,6 +385,7 @@ public:
     TEST_CHECK(!settings.alwaysShowTabBar());
     TEST_CHECK(!settings.openTabsInBackground());
     TEST_CHECK(settings.addressBarMode() == AddressBarMode::Breadcrumbs);
+    TEST_CHECK(settings.addressBarStyle() == AddressBarStyle::Precision);
     TEST_CHECK(settings.startupLocation() == StartupLocation::Last);
     // Other categories, comments, symlink, saved_places, and runtime state remain intact
     TEST_CHECK(settings.loadFileView().showHidden);

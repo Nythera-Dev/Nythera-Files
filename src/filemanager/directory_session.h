@@ -188,6 +188,16 @@ namespace filemanager {
     [[nodiscard]] bool currentDirectoryWritable() const;
 
     [[nodiscard]] GFile* browsingFile() const;
+    struct ChildDirectory {
+      std::string label;
+      BrowserLocation target;
+    };
+    using ChildDirectories = std::vector<ChildDirectory>;
+    using ChildDirectoryResult = std::function<void(ChildDirectories, bool)>;
+    [[nodiscard]] bool canListChildDirectories(const BrowserLocation& parent) const;
+    // The returned callback cancels only this listing.
+    [[nodiscard]] std::function<void()>
+    listChildDirectories(const BrowserLocation& parent, ChildDirectoryResult complete) const;
 
     [[nodiscard]] const std::filesystem::path& path() const noexcept { return m_path; }
     [[nodiscard]] bool browsingTrash() const noexcept { return m_browsingTrash; }
@@ -267,7 +277,13 @@ namespace filemanager {
     bool m_browsingSmbServer = false;
     std::unordered_map<std::string, std::string> m_trashUris;
     std::unordered_map<std::string, std::string> m_trashOriginalPaths;
-    std::unordered_map<std::string, std::string> m_smbTrashRoots;
+    struct SmbTrashRoot {
+      std::string uri;
+      std::string label;
+      std::string itemId;
+      bool isDirectory = false;
+    };
+    std::unordered_map<std::string, SmbTrashRoot> m_smbTrashRoots;
     std::vector<BrowserLocation> m_backHistory;
     std::vector<BrowserLocation> m_forwardHistory;
     struct ArchiveFallback {
@@ -279,6 +295,7 @@ namespace filemanager {
     std::optional<ArchiveFallback> m_archiveFallback;
     struct ArchiveCredentials;
     std::optional<std::string> m_archiveDirectory;
+    [[nodiscard]] GFile* wastebinFile(const std::filesystem::path& path) const;
     std::shared_ptr<const archive_backend::Catalogue> m_archiveCatalogue;
     std::shared_ptr<ArchiveCredentials> m_archiveCredentials;
     std::unordered_map<std::filesystem::path, MetadataValues> m_columnMetadata;

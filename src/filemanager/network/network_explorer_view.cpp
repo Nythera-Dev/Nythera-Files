@@ -1,6 +1,7 @@
 #include "filemanager/network/network_explorer_view.h"
 
 #include "cursor-shape-v1-client-protocol.h"
+#include "filemanager/file_selection_colors.h"
 #include "filemanager/file_sort.h"
 #include "filemanager/file_view_zoom.h"
 #include "filemanager/network/network_device_interaction.h"
@@ -156,6 +157,17 @@ namespace filemanager::network {
       setFlexGrow(1.0F);
     }
 
+    void setSelectedForeground(bool selected) {
+      const auto foreground = [selected](ColorRole normal) {
+        return selected ? kFilledPrimarySelectionText : colorSpecFromRole(normal);
+      };
+      static_cast<Glyph*>(children().front().get())->setColor(foreground(ColorRole::Primary));
+      for (std::size_t i = 1; i <= kListColumns.size(); ++i) {
+        auto* label = static_cast<Label*>(children()[i].get());
+        label->setColor(foreground(i == 1 ? ColorRole::OnSurface : ColorRole::OnSurfaceVariant));
+      }
+    }
+
     void addDividers() {
       for (auto& divider : m_dividers) {
         auto grip = std::make_unique<InputArea>();
@@ -294,7 +306,7 @@ namespace filemanager::network {
       palette.selected = Button::ButtonStateColors{
           .bg = colorSpecFromRole(ColorRole::PrimaryContainer, 0.72F),
           .border = colorSpecFromRole(ColorRole::Primary, 0.65F),
-          .label = colorSpecFromRole(ColorRole::OnPrimaryContainer),
+          .label = kFilledPrimarySelectionText,
       };
       btn->setCustomPalette(palette);
     }
@@ -923,13 +935,13 @@ namespace filemanager::network {
             sortKeys[i] = fileSortKey(std::string(value));
         }
 
-        rowBtn->addChild(std::move(row));
+        auto* columns = static_cast<NetworkListColumns*>(rowBtn->addChild(std::move(row)));
         auto palette = Button::defaultPalette(ButtonVariant::Ghost);
         palette.hover.bg = colorSpecFromRole(ColorRole::Hover);
         palette.selected = Button::ButtonStateColors{
             .bg = colorSpecFromRole(ColorRole::PrimaryContainer, 0.65F),
             .border = clearColorSpec(),
-            .label = colorSpecFromRole(ColorRole::OnSurface),
+            .label = kFilledPrimarySelectionText,
         };
         rowBtn->setCustomPalette(palette);
         rowBtn->setOnClick([this, id] { handleDeviceClick(id); });
@@ -939,7 +951,9 @@ namespace filemanager::network {
           });
         }
         auto* raw = static_cast<Button*>(m_listContent->addChild(std::move(rowBtn)));
-        m_listItems.push_back(DeviceRowItem{.deviceId = id, .button = raw, .sortKeys = std::move(sortKeys)});
+        m_listItems.push_back(
+            DeviceRowItem{.deviceId = id, .button = raw, .sortKeys = std::move(sortKeys), .columns = columns}
+        );
       }
     }
 
@@ -952,7 +966,10 @@ namespace filemanager::network {
       for (const auto& item : items) {
         if (item.button == nullptr)
           continue;
-        item.button->setSelected(item.deviceId == m_selectedDeviceId);
+        const bool selected = item.deviceId == m_selectedDeviceId;
+        item.button->setSelected(selected);
+        if (item.columns != nullptr)
+          item.columns->setSelectedForeground(selected);
       }
     };
     applyStyles(m_gridItems);

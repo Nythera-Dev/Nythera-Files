@@ -1918,6 +1918,18 @@ namespace filemanager {
     );
   }
 
+  AddressBarStyle FileManagerSettings::addressBarStyle() const {
+    const auto value = m_preferences["files"]["address_bar_style"].value_or<std::string_view>("precision");
+    return value == "chevron_segments" ? AddressBarStyle::ChevronSegments : AddressBarStyle::Precision;
+  }
+
+  bool FileManagerSettings::setAddressBarStyle(AddressBarStyle style) {
+    return save(
+        {{{"files", "address_bar_style"},
+          literal(std::string(style == AddressBarStyle::ChevronSegments ? "chevron_segments" : "precision"))}}
+    );
+  }
+
   bool FileManagerSettings::showPlacesPersonal() const {
     return m_preferences["files"]["show_places_personal"].value_or(true);
   }

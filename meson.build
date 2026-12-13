@@ -120,6 +120,10 @@ endif
 
 _nythera_files_sources = files(
   'src/filemanager/file_manager.cpp',
+  'src/filemanager/address_bar.cpp',
+  'src/filemanager/address_bar_segments.cpp',
+  'src/filemanager/file_manager_address_bar.cpp',
+  'src/filemanager/directory_children.cpp',
   'src/filemanager/file_manager_preview.cpp',
   'src/filemanager/file_manager_archive.cpp',
   'src/filemanager/file_manager_transfer_report.cpp',
@@ -925,6 +929,7 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   test('file_manager_tabs', file_manager_tabs_test_exe, timeout: 20)
+  test('precision_address_bar', file_manager_tabs_test_exe, args: ['--address-bar'], timeout: 15)
   test('network_status', file_manager_tabs_test_exe, args: ['--network-status'], timeout: 10)
 
   file_manager_split_test_exe = executable('file_manager_split_test',

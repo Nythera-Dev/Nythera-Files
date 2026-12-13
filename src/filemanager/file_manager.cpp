@@ -387,10 +387,6 @@ namespace {
     return {scaled.value, std::string(scaled.unit), scaled.unitIndex};
   }
 
-  void useSubtleSelection(Button& button, bool muted = false) {
-    filemanager::chrome::useSubtleSelection(button, muted);
-  }
-
   std::unique_ptr<Button> makeButton(std::string_view text, std::function<void()> action, Button** out = nullptr) {
     auto button = filemanager::chrome::makeGhostToolbarButton(text, std::move(action), out);
     button->useForegroundHover();
@@ -523,8 +519,10 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
           },
       .onActiveBeforeNavigate =
           [this](filemanager::BrowserTab& tab, const std::filesystem::path&, bool pathChanged) {
-            if (pathChanged)
+            if (pathChanged) {
+              closeAddressBarMenu();
               closePatternSelection();
+            }
             if (tab.session.search().active())
               resetSearchSelection();
             if (pathChanged || tab.session.searchOpen()) {
@@ -558,16 +556,6 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
               if (m_surface)
                 m_surface->requestLayout();
             }
-            if (m_settings.addressBarMode() == filemanager::AddressBarMode::FullPath && !m_editingLocation) {
-              if (m_locationInput != nullptr) {
-                m_locationInput->setVisible(true);
-                m_locationInput->setParticipatesInLayout(true);
-              }
-              if (m_breadcrumbBar != nullptr) {
-                m_breadcrumbBar->setVisible(false);
-                m_breadcrumbBar->setParticipatesInLayout(false);
-              }
-            }
           },
       .onActiveEnumerateStarted =
           [this](filemanager::BrowserTab& active, const std::filesystem::path& path, bool) {
@@ -581,6 +569,7 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
           },
       .onActiveEntriesLoaded =
           [this](filemanager::BrowserTab& active, bool chooseFirst) {
+            rebuildBreadcrumbs();
             if (!active.session.search().active())
               m_statusSelectionSize.reset();
             m_searchThumbnails.clear();
@@ -1610,6 +1599,7 @@ FileManager::~FileManager() {
     slot.folderColumns.reset();
   m_columnMetadata.reset();
   *m_alive = false;
+  cancelAddressBarListing();
   m_wastebinMaintenance.shutdown();
   m_networkDiscovery.shutdown();
   m_shareOpener.shutdown();
@@ -1823,6 +1813,7 @@ int FileManager::run() {
             self->m_patternDropdown->closeSelectDropdown();
           self->m_patternBar.detach();
           self->m_statusSelectionSize.reset();
+          self->closeAddressBarMenu();
           self->m_root.reset();
           self->m_patternDropdown.reset();
           self->syncProgressWindow();
@@ -1844,6 +1835,7 @@ int FileManager::run() {
           self->m_splitButton = nullptr;
           self->m_fileControlsReveal = nullptr;
           self->m_viewButtons.fill(nullptr);
+          self->m_addressBar = nullptr;
           self->m_locationInput = nullptr;
           self->m_searchBarController.detachUi();
           self->m_statusLabel = nullptr;
@@ -1950,6 +1942,8 @@ int FileManager::run() {
   m_menus.initializePopups(m_configService, m_pickerHosts);
 
   m_wayland.setPointerEventCallback([this](const PointerEvent& event) {
+    if (event.type == PointerEvent::Type::Button && event.pressed)
+      cancelAddressBarListing();
     if (m_launcher.handleAppPickerPointer(event))
       return;
     if (m_destinationPicker && m_destinationPicker->onPointerEvent(event))
@@ -1965,8 +1959,10 @@ int FileManager::run() {
     m_wayland.setCursorShape(serial, shape);
   });
   m_wayland.setKeyboardEventCallback([this](const KeyboardEvent& event) {
-    if (event.pressed && !event.repeat)
+    if (event.pressed && !event.repeat) {
+      cancelAddressBarListing();
       m_lastInputSerial = m_wayland.lastInputSerial();
+    }
     if (m_launcher.isApplicationPickerOpen() && m_launcher.handleKeyboard(event))
       return;
     if (m_destinationPicker && m_destinationPicker->handlesKeyboardForSurface(m_wayland.lastKeyboardSurface()))
@@ -2645,6 +2641,10 @@ void FileManager::applyFilesPreferences(const toml::table& previous) {
   }
   if (changed("address_bar_mode") && !m_editingLocation && m_locationInput)
     setLocationEditMode(false, true);
+  if (changed("address_bar_style") && m_addressBar) {
+    closeAddressBarMenu();
+    m_addressBar->setStyle(m_settings.addressBarStyle());
+  }
   if (changed("recent_retention"))
     m_recentActivity.setRetention(m_settings.recentRetention());
   if (activeSession().browsingRecent() && (changed("recent_activity_enabled") || changed("recent_retention")))
@@ -4174,65 +4174,8 @@ void FileManager::applyViewScale() {
     m_surface->requestLayout();
 }
 
-void FileManager::rebuildBreadcrumbs() {
-  if (m_breadcrumbBar == nullptr)
-    return;
-  while (!m_breadcrumbBar->children().empty())
-    m_breadcrumbBar->removeChild(m_breadcrumbBar->children().front().get());
-  auto addCrumb = [this](const std::string& label, filemanager::BrowserLocation path, bool last, bool archive = false) {
-    if (!m_breadcrumbBar->children().empty()) {
-      auto separator = std::make_unique<Label>();
-      separator->setText("›");
-      separator->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
-      separator->setFontSize(Style::fontSizeCaption);
-      m_breadcrumbBar->addChild(std::move(separator));
-    }
-    auto button = std::make_unique<Button>();
-    button->setText(filemanager::sanitizeFilenameForDisplay(label));
-    if (archive)
-      button->setGlyph("file-zip");
-    button->setVariant(ButtonVariant::Ghost);
-    button->useForegroundHover();
-    button->setFocusHighlightEnabled(false);
-    useSubtleSelection(*button);
-    button->setSelected(false);
-    if (last && button->label())
-      button->label()->setFontWeight(FontWeight::SemiBold);
-    button->setControlHeight(kToolbarHeight);
-    button->setPadding(5.0F);
-    button->setOnClick([this, path = std::move(path)] { navigateLocation(path); });
-    m_breadcrumbBar->addChild(std::move(button));
-  };
-  const auto& session = activeSession();
-  const auto crumbs = filemanager::fileBreadcrumbs(session.path());
-  for (std::size_t i = 0; i < crumbs.size(); ++i) {
-    const bool last = i + 1 == crumbs.size();
-    if (last && session.browsingArchive())
-      addCrumb(crumbs[i].label, {session.path(), std::string{}}, session.archiveDirectory()->empty(), true);
-    else
-      addCrumb(crumbs[i].label, crumbs[i].path, last);
-  }
-  if (session.browsingArchive()) {
-    std::filesystem::path prefix;
-    for (const auto& part : std::filesystem::path(*session.archiveDirectory())) {
-      if (part.empty())
-        continue;
-      prefix /= part;
-      addCrumb(part.native(), {session.path(), prefix.native()}, prefix.native() == *session.archiveDirectory());
-    }
-  }
-  auto emptyField = std::make_unique<Button>();
-  emptyField->setVariant(ButtonVariant::Ghost);
-  emptyField->setHoverSuppressed(true);
-  emptyField->setFocusHighlightEnabled(false);
-  emptyField->setTabStop(false);
-  emptyField->setControlHeight(kToolbarHeight);
-  emptyField->setFlexGrow(1.0F);
-  emptyField->setOnClick([this] { setLocationEditMode(true); });
-  m_breadcrumbBar->addChild(std::move(emptyField));
-}
-
 void FileManager::setLocationEditMode(bool editing, bool preserveOutsideClickFocus) {
+  closeAddressBarMenu();
   ++m_locationEditGeneration;
   m_editingLocation = editing;
   if (!editing)
@@ -4240,16 +4183,10 @@ void FileManager::setLocationEditMode(bool editing, bool preserveOutsideClickFoc
   const bool showPath = editing || m_settings.addressBarMode() == filemanager::AddressBarMode::FullPath;
   m_wayland.stopKeyRepeat();
   m_selection.clearTypeahead();
-  if (m_locationInput != nullptr) {
-    m_locationInput->setVisible(showPath);
-    m_locationInput->setParticipatesInLayout(showPath);
-    if (!editing)
-      m_locationInput->setValue(filemanager::fileLocationText(activeSession().path()));
-  }
-  if (m_breadcrumbBar != nullptr) {
-    m_breadcrumbBar->setVisible(!showPath);
-    m_breadcrumbBar->setParticipatesInLayout(!showPath);
-  }
+  if (m_addressBar != nullptr)
+    m_addressBar->showPath(showPath);
+  if (m_locationInput != nullptr && !editing)
+    m_locationInput->setValue(filemanager::fileLocationText(activeSession().path()));
   if (editing && m_locationInput != nullptr) {
     m_locationInput->setValue(filemanager::fileLocationText(activeSession().path()));
     m_dispatcher.setFocus(m_locationInput->inputArea());
@@ -4513,33 +4450,27 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     navigation->addChild(makeButton("›", [this] { navigateForward(); }, &m_forwardButton));
     navigation->addChild(makeButton("↑", [this] { navigateUp(); }, &m_upButton));
 
-    auto locationBar = std::make_unique<Flex>();
-    filemanager::chrome::styleLocationBar(*locationBar);
-    auto location = std::make_unique<Input>();
-    m_locationInput = location.get();
+    auto addressBar = std::make_unique<filemanager::AddressBar>(filemanager::AddressBar::Actions{
+        .navigate = [this](const auto& target) { navigateLocation(target); },
+        .edit = [this] { setLocationEditMode(true); },
+        .openMenu = [this](auto parent, auto serial) { openAddressBarMenu(parent, serial); },
+    });
+    m_addressBar = addressBar.get();
+    m_addressBar->setStyle(m_settings.addressBarStyle());
+    m_locationInput = &addressBar->editor();
     m_locationInput->setValue(filemanager::fileLocationText(activeSession().path()));
     m_locationInput->setPlaceholder("Enter a folder path");
-    m_locationInput->setFlexGrow(1.0F);
     // This standalone file-manager process does not share the shell's global Input clipboard.
     // Route text copies through the same Wayland clipboard writer used by its other copy actions.
     m_locationInput->setOnCopyText([this](std::string text) {
       writeDesktopClipboard(std::move(text), "text/plain;charset=utf-8");
     });
     const bool fullPath = m_settings.addressBarMode() == filemanager::AddressBarMode::FullPath;
-    m_locationInput->setVisible(fullPath);
-    m_locationInput->setParticipatesInLayout(fullPath);
+    m_addressBar->showPath(fullPath);
     m_locationInput->setOnFocusGain([this] { m_editingLocation = true; });
     m_locationInput->setOnSubmit([this](const std::string& value) { submitLocationInput(value); });
     m_locationInput->setOnFocusLoss([this] { deferCancelLocationEdit(); });
-    locationBar->addChild(std::move(location));
-    auto crumb = std::make_unique<Flex>();
-    crumb->setAlign(FlexAlign::Center);
-    crumb->setGap(1.0F);
-    crumb->setFlexGrow(1.0F);
-    crumb->setClipChildren(true);
-    crumb->setMinHeight(kToolbarHeight);
-    m_breadcrumbBar = static_cast<Flex*>(locationBar->addChild(std::move(crumb)));
-    navigation->addChild(std::move(locationBar));
+    navigation->addChild(std::move(addressBar));
     navigation->addChild(
         makeButton("↻", [this] { activateContextMenuEntry({.id = filemanager::menu_id::kRefresh}); }, &m_refreshButton)
     );
@@ -4556,6 +4487,7 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     );
     Button* searchBtn = nullptr;
     auto searchButton = makeButton("", [this] { toggleSearch(); }, &searchBtn);
+    searchButton->setSelectedForeground(filemanager::kFilledPrimarySelectionText);
     searchButton->setGlyph("search");
     searchButton->setTooltip("Search (Ctrl+F)");
     m_searchBarController.setSearchButton(searchBtn);
@@ -4574,6 +4506,7 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     );
     splitButton->setGlyph("layout-columns");
     splitButton->setTooltip("Split View");
+    splitButton->setSelectedForeground(filemanager::kFilledPrimarySelectionText);
     splitButton->setSelected(m_tabs.isSplit(activeTab().id));
     fileControls->addChild(std::move(splitButton));
     auto fileControlsReveal =

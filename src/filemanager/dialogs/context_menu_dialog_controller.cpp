@@ -4,6 +4,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
 #include "filemanager/file_manager_settings.h"
+#include "filemanager/file_selection_colors.h"
 #include "filemanager/standard_toggle.h"
 #include "render/scene/input_area.h"
 #include "ui/builders.h"
@@ -145,6 +146,7 @@ namespace filemanager {
                     markDestination(dropIndex(*handles[i], x, y, true));
                 },
         });
+        grip->setSelectedForeground(kFilledPrimarySelectionText);
         grip->setTabStop(false);
         grip->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRAB);
         grip->inputArea()->setOnCancel([this] { markDestination(std::nullopt); });

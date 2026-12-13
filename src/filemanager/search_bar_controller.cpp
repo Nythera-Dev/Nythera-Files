@@ -2,6 +2,7 @@
 
 #include "core/input/key_symbols.h"
 #include "filemanager/dialogs/search_date_picker.h"
+#include "filemanager/file_selection_colors.h"
 #include "filemanager/menu_ids.h"
 #include "filemanager/settings/inline_settings_hint.h"
 #include "filemanager/settings/optional_dependencies.h"
@@ -252,6 +253,7 @@ namespace filemanager {
     auto filter = std::make_unique<Button>();
     m_searchFilterUi.toggle = filter.get();
     filter->setVariant(ButtonVariant::Outline);
+    filter->setSelectedForeground(kFilledPrimarySelectionText);
     filter->setGlyph("adjustments-horizontal");
     filter->setTooltip("Search filters");
     filter->setOnClick([this] {

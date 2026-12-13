@@ -6,6 +6,7 @@
 #include "filemanager/file_archive_actions.h"
 #include "filemanager/file_interaction.h"
 #include "filemanager/file_manager_settings.h"
+#include "filemanager/file_selection_colors.h"
 #include "filemanager/property_operations.h"
 #include "render/render_context.h"
 
@@ -230,6 +231,7 @@ namespace filemanager {
           .description = compatible ? "Compatible with this file" : "Installed application",
           .iconNames = applicationIconNames(app.get()),
           .compatible = compatible,
+          .filledSelectionForeground = kFilledPrimarySelectionText,
       });
       m_applicationChooserApps.push_back(std::move(app));
     }
