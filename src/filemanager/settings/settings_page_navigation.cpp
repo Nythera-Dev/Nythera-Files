@@ -49,9 +49,10 @@ namespace filemanager {
     );
 
     choicePreference(
-        navigation, ctx, "Address bar style", {}, {"files", "address_bar_style"}, {"Precision", "Chevron Segments"},
-        {AddressBarStyle::Precision, AddressBarStyle::ChevronSegments}, ctx.settings.addressBarStyle(),
-        &FileManagerSettings::setAddressBarStyle
+        navigation, ctx, "Address bar style", {}, {"files", "address_bar_style"},
+        {"Precision", "Chevron Segments", "Pathline"},
+        {AddressBarStyle::Precision, AddressBarStyle::ChevronSegments, AddressBarStyle::Pathline},
+        ctx.settings.addressBarStyle(), &FileManagerSettings::setAddressBarStyle
     );
 
     auto& places = *addPreferenceCard(parent, "Places", "map-pin", ctx);

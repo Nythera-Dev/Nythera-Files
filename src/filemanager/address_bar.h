@@ -14,6 +14,7 @@ class InputArea;
 namespace filemanager {
 
   enum class AddressBarStyle : std::uint8_t;
+  class AddressBarPathline;
   class AddressBarSegments;
 
   struct AddressBarCrumb {
@@ -61,6 +62,7 @@ namespace filemanager {
     Actions m_actions;
     AddressBarStyle m_style;
     AddressBarSegments* m_segments = nullptr;
+    AddressBarPathline* m_pathline = nullptr;
     Input* m_editor = nullptr;
     InputArea* m_editArea = nullptr;
     Button* m_overflow = nullptr;

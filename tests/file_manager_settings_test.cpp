@@ -555,6 +555,10 @@ list_column_widths = "0,110,150,144,152,152"
         {"files", "address_bar_style"}, &FileManagerSettings::setAddressBarStyle, &FileManagerSettings::addressBarStyle,
         AddressBarStyle::ChevronSegments
     );
+    roundTrip(
+        {"files", "address_bar_style"}, &FileManagerSettings::setAddressBarStyle, &FileManagerSettings::addressBarStyle,
+        AddressBarStyle::Pathline
+    );
     TEST_CHECK(reopened.addressBarMode() == AddressBarMode::FullPath);
     TEST_CHECK(settings.setAddressBarMode(AddressBarMode::Breadcrumbs));
     roundTrip(

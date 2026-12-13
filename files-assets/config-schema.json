@@ -175,7 +175,7 @@
         },
         "address_bar_style": {
           "type": "enum",
-          "values": ["precision", "chevron_segments"],
+          "values": ["precision", "chevron_segments", "pathline"],
           "default": "precision",
           "category": "navigation"
         },

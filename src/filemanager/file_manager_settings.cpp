@@ -1920,14 +1920,26 @@ namespace filemanager {
 
   AddressBarStyle FileManagerSettings::addressBarStyle() const {
     const auto value = m_preferences["files"]["address_bar_style"].value_or<std::string_view>("precision");
-    return value == "chevron_segments" ? AddressBarStyle::ChevronSegments : AddressBarStyle::Precision;
+    if (value == "chevron_segments")
+      return AddressBarStyle::ChevronSegments;
+    if (value == "pathline")
+      return AddressBarStyle::Pathline;
+    return AddressBarStyle::Precision;
   }
 
   bool FileManagerSettings::setAddressBarStyle(AddressBarStyle style) {
-    return save(
-        {{{"files", "address_bar_style"},
-          literal(std::string(style == AddressBarStyle::ChevronSegments ? "chevron_segments" : "precision"))}}
-    );
+    std::string token = "precision";
+    switch (style) {
+    case AddressBarStyle::Precision:
+      break;
+    case AddressBarStyle::ChevronSegments:
+      token = "chevron_segments";
+      break;
+    case AddressBarStyle::Pathline:
+      token = "pathline";
+      break;
+    }
+    return save({{{"files", "address_bar_style"}, literal(std::move(token))}});
   }
 
   bool FileManagerSettings::showPlacesPersonal() const {

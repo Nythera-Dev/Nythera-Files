@@ -519,9 +519,73 @@ public:
     click(overflow->x() + overflowHit->x() + 10.0F, 18.0F);
     TEST_CHECK(menus == 6 && !menuIndex);
 
+    bar.setStyle(filemanager::AddressBarStyle::Pathline);
+    bar.arrange(renderer, {0.0F, 0.0F, 1500.0F, 36.0F});
+    TEST_CHECK(!bar.hasBackgroundFill() && !bar.editor().visible() && bar.height() == 36.0F);
+    const auto decoration = std::ranges::find_if(bar.children(), [](const auto& child) {
+      return child->visible()
+          && !child->hitTestVisible()
+          && !child->children().empty()
+          && dynamic_cast<const Box*>(child->children().front().get());
+    });
+    TEST_CHECK(decoration != bar.children().end());
+    const auto& pathline = **decoration;
+    const auto& shapes = pathline.children();
+    TEST_CHECK(shapes.size() == crumbs.size() + 1);
+    const auto& rail = static_cast<const Box&>(*shapes.front());
+    const auto& ancestorMarker = static_cast<const Box&>(*shapes[1]);
+    const auto& currentMarker = static_cast<const Box&>(*shapes.back());
+    TEST_CHECK(rail.height() == 1.0F && rail.style().fill == colorForRole(ColorRole::OutlineVariant));
+    TEST_CHECK(ancestorMarker.style().fill == colorForRole(ColorRole::OnSurfaceVariant));
+    TEST_CHECK(currentMarker.style().fill == colorForRole(ColorRole::Primary));
+    TEST_CHECK(
+        currentMarker.width() == currentMarker.height()
+        && currentMarker.width() == 2.0F * currentMarker.style().radius.tl
+    );
+    const float markerX = currentMarker.x() + currentMarker.width() * 0.5F;
+    const float markerY = currentMarker.y() + currentMarker.height() * 0.5F;
+    const Label* currentLabel = nullptr;
+    for (const auto& child : bar.children()) {
+      const auto* button = dynamic_cast<const Button*>(child.get());
+      if (button && button->label() && button->label()->text() == crumbs.back().label)
+        currentLabel = button->label();
+    }
+    TEST_CHECK(currentLabel && currentLabel->color() == colorForRole(ColorRole::Primary));
+    const auto labelInk = renderer.measureText(
+        currentLabel->text(), currentLabel->fontSize(), currentLabel->font(), currentLabel->textWrapWidth(), 1,
+        currentLabel->textAlign(), currentLabel->ellipsize(), false
+    );
+    float labelX = 0.0F;
+    float labelY = 0.0F;
+    Node::absolutePosition(currentLabel, labelX, labelY);
+    const float inkCenter = labelX + currentLabel->textOriginX() + (labelInk.inkLeft + labelInk.inkRight) * 0.5F;
+    TEST_CHECK(std::abs(markerX - inkCenter) < 0.01F);
+    TEST_CHECK(std::abs(labelY + currentLabel->baselineOffset() - (textBaseline - 6.0F)) < 0.01F);
+    TEST_CHECK(std::abs(markerY - (rail.y() + rail.height() * 0.5F)) < 0.01F);
+    TEST_CHECK(labelY + currentLabel->baselineOffset() + labelInk.inkBottom < currentMarker.y());
+    chevron = bar.menuTrigger(parentIndex);
+    TEST_CHECK(chevron && !bar.menuTrigger(crumbs.size() - 1));
+    click(chevron->x() + chevron->width() * 0.5F, 14.0F);
+    TEST_CHECK(menus == 7 && menuIndex == parentIndex);
+    navigated.reset();
+    click(markerX, 14.0F);
+    TEST_CHECK(navigated == before && edits == 4);
+    click(markerX, markerY);
+    TEST_CHECK(edits == 5 && bar.editor().visible() && bar.hasBackgroundFill() && !pathline.visible());
+
+    bar.showPath(false);
+    bar.arrange(renderer, {0.0F, 0.0F, 105.0F, 36.0F});
+    TEST_CHECK(bar.hiddenAncestors() == crumbs.size() - 1);
+    TEST_CHECK(std::ranges::count_if(shapes, [](const auto& shape) { return shape->visible(); }) == 2);
+    overflow = bar.menuTrigger(std::nullopt);
+    TEST_CHECK(overflow);
+    click(overflow->x() + 6.0F, 14.0F);
+    TEST_CHECK(menus == 8 && !menuIndex);
+
     bar.setStyle(filemanager::AddressBarStyle::Precision);
     bar.arrange(renderer, {0.0F, 0.0F, 1500.0F, 36.0F});
     TEST_CHECK(bar.hasBackgroundFill() && !bar.editor().visible());
+    TEST_CHECK(!pathline.visible() && currentLabel->color() == colorForRole(ColorRole::OnSurface));
     TEST_CHECK(!bar.menuTrigger(std::nullopt));
     dispatcher.setSceneRoot(nullptr);
 
