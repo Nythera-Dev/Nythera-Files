@@ -7,6 +7,7 @@
 #include <optional>
 #include <vector>
 
+class ActionReveal;
 class Button;
 class Input;
 class InputArea;
@@ -55,8 +56,22 @@ namespace filemanager {
       Button* separator = nullptr;
     };
 
+    struct Trail {
+      ActionReveal* reveal;
+      Node* content;
+      AddressBarSegments* segments = nullptr;
+      AddressBarPathline* pathline = nullptr;
+      std::size_t first;
+      std::size_t hiddenAncestors;
+      bool entering;
+    };
+
     void doArrange(Renderer& renderer, const LayoutRect& rect) override;
     void syncPresentation();
+    void appendCrumb(std::size_t index);
+    Button* addSeparator(std::size_t index);
+    void startTrail(std::size_t first, bool entering);
+    void finishTrail();
     Button* addMenuButton(std::string_view glyph, const std::string& tooltip, std::optional<std::size_t> parent);
 
     Actions m_actions;
@@ -68,6 +83,7 @@ namespace filemanager {
     Button* m_overflow = nullptr;
     std::vector<AddressBarCrumb> m_crumbs;
     std::vector<Controls> m_controls;
+    std::optional<Trail> m_trail;
     std::size_t m_hiddenAncestors = 0;
     bool m_showPath = false;
   };

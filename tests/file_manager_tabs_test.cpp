@@ -7,12 +7,14 @@
 #include "filemanager/file_view_items.h"
 #include "filemanager/file_view_menu.h"
 #include "filemanager/tab_presentation.h"
+#include "render/animation/motion_service.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
 #include "render/scene/glyph_node.h"
 #include "render/scene/input_area.h"
 #include "render/scene/rect_node.h"
 #include "test_isolation.h"
+#include "ui/controls/action_reveal.h"
 #include "ui/controls/box.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
@@ -375,7 +377,7 @@ public:
     TEST_CHECK(name && name->color() == white);
     bar.setStyle(filemanager::AddressBarStyle::Precision);
     bar.arrange(renderer, {0.0F, 0.0F, 250.0F, 36.0F});
-    TEST_CHECK(name->color() == red.onSurface);
+    TEST_CHECK(name->color() == red.primary);
   }
 
   static void testPrecisionAddressBar(const std::filesystem::path& root) {
@@ -438,6 +440,8 @@ public:
         TEST_CHECK(std::abs(y + (ink.top + ink.bottom) * 0.5F - 18.0F) < 0.01F);
       } else {
         const auto* label = button->label();
+        const ColorRole role = label->text() == crumbs.back().label ? ColorRole::Primary : ColorRole::OnSurface;
+        TEST_CHECK(label->color() == colorForRole(role));
         Node::absolutePosition(label, x, y);
         x += label->textOriginX();
         y += label->baselineOffset();
@@ -570,7 +574,14 @@ public:
     navigated.reset();
     click(markerX, 14.0F);
     TEST_CHECK(navigated == before && edits == 4);
+    navigated.reset();
     click(markerX, markerY);
+    TEST_CHECK(navigated == before && edits == 4);
+    click(ancestorMarker.x() + ancestorMarker.width() * 0.5F, markerY);
+    TEST_CHECK(navigated == crumbs.front().target && edits == 4);
+    click(markerX + currentMarker.width() * 0.5F + 1.0F, markerY);
+    TEST_CHECK(navigated == before && edits == 4);
+    click(markerX + 9.0F, markerY);
     TEST_CHECK(edits == 5 && bar.editor().visible() && bar.hasBackgroundFill() && !pathline.visible());
 
     bar.showPath(false);
@@ -585,7 +596,7 @@ public:
     bar.setStyle(filemanager::AddressBarStyle::Precision);
     bar.arrange(renderer, {0.0F, 0.0F, 1500.0F, 36.0F});
     TEST_CHECK(bar.hasBackgroundFill() && !bar.editor().visible());
-    TEST_CHECK(!pathline.visible() && currentLabel->color() == colorForRole(ColorRole::OnSurface));
+    TEST_CHECK(!pathline.visible() && currentLabel->color() == colorForRole(ColorRole::Primary));
     TEST_CHECK(!bar.menuTrigger(std::nullopt));
     dispatcher.setSceneRoot(nullptr);
 
@@ -624,6 +635,122 @@ public:
       listedShare = true;
     });
     TEST_CHECK(listedShare && !cancelShare && remote.location() == before);
+  }
+
+  static void testAddressBarTrailReveal(const std::filesystem::path& root) {
+    using filemanager::AddressBarCrumb;
+    using filemanager::AddressBarStyle;
+    const std::vector<AddressBarCrumb> parent{{"parent", root, {}}, {"work", root / "work", {}}};
+    auto deeper = parent;
+    deeper[1].listChildren = true;
+    deeper.push_back({"one", root / "work/one", {}, false, true});
+    deeper.push_back({"two", root / "work/one/two", {}});
+    const std::vector<AddressBarCrumb> otherBranch{{"parent", root, {}, false, true}, {"other", root / "other", {}}};
+
+    auto& motion = MotionService::instance();
+    const auto restore = nythera::test::makeScopeExit([&motion, enabled = motion.enabled(), speed = motion.speed()] {
+      motion.setEnabled(enabled);
+      motion.setSpeed(speed);
+    });
+    motion.setEnabled(true);
+    motion.setSpeed(0.5F);
+    StubRenderer renderer(true);
+
+    for (const auto style : {AddressBarStyle::ChevronSegments, AddressBarStyle::Pathline, AddressBarStyle::Precision}) {
+      AnimationManager animations;
+      filemanager::AddressBar bar({.openMenu = [](auto, auto) {}});
+      bar.setStyle(style);
+      bar.setAnimationManager(&animations);
+      const auto arrange = [&] { bar.arrange(renderer, {0.0F, 0.0F, 700.0F, 36.0F}); };
+      const auto findControl = [&](std::string_view name) -> const Button* {
+        for (const auto& child : bar.children()) {
+          if (const auto* button = dynamic_cast<const Button*>(child.get());
+              button && button->label() && button->label()->text() == name)
+            return button;
+        }
+        return nullptr;
+      };
+      const auto reveal = [&] -> const ActionReveal* {
+        for (const auto& child : bar.children()) {
+          if (const auto* action = dynamic_cast<const ActionReveal*>(child.get()))
+            return action;
+        }
+        return nullptr;
+      };
+
+      bar.setCrumbs(parent);
+      arrange();
+      const auto* retained = findControl("work");
+      TEST_CHECK(retained);
+      const float retainedX = retained->x();
+      bar.setCrumbs(deeper);
+      arrange();
+      if (style == AddressBarStyle::Precision) {
+        TEST_CHECK(!reveal() && findControl("two"));
+        continue;
+      }
+      TEST_CHECK(reveal() && !reveal()->visible() && !bar.menuTrigger(2));
+
+      const auto tickUntil = [&](const auto& done) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (!done() && std::chrono::steady_clock::now() < deadline) {
+          pumpMs(8);
+          animations.tick(0.0F);
+        }
+        TEST_CHECK(done());
+      };
+      const auto checkIntermediate = [&](bool opening) {
+        const auto* active = reveal();
+        TEST_CHECK(active && active->progress() == (opening ? 0.0F : 1.0F));
+        tickUntil([&] { return opening ? active->progress() >= 0.2F : active->progress() <= 0.8F; });
+        arrange();
+        TEST_CHECK(reveal() == active && active->progress() > 0.0F && active->progress() < 1.0F);
+        const auto& viewport = *active->children().front();
+        const auto& content = *viewport.children().front();
+        TEST_CHECK(viewport.clipChildren() && !active->hitTestVisible() && active->excludeSubtreeFromTabOrder());
+        TEST_CHECK(std::abs(viewport.width() - content.width() * active->progress()) < 0.01F);
+        TEST_CHECK(findControl("work") == retained && std::abs(retained->x() - retainedX) < 0.01F);
+        std::vector<std::string_view> labels;
+        for (const auto& child : content.children()) {
+          if (const auto* button = dynamic_cast<const Button*>(child.get()); button && button->label())
+            labels.push_back(button->label()->text());
+        }
+        TEST_CHECK(labels.size() == 2 && labels[0] == "one" && labels[1] == "two");
+        if (style == AddressBarStyle::Pathline) {
+          const auto& decorations = content.children().front()->children();
+          TEST_CHECK(decorations.size() == 3); // The rail and the two moving markers.
+          TEST_CHECK(decorations.front()->x() == 0.0F && decorations.front()->height() == 1.0F);
+        }
+      };
+      const auto settle = [&] {
+        tickUntil([&] { return !animations.hasActive(); });
+        arrange();
+        TEST_CHECK(!reveal());
+      };
+      checkIntermediate(true);
+      settle();
+      TEST_CHECK(findControl("two") && bar.menuTrigger(2));
+      bar.setCrumbs(parent);
+      arrange();
+      TEST_CHECK(bar.crumbs() == parent && !bar.menuTrigger(1) && !bar.menuTrigger(2));
+      checkIntermediate(false);
+      settle();
+      TEST_CHECK(findControl("work") == retained && !findControl("one") && !findControl("two"));
+
+      // Switching presentation during a reveal settles the trail and restores the normal controls.
+      bar.setCrumbs(deeper);
+      arrange();
+      TEST_CHECK(reveal());
+      bar.setStyle(AddressBarStyle::Precision);
+      arrange();
+      TEST_CHECK(!reveal() && findControl("two") && bar.menuTrigger(2));
+
+      bar.setStyle(style);
+      arrange();
+      bar.setCrumbs(otherBranch);
+      arrange();
+      TEST_CHECK(!reveal() && findControl("other") && !findControl("two"));
+    }
   }
 
   static void testAddressBarMenuController(const std::filesystem::path& root) {
@@ -2870,6 +2997,7 @@ int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--address-bar") {
       FileManagerTestAccess::testFilledSelectionContrast(work);
       FileManagerTestAccess::testPrecisionAddressBar(work);
+      FileManagerTestAccess::testAddressBarTrailReveal(work);
       FileManagerTestAccess::testAddressBarMenuController(work);
       FileManagerTestAccess::testTabKeyboardShortcutsAndEditingCancellation(work);
 #ifdef NYTHERA_FILES_ARCHIVES
