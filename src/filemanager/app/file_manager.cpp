@@ -160,7 +160,7 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
           },
       .onActiveTabChanged =
           [this](filemanager::BrowserTab& active, const filemanager::TabViewState&) {
-            recordLocationVisit(active);
+            m_session.recordLocationVisit(active);
             m_workspace.syncPaneBindings();
             m_viewPreferences.applyActiveView();
             m_patternBar.sync(active.patternSelection);
@@ -256,13 +256,6 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
             m_inlineEdit.beforeNavigate(pathChanged, tab.session.searchOpen());
             m_selection.clearLastPointerIndex();
           },
-      .onActiveBeforePathChange =
-          [this](filemanager::BrowserTab&, const std::filesystem::path&) {
-            if (auto* grid = m_workspace.activeGrid()) {
-              grid->setSelectedIndex(std::nullopt, false);
-              grid->notifyDataChanged();
-            }
-          },
       .onActiveAfterNavigatePathSet =
           [this](filemanager::BrowserTab& active, const std::filesystem::path& path, bool) {
             m_navigation.syncLocationText(path);
@@ -271,7 +264,7 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
             updateNavigationControls();
             m_window.updateWindowTitle();
             m_tabBar.markDirty();
-            recordLocationVisit(active);
+            m_session.recordLocationVisit(active);
             if (active.session.browsingNetwork()) {
               (void)m_networkDiscovery.refresh();
               updateStatusBar();
@@ -279,37 +272,66 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
                 m_window.surface()->requestLayout();
             }
           },
-      .onActiveEnumerateStarted =
-          [this](filemanager::BrowserTab& active, const std::filesystem::path& path, bool) {
-            if (!active.session.browsingNetwork())
-              setStatus("Loading…");
-            m_navigation.rebuildBreadcrumbs();
-            m_navigation.syncLocationText(path);
-            if (m_window.surface())
-              m_window.surface()->requestLayout();
-          },
-      .onActiveEntriesLoaded =
-          [this](filemanager::BrowserTab& active, bool chooseFirst) {
-            m_navigation.rebuildBreadcrumbs();
-            if (!active.session.search().active())
-              m_status.resetSelectionSize();
-            m_search.clearThumbnails();
-            syncSearchUi();
-            if (m_workspace.activeGrid() != nullptr) {
-              m_workspace.activeGrid()->notifyDataChanged();
-              if (active.pendingScrollOffsetAfterRefresh.has_value()) {
-                const float savedOffset = *active.pendingScrollOffsetAfterRefresh;
-                active.pendingScrollOffsetAfterRefresh.reset();
-                m_workspace.activeGrid()->scrollView().requestScrollToOffset(savedOffset);
+      .onBeforePathChange =
+          [this](filemanager::BrowserTab& tab, const std::filesystem::path&, bool active) {
+            (void)tab.adminSession.cancelAuthentication();
+            m_clipboard.onBeforePathChange(tab);
+            m_transfers.onBeforePathChange(tab);
+            if (active) {
+              if (auto* grid = m_workspace.activeGrid()) {
+                grid->setSelectedIndex(std::nullopt, false);
+                grid->notifyDataChanged();
               }
             }
-            restoreSelection(chooseFirst);
-            updateStatusBar();
+          },
+      .onEnumerateStarted =
+          [this](filemanager::BrowserTab& tab, const std::filesystem::path& path, bool, bool active) {
+            m_clipboard.onEnumerateStarted(tab);
+            m_workspace.updateSplitPaneHeaderStyles();
+            m_tabBar.markDirty();
+            if (active) {
+              if (!tab.session.browsingNetwork())
+                setStatus("Loading…");
+              m_navigation.rebuildBreadcrumbs();
+              m_navigation.syncLocationText(path);
+            }
             if (m_window.surface())
               m_window.surface()->requestLayout();
           },
-      .onActiveEntriesChanged =
-          [this](filemanager::BrowserTab& tab) {
+      .onEntriesLoaded =
+          [this](filemanager::BrowserTab& tab, bool chooseFirst, bool active) {
+            if (active) {
+              m_navigation.rebuildBreadcrumbs();
+              if (!tab.session.search().active())
+                m_status.resetSelectionSize();
+              m_search.clearThumbnails();
+              syncSearchUi();
+            }
+            auto* grid = active ? m_workspace.activeGrid() : m_workspace.gridForPane(tab.id);
+            if (grid) {
+              grid->notifyDataChanged();
+              if (const auto offset = std::exchange(tab.pendingScrollOffsetAfterRefresh, std::nullopt))
+                grid->scrollView().requestScrollToOffset(*offset);
+            }
+            if (active) {
+              restoreSelection(chooseFirst);
+              updateStatusBar();
+            } else if (grid) {
+              m_workspace.updateSplitPaneHeaderStyles();
+            }
+            if ((active || grid) && m_window.surface())
+              m_window.surface()->requestLayout();
+          },
+      .onEntriesChanged =
+          [this](filemanager::BrowserTab& tab, bool isActive) {
+            if (!isActive) {
+              if (auto* paneGrid = m_workspace.gridForPane(tab.id)) {
+                paneGrid->notifyDataChanged();
+                if (m_window.surface())
+                  m_window.surface()->requestLayout();
+              }
+              return;
+            }
             if (!tab.session.search().active())
               m_status.resetSelectionSize();
             if (!tab.session.search().active() || tab.session.entries().empty())
@@ -323,20 +345,28 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
             if (m_window.surface())
               m_window.surface()->requestLayout();
           },
-      .onActiveEntryChangedAt =
-          [this](filemanager::BrowserTab&, std::size_t index) {
-            if (auto* grid = m_workspace.activeGrid()) {
+      .onEntryChangedAt =
+          [this](filemanager::BrowserTab& tab, std::size_t index, bool isActive) {
+            auto* grid = isActive ? m_workspace.activeGrid() : m_workspace.gridForPane(tab.id);
+            if (grid) {
               grid->notifyItemChanged(index);
               if (m_window.surface())
                 m_window.surface()->requestLayout();
             }
           },
-      .onActiveMonitorQueryCompleted =
-          [this](filemanager::BrowserTab& active) {
-            if (m_columnMetadata.needsRefresh(active.session) && m_workspace.activeGrid())
-              m_workspace.activeGrid()->notifyDataChanged();
-            if ((active.pendingPasteRevealPath || m_columnMetadata.needsRefresh(active.session)) && m_window.surface())
-              m_window.surface()->requestLayout();
+      .onMonitorQueryCompleted =
+          [this](filemanager::BrowserTab& tab, bool isActive) {
+            auto* grid = isActive ? m_workspace.activeGrid() : m_workspace.gridForPane(tab.id);
+            if (isActive) {
+              if (m_columnMetadata.needsRefresh(tab.session) && grid)
+                grid->notifyDataChanged();
+              if ((tab.pendingPasteRevealPath || m_columnMetadata.needsRefresh(tab.session)) && m_window.surface())
+                m_window.surface()->requestLayout();
+            } else if (grid) {
+              grid->notifyDataChanged();
+              if (m_window.surface())
+                m_window.surface()->requestLayout();
+            }
           },
       .onActiveStatus =
           [this](filemanager::BrowserTab&, std::string text) {
@@ -354,66 +384,6 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
           [this](filemanager::BrowserTab& tab) { m_clipboard.applyPendingPasteSelection(tab); },
       .onAnyViewLocationChanged =
           [this](filemanager::BrowserTab& tab) { m_viewPreferences.onAnyViewLocationChanged(tab); },
-      .onAnyBeforePathChange =
-          [this](filemanager::BrowserTab& tab, const std::filesystem::path&) {
-            (void)tab.adminSession.cancelAuthentication();
-            m_clipboard.onBeforePathChange(tab);
-            m_transfers.onBeforePathChange(tab);
-          },
-      .onAnyEnumerateStarted =
-          [this](filemanager::BrowserTab& tab, const std::filesystem::path&, bool) {
-            m_clipboard.onEnumerateStarted(tab);
-            m_workspace.updateSplitPaneHeaderStyles();
-            m_tabBar.markDirty();
-            if (m_window.surface())
-              m_window.surface()->requestLayout();
-          },
-      .onAnyEntriesLoaded =
-          [this](filemanager::BrowserTab& tab, bool) {
-            if (tab.id != m_tabs.activeTabId()) {
-              if (auto* paneGrid = m_workspace.gridForPane(tab.id)) {
-                paneGrid->notifyDataChanged();
-                if (tab.pendingScrollOffsetAfterRefresh.has_value()) {
-                  const float savedOffset = *tab.pendingScrollOffsetAfterRefresh;
-                  tab.pendingScrollOffsetAfterRefresh.reset();
-                  paneGrid->scrollView().requestScrollToOffset(savedOffset);
-                }
-                m_workspace.updateSplitPaneHeaderStyles();
-                if (m_window.surface())
-                  m_window.surface()->requestLayout();
-              }
-            }
-          },
-      .onAnyEntriesChanged =
-          [this](filemanager::BrowserTab& tab) {
-            if (tab.id != m_tabs.activeTabId()) {
-              if (auto* paneGrid = m_workspace.gridForPane(tab.id)) {
-                paneGrid->notifyDataChanged();
-                if (m_window.surface())
-                  m_window.surface()->requestLayout();
-              }
-            }
-          },
-      .onAnyEntryChangedAt =
-          [this](filemanager::BrowserTab& tab, std::size_t index) {
-            if (tab.id != m_tabs.activeTabId()) {
-              if (auto* paneGrid = m_workspace.gridForPane(tab.id)) {
-                paneGrid->notifyItemChanged(index);
-                if (m_window.surface())
-                  m_window.surface()->requestLayout();
-              }
-            }
-          },
-      .onAnyMonitorQueryCompleted =
-          [this](filemanager::BrowserTab& tab) {
-            if (tab.id != m_tabs.activeTabId()) {
-              if (auto* paneGrid = m_workspace.gridForPane(tab.id)) {
-                paneGrid->notifyDataChanged();
-                if (m_window.surface())
-                  m_window.surface()->requestLayout();
-              }
-            }
-          },
       .onTabAdminSessionChanged = [this](
                                       filemanager::BrowserTab& tab, const filemanager::AdminSessionStatus& status
                                   ) { (void)m_adminMode.onSessionStatusChanged(tab, status); },
@@ -527,6 +497,126 @@ filemanager::WorkspaceController::Callbacks FileManager::makeWorkspaceCallbacks(
   };
 }
 
+filemanager::FileMenuController::Callbacks FileManager::makeMenuCallbacks() {
+  return {
+      .application = {
+          .mainSurface = [this] { return m_window.surface(); },
+          .isModalOpen = [this] { return m_modalDialog.isOpen(); },
+          .isRenaming = [this] { return m_inlineEdit.renaming(); },
+          .onStatus = [this](std::string text) { setStatus(std::move(text)); },
+          .onRequestLayout =
+              [this] {
+                if (m_window.surface())
+                  m_window.surface()->requestLayout();
+              },
+          .launchNewWindow = [this](const std::filesystem::path& path) { launchNewWindow(path); },
+          .openProperties = [this](const std::filesystem::path& path) { openProperties(path); },
+          .openVolumeProperties =
+              [this](const filemanager::Place& place) {
+                if (!m_propertiesWindow)
+                  m_propertiesWindow = std::make_unique<PropertiesWindow>(
+                      m_wayland, m_renderContext, m_settings, m_runtimeState, m_operations, m_pickerThumbnails,
+                      [this](std::string text) { writeDesktopClipboard(std::move(text), "text/plain;charset=utf-8"); }
+                  );
+                if (!m_propertiesWindow->openVolume(place, m_window.surface()))
+                  setStatus("Could not open Properties window");
+              },
+          .requestQuit = [this] { requestQuit(m_window.surface()); },
+          .openPreferences = [this] { openPreferences(); },
+      },
+      .navigation = {
+          .alwaysShowTabBar = [this] { return m_alwaysShowTabBar; },
+          .openTabsInBackground = [this] { return m_openTabsInBackground; },
+          .openNewTab = [this] { (void)openNewTab(); },
+          .closeTab = [this](filemanager::TabId tabId) { (void)closeTab(tabId); },
+          .contextMenuTabId = [this] { return m_tabBar.contextMenuTabId(); },
+          .openFolderInNewTab =
+              [this](const std::filesystem::path& path, bool activate) { (void)openFolderInNewTab(path, activate); },
+          .goToLinkTarget = [this](const std::filesystem::path& link) { goToLinkTarget(link); },
+          .navigate = [this](const std::filesystem::path& path) { m_navigation.navigate(path); },
+          .navigateTrash = [this] { m_navigation.navigateTrash(); },
+          .enumerate = [this](const std::filesystem::path& path) { enumerate(path); },
+          .setAlwaysShowTabBar = [this](bool show) { setAlwaysShowTabBar(show); },
+          .setOpenTabsInBackground = [this](bool bg) { setOpenTabsInBackground(bg); },
+          .handleLocationInputAction = [this](int id) { m_navigation.handleLocationInputAction(id); },
+          .refreshNetwork =
+              [this] {
+                if (m_networkDiscovery.refresh())
+                  updateStatusBar();
+              },
+          .pinPlace = [this](const std::filesystem::path& path) { pinPlace(path); },
+          .enterAdministratorMode = [this](
+                                        filemanager::TabId tabId, std::optional<std::filesystem::path> target
+                                    ) { (void)m_adminMode.enterAdministratorMode(tabId, std::move(target)); },
+          .recordAdminTabUserActivity = [this](filemanager::BrowserTab& tab) { m_adminMode.recordUserActivity(tab); },
+      },
+      .files = {
+          .canChangeSelection = [this] { return canChangeSelection(); },
+          .symlinkSelection = [this] { return symlinkSelection(); },
+          .checksumMenuEntry = [this] { return checksumMenuEntry(); },
+          .showChecksumDialog = [this] { showChecksumDialog(); },
+          .activateSelected = [this] { activateSelected(); },
+          .activatePath = [this](const std::filesystem::path& path) { activatePath(path); },
+          .togglePatternSelection = [this] { togglePatternSelection(); },
+          .duplicateSelection = [this] { duplicateSelection(); },
+          .createSelectionSymlink = [this] { createSelectionSymlink(); },
+          .showSymlinkDialog = [this] { showSymlinkDialog(); },
+          .restoreWastebinSelection = [this](bool chooseDest) { restoreWastebinSelection(chooseDest); },
+          .confirmEmptyWastebin = [this] { confirmEmptyWastebin(); },
+          .copyToDesktopClipboard = [this](bool cut) { copyToDesktopClipboard(cut); },
+          .beginRename = [this] { m_inlineEdit.beginRename(); },
+          .trashSelection = [this] { confirmTrashSelection(); },
+          .confirmPermanentDelete = [this] { confirmPermanentDelete(); },
+          .createNewItem = [this](int id) { m_inlineEdit.createNewItem(id); },
+      },
+      .view = {
+          .openQuickLook = [this] { (void)m_preview.openQuickLook(); },
+          .setPreviewMode = [this](filemanager::PreviewMode mode) { m_preview.setPreviewMode(mode); },
+          .setThumbnailPolicy = [this](filemanager::ThumbnailPolicy policy) { setThumbnailPolicy(policy); },
+          .inspectThumbnailCache = [this](bool clear) { inspectThumbnailCache(clear); },
+          .setViewMode = [this](filemanager::BrowseViewMode mode) { m_viewPreferences.setViewMode(mode); },
+          .adjustViewScale = [this](float scale) { m_viewPreferences.adjustViewScale(scale); },
+          .setSortField = [this](FileDialogSortField field) { m_viewPreferences.setSortField(field); },
+          .toggleSortOrder = [this] { m_viewPreferences.toggleSortOrder(); },
+          .persistFileViewState = [this] { m_viewPreferences.persistFileViewState(); },
+          .saveFolderView = [this](bool reset) { m_viewPreferences.saveCurrentFolderView(reset); },
+          .syncSortOrHiddenEntries =
+              [this] {
+                if (auto* grid = m_workspace.activeGrid()) {
+                  grid->notifyDataChanged();
+                  restoreSelection();
+                }
+              },
+      },
+      .archive = {
+          .activateArchiveAction = [this](int id) { return m_archive.activateArchiveAction(id); },
+          .browseArchive =
+              [this](const auto& path) {
+                const auto& tab = activeTab();
+                const auto& entries = tab.session.entries();
+                const auto entry = std::ranges::find(entries, path, &FileEntry::absPath);
+                if (entry != entries.end() && filemanager::canBrowseArchive(tab, *entry))
+                  m_navigation.navigateLocation({path, std::string{}});
+              },
+          .openArchiveMember = [this](
+                                   const std::filesystem::path& member, bool withApp
+                               ) { m_archive.openArchiveMember(member, withApp); },
+      },
+      .search = {
+          .activateSearchScopeEntry =
+              [this](const ContextMenuControlEntry& entry) { return m_searchBarController.activateScopeEntry(entry); },
+          .activateSearchFilterEntry =
+              [this](const ContextMenuControlEntry& entry) { return m_searchBarController.activateFilterEntry(entry); },
+          .activateSearchHistoryEntry = [this](
+                                            const ContextMenuControlEntry& entry
+                                        ) { return m_searchBarController.activateHistoryEntry(entry); },
+          .selectSearchMode = [this](filemanager::SearchMode mode) { m_search.selectSearchMode(mode); },
+          .toggleSearchHidden = [this] { m_search.toggleSearchOption(&filemanager::SearchOptions::showHidden); },
+      },
+
+  };
+}
+
 FileManager::FileManager(std::string initialPath)
     : FileManager(
           StartupOptions{
@@ -536,321 +626,21 @@ FileManager::FileManager(std::string initialPath)
       ) {}
 
 FileManager::FileManager(StartupOptions options)
-    : m_startupOptions(std::move(options)), m_operations([this](const FileOperationManager::Operation& operation) {
-        if (operation.adminOrigin) {
-          const auto& origin = *operation.adminOrigin;
-          auto* tab = m_tabs.findTab(origin.tabId);
-          const bool sameSession = m_windowOpen
-              && tab
-              && tab->hasActiveAdminSession()
-              && tab->adminSession.sessionGeneration() == origin.sessionGeneration;
-          const bool sameContext = sameSession
-              && tab->session.navigationGeneration() == origin.navigation
-              && tab->session.path() == origin.directory;
-          if (sameContext && tab->active)
-            setStatus(operation.status);
-          else if (sameSession && operation.finished)
-            tab->lastStatusMessage = operation.status;
-
-          if (operation.finished) {
-            using Kind = FileOperationManager::Kind;
-            m_inlineEdit.operationFinished(operation, sameContext);
-            if (sameContext && operation.succeeded) {
-              if (operation.kind == Kind::Rename) {
-                tab->renameSelectedPath(operation.source, operation.destination);
-              } else if (operation.kind == Kind::CreateFolder || operation.kind == Kind::CreateFile) {
-                tab->selectSingle(operation.destination);
-                if (tab->active)
-                  m_inlineEdit.scheduleRename(operation.destination);
-              }
-            }
-            m_transfers.onOperationFinished(operation);
-            m_clipboard.onOperationFinished(operation);
-            if (operation.mutated || operation.outcomeUncertain) {
-              for (const auto& other : m_tabs.tabs()) {
-                if (!m_windowOpen || other->session.browsingTrash() || (other.get() == tab && !sameSession))
-                  continue;
-                const auto& directory = other->session.path();
-                if (directory != origin.directory
-                    && (operation.source.empty() || directory != std::filesystem::path(operation.source).parent_path())
-                    && std::ranges::none_of(operation.movedSources, [&](const auto& source) {
-                         return directory == std::filesystem::path(source).parent_path();
-                       }))
-                  continue;
-                if (sameContext && other.get() == tab)
-                  tab->operationResultAfterRefresh = operation.status;
-                if (other->active) {
-                  other->session.setNextEnumerateUserInitiated(false);
-                  other->session.refreshPreservingSelection();
-                } else {
-                  other->needsRefresh = true;
-                }
-              }
-              m_places.refreshCapacities();
-            }
-            if (!m_operations.active() && ((!m_windowOpen && m_clipboard.pendingClipboardReads() == 0) || m_quitting))
-              m_running = false;
-          }
-          syncProgressWindow();
-          return;
-        }
-        if (operation.finished) {
-          setStatus(operation.status);
-          if (operation.succeeded && operation.kind == FileOperationManager::Kind::Rename) {
-            for (const auto& tabPtr : m_tabs.tabs())
-              tabPtr->renameSelectedPath(operation.source, operation.destination);
-          }
-          m_inlineEdit.operationFinished(operation);
-          m_transfers.onOperationFinished(operation);
-          const bool pastedEntries = m_clipboard.onOperationFinished(operation);
-          const bool wastebinOperation = operation.kind == FileOperationManager::Kind::Restore
-              || operation.kind == FileOperationManager::Kind::EmptyWastebin;
-          const bool anyTrashChange = wastebinOperation
-              || operation.kind == FileOperationManager::Kind::Trash
-              || operation.kind == FileOperationManager::Kind::TrashToHome;
-          if (!operation.succeeded && !operation.cancelled && operation.trashFallback.has_value() && m_windowOpen) {
-            m_trashFallbackDialog.show(
-                *operation.trashFallback,
-                [this](std::vector<std::string> sources) {
-                  if (!sources.empty() && m_windowOpen)
-                    m_operations.trashToHomeWastebin(std::move(sources));
-                },
-                [this](std::vector<std::string> sources) {
-                  if (sources.empty() || !m_windowOpen)
-                    return;
-                  const auto prompt = filemanager::permanentDeletePrompt(sources, sources.size());
-                  showDialog(
-                      "Permanently delete?", prompt,
-                      {{"Cancel", 0, filemanager::DialogChoiceStyle::Cancel},
-                       {"Delete", 1, filemanager::DialogChoiceStyle::Destructive}},
-                      [this, sources = std::move(sources)](int response) mutable {
-                        if (response == 1 && m_windowOpen)
-                          m_operations.removePermanently(std::move(sources));
-                      },
-                      nullptr, filemanager::DialogStyle::Warning
-                  );
-                }
-            );
-          }
-          // A drop target can request an archive export while the pointer is
-          // still held. Refreshing the view here would cancel the source drag.
-          const bool dirtyChange = !operation.temporaryArchiveExport
-              && (operation.succeeded || operation.mutated || wastebinOperation || pastedEntries);
-          if (dirtyChange && m_windowOpen) {
-            if (wastebinOperation || operation.undoUnavailable || !operation.succeeded)
-              activeTab().operationResultAfterRefresh = operation.status;
-            enumerate(activeSession().path());
-          }
-          if (dirtyChange) {
-            const auto activeId = m_tabs.activeTabId();
-            const bool historyReplay = operation.kind == FileOperationManager::Kind::Undo
-                || operation.kind == FileOperationManager::Kind::Redo;
-            const auto matchesDir = [this](const std::filesystem::path& tabPath, const std::filesystem::path& dir) {
-              if (dir.empty())
-                return false;
-              if (filemanager::normalizeTabPath(tabPath) == filemanager::normalizeTabPath(dir))
-                return true;
-              const auto same = m_pathCache.sameDirectoryPathCached(tabPath, dir);
-              return same.value_or(true);
-            };
-            const auto srcParent = operation.source.empty() ? std::filesystem::path{}
-                                                            : std::filesystem::path(operation.source).parent_path();
-            const std::filesystem::path dstPath(operation.destination);
-            const auto dstParent = dstPath.empty() ? std::filesystem::path{} : dstPath.parent_path();
-            for (const auto& tabPtr : m_tabs.tabs()) {
-              if (tabPtr->id == activeId)
-                continue;
-              if (tabPtr->session.browsingTrash()) {
-                if (anyTrashChange || historyReplay)
-                  tabPtr->needsRefresh = true;
-                continue;
-              }
-              if (tabPtr->session.search().active()
-                  || historyReplay
-                  || matchesDir(tabPtr->session.path(), srcParent)
-                  || matchesDir(tabPtr->session.path(), dstPath)
-                  || matchesDir(tabPtr->session.path(), dstParent)) {
-                tabPtr->needsRefresh = true;
-                continue;
-              }
-              for (const auto& completed : operation.completedEntries) {
-                if (matchesDir(tabPtr->session.path(), std::filesystem::path(completed.path).parent_path())) {
-                  tabPtr->needsRefresh = true;
-                  break;
-                }
-              }
-            }
-          }
-          if (operation.succeeded || operation.mutated)
-            m_places.refreshCapacities();
-          if (!m_operations.active() && !m_windowOpen && m_clipboard.pendingClipboardReads() == 0)
-            m_running = false;
-          if (!m_operations.active() && m_quitting)
-            m_running = false;
-        } else {
-          using Kind = FileOperationManager::Kind;
-          const bool transferProgressKind = operation.kind == Kind::Copy
-              || operation.kind == Kind::Duplicate
-              || operation.kind == Kind::Move
-              || operation.kind == Kind::Compress
-              || operation.kind == Kind::Extract
-              || operation.kind == Kind::TrashToHome;
-          if (transferProgressKind) {
-            updateStatusBar();
-          } else {
-            setStatus(operation.status);
-          }
-        }
-        syncProgressWindow();
-      }),
-      m_tabs(
-          initialWindowLocation(),
-          filemanager::ViewPreferencesController::directoryViewForPath(
-              m_settings, m_runtimeState, initialWindowLocation()
-          ),
-          makeTabManagerCallbacks()
-      ),
+    : m_operations([this](const auto& operation) { onOperationChanged(operation); }), m_tabs([this, &options] {
+        const auto path =
+            filemanager::SessionController::initialWindowLocation(options.explicitPath, m_settings, m_runtimeState);
+        return filemanager::TabManager(
+            path, filemanager::ViewPreferencesController::directoryViewForPath(m_settings, m_runtimeState, path),
+            makeTabManagerCallbacks()
+        );
+      }()),
       m_workspace(
           m_tabs, m_settings, m_wayland, m_dispatcher, m_menuAnimations, m_pickerThumbnails, makeWorkspaceCallbacks()
       ),
       m_menus(
           m_wayland, m_renderContext, m_menuAnimations, m_dispatcher, m_settings, m_operations, m_tabs, m_places,
-          m_checksumDialog, m_helpDialog, m_protectedFiles, m_launcher, m_clipboard, m_transfer,
-          {
-              .mainSurface = [this] { return m_window.surface(); },
-              .lastInputSerial = [this] { return m_lastInputSerial; },
-              .setLastInputSerial = [this](std::uint32_t serial) { m_lastInputSerial = serial; },
-              .isModalOpen = [this] { return m_modalDialog.isOpen(); },
-              .isRenaming = [this] { return m_inlineEdit.renaming(); },
-              .alwaysShowTabBar = [this] { return m_alwaysShowTabBar; },
-              .openTabsInBackground = [this] { return m_openTabsInBackground; },
-              .canChangeSelection = [this] { return canChangeSelection(); },
-              .selectedPath = [this] { return activeTab().selectedPath(); },
-              .selectedPaths = [this] -> const std::unordered_set<std::string>& { return activeTab().selectedPaths(); },
-              .selectedPathsOrdered = [this] { return selectedPaths(); },
-              .symlinkSelection = [this] { return symlinkSelection(); },
-              .checksumMenuEntry = [this] { return checksumMenuEntry(); },
-              .onSelectSingleForContextMenu =
-                  [this](std::size_t index) { m_selection.selectSingleForContextMenu(index); },
-              .onClearSelectionForEmptyMenu = [this] { m_selection.clearSelectionForEmptyMenu(); },
-              .onStatus = [this](std::string text) { setStatus(std::move(text)); },
-              .onRequestLayout =
-                  [this] {
-                    if (m_window.surface())
-                      m_window.surface()->requestLayout();
-                  },
-              .activateArchiveAction = [this](int id) { return m_archive.activateArchiveAction(id); },
-              .activateSearchScopeEntry = [this](
-                                              const ContextMenuControlEntry& entry
-                                          ) { return m_searchBarController.activateScopeEntry(entry); },
-              .activateSearchFilterEntry = [this](
-                                               const ContextMenuControlEntry& entry
-                                           ) { return m_searchBarController.activateFilterEntry(entry); },
-              .activateSearchHistoryEntry = [this](
-                                                const ContextMenuControlEntry& entry
-                                            ) { return m_searchBarController.activateHistoryEntry(entry); },
-              .selectSearchMode = [this](filemanager::SearchMode mode) { m_search.selectSearchMode(mode); },
-              .enterAdministratorMode = [this](
-                                            filemanager::TabId tabId, std::optional<std::filesystem::path> target
-                                        ) { (void)m_adminMode.enterAdministratorMode(tabId, std::move(target)); },
-              .showChecksumDialog = [this] { showChecksumDialog(); },
-              .launchNewWindow = [this](const std::filesystem::path& path) { launchNewWindow(path); },
-              .activateSelected = [this] { activateSelected(); },
-              .activatePath = [this](const std::filesystem::path& path) { activatePath(path); },
-              .browseArchive =
-                  [this](const auto& path) {
-                    const auto& tab = activeTab();
-                    const auto& entries = tab.session.entries();
-                    const auto entry = std::ranges::find(entries, path, &FileEntry::absPath);
-                    if (entry != entries.end() && filemanager::canBrowseArchive(tab, *entry))
-                      m_navigation.navigateLocation({path, std::string{}});
-                  },
-              .openArchiveMember = [this](
-                                       const std::filesystem::path& member, bool withApp
-                                   ) { m_archive.openArchiveMember(member, withApp); },
-              .pinPlace = [this](const std::filesystem::path& path) { pinPlace(path); },
-              .openProperties = [this](const std::filesystem::path& path) { openProperties(path); },
-              .openVolumeProperties =
-                  [this](const filemanager::Place& place) {
-                    if (!m_propertiesWindow)
-                      m_propertiesWindow = std::make_unique<PropertiesWindow>(
-                          m_wayland, m_renderContext, m_settings, m_runtimeState, m_operations, m_pickerThumbnails,
-                          [this](std::string text) {
-                            writeDesktopClipboard(std::move(text), "text/plain;charset=utf-8");
-                          }
-                      );
-                    if (!m_propertiesWindow->openVolume(place, m_window.surface()))
-                      setStatus("Could not open Properties window");
-                  },
-              .requestQuit = [this] { requestQuit(m_window.surface()); },
-              .openNewTab = [this] { (void)openNewTab(); },
-              .reopenClosedTab = [this] { (void)reopenClosedTab(); },
-              .closeTab = [this](filemanager::TabId tabId) { (void)closeTab(tabId); },
-              .duplicateTab = [this](filemanager::TabId tabId) { (void)duplicateTab(tabId); },
-              .closeOtherTabs = [this](filemanager::TabId tabId) { (void)closeOtherTabs(tabId); },
-              .closeTabsToRight = [this](filemanager::TabId tabId) { (void)closeTabsToRight(tabId); },
-              .contextMenuTabId = [this] { return m_tabBar.contextMenuTabId(); },
-              .openFolderInNewTab = [this](
-                                        const std::filesystem::path& path, bool activate
-                                    ) { (void)openFolderInNewTab(path, activate); },
-              .openQuickLook = [this] { (void)m_preview.openQuickLook(); },
-              .openPreferences = [this] { openPreferences(); },
-              .setPreviewMode = [this](filemanager::PreviewMode mode) { m_preview.setPreviewMode(mode); },
-              .setThumbnailPolicy = [this](filemanager::ThumbnailPolicy policy) { setThumbnailPolicy(policy); },
-              .inspectThumbnailCache = [this](bool clear) { inspectThumbnailCache(clear); },
-              .goToLinkTarget = [this](const std::filesystem::path& link) { goToLinkTarget(link); },
-              .navigate = [this](const std::filesystem::path& path) { m_navigation.navigate(path); },
-              .navigateTrash = [this] { m_navigation.navigateTrash(); },
-              .enumerate = [this](const std::filesystem::path& path) { enumerate(path); },
-              .setAlwaysShowTabBar = [this](bool show) { setAlwaysShowTabBar(show); },
-              .setOpenTabsInBackground = [this](bool bg) { setOpenTabsInBackground(bg); },
-              .handleLocationInputAction = [this](int id) { m_navigation.handleLocationInputAction(id); },
-              .recordAdminTabUserActivity =
-                  [this](filemanager::BrowserTab& tab) { m_adminMode.recordUserActivity(tab); },
-              .changeSelection = [this](SelectionChange change) { changeSelection(change); },
-              .togglePatternSelection = [this] { togglePatternSelection(); },
-              .duplicateSelection = [this] { duplicateSelection(); },
-              .createSelectionSymlink = [this] { createSelectionSymlink(); },
-              .showSymlinkDialog = [this] { showSymlinkDialog(); },
-              .restoreWastebinSelection = [this](bool chooseDest) { restoreWastebinSelection(chooseDest); },
-              .confirmEmptyWastebin = [this] { confirmEmptyWastebin(); },
-              .copyToDesktopClipboard = [this](bool cut) { copyToDesktopClipboard(cut); },
-              .beginRename = [this] { m_inlineEdit.beginRename(); },
-              .trashSelection = [this] { confirmTrashSelection(); },
-              .confirmPermanentDelete = [this] { confirmPermanentDelete(); },
-              .createNewItem = [this](int id) { m_inlineEdit.createNewItem(id); },
-              .setViewMode = [this](filemanager::BrowseViewMode mode) { m_viewPreferences.setViewMode(mode); },
-              .adjustViewScale = [this](float scale) { m_viewPreferences.adjustViewScale(scale); },
-              .setSortField = [this](FileDialogSortField field) { m_viewPreferences.setSortField(field); },
-              .toggleSortOrder = [this] { m_viewPreferences.toggleSortOrder(); },
-              .toggleSearchHidden = [this] { m_search.toggleSearchOption(&filemanager::SearchOptions::showHidden); },
-              .persistFileViewState = [this] { m_viewPreferences.persistFileViewState(); },
-              .saveFolderView = [this](bool reset) { m_viewPreferences.saveCurrentFolderView(reset); },
-              .syncSortOrHiddenEntries =
-                  [this] {
-                    if (auto* grid = m_workspace.activeGrid()) {
-                      grid->notifyDataChanged();
-                      restoreSelection();
-                    }
-                  },
-              .activeListHeader = [this] -> filemanager::FileListHeaderController& {
-                return m_workspace.activeListHeader();
-              },
-              .splitPane = [this](filemanager::SplitDirection dir) { m_workspace.splitActivePane(dir); },
-              .openLocationInSplit = [this](
-                                         const filemanager::BrowserLocation& location, filemanager::SplitDirection dir
-                                     ) { m_workspace.openLocationInSplit(location, dir); },
-              .moveTabToSplit = [this](
-                                    filemanager::TabId sourceTabId, filemanager::SplitDirection dir
-                                ) { m_workspace.moveTabToActiveSplit(sourceTabId, dir); },
-              .closeSplitPane = [this] { m_workspace.closeSplitPane(activeTab().id); },
-              .focusNextPane = [this] { m_workspace.focusNextSplitPane(); },
-              .refreshNetwork =
-                  [this] {
-                    if (m_networkDiscovery.refresh())
-                      updateStatusBar();
-                  },
-          }
+          m_workspace, m_selection, m_lastInputSerial, m_helpDialog, m_protectedFiles, m_launcher, m_clipboard,
+          m_transfer, makeMenuCallbacks()
       ),
       m_navigation(
           m_tabs, m_workspace, m_settings, m_menus, m_wayland, m_dispatcher, m_transfer, m_lastInputSerial, m_alive,
@@ -945,17 +735,29 @@ FileManager::FileManager(StartupOptions options)
               .paneAt = [this](float x, float y) { return m_workspace.paneAt(x, y); },
               .gridForPane = [this](filemanager::TabId paneId) { return m_workspace.gridForPane(paneId); },
           }
-      ) {
-  if (const auto stateDir = m_runtimeState.stateDir(); !stateDir.empty()) {
-    m_recentActivity.setStoragePath(stateDir / "history/recent_activity.json");
-    m_recentActivity.setLockPath(stateDir / "locks/recent_activity.json.lock");
-    m_searchHistory.setStoragePath(stateDir / "history/search-history.json");
-    m_searchHistory.setLockPath(stateDir / "locks/search-history.json.lock");
-  }
-  m_recentActivity.setRetention(m_settings.recentRetention());
-  (void)m_recentActivity.load();
-  m_searchHistory.setRetention(m_settings.searchHistoryRetention());
-  (void)m_searchHistory.load();
+      ),
+      m_session({
+          .settings = m_settings,
+          .runtimeState = m_runtimeState,
+          .recentActivity = m_recentActivity,
+          .tabs = m_tabs,
+          .workspace = m_workspace,
+          .viewPreferences = m_viewPreferences,
+          .navigation = m_navigation,
+          .window = m_window,
+          .wayland = m_wayland,
+          .modalDialog = m_modalDialog,
+          .operations = m_operations,
+          .windowOpen = m_windowOpen,
+          .quitting = m_quitting,
+          .alive = m_alive,
+          .explicitPath = std::move(options.explicitPath),
+          .fileManagerActivation = options.fileManagerActivation,
+          .openFolderInNewTab = [this](const auto& path, bool activate) { return openFolderInNewTab(path, activate); },
+          .closeTab = [this](filemanager::TabId tabId) { return closeTab(tabId); },
+          .syncProgressWindow = [this] { syncProgressWindow(); },
+      }) {
+  initializeHistory();
   m_menus.loadInitialPreference();
   m_alwaysShowTabBar = m_settings.alwaysShowTabBar();
   m_openTabsInBackground = m_settings.openTabsInBackground();
@@ -973,6 +775,187 @@ FileManager::FileManager(StartupOptions options)
   m_network.initialize();
   m_operations.setWastebinLockPath(m_runtimeState.wastebinLockPath());
   installInputHooks();
+}
+
+void FileManager::initializeHistory() {
+  if (const auto stateDir = m_runtimeState.stateDir(); !stateDir.empty()) {
+    m_recentActivity.setStoragePath(stateDir / "history/recent_activity.json");
+    m_recentActivity.setLockPath(stateDir / "locks/recent_activity.json.lock");
+    m_searchHistory.setStoragePath(stateDir / "history/search-history.json");
+    m_searchHistory.setLockPath(stateDir / "locks/search-history.json.lock");
+  }
+  m_recentActivity.setRetention(m_settings.recentRetention());
+  (void)m_recentActivity.load();
+  m_searchHistory.setRetention(m_settings.searchHistoryRetention());
+  (void)m_searchHistory.load();
+}
+
+void FileManager::onOperationChanged(const FileOperationManager::Operation& operation) {
+  if (operation.adminOrigin) {
+    const auto& origin = *operation.adminOrigin;
+    auto* tab = m_tabs.findTab(origin.tabId);
+    const bool sameSession = m_windowOpen
+        && tab
+        && tab->hasActiveAdminSession()
+        && tab->adminSession.sessionGeneration() == origin.sessionGeneration;
+    const bool sameContext = sameSession
+        && tab->session.navigationGeneration() == origin.navigation
+        && tab->session.path() == origin.directory;
+    if (sameContext && tab->active)
+      setStatus(operation.status);
+    else if (sameSession && operation.finished)
+      tab->lastStatusMessage = operation.status;
+
+    if (operation.finished) {
+      using Kind = FileOperationManager::Kind;
+      m_inlineEdit.operationFinished(operation, sameContext);
+      if (sameContext && operation.succeeded) {
+        if (operation.kind == Kind::Rename) {
+          tab->renameSelectedPath(operation.source, operation.destination);
+        } else if (operation.kind == Kind::CreateFolder || operation.kind == Kind::CreateFile) {
+          tab->selectSingle(operation.destination);
+          if (tab->active)
+            m_inlineEdit.scheduleRename(operation.destination);
+        }
+      }
+      m_transfers.onOperationFinished(operation);
+      m_clipboard.onOperationFinished(operation);
+      if (operation.mutated || operation.outcomeUncertain) {
+        for (const auto& other : m_tabs.tabs()) {
+          if (!m_windowOpen || other->session.browsingTrash() || (other.get() == tab && !sameSession))
+            continue;
+          const auto& directory = other->session.path();
+          if (directory != origin.directory
+              && (operation.source.empty() || directory != std::filesystem::path(operation.source).parent_path())
+              && std::ranges::none_of(operation.movedSources, [&](const auto& source) {
+                   return directory == std::filesystem::path(source).parent_path();
+                 }))
+            continue;
+          if (sameContext && other.get() == tab)
+            tab->operationResultAfterRefresh = operation.status;
+          if (other->active) {
+            other->session.setNextEnumerateUserInitiated(false);
+            other->session.refreshPreservingSelection();
+          } else {
+            other->needsRefresh = true;
+          }
+        }
+        m_places.refreshCapacities();
+      }
+      if (!m_operations.active() && ((!m_windowOpen && m_clipboard.pendingClipboardReads() == 0) || m_quitting))
+        m_running = false;
+    }
+    syncProgressWindow();
+    return;
+  }
+  if (operation.finished) {
+    setStatus(operation.status);
+    if (operation.succeeded && operation.kind == FileOperationManager::Kind::Rename) {
+      for (const auto& tabPtr : m_tabs.tabs())
+        tabPtr->renameSelectedPath(operation.source, operation.destination);
+    }
+    m_inlineEdit.operationFinished(operation);
+    m_transfers.onOperationFinished(operation);
+    const bool pastedEntries = m_clipboard.onOperationFinished(operation);
+    const bool wastebinOperation = operation.kind == FileOperationManager::Kind::Restore
+        || operation.kind == FileOperationManager::Kind::EmptyWastebin;
+    const bool anyTrashChange = wastebinOperation
+        || operation.kind == FileOperationManager::Kind::Trash
+        || operation.kind == FileOperationManager::Kind::TrashToHome;
+    if (!operation.succeeded && !operation.cancelled && operation.trashFallback.has_value() && m_windowOpen) {
+      m_trashFallbackDialog.show(
+          *operation.trashFallback,
+          [this](std::vector<std::string> sources) {
+            if (!sources.empty() && m_windowOpen)
+              m_operations.trashToHomeWastebin(std::move(sources));
+          },
+          [this](std::vector<std::string> sources) {
+            if (sources.empty() || !m_windowOpen)
+              return;
+            const auto prompt = filemanager::permanentDeletePrompt(sources, sources.size());
+            showDialog(
+                "Permanently delete?", prompt,
+                {{"Cancel", 0, filemanager::DialogChoiceStyle::Cancel},
+                 {"Delete", 1, filemanager::DialogChoiceStyle::Destructive}},
+                [this, sources = std::move(sources)](int response) mutable {
+                  if (response == 1 && m_windowOpen)
+                    m_operations.removePermanently(std::move(sources));
+                },
+                nullptr, filemanager::DialogStyle::Warning
+            );
+          }
+      );
+    }
+    // A drop target can request an archive export while the pointer is
+    // still held. Refreshing the view here would cancel the source drag.
+    const bool dirtyChange = !operation.temporaryArchiveExport
+        && (operation.succeeded || operation.mutated || wastebinOperation || pastedEntries);
+    if (dirtyChange && m_windowOpen) {
+      if (wastebinOperation || operation.undoUnavailable || !operation.succeeded)
+        activeTab().operationResultAfterRefresh = operation.status;
+      enumerate(activeSession().path());
+    }
+    if (dirtyChange) {
+      const auto activeId = m_tabs.activeTabId();
+      const bool historyReplay =
+          operation.kind == FileOperationManager::Kind::Undo || operation.kind == FileOperationManager::Kind::Redo;
+      const auto matchesDir = [this](const std::filesystem::path& tabPath, const std::filesystem::path& dir) {
+        if (dir.empty())
+          return false;
+        if (filemanager::normalizeTabPath(tabPath) == filemanager::normalizeTabPath(dir))
+          return true;
+        const auto same = m_pathCache.sameDirectoryPathCached(tabPath, dir);
+        return same.value_or(true);
+      };
+      const auto srcParent =
+          operation.source.empty() ? std::filesystem::path{} : std::filesystem::path(operation.source).parent_path();
+      const std::filesystem::path dstPath(operation.destination);
+      const auto dstParent = dstPath.empty() ? std::filesystem::path{} : dstPath.parent_path();
+      for (const auto& tabPtr : m_tabs.tabs()) {
+        if (tabPtr->id == activeId)
+          continue;
+        if (tabPtr->session.browsingTrash()) {
+          if (anyTrashChange || historyReplay)
+            tabPtr->needsRefresh = true;
+          continue;
+        }
+        if (tabPtr->session.search().active()
+            || historyReplay
+            || matchesDir(tabPtr->session.path(), srcParent)
+            || matchesDir(tabPtr->session.path(), dstPath)
+            || matchesDir(tabPtr->session.path(), dstParent)) {
+          tabPtr->needsRefresh = true;
+          continue;
+        }
+        for (const auto& completed : operation.completedEntries) {
+          if (matchesDir(tabPtr->session.path(), std::filesystem::path(completed.path).parent_path())) {
+            tabPtr->needsRefresh = true;
+            break;
+          }
+        }
+      }
+    }
+    if (operation.succeeded || operation.mutated)
+      m_places.refreshCapacities();
+    if (!m_operations.active() && !m_windowOpen && m_clipboard.pendingClipboardReads() == 0)
+      m_running = false;
+    if (!m_operations.active() && m_quitting)
+      m_running = false;
+  } else {
+    using Kind = FileOperationManager::Kind;
+    const bool transferProgressKind = operation.kind == Kind::Copy
+        || operation.kind == Kind::Duplicate
+        || operation.kind == Kind::Move
+        || operation.kind == Kind::Compress
+        || operation.kind == Kind::Extract
+        || operation.kind == Kind::TrashToHome;
+    if (transferProgressKind) {
+      updateStatusBar();
+    } else {
+      setStatus(operation.status);
+    }
+  }
+  syncProgressWindow();
 }
 
 bool FileManager::canChangeSelection() const {
@@ -1176,9 +1159,16 @@ void FileManager::uninstallInputHooks() {
 }
 
 FileManager::~FileManager() {
+  stopBackgroundWork();
+  closeTransientUi();
+  releaseWindowResources();
+}
+
+void FileManager::stopBackgroundWork() {
   m_workspace.resetFolderColumns();
   m_columnMetadata.reset();
   *m_alive = false;
+  m_session.stop();
   m_archive.shutdown();
   m_compression.shutdown();
   m_navigation.cancelListing();
@@ -1187,6 +1177,9 @@ FileManager::~FileManager() {
   m_shareOpener.shutdown();
   uninstallInputHooks();
   m_operations.shutdown();
+}
+
+void FileManager::closeTransientUi() {
   m_checksumDialog.dismiss();
   m_helpDialog.dismiss();
   if (m_patternDropdown)
@@ -1205,6 +1198,9 @@ FileManager::~FileManager() {
     FileDialog::setPresenter(nullptr);
     m_destinationPicker.reset();
   }
+}
+
+void FileManager::releaseWindowResources() {
   m_places.shutdown();
   m_protectedFiles.shutdown();
   m_pathCache.cancel();
@@ -1323,13 +1319,11 @@ int FileManager::run() {
     }
   });
   m_window.initialize(
-      [this] { return handleWindowCloseRequest(); },
+      [this] { return m_session.handleWindowCloseRequest(); },
       [this] {
         m_networkDiscovery.cancel();
-        saveWindowSessionState();
-        m_instanceRetryTimer.stop();
-        m_instanceCoordinator.stop();
-        m_fileManagerBus.stop();
+        m_session.saveWindowSessionState();
+        m_session.stop();
         m_customSearches.forceCloseImmediate();
         if (m_modalDialog.isOpen())
           m_modalDialog.forceCloseImmediate();
@@ -1445,7 +1439,7 @@ int FileManager::run() {
   m_menus.initializePopups(m_configService, m_pickerHosts);
 
   m_input.bindWindowEvents();
-  restoreWindowTabs();
+  m_session.restoreWindowTabs();
   m_navigation.navigate(activeSession().path(), false);
   if (!m_recentActivity.storagePath().empty()) {
     (void)m_settingsFileWatcher.watch(
@@ -1457,15 +1451,7 @@ int FileManager::run() {
         FileWatcher::WatchTrigger::WriteCompleted
     );
   }
-  startInstanceCoordinator();
-  startFileManagerBus();
-  if (!m_instanceCoordinator.listening() && !filemanager::InstanceCoordinator::defaultSocketPath().empty()) {
-    m_instanceRetryTimer.startRepeating(std::chrono::seconds(1), [this] {
-      startInstanceCoordinator();
-      if (m_instanceCoordinator.listening())
-        m_instanceRetryTimer.stop();
-    });
-  }
+  m_session.start();
   m_settings.setProblemCallback(filemanager::notifyInvalidConfiguration);
   m_settings.setManualReloadCallback(filemanager::notifyConfigurationReloaded);
   TimerPollSource timers;
@@ -1473,15 +1459,17 @@ int FileManager::run() {
   MainLoop loop(
       m_wayland,
       [this, &timers, &keyRepeat] {
-        return std::vector<PollSource*>{&m_gioPollSource,
-                                        &m_configPollSource,
-                                        &m_settings,
-                                        &m_pickerThumbnails,
-                                        &timers,
-                                        &keyRepeat,
-                                        &m_transfer,
-                                        &m_instanceCoordinator,
-                                        &m_settingsFileWatchSource};
+        return std::vector<PollSource*>{
+            &m_gioPollSource,
+            &m_configPollSource,
+            &m_settings,
+            &m_pickerThumbnails,
+            &timers,
+            &keyRepeat,
+            &m_transfer,
+            &m_session.instanceCoordinator(),
+            &m_settingsFileWatchSource
+        };
       },
       [this] { return !m_running && !m_transfer.ownsSelection() && !m_transfer.busy(); },
       [this] {
@@ -2135,7 +2123,7 @@ void FileManager::activatePath(const std::filesystem::path& path) {
       && !session.browsingTrash()
       && !tab.hasActiveAdminSession()
       && !tab.administratorBrowsing)
-    onSuccess = [this, path] { recordFileOpen(path); };
+    onSuccess = [this, path] { m_session.recordFileOpen(path); };
   m_launcher.launchFileUri(tab.id, file, {}, std::move(onSuccess));
 }
 
@@ -2371,7 +2359,7 @@ void FileManager::requestQuit(ToplevelSurface* parent) {
   if (!m_operations.active()) {
     m_quitting = true;
     if (m_window.surface() && m_windowOpen)
-      performWindowClose();
+      m_session.performWindowClose();
     if (m_clipboard.pendingClipboardReads() == 0)
       m_running = false;
     return;
@@ -2393,7 +2381,7 @@ void FileManager::requestQuit(ToplevelSurface* parent) {
             m_operations.cancel(operation.id);
         m_quitting = true;
         if (m_window.surface() && m_windowOpen)
-          performWindowClose();
+          m_session.performWindowClose();
         if (!m_operations.active() && m_clipboard.pendingClipboardReads() == 0)
           m_running = false;
       },
@@ -2461,200 +2449,14 @@ void FileManager::showDialog(
 
 void FileManager::closeDialog(int response) { m_modalDialog.closeDialog(response); }
 
-bool FileManager::dispatchApplicationShortcut(
-    const filemanager::shortcuts::Definition& shortcut, const KeyboardEvent& event, bool gridFocused
-) {
-  using namespace filemanager::shortcuts;
-  using namespace filemanager::menu_id;
-  const int command = shortcut.command;
-  const bool gridAction = command == kFileOpen
-      || command == kQuickLook
-      || command == SelectSpace
-      || command == AddSelectionRange
-      || isSelectionMovement(command);
-  if (gridAction && (!gridFocused || !m_workspace.activeGrid()))
-    return false;
-  if (event.repeat && !shortcut.repeat)
-    return true;
-
-  if (shortcut.route == Route::ExternalTool || shortcut.route == Route::Custom) {
-    m_menus.activateShortcut(shortcut);
-    return true;
-  }
-
-  if (shortcut.route == Route::Places) {
-    const auto& rows = m_places.placeRows();
-    const auto* focused = m_dispatcher.focusedArea();
-    const auto found = std::ranges::find_if(rows, [focused](const auto& row) {
-      return row.first && row.first->inputArea() == focused;
-    });
-    m_menus.activatePlaceShortcut(command, found == rows.end() ? nullptr : &found->second);
-    return true;
-  }
-
-  if (isSelectionMovement(command)) {
-    constexpr std::array keys{XKB_KEY_Up,   XKB_KEY_Down, XKB_KEY_Left,    XKB_KEY_Right,
-                              XKB_KEY_Home, XKB_KEY_End,  XKB_KEY_Page_Up, XKB_KEY_Page_Down};
-    const auto mods = event.modifiers & (KeyMod::Ctrl | KeyMod::Shift);
-    const bool inherited =
-        resolve(m_settings.shortcutActions(), m_settings.shortcutOverrides(), {event.sym, event.modifiers})
-        != &shortcut;
-    (void)m_selection.navigateByKeyboard(keys[static_cast<std::size_t>(command - SelectionUp)], inherited ? mods : 0);
-    return true;
-  }
-
-  if (command >= Tab1 && command <= LastTab) {
-    if (m_inlineEdit.renaming())
-      m_inlineEdit.cancelRename();
-    const auto index = static_cast<std::size_t>(command - Tab1);
-    if (command == LastTab && !m_tabs.tabs().empty())
-      (void)activateTab(m_tabs.tabs().back()->id);
-    else if (index < m_tabs.tabs().size())
-      (void)activateTab(m_tabs.tabs()[index]->id);
-    return true;
-  }
-
-  if (command >= MenuBar && command <= HelpMenu) {
-    m_wayland.stopKeyRepeat();
-    (void)m_menus.openApplicationMenuFromKeyboard(
-        command == MenuBar ? 0 : static_cast<std::size_t>(command - FileMenu)
-    );
-    return true;
-  }
-
-  switch (command) {
-  case Location:
-    m_navigation.setLocationEditMode(true);
-    return true;
-  case ContextMenu:
-    m_input.openFocusedContextMenu();
-    return true;
-  case Parent:
-    m_navigation.navigateUp();
-    return true;
-  case Back:
-    m_navigation.navigateBack();
-    return true;
-  case Forward:
-    m_navigation.navigateForward();
-    return true;
-  case Home:
-    m_navigation.navigate(std::filesystem::path(g_get_home_dir()));
-    return true;
-  case Preview:
-    m_preview.togglePreviewPane();
-    return true;
-  case DuplicateTab:
-    (void)duplicateTab(activeTab().id);
-    return true;
-  case CloseOtherTabs:
-    (void)closeOtherTabs(activeTab().id);
-    return true;
-  case CloseTabsRight:
-    (void)closeTabsToRight(activeTab().id);
-    return true;
-  case CopyPath: {
-    const auto paths = selectedPaths();
-    if (paths.size() == 1)
-      writeDesktopClipboard(paths.front(), "text/plain;charset=utf-8");
-    else if (paths.empty())
-      writeDesktopClipboard(activeSession().path().string(), "text/plain;charset=utf-8");
-    return true;
-  }
-  case kQuickLook: {
-    const auto chord = normalize({event.sym, event.modifiers});
-    if (chord == KeyChord{XKB_KEY_space, 0} && m_selection.isTypeaheadActive(std::chrono::milliseconds(800)))
-      (void)m_selection.handleTypeahead(' ');
-    else if (!m_preview.openQuickLook() && chord == KeyChord{XKB_KEY_space, 0})
-      (void)m_selection.handleSpaceSelection(0);
-    return true;
-  }
-  case SearchScopeMenu:
-    m_searchBarController.openScopeMenu();
-    return true;
-  case SearchModeMenu:
-    m_searchBarController.openModeMenu();
-    return true;
-  case SearchHistoryMenu:
-    m_searchBarController.openHistoryMenu();
-    return true;
-  case AddSelectionRange:
-    (void)m_selection.handleSpaceSelection(KeyMod::Ctrl | KeyMod::Shift);
-    return true;
-  case SelectSpace: {
-    // The two legacy bindings have different selection semantics. Alternate
-    // chords inherit the semantics of the slot they replace.
-    const auto& keys = effective(shortcut, m_settings.shortcutOverrides());
-    const auto chord = normalize({event.sym, event.modifiers});
-    (void)m_selection.handleSpaceSelection(keys[0] == chord ? KeyMod::Ctrl : KeyMod::Shift);
-    return true;
-  }
-  case kNewTab:
-  case kReopenClosedTab:
-  case kCloseTab:
-    if (m_inlineEdit.renaming())
-      m_inlineEdit.cancelRename();
-    break;
-  case kFileNewWindow:
-    if (m_places.hasActiveDeviceOperations()) {
-      setStatus("Wait for the device operation to finish");
-      return true;
-    }
-    break;
-  case kTrash:
-    if (activeTab().administratorBrowsing) {
-      activateContextMenuEntry({.id = kDeletePermanently});
-      return true;
-    }
-    break;
-  default:
-    break;
-  }
-  // Existing commands already validate eligibility in their dispatchers.
-  // Keep their established keyboard feedback and archive behaviour.
-  switch (command) {
-  case kFileOpen:
-  case kFileProperties:
-  case kCopy:
-  case kCut:
-  case kPaste:
-  case kRename:
-  case kDeletePermanently:
-  case kTrash:
-  case kCreateFolder:
-  case kRefresh:
-  case kShowHidden:
-  case kZoomIn:
-  case kZoomOut:
-  case kResetZoom:
-  case kToggleViewMode:
-    activateContextMenuEntry({.id = command});
-    return true;
-  default:
-    break;
-  }
-  m_menus.activateShortcut(shortcut);
-  return true;
-}
-
-std::filesystem::path FileManager::defaultTabPath() {
-  try {
-    return std::filesystem::path(filemanager::startupPath(""));
-  } catch (const std::exception&) {
-    std::error_code error;
-    const auto cwd = std::filesystem::current_path(error);
-    return error ? std::filesystem::path("/") : cwd;
-  }
-}
-
 filemanager::TabId FileManager::openNewTab() {
-  return openFolderInNewTab(resolveNewTabPath(), !m_openTabsInBackground);
+  return openFolderInNewTab(m_session.resolveNewTabPath(), !m_openTabsInBackground);
 }
 
 filemanager::TabId FileManager::openFolderInNewTab(const std::filesystem::path& path, bool activate) {
   if (path.empty())
     return filemanager::kInvalidTabId;
-  return m_tabs.openTab(path, m_viewPreferences.directoryViewForPath(path), activate, newTabInsertIndex());
+  return m_tabs.openTab(path, m_viewPreferences.directoryViewForPath(path), activate, m_session.newTabInsertIndex());
 }
 
 filemanager::TabId FileManager::duplicateTab(filemanager::TabId tabId) { return m_tabs.duplicateTab(tabId); }

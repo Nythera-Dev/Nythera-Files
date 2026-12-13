@@ -2584,6 +2584,28 @@ public:
     const filemanager::TabId tabAId = manager.activeTab().id;
     const auto homeNormalized = filemanager::normalizeTabPath(FileManager::defaultTabPath());
 
+    // A rebound tab command must use the focused tab, even with a stale menu target.
+    TEST_CHECK(manager.m_settings.setShortcut({"close-tabs-right", 0}, KeyChord{XKB_KEY_F6, 0}));
+    const auto right = manager.openFolderInNewTab(dirB, true);
+    pumpUntil([&] { return !manager.activeSession().loading(); });
+    manager.m_tabBar.m_contextMenuTabId = tabAId;
+    const auto canCloseRight = [&] {
+      const auto rows = manager.m_tabBar.tabContextMenuEntries(manager.m_tabs.activeTabId());
+      const auto row =
+          std::ranges::find(rows, filemanager::menu_id::kTabContextCloseRight, &ContextMenuControlEntry::id);
+      TEST_CHECK(row != rows.end());
+      return row->enabled;
+    };
+    TEST_CHECK(!canCloseRight());
+    manager.m_input.handleWindowKeyEvent({.sym = XKB_KEY_F6, .pressed = true});
+    TEST_CHECK(manager.m_tabs.activeTabId() == right && manager.m_tabs.count() == 2);
+    TEST_CHECK(manager.activateTab(tabAId));
+    manager.m_tabBar.m_contextMenuTabId = right;
+    TEST_CHECK(canCloseRight());
+    manager.m_input.handleWindowKeyEvent({.sym = XKB_KEY_F6, .pressed = true});
+    TEST_CHECK(manager.m_tabs.count() == 1 && !canCloseRight());
+    TEST_CHECK(manager.m_settings.resetShortcuts({}, "close-tabs-right"));
+
     // Ctrl+T opens new tab in foreground.
     manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_t, .modifiers = KeyMod::Ctrl, .pressed = true});
     TEST_CHECK(manager.m_tabs.count() == 2);

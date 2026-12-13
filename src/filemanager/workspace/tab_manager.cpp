@@ -293,10 +293,10 @@ namespace filemanager {
   }
 
   bool TabManager::closeOtherTabs(TabId keepTabId) {
-    const LogicalTab* keepLogical = findLogicalTab(keepTabId);
-    if (keepLogical == nullptr || m_logicalTabs.size() <= 1)
+    const auto keep = tabActions(keepTabId);
+    if (!keep.canCloseOthers)
       return false;
-    const TabId keepId = keepLogical->id;
+    const TabId keepId = m_logicalTabs[*keep.index].id;
     if (activeLogicalTabId() != keepId)
       activateTab(keepId);
 
@@ -324,21 +324,22 @@ namespace filemanager {
   }
 
   bool TabManager::closeTabsToRight(TabId pivotTabId) {
-    auto pivotIdx = indexOf(pivotTabId);
-    if (!pivotIdx || *pivotIdx + 1 >= m_logicalTabs.size())
+    auto pivot = tabActions(pivotTabId);
+    if (!pivot.canCloseRight)
       return false;
 
-    const TabId pivotId = m_logicalTabs[*pivotIdx].id;
-    if (const auto activeIdx = indexOf(m_activeTabId); activeIdx && *activeIdx > *pivotIdx)
+    const TabId pivotId = m_logicalTabs[*pivot.index].id;
+    if (const auto activeIdx = indexOf(m_activeTabId); activeIdx && *activeIdx > *pivot.index)
       activateTab(pivotId);
 
-    pivotIdx = indexOf(pivotTabId);
-    if (!pivotIdx || *pivotIdx + 1 >= m_logicalTabs.size())
+    pivot = tabActions(pivotTabId);
+    if (!pivot.canCloseRight)
       return false;
 
-    for (std::size_t i = *pivotIdx + 1; i < m_logicalTabs.size(); ++i)
+    for (std::size_t i = *pivot.index + 1; i < m_logicalTabs.size(); ++i)
       recordClosedTabSnapshot(m_logicalTabs[i], i);
 
+    const auto pivotIdx = pivot.index;
     std::vector<LogicalTab> doomed;
     for (std::size_t i = *pivotIdx + 1; i < m_logicalTabs.size(); ++i)
       doomed.push_back(std::move(m_logicalTabs[i]));
@@ -905,10 +906,8 @@ namespace filemanager {
               tab->clearSelection();
               tab->clearBrowsingSelection();
               tab->pendingScrollOffsetAfterRefresh.reset();
-              if (m_callbacks.onAnyBeforePathChange)
-                m_callbacks.onAnyBeforePathChange(*tab, newPath);
-              if (tabId == m_activeTabId && m_callbacks.onActiveBeforePathChange)
-                m_callbacks.onActiveBeforePathChange(*tab, newPath);
+              if (m_callbacks.onBeforePathChange)
+                m_callbacks.onBeforePathChange(*tab, newPath, tabId == m_activeTabId);
             },
         .onAfterNavigatePathSet =
             [this, tabId](const std::filesystem::path& path, bool pathChanged) {
@@ -930,22 +929,17 @@ namespace filemanager {
               if (tab == nullptr)
                 return;
               tab->cancelSelectionInfoQuery();
-              if (m_callbacks.onAnyEnumerateStarted)
-                m_callbacks.onAnyEnumerateStarted(*tab, path, trash);
+              const bool active = tabId == m_activeTabId;
               tab->lastStatusMessage = "Loading…";
-              if (tabId == m_activeTabId) {
-                if (!trash) {
-                  tab->queryStatusFreeSpaceAsync(path);
-                  if (!tab->hasActiveAdminSession() && m_callbacks.onResolvePathAsync)
-                    m_callbacks.onResolvePathAsync(path);
-                } else {
-                  tab->cancelStatusFreeSpaceQuery();
-                }
-                if (m_callbacks.onActiveEnumerateStarted)
-                  m_callbacks.onActiveEnumerateStarted(*tab, path, trash);
+              if (active && !trash) {
+                tab->queryStatusFreeSpaceAsync(path);
+                if (!tab->hasActiveAdminSession() && m_callbacks.onResolvePathAsync)
+                  m_callbacks.onResolvePathAsync(path);
               } else {
                 tab->cancelStatusFreeSpaceQuery();
               }
+              if (m_callbacks.onEnumerateStarted)
+                m_callbacks.onEnumerateStarted(*tab, path, trash, active);
             },
         .onEntriesLoaded =
             [this, tabId](bool chooseFirst) {
@@ -976,10 +970,8 @@ namespace filemanager {
               }
               if (m_callbacks.onSearchActivityChanged)
                 m_callbacks.onSearchActivityChanged(tabId);
-              if (m_callbacks.onAnyEntriesLoaded)
-                m_callbacks.onAnyEntriesLoaded(*tab, chooseFirst);
-              if (tabId == m_activeTabId && m_callbacks.onActiveEntriesLoaded)
-                m_callbacks.onActiveEntriesLoaded(*tab, chooseFirst);
+              if (m_callbacks.onEntriesLoaded)
+                m_callbacks.onEntriesLoaded(*tab, chooseFirst, tabId == m_activeTabId);
             },
         .onAfterEntriesLoaded =
             [this, tabId] {
@@ -1015,30 +1007,24 @@ namespace filemanager {
               tab->applyPatternSelection();
               if (m_callbacks.onSearchActivityChanged)
                 m_callbacks.onSearchActivityChanged(tabId);
-              if (m_callbacks.onAnyEntriesChanged)
-                m_callbacks.onAnyEntriesChanged(*tab);
-              if (tabId == m_activeTabId && m_callbacks.onActiveEntriesChanged)
-                m_callbacks.onActiveEntriesChanged(*tab);
+              if (m_callbacks.onEntriesChanged)
+                m_callbacks.onEntriesChanged(*tab, tabId == m_activeTabId);
             },
         .onEntryChangedAt =
             [this, tabId](std::size_t index) {
               auto* tab = findTab(tabId);
               if (tab == nullptr)
                 return;
-              if (m_callbacks.onAnyEntryChangedAt)
-                m_callbacks.onAnyEntryChangedAt(*tab, index);
-              if (tabId == m_activeTabId && m_callbacks.onActiveEntryChangedAt)
-                m_callbacks.onActiveEntryChangedAt(*tab, index);
+              if (m_callbacks.onEntryChangedAt)
+                m_callbacks.onEntryChangedAt(*tab, index, tabId == m_activeTabId);
             },
         .onMonitorQueryCompleted =
             [this, tabId] {
               auto* tab = findTab(tabId);
               if (tab == nullptr)
                 return;
-              if (m_callbacks.onAnyMonitorQueryCompleted)
-                m_callbacks.onAnyMonitorQueryCompleted(*tab);
-              if (tabId == m_activeTabId && m_callbacks.onActiveMonitorQueryCompleted)
-                m_callbacks.onActiveMonitorQueryCompleted(*tab);
+              if (m_callbacks.onMonitorQueryCompleted)
+                m_callbacks.onMonitorQueryCompleted(*tab, tabId == m_activeTabId);
             },
         .onBackgroundMonitorDirty =
             [this, tabId] {

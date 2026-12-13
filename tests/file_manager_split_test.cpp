@@ -109,7 +109,7 @@ public:
     TEST_CHECK(manager.activeTab().id == pane2);
 
     // Session persistence round-trip: save and restore split layout.
-    manager.saveWindowSessionState();
+    manager.m_session.saveWindowSessionState();
     const auto saved = manager.m_runtimeState.loadLastWindowTabs();
     TEST_CHECK(saved.paths.size() == 1);
     TEST_CHECK(saved.layouts.size() == 1);

@@ -8,9 +8,8 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/admin/admin_mode_controller.h"
 #include "filemanager/admin/protected_file_manager.h"
-#include "filemanager/app/file_manager_bus.h"
 #include "filemanager/app/gio_poll_source.h"
-#include "filemanager/app/instance_coordinator.h"
+#include "filemanager/app/session_controller.h"
 #include "filemanager/archive/archive_controller.h"
 #include "filemanager/checksum/checksum.h"
 #include "filemanager/config/file_manager_settings.h"
@@ -145,21 +144,6 @@ private:
   [[nodiscard]] const filemanager::BrowserTab& activeTab() const noexcept { return m_tabs.activeTab(); }
   [[nodiscard]] filemanager::DirectorySession& activeSession() noexcept { return activeTab().session; }
   [[nodiscard]] const filemanager::DirectorySession& activeSession() const noexcept { return activeTab().session; }
-  [[nodiscard]] std::filesystem::path initialWindowLocation() const;
-  [[nodiscard]] std::filesystem::path resolveStartupLocationPath() const;
-  [[nodiscard]] std::filesystem::path resolveNewTabPath() const;
-  [[nodiscard]] std::optional<std::size_t> newTabInsertIndex() const;
-  [[nodiscard]] bool handleWindowCloseRequest();
-  [[nodiscard]] bool confirmCloseWithOperations();
-  void performWindowClose();
-  void saveWindowSessionState();
-  void restoreWindowTabs();
-  void startInstanceCoordinator();
-  void startFileManagerBus();
-  void activateWindow(std::string_view activationToken);
-  bool openExternalPaths(bool reveal, const std::vector<std::filesystem::path>& paths);
-  void recordLocationVisit(filemanager::BrowserTab& tab);
-  void recordFileOpen(const std::filesystem::path& path);
   void enumerate(const std::filesystem::path& path) {
     auto& tab = activeTab();
     m_adminMode.recordUserActivity(tab);
@@ -171,7 +155,9 @@ private:
   void emptyWastebinAfterConfirmation(filemanager::TabId originatingTab, int response);
   void pinPlace(const std::filesystem::path& path);
   [[nodiscard]] filemanager::TabManager::Callbacks makeTabManagerCallbacks();
-  [[nodiscard]] static std::filesystem::path defaultTabPath();
+  [[nodiscard]] static std::filesystem::path defaultTabPath() {
+    return filemanager::SessionController::defaultTabPath();
+  }
   filemanager::TabId openNewTab();
   filemanager::TabId openFolderInNewTab(const std::filesystem::path& path, bool activate);
   filemanager::TabId duplicateTab(filemanager::TabId tabId);
@@ -235,10 +221,14 @@ private:
   [[nodiscard]] filemanager::ModalDialogHost& activeModalDialog() {
     return m_customSearches.isChildOpen() ? m_customSearches.childHost() : m_modalDialog;
   }
+  filemanager::FileMenuController::Callbacks makeMenuCallbacks();
+  void initializeHistory();
+  void onOperationChanged(const FileOperationManager::Operation& operation);
+  void stopBackgroundWork();
+  void closeTransientUi();
+  void releaseWindowResources();
   void prepareFrame(bool needsUpdate, bool needsLayout);
-  bool dispatchApplicationShortcut(
-      const filemanager::shortcuts::Definition& shortcut, const KeyboardEvent& event, bool gridFocused
-  );
+
   void applyThumbnailLimits();
   void syncRelativeTimeRefreshTimer();
   void inspectThumbnailCache(bool clear);
@@ -297,11 +287,6 @@ private:
   filemanager::FilesRuntimeState m_runtimeState;
   filemanager::RecentActivityStore m_recentActivity;
   filemanager::SearchHistoryStore m_searchHistory;
-  filemanager::InstanceCoordinator m_instanceCoordinator;
-  filemanager::FileManagerBus m_fileManagerBus;
-  Timer m_instanceRetryTimer;
-  std::optional<std::pair<filemanager::TabId, std::filesystem::path>> m_lastRecordedLocation;
-  StartupOptions m_startupOptions;
   HttpClient m_httpClient;
   nythera::theme::ThemeService m_themeService{m_configService, m_httpClient};
   FileWatcher m_settingsFileWatcher;
@@ -632,7 +617,7 @@ private:
           .selectedPaths = [this] -> const std::unordered_set<std::string>& { return activeTab().selectedPaths(); },
           .selectedPathsOrdered = [this] { return selectedPaths(); },
           .onStatus = [this](std::string text) { setStatus(std::move(text)); },
-          .onFileOpened = [this](const auto& path) { recordFileOpen(path); },
+          .onFileOpened = [this](const auto& path) { m_session.recordFileOpen(path); },
       },
   };
   filemanager::FileClipboardController m_clipboard{
@@ -667,6 +652,7 @@ private:
               },
       },
   };
+  std::uint32_t m_lastInputSerial = 0;
   filemanager::FileMenuController m_menus;
   filemanager::NavigationController m_navigation;
   filemanager::ViewPreferencesController m_viewPreferences;
@@ -704,7 +690,6 @@ private:
   filemanager::TabBarController m_tabBar;
   filemanager::FileTransferController m_transfers;
   filemanager::TrashFallbackDialogController m_trashFallbackDialog{m_modalDialog};
-  std::uint32_t m_lastInputSerial = 0;
   bool m_alwaysShowTabBar = false;
   bool m_openTabsInBackground = false;
   bool m_applyingTheme = false;
@@ -860,6 +845,7 @@ private:
   filemanager::AdminModeController::Callbacks makeAdminModeCallbacks();
   filemanager::AdminModeController m_adminMode{m_tabs, makeAdminModeCallbacks()};
 
+  filemanager::SessionController m_session;
   filemanager::InputRouter m_input{
       {
           .wayland = m_wayland,
@@ -898,9 +884,6 @@ private:
           .togglePatternSelection = [this] { togglePatternSelection(); },
           .focusSearch = [this] { m_search.focusSearch(); },
           .closeSearch = [this] { m_search.closeSearch(); },
-          .dispatchApplicationShortcut = [this](
-                                             const auto& shortcut, const auto& event, bool gridFocused
-                                         ) { return dispatchApplicationShortcut(shortcut, event, gridFocused); },
       }
   };
 };

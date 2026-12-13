@@ -9,7 +9,7 @@ class FileManagerTestAccess {
 public:
   static auto& tabs(FileManager& manager) { return manager.m_tabs; }
   static bool open(FileManager& manager, bool reveal, const std::vector<std::filesystem::path>& paths) {
-    return manager.openExternalPaths(reveal, paths);
+    return manager.m_session.openExternalPaths(reveal, paths);
   }
 };
 

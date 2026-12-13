@@ -2,7 +2,6 @@
 
 #include "filemanager/admin/protected_file_manager.h"
 #include "filemanager/config/file_manager_settings.h"
-#include "filemanager/dialogs/checksum_dialog.h"
 #include "filemanager/dialogs/help_dialog.h"
 #include "filemanager/integrations/document_templates.h"
 #include "filemanager/integrations/file_launch_controller.h"
@@ -42,56 +41,30 @@ class RenderContext;
 
 namespace filemanager {
 
+  class WorkspaceController;
+
   class FileMenuController {
   public:
-    struct Callbacks {
+    struct ApplicationCommands {
       std::function<ToplevelSurface*()> mainSurface;
-      std::function<std::uint32_t()> lastInputSerial;
-      std::function<void(std::uint32_t)> setLastInputSerial;
       std::function<bool()> isModalOpen;
       std::function<bool()> isRenaming;
-      std::function<bool()> alwaysShowTabBar;
-      std::function<bool()> openTabsInBackground;
-      std::function<bool()> canChangeSelection;
-      std::function<std::optional<std::filesystem::path>()> selectedPath;
-      std::function<const std::unordered_set<std::string>&()> selectedPaths;
-      std::function<std::vector<std::string>()> selectedPathsOrdered;
-      std::function<std::optional<std::pair<std::filesystem::path, bool>>()> symlinkSelection;
-      std::function<ContextMenuControlEntry()> checksumMenuEntry;
-      std::function<void(std::size_t index)> onSelectSingleForContextMenu;
-      std::function<void()> onClearSelectionForEmptyMenu;
       std::function<void(std::string)> onStatus;
       std::function<void()> onRequestLayout;
-
-      std::function<bool(int)> activateArchiveAction;
-      std::function<bool(const ContextMenuControlEntry&)> activateSearchScopeEntry;
-      std::function<bool(const ContextMenuControlEntry&)> activateSearchFilterEntry;
-      std::function<bool(const ContextMenuControlEntry&)> activateSearchHistoryEntry;
-      std::function<void(SearchMode)> selectSearchMode;
-      std::function<void(TabId, std::optional<std::filesystem::path>)> enterAdministratorMode;
-      std::function<void()> showChecksumDialog;
       std::function<void(const std::filesystem::path&)> launchNewWindow;
-      std::function<void()> activateSelected;
-      std::function<void(const std::filesystem::path&)> activatePath;
-      std::function<void(const std::filesystem::path&)> browseArchive;
-      std::function<void(const std::filesystem::path&, bool withApp)> openArchiveMember;
-      std::function<void(const std::filesystem::path&)> pinPlace;
       std::function<void(const std::filesystem::path&)> openProperties;
       std::function<void(const Place&)> openVolumeProperties;
       std::function<void()> requestQuit;
+      std::function<void()> openPreferences;
+    };
+
+    struct NavigationCommands {
+      std::function<bool()> alwaysShowTabBar;
+      std::function<bool()> openTabsInBackground;
       std::function<void()> openNewTab;
-      std::function<void()> reopenClosedTab;
       std::function<void(TabId)> closeTab;
-      std::function<void(TabId)> duplicateTab;
-      std::function<void(TabId)> closeOtherTabs;
-      std::function<void(TabId)> closeTabsToRight;
       std::function<TabId()> contextMenuTabId;
       std::function<void(const std::filesystem::path&, bool activate)> openFolderInNewTab;
-      std::function<void()> openQuickLook;
-      std::function<void()> openPreferences;
-      std::function<void(PreviewMode)> setPreviewMode;
-      std::function<void(ThumbnailPolicy)> setThumbnailPolicy;
-      std::function<void(bool clear)> inspectThumbnailCache;
       std::function<void(const std::filesystem::path&)> goToLinkTarget;
       std::function<void(const std::filesystem::path&)> navigate;
       std::function<void()> navigateTrash;
@@ -99,8 +72,19 @@ namespace filemanager {
       std::function<void(bool)> setAlwaysShowTabBar;
       std::function<void(bool)> setOpenTabsInBackground;
       std::function<void(int)> handleLocationInputAction;
+      std::function<void()> refreshNetwork;
+      std::function<void(const std::filesystem::path&)> pinPlace;
+      std::function<void(TabId, std::optional<std::filesystem::path>)> enterAdministratorMode;
       std::function<void(BrowserTab&)> recordAdminTabUserActivity;
-      std::function<void(SelectionChange)> changeSelection;
+    };
+
+    struct FilesCommands {
+      std::function<bool()> canChangeSelection;
+      std::function<std::optional<std::pair<std::filesystem::path, bool>>()> symlinkSelection;
+      std::function<ContextMenuControlEntry()> checksumMenuEntry;
+      std::function<void()> showChecksumDialog;
+      std::function<void()> activateSelected;
+      std::function<void(const std::filesystem::path&)> activatePath;
       std::function<void()> togglePatternSelection;
       std::function<void()> duplicateSelection;
       std::function<void()> createSelectionSymlink;
@@ -112,29 +96,52 @@ namespace filemanager {
       std::function<void()> trashSelection;
       std::function<void()> confirmPermanentDelete;
       std::function<void(int id)> createNewItem;
+    };
+
+    struct ViewCommands {
+      std::function<void()> openQuickLook;
+      std::function<void(PreviewMode)> setPreviewMode;
+      std::function<void(ThumbnailPolicy)> setThumbnailPolicy;
+      std::function<void(bool clear)> inspectThumbnailCache;
       std::function<void(BrowseViewMode)> setViewMode;
       std::function<void(float scale)> adjustViewScale;
       std::function<void(FileDialogSortField)> setSortField;
       std::function<void()> toggleSortOrder;
-      std::function<void()> toggleSearchHidden;
       std::function<void()> persistFileViewState;
       std::function<void(bool reset)> saveFolderView;
       std::function<void()> syncSortOrHiddenEntries;
-      std::function<FileListHeaderController&()> activeListHeader;
-      std::function<void(SplitDirection direction)> splitPane;
-      std::function<void(const BrowserLocation& location, SplitDirection direction)> openLocationInSplit;
-      std::function<void(TabId sourceTabId, SplitDirection direction)> moveTabToSplit;
-      std::function<void()> closeSplitPane;
-      std::function<void()> focusNextPane;
-      std::function<void()> refreshNetwork;
+    };
+
+    struct ArchiveCommands {
+      std::function<bool(int)> activateArchiveAction;
+      std::function<void(const std::filesystem::path&)> browseArchive;
+      std::function<void(const std::filesystem::path&, bool withApp)> openArchiveMember;
+    };
+
+    struct SearchCommands {
+      std::function<bool(const ContextMenuControlEntry&)> activateSearchScopeEntry;
+      std::function<bool(const ContextMenuControlEntry&)> activateSearchFilterEntry;
+      std::function<bool(const ContextMenuControlEntry&)> activateSearchHistoryEntry;
+      std::function<void(SearchMode)> selectSearchMode;
+      std::function<void()> toggleSearchHidden;
+    };
+
+    struct Callbacks {
+      ApplicationCommands application;
+      NavigationCommands navigation;
+      FilesCommands files;
+      ViewCommands view;
+      ArchiveCommands archive;
+      SearchCommands search;
     };
 
     FileMenuController(
         WaylandConnection& wayland, RenderContext& renderContext, AnimationManager& menuAnimations,
         InputDispatcher& dispatcher, FileManagerSettings& settings, FileOperationManager& operations, TabManager& tabs,
-        PlacesSidebarController& places, ChecksumDialogController& checksumDialog, HelpDialogController& helpDialog,
-        ProtectedFileManager& protectedFiles, FileLaunchController& launcher, FileClipboardController& clipboard,
-        NativeDataTransfer& transfer, Callbacks callbacks
+        PlacesSidebarController& places, WorkspaceController& workspace, FileSelectionController& selection,
+        std::uint32_t& lastInputSerial, HelpDialogController& helpDialog, ProtectedFileManager& protectedFiles,
+        FileLaunchController& launcher, FileClipboardController& clipboard, NativeDataTransfer& transfer,
+        Callbacks callbacks
     );
     ~FileMenuController();
 
@@ -220,6 +227,7 @@ namespace filemanager {
     bool dispatchPlacesAction(const ContextMenuControlEntry& entry, const Place* target);
     bool dispatchSelectionAndClipboardAction(const ContextMenuControlEntry& entry);
     bool dispatchFileMutationAction(const ContextMenuControlEntry& entry);
+    [[nodiscard]] bool canZoom(int command) const;
     bool dispatchViewAndSortAction(const ContextMenuControlEntry& entry);
 
     friend class ::FileManagerTestAccess;
@@ -233,9 +241,11 @@ namespace filemanager {
     FileManagerSettings& m_settings;
     FileOperationManager& m_operations;
     TabManager& m_tabs;
-    [[nodiscard]] FileListHeaderController& listHeader() const noexcept { return m_callbacks.activeListHeader(); }
+    [[nodiscard]] FileListHeaderController& listHeader() const noexcept;
     PlacesSidebarController& m_places;
-    ChecksumDialogController& m_checksumDialog;
+    WorkspaceController& m_workspace;
+    FileSelectionController& m_selection;
+    std::uint32_t& m_lastInputSerial;
     HelpDialogController& m_helpDialog;
     ProtectedFileManager& m_protectedFiles;
     FileLaunchController& m_launcher;

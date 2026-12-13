@@ -691,10 +691,7 @@ namespace filemanager {
   }
 
   std::vector<ContextMenuControlEntry> TabBarController::tabContextMenuEntries(TabId tabId) const {
-    const std::size_t count = m_tabs.count();
-    const auto idx = m_tabs.indexOf(tabId);
-    const bool canCloseOthers = count > 1 && idx.has_value();
-    const bool canCloseRight = idx.has_value() && (*idx + 1 < count);
+    const auto [idx, canCloseOthers, canCloseRight] = m_tabs.tabActions(tabId);
     const bool canMoveToSplit = m_tabs.canMoveTabToSplit(tabId, m_tabs.activeTabId());
     std::vector<ContextMenuControlEntry> entries{
         {.id = menu_id::kTabContextNew,

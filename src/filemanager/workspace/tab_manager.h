@@ -52,25 +52,20 @@ namespace filemanager {
 
       std::function<void(BrowserTab& active, const std::filesystem::path& targetPath, bool pathChanged)>
           onActiveBeforeNavigate;
-      std::function<void(BrowserTab& active, const std::filesystem::path& newPath)> onActiveBeforePathChange;
       std::function<void(BrowserTab& active, const std::filesystem::path& path, bool trash)>
           onActiveAfterNavigatePathSet;
-      std::function<void(BrowserTab& active, const std::filesystem::path& path, bool trash)> onActiveEnumerateStarted;
-      std::function<void(BrowserTab& active, bool chooseFirst)> onActiveEntriesLoaded;
-      std::function<void(BrowserTab& active)> onActiveEntriesChanged;
-      std::function<void(BrowserTab& active, std::size_t index)> onActiveEntryChangedAt;
-      std::function<void(BrowserTab& active)> onActiveMonitorQueryCompleted;
+      std::function<void(BrowserTab& tab, const std::filesystem::path& path, bool active)> onBeforePathChange;
+      std::function<void(BrowserTab& tab, const std::filesystem::path& path, bool trash, bool active)>
+          onEnumerateStarted;
+      std::function<void(BrowserTab& tab, bool chooseFirst, bool active)> onEntriesLoaded;
+      std::function<void(BrowserTab& tab, bool active)> onEntriesChanged;
+      std::function<void(BrowserTab& tab, std::size_t index, bool active)> onEntryChangedAt;
+      std::function<void(BrowserTab& tab, bool active)> onMonitorQueryCompleted;
       std::function<void(BrowserTab& active, std::string status)> onActiveStatus;
       std::function<void(BrowserTab& active)> onActiveStatusInfoChanged;
       std::function<void(BrowserTab& tab)> onApplyPendingPasteSelection;
 
       std::function<void(BrowserTab& tab)> onAnyViewLocationChanged;
-      std::function<void(BrowserTab& tab, const std::filesystem::path& newPath)> onAnyBeforePathChange;
-      std::function<void(BrowserTab& tab, const std::filesystem::path& path, bool trash)> onAnyEnumerateStarted;
-      std::function<void(BrowserTab& tab, bool chooseFirst)> onAnyEntriesLoaded;
-      std::function<void(BrowserTab& tab)> onAnyEntriesChanged;
-      std::function<void(BrowserTab& tab, std::size_t index)> onAnyEntryChangedAt;
-      std::function<void(BrowserTab& tab)> onAnyMonitorQueryCompleted;
       std::function<void(BrowserTab& tab, const AdminSessionStatus& status)> onTabAdminSessionChanged;
       std::function<void(const std::filesystem::path& path)> onInvalidateMountCapacities;
       std::function<void(const std::filesystem::path& path)> onResolvePathAsync;
@@ -118,6 +113,15 @@ namespace filemanager {
     void setAdminTransportLauncherForTesting(AdminTransportLauncher launcher);
     void handleMountRemoved(const std::filesystem::path& mountPath, const std::filesystem::path& fallbackPath);
 
+    struct TabActions {
+      std::optional<std::size_t> index;
+      bool canCloseOthers;
+      bool canCloseRight;
+    };
+    [[nodiscard]] TabActions tabActions(TabId id) const {
+      const auto index = indexOf(id);
+      return {index, index && count() > 1, index && *index + 1 < count()};
+    }
     [[nodiscard]] bool canReopenClosedTab() const noexcept { return !m_closedTabs.empty(); }
     [[nodiscard]] const std::vector<ClosedTabSnapshot>& closedTabs() const noexcept { return m_closedTabs; }
 

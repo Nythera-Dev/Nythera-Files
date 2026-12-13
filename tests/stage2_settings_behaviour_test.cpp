@@ -58,15 +58,21 @@ public:
     }
     TEST_CHECK(settings.setRestoreTabs(true));
     {
+      FileManager manager(FileManager::StartupOptions{.fileManagerActivation = true});
+      manager.m_session.restoreWindowTabs();
+      TEST_CHECK(manager.m_tabs.count() == 1);
+      TEST_CHECK(manager.activeSession().path() == a);
+    }
+    {
       FileManager manager(FileManager::StartupOptions{.explicitPath = c});
-      manager.restoreWindowTabs();
+      manager.m_session.restoreWindowTabs();
       TEST_CHECK(manager.activeSession().path() == c);
       TEST_CHECK(manager.m_tabs.tabs().size() == 1);
     }
     {
       FileManager manager(FileManager::StartupOptions{});
       TEST_CHECK(manager.activeSession().path() == a);
-      manager.restoreWindowTabs();
+      manager.m_session.restoreWindowTabs();
       TEST_CHECK(manager.m_tabs.tabs().size() == 2);
       TEST_CHECK(manager.activeSession().path() == b);
       TEST_CHECK(manager.m_tabs.activeTabId() == manager.m_tabs.tabs().back()->id);
@@ -78,7 +84,7 @@ public:
       const auto last = manager.m_tabs.tabs().back()->id;
       TEST_CHECK(manager.activateTab(first));
       manager.m_openTabsInBackground = true;
-      TEST_CHECK(manager.resolveNewTabPath() == c);
+      TEST_CHECK(manager.m_session.resolveNewTabPath() == c);
       const auto inserted = manager.openNewTab();
       TEST_CHECK(manager.m_tabs.tabs()[1]->id == inserted);
       TEST_CHECK(manager.m_tabs.activeTabId() == first);
@@ -91,7 +97,7 @@ public:
       TEST_CHECK(manager.m_tabs.findTab(last)->session.backHistory().empty());
 
       manager.m_modalDialog.m_presentToplevelForTest = [](auto&, auto*, auto) {};
-      TEST_CHECK(!manager.handleWindowCloseRequest());
+      TEST_CHECK(!manager.m_session.handleWindowCloseRequest());
       TEST_CHECK(manager.m_modalDialog.m_title == "Close window?");
       TEST_CHECK(manager.m_modalDialog.m_choices.size() == 3);
       manager.m_modalDialog.closeDialog(1);
@@ -100,7 +106,7 @@ public:
       TEST_CHECK(manager.m_tabs.tabs().size() == 2);
       TEST_CHECK(manager.m_windowOpen);
       TEST_CHECK(manager.m_settings.setConfirmCloseMultipleTabs(false));
-      TEST_CHECK(manager.handleWindowCloseRequest());
+      TEST_CHECK(manager.m_session.handleWindowCloseRequest());
     }
   }
 
@@ -113,12 +119,12 @@ public:
     manager.m_modalDialog.m_presentToplevelForTest = [](auto&, auto*, auto) {};
     TEST_CHECK(manager.m_operations.copy({source.string()}, target.string()) != 0);
     TEST_CHECK(manager.m_operations.active());
-    TEST_CHECK(!manager.handleWindowCloseRequest());
+    TEST_CHECK(!manager.m_session.handleWindowCloseRequest());
     TEST_CHECK(manager.m_modalDialog.m_title == "File operations are active");
     TEST_CHECK(manager.m_modalDialog.m_choices.size() == 3);
     manager.m_modalDialog.forceCloseImmediate();
     TEST_CHECK(manager.m_settings.setConfirmCloseActiveOperations(false));
-    TEST_CHECK(manager.handleWindowCloseRequest());
+    TEST_CHECK(manager.m_session.handleWindowCloseRequest());
     TEST_CHECK(manager.m_operations.active());
     manager.requestQuit(nullptr);
     TEST_CHECK(manager.m_modalDialog.m_title == "Quit Nythera Files?");
@@ -134,7 +140,7 @@ public:
     fs::create_directory(admin);
     FileManager manager(initial.string());
     manager.m_window.m_surface = std::make_unique<ToplevelSurface>(manager.m_wayland);
-    const auto record = [&] { manager.recordLocationVisit(manager.activeTab()); };
+    const auto record = [&] { manager.m_session.recordLocationVisit(manager.activeTab()); };
     record();
     record();
     TEST_CHECK(manager.m_recentActivity.locations().size() == 1);

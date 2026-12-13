@@ -78,7 +78,6 @@ namespace filemanager {
       std::function<void()> togglePatternSelection;
       std::function<void()> focusSearch;
       std::function<void()> closeSearch;
-      std::function<bool(const shortcuts::Definition&, const KeyboardEvent&, bool)> dispatchApplicationShortcut;
     };
     InputRouter(Dependencies services, Callbacks callbacks) : m_services(services), m_callbacks(std::move(callbacks)) {}
     void bindKeyboardFocus();
@@ -99,6 +98,9 @@ namespace filemanager {
 
   private:
     friend class ::FileManagerTestAccess;
+    bool dispatchApplicationShortcut(
+        const filemanager::shortcuts::Definition& shortcut, const KeyboardEvent& event, bool gridFocused
+    );
     std::uint32_t m_keyboardModifiers = 0;
     std::uint32_t m_pointerSerial = 0;
     Dependencies m_services;

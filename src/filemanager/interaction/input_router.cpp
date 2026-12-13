@@ -40,10 +40,166 @@
 #include "wayland/wayland_connection.h"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
+#include <glib.h>
 #include <linux/input-event-codes.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace filemanager {
+  bool InputRouter::dispatchApplicationShortcut(
+      const filemanager::shortcuts::Definition& shortcut, const KeyboardEvent& event, bool gridFocused
+  ) {
+    using namespace filemanager::shortcuts;
+    using namespace filemanager::menu_id;
+    const int command = shortcut.command;
+    const bool gridAction = command == kFileOpen
+        || command == kQuickLook
+        || command == SelectSpace
+        || command == AddSelectionRange
+        || isSelectionMovement(command);
+    if (gridAction && (!gridFocused || !m_services.workspace.activeGrid()))
+      return false;
+    if (event.repeat && !shortcut.repeat)
+      return true;
+
+    if (shortcut.route == Route::ExternalTool || shortcut.route == Route::Custom) {
+      m_services.menus.activateShortcut(shortcut);
+      return true;
+    }
+
+    if (shortcut.route == Route::Places) {
+      const auto& rows = m_services.places.placeRows();
+      const auto* focused = m_services.dispatcher.focusedArea();
+      const auto found = std::ranges::find_if(rows, [focused](const auto& row) {
+        return row.first && row.first->inputArea() == focused;
+      });
+      m_services.menus.activatePlaceShortcut(command, found == rows.end() ? nullptr : &found->second);
+      return true;
+    }
+
+    if (isSelectionMovement(command)) {
+      constexpr std::array keys{XKB_KEY_Up,   XKB_KEY_Down, XKB_KEY_Left,    XKB_KEY_Right,
+                                XKB_KEY_Home, XKB_KEY_End,  XKB_KEY_Page_Up, XKB_KEY_Page_Down};
+      const auto mods = event.modifiers & (KeyMod::Ctrl | KeyMod::Shift);
+      const bool inherited = resolve(
+                                 m_services.settings.shortcutActions(), m_services.settings.shortcutOverrides(),
+                                 {event.sym, event.modifiers}
+                             )
+          != &shortcut;
+      (void)m_services.selection.navigateByKeyboard(
+          keys[static_cast<std::size_t>(command - SelectionUp)], inherited ? mods : 0
+      );
+      return true;
+    }
+
+    if (command >= Tab1 && command <= LastTab) {
+      if (m_services.inlineEdit.renaming())
+        m_services.inlineEdit.cancelRename();
+      const auto index = static_cast<std::size_t>(command - Tab1);
+      if (command == LastTab && !m_services.tabs.tabs().empty())
+        (void)m_services.tabs.activateTab(m_services.tabs.tabs().back()->id);
+      else if (index < m_services.tabs.tabs().size())
+        (void)m_services.tabs.activateTab(m_services.tabs.tabs()[index]->id);
+      return true;
+    }
+
+    if (command >= MenuBar && command <= HelpMenu) {
+      m_services.wayland.stopKeyRepeat();
+      (void)m_services.menus.openApplicationMenuFromKeyboard(
+          command == MenuBar ? 0 : static_cast<std::size_t>(command - FileMenu)
+      );
+      return true;
+    }
+
+    switch (command) {
+    case Location:
+      m_services.navigation.setLocationEditMode(true);
+      return true;
+    case ContextMenu:
+      openFocusedContextMenu();
+      return true;
+    case Parent:
+      m_services.navigation.navigateUp();
+      return true;
+    case Back:
+      m_services.navigation.navigateBack();
+      return true;
+    case Forward:
+      m_services.navigation.navigateForward();
+      return true;
+    case Home:
+      m_services.navigation.navigate(std::filesystem::path(g_get_home_dir()));
+      return true;
+    case Preview:
+      m_services.preview.togglePreviewPane();
+      return true;
+    case DuplicateTab:
+      (void)m_services.tabs.duplicateTab(m_services.tabs.activeTabId());
+      return true;
+    case CloseOtherTabs:
+      (void)m_services.tabs.closeOtherTabs(m_services.tabs.activeTabId());
+      return true;
+    case CloseTabsRight:
+      (void)m_services.tabs.closeTabsToRight(m_services.tabs.activeTabId());
+      return true;
+    case CopyPath: {
+      const auto paths = m_services.tabs.activeTab().selectedPathsOrdered();
+      if (paths.size() == 1)
+        m_services.clipboard.writeDesktopClipboard(paths.front(), "text/plain;charset=utf-8");
+      else if (paths.empty())
+        m_services.clipboard.writeDesktopClipboard(
+            m_services.tabs.activeTab().session.path().string(), "text/plain;charset=utf-8"
+        );
+      return true;
+    }
+    case kQuickLook: {
+      const auto chord = normalize({event.sym, event.modifiers});
+      if (chord == KeyChord{XKB_KEY_space, 0} && m_services.selection.isTypeaheadActive(std::chrono::milliseconds(800)))
+        (void)m_services.selection.handleTypeahead(' ');
+      else if (!m_services.preview.openQuickLook() && chord == KeyChord{XKB_KEY_space, 0})
+        (void)m_services.selection.handleSpaceSelection(0);
+      return true;
+    }
+    case SearchScopeMenu:
+      m_services.searchBarController.openScopeMenu();
+      return true;
+    case SearchModeMenu:
+      m_services.searchBarController.openModeMenu();
+      return true;
+    case SearchHistoryMenu:
+      m_services.searchBarController.openHistoryMenu();
+      return true;
+    case AddSelectionRange:
+      (void)m_services.selection.handleSpaceSelection(KeyMod::Ctrl | KeyMod::Shift);
+      return true;
+    case SelectSpace: {
+      // The two legacy bindings have different selection semantics. Alternate
+      // chords inherit the semantics of the slot they replace.
+      const auto& keys = effective(shortcut, m_services.settings.shortcutOverrides());
+      const auto chord = normalize({event.sym, event.modifiers});
+      (void)m_services.selection.handleSpaceSelection(keys[0] == chord ? KeyMod::Ctrl : KeyMod::Shift);
+      return true;
+    }
+    case kFileNewWindow:
+      if (m_services.places.hasActiveDeviceOperations()) {
+        m_services.status.setStatus("Wait for the device operation to finish");
+        return true;
+      }
+      break;
+    case kNewTab:
+    case kReopenClosedTab:
+    case kCloseTab:
+      if (m_services.inlineEdit.renaming())
+        m_services.inlineEdit.cancelRename();
+      break;
+    default:
+      break;
+    }
+    m_services.menus.activateShortcut(shortcut);
+    return true;
+  }
+
   void InputRouter::bindKeyboardFocus() {
     m_services.wayland.setKeyboardFocusCallback([this](wl_surface* /*surface*/, bool entered) {
       if (!entered) {
@@ -617,10 +773,7 @@ namespace filemanager {
             || KeySymbol::isDown(chord.sym)
             || KeySymbol::isLeft(chord.sym)
             || KeySymbol::isRight(chord.sym));
-    if (shortcut
-        && !inText
-        && !controlNavigation
-        && m_callbacks.dispatchApplicationShortcut(*shortcut, event, gridIsFocused))
+    if (shortcut && !inText && !controlNavigation && dispatchApplicationShortcut(*shortcut, event, gridIsFocused))
       return;
 
     if (KeybindMatcher::matches(KeybindAction::TabNext, event.sym, event.modifiers)
