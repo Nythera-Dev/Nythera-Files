@@ -1,5 +1,7 @@
 #include "filemanager/wastebin/wastebin_operations.h"
 
+#include "filemanager/config/files_runtime_state.h"
+#include "filemanager/config/runtime_file_lock.h"
 #include "filemanager/interaction/file_interaction.h"
 #include "filemanager/navigation/file_breadcrumbs.h"
 #include "filemanager/operations/fs_compat.h"
@@ -8,12 +10,14 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <ctime>
 #include <filesystem>
 #include <iomanip>
 #include <ranges>
 #include <sstream>
 #include <sys/stat.h>
+#include <thread>
 #include <unistd.h>
 #include <unordered_set>
 
@@ -1366,5 +1370,86 @@ namespace filemanager::wastebin_operations {
 
     result.ok = result.failed == 0;
     return result;
+  }
+
+  AutoCleanupExecutionResult executeAutoCleanup(const AutoCleanupExecutionOptions& options, GCancellable* cancellable) {
+    AutoCleanupExecutionResult out;
+    RuntimeFileLock wastebinLock;
+    if (!options.lockPath.empty()) {
+      wastebinLock = RuntimeFileLock::tryAcquire(options.lockPath);
+      if (!wastebinLock) {
+        out.ok = true;
+        out.autoCleanupResult.ok = true;
+        out.deferred = true;
+        return out;
+      }
+    }
+    std::optional<WastebinAutoCleanupRecord> lastRecord;
+    if (!options.statePath.empty()) {
+      FilesRuntimeState state(options.statePath);
+      lastRecord = state.loadWastebinAutoCleanupRecord(true);
+      if (!options.policyToken.empty()) {
+        if (lastRecord
+            && lastRecord->policyToken == options.policyToken
+            && options.nowUnixSec >= lastRecord->timestampSec
+            && options.nowUnixSec - lastRecord->timestampSec < options.minIntervalSec) {
+          out.ok = true;
+          out.autoCleanupResult.ok = true;
+          out.deferred = true;
+          return out;
+        }
+      } else if (
+          !options.ignoreCooldown
+          && lastRecord
+          && options.nowUnixSec >= lastRecord->timestampSec
+          && options.nowUnixSec - lastRecord->timestampSec < options.minIntervalSec
+      ) {
+        out.ok = true;
+        out.autoCleanupResult.ok = true;
+        out.deferred = true;
+        return out;
+      }
+    }
+    out.autoCleanupResult = runAutoCleanup(options.maxAgeDays, options.nowUnixSec, options.backend, cancellable);
+    out.ok = out.autoCleanupResult.ok;
+    out.cancelled = g_cancellable_is_cancelled(cancellable) != FALSE;
+    out.message = out.autoCleanupResult.error;
+    if (!out.cancelled && out.ok && !options.statePath.empty()) {
+      const WastebinAutoCleanupRecord nextRecord{
+          .timestampSec = options.nowUnixSec,
+          .policyToken = !options.policyToken.empty() ? options.policyToken
+                                                      : (lastRecord ? lastRecord->policyToken : std::string{}),
+      };
+      (void)FilesRuntimeState(options.statePath).saveWastebinAutoCleanupRecord(nextRecord);
+    }
+    return out;
+  }
+
+  Result executeLocked(
+      FileOperationKind kind, const std::vector<std::string>& sources, const std::string& destinationDirectory,
+      const std::filesystem::path& lockPath, const Backend& backend,
+      const file_operation_engine::ConflictResolver& conflictResolver,
+      const file_operation_engine::TransferCallbacks& transferCallbacks, GCancellable* cancellable,
+      file_operation_engine::FileTransferPauseState* pause
+  ) {
+    RuntimeFileLock wastebinLock;
+    if (!lockPath.empty()) {
+      for (;;) {
+        if (g_cancellable_is_cancelled(cancellable)) {
+          Result cancelled;
+          cancelled.ok = false;
+          cancelled.cancelled = true;
+          cancelled.message = "Operation cancelled";
+          return cancelled;
+        }
+        wastebinLock = RuntimeFileLock::tryAcquire(lockPath);
+        if (wastebinLock)
+          break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+      }
+    }
+    return execute(
+        kind, sources, destinationDirectory, backend, conflictResolver, transferCallbacks, cancellable, pause
+    );
   }
 } // namespace filemanager::wastebin_operations

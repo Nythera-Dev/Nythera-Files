@@ -4,6 +4,7 @@
 #include "filemanager/operations/file_operation_kind.h"
 
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -72,5 +73,34 @@ namespace filemanager::wastebin_operations {
   AutoCleanupResult runAutoCleanup(
       int maxAgeDays, std::int64_t nowUnixSec, const AutoCleanupBackend& backend = {},
       GCancellable* cancellable = nullptr
+  );
+
+  struct AutoCleanupExecutionOptions {
+    int maxAgeDays = 30;
+    std::int64_t nowUnixSec = 0;
+    std::int64_t minIntervalSec = 3600;
+    bool ignoreCooldown = false;
+    std::string policyToken;
+    std::filesystem::path statePath;
+    std::filesystem::path lockPath;
+    AutoCleanupBackend backend;
+  };
+
+  struct AutoCleanupExecutionResult {
+    bool ok = false;
+    bool cancelled = false;
+    bool deferred = false;
+    std::string message;
+    AutoCleanupResult autoCleanupResult;
+  };
+
+  AutoCleanupExecutionResult executeAutoCleanup(const AutoCleanupExecutionOptions& options, GCancellable* cancellable);
+
+  Result executeLocked(
+      FileOperationKind kind, const std::vector<std::string>& sources, const std::string& destinationDirectory,
+      const std::filesystem::path& lockPath, const Backend& backend,
+      const file_operation_engine::ConflictResolver& conflictResolver,
+      const file_operation_engine::TransferCallbacks& transferCallbacks, GCancellable* cancellable,
+      file_operation_engine::FileTransferPauseState* pause
   );
 } // namespace filemanager::wastebin_operations

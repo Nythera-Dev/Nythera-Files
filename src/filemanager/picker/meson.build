@@ -4,4 +4,4 @@ _picker_common_sources = files(
   'portal.cpp',
 )
 
-_picker_service_source = files('service.cpp')
+_picker_service_source = files('picker_window.cpp', 'service.cpp')

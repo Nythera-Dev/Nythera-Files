@@ -463,13 +463,13 @@ public:
     key(XKB_KEY_ISO_Left_Tab, KeyMod::Ctrl | KeyMod::Shift);
     TEST_CHECK(properties.m_tab == 0);
 
-    properties.m_path = file;
-    properties.m_nameDraft = file.filename().string();
-    properties.m_itemAvailable = true;
-    properties.m_general = {
+    properties.m_model.m_path = file;
+    properties.m_model.m_nameDraft = file.filename().string();
+    properties.m_model.m_itemAvailable = true;
+    properties.m_model.m_general = {
         {.id = PropertiesWindow::PropertySectionId::Identity,
          .title = "Identity",
-         .rows = {{PropertiesWindow::PropertyRowId::Name, "Name", properties.m_nameDraft}}}
+         .rows = {{PropertiesWindow::PropertyRowId::Name, "Name", properties.m_model.m_nameDraft}}}
     };
     key(XKB_KEY_F2, 0, true);
     TEST_CHECK(!properties.m_editingName);
@@ -477,7 +477,7 @@ public:
     TEST_CHECK(properties.m_editingName && properties.m_focusNameEditor);
     properties.m_editingName = false;
 
-    properties.m_nameDraft = "staged";
+    properties.m_model.m_nameDraft = "staged";
     key(XKB_KEY_w, KeyMod::Ctrl, true);
     TEST_CHECK(!properties.m_discardRequested);
     key(XKB_KEY_w, KeyMod::Ctrl);

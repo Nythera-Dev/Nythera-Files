@@ -1,4 +1,7 @@
-_nythera_files_sources += files('archive_controller.cpp')
+_nythera_files_sources += files(
+  'archive_controller.cpp',
+  'archive_operation_executor.cpp',
+)
 
 _archive_backend_sources = files(
   'archive_capabilities.cpp',

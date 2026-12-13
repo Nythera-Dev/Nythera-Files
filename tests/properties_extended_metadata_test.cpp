@@ -20,49 +20,52 @@ public:
     for (const auto& [mime, directory] :
          {std::pair{std::string("inode/directory"), true}, std::pair{std::string("application/zip"), false},
           std::pair{std::string("application/octet-stream"), false}}) {
-      properties.m_metadataEntry = FileEntry{.absPath = path, .isDir = directory, .type = mime};
-      TEST_CHECK(!properties.metadataTabAvailable());
+      properties.m_model.m_metadataEntry = FileEntry{.absPath = path, .isDir = directory, .type = mime};
+      TEST_CHECK(!properties.m_session.metadataTabAvailable());
       properties.m_tab = 2;
-      TEST_CHECK(properties.adjacentTab(1) == 0);
+      TEST_CHECK(properties.m_session.adjacentTab(properties.m_tab, 4, 1) == 0);
       properties.m_tab = 0;
-      TEST_CHECK(properties.adjacentTab(-1) == 2);
+      TEST_CHECK(properties.m_session.adjacentTab(properties.m_tab, 4, -1) == 2);
       properties.m_tab = PropertiesWindow::kMetadataTab;
-      properties.requestExtendedMetadata();
-      TEST_CHECK(properties.m_extendedMetadataClient == 0);
+      properties.m_session.requestExtendedMetadata(properties.m_tab);
+      TEST_CHECK(properties.m_session.m_extendedMetadataClient == 0);
       properties.refreshExtendedMetadata();
       TEST_CHECK(properties.m_tab == 2);
       TEST_CHECK(metadataTab.visible() && !metadataTab.enabled() && metadataTab.opacity() < 1.0F);
     }
     properties.m_tab = 0;
-    properties.m_metadataEntry = FileEntry{.name = "text.txt", .absPath = path, .type = "text/plain"};
+    properties.m_model.m_metadataEntry = FileEntry{.name = "text.txt", .absPath = path, .type = "text/plain"};
     properties.refreshExtendedMetadata();
     TEST_CHECK(metadataTab.visible() && metadataTab.enabled() && metadataTab.opacity() == 1.0F);
-    TEST_CHECK(properties.metadataTabAvailable() && properties.adjacentTab(-1) == PropertiesWindow::kMetadataTab);
-    properties.requestExtendedMetadata();
-    TEST_CHECK(!properties.m_extendedMetadata && properties.m_extendedMetadataClient == 0);
+    TEST_CHECK(
+        properties.m_session.metadataTabAvailable()
+        && properties.m_session.adjacentTab(properties.m_tab, 4, -1) == PropertiesWindow::kMetadataTab
+    );
+    properties.m_session.requestExtendedMetadata(properties.m_tab);
+    TEST_CHECK(!properties.m_session.m_extendedMetadata && properties.m_session.m_extendedMetadataClient == 0);
     TEST_CHECK(manager.m_settings.setMetadataCache(false));
     TEST_CHECK(manager.m_settings.setMetadataScope(Scope::Never));
     properties.m_tab = 3;
-    properties.requestExtendedMetadata();
-    TEST_CHECK(properties.m_extendedMetadata && properties.m_extendedMetadata->empty());
-    TEST_CHECK(properties.m_extendedMetadataClient == 0);
+    properties.m_session.requestExtendedMetadata(properties.m_tab);
+    TEST_CHECK(properties.m_session.m_extendedMetadata && properties.m_session.m_extendedMetadata->empty());
+    TEST_CHECK(properties.m_session.m_extendedMetadataClient == 0);
 
     TEST_CHECK(manager.m_settings.setMetadataScope(Scope::Local));
     properties.refreshExtendedMetadata();
-    properties.requestExtendedMetadata();
-    TEST_CHECK(properties.m_extendedMetadataClient != 0);
+    properties.m_session.requestExtendedMetadata(properties.m_tab);
+    TEST_CHECK(properties.m_session.m_extendedMetadataClient != 0);
     const auto deadline = std::chrono::steady_clock::now() + 3s;
-    while (!properties.m_extendedMetadata && std::chrono::steady_clock::now() < deadline) {
-      properties.m_extendedMetadataService->dispatch();
+    while (!properties.m_session.m_extendedMetadata && std::chrono::steady_clock::now() < deadline) {
+      properties.m_session.m_extendedMetadataService->dispatch();
       std::this_thread::sleep_for(2ms);
     }
-    TEST_CHECK(properties.m_extendedMetadata);
-    const auto& values = *properties.m_extendedMetadata;
+    TEST_CHECK(properties.m_session.m_extendedMetadata);
+    const auto& values = *properties.m_session.m_extendedMetadata;
     TEST_CHECK(std::get<std::int64_t>(values.at(Role::Words)) == 3);
     TEST_CHECK(std::get<std::int64_t>(values.at(Role::Lines)) == 2);
     TEST_CHECK(!values.contains(Role::VideoDuration));
     properties.close();
-    TEST_CHECK(!properties.m_extendedMetadata && properties.m_extendedMetadataClient == 0);
+    TEST_CHECK(!properties.m_session.m_extendedMetadata && properties.m_session.m_extendedMetadataClient == 0);
   }
 };
 

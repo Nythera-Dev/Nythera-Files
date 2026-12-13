@@ -1,4 +1,8 @@
 _nythera_files_sources += files(
+  'properties_folder_scanner.cpp',
+  'properties_model.cpp',
+  'properties_session_controller.cpp',
+  'properties_tab_builder.cpp',
   'properties_window.cpp',
   'property_operation_client.cpp',
 )

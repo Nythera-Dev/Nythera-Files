@@ -513,43 +513,53 @@ private:
     window.m_cancelButton = &cancel;
     window.m_primaryFooterButton = &primary;
     window.m_footerStatus = &status;
-    window.m_path = target;
-    window.m_nameDraft = target.filename().string();
-    window.m_permissionEditable = true;
-    window.m_device = state.st_dev;
-    window.m_inode = state.st_ino;
-    window.m_uid = state.st_uid;
-    window.m_originalMode = 0600;
-    window.m_editedMode = 0640;
+    window.m_model.m_path = target;
+    window.m_model.m_nameDraft = target.filename().string();
+    window.m_model.m_permissionEditable = true;
+    window.m_model.m_device = state.st_dev;
+    window.m_model.m_inode = state.st_ino;
+    window.m_model.m_uid = state.st_uid;
+    window.m_model.m_originalMode = 0600;
+    window.m_model.m_editedMode = 0640;
     window.updateFooter();
     const auto& cancelSlot = *cancel.parent()->parent();
     TEST_CHECK(cancelSlot.visible() && primary.enabled() && primary.label()->text() == "Apply");
     TEST_CHECK(cancel.label()->text() == "Cancel");
 
-    window.applyPendingChanges();
-    const auto operation = window.m_operation;
+    window.m_session.applyPendingChanges();
+    const auto operation = window.m_session.m_operation;
     TEST_CHECK(operation != 0 && !primary.enabled() && primary.label()->text() == "Apply");
     TEST_CHECK(status.text().empty() && cancel.label()->text() == "Cancel" && !cancel.enabled());
     window.deferClose();
-    window.applyPendingChanges();
-    TEST_CHECK(window.m_permissionError.empty() && window.m_operation == operation);
+    window.m_session.applyPendingChanges();
+    TEST_CHECK(window.m_model.m_permissionError.empty() && window.m_session.m_operation == operation);
     TEST_CHECK(manager.m_operations.operations().size() == 1);
 
-    pumpUntil([&] { return !window.m_applying && !window.m_refreshing && !window.m_choicesLoading; });
+    pumpUntil([&] {
+      return !window.m_session.m_applying && !window.m_session.m_refreshing && !window.m_session.m_choicesLoading;
+    });
     window.updateFooter();
     TEST_CHECK(!cancelSlot.visible() && primary.enabled() && primary.label()->text() == "Close");
-    TEST_CHECK(status.text().empty() && !window.permissionsPending() && (window.m_originalMode & 0777) == 0640);
+    TEST_CHECK(
+        status.text().empty() && !window.m_model.permissionsPending() && (window.m_model.m_originalMode & 0777) == 0640
+    );
     TEST_CHECK(::stat(target.c_str(), &state) == 0 && (state.st_mode & 0777) == 0640);
 
-    window.m_pendingGroup = "__nythera_missing_group_987654__";
-    window.m_editedMode = 0600;
-    window.applyPendingChanges();
-    TEST_CHECK(window.m_operation != 0 && !primary.enabled());
-    pumpUntil([&] { return !window.m_applying && !window.m_refreshing && !window.m_choicesLoading; });
+    window.m_model.m_pendingGroup = "__nythera_missing_group_987654__";
+    window.m_model.m_editedMode = 0600;
+    window.m_session.applyPendingChanges();
+    TEST_CHECK(window.m_session.m_operation != 0 && !primary.enabled());
+    pumpUntil([&] {
+      return !window.m_session.m_applying && !window.m_session.m_refreshing && !window.m_session.m_choicesLoading;
+    });
     window.updateFooter();
     TEST_CHECK(cancelSlot.visible() && primary.enabled() && cancel.label()->text() == "Cancel");
-    TEST_CHECK(window.permissionsPending() && (window.m_editedMode & 0777) == 0600 && !window.m_pendingGroup.empty());
-    TEST_CHECK(window.m_permissionError.contains("selected account no longer exists"));
+    TEST_CHECK(
+        window.m_model.permissionsPending()
+        && (window.m_model.m_editedMode & 0777) == 0600
+        && !window.m_model.m_pendingGroup.empty()
+    );
+    TEST_CHECK(window.m_model.m_permissionError.contains("selected account no longer exists"));
     TEST_CHECK(::stat(target.c_str(), &state) == 0 && (state.st_mode & 0777) == 0640);
 
     const auto second = tmp.path / "second.txt";
@@ -557,24 +567,24 @@ private:
     TEST_CHECK(::chmod(second.c_str(), 0640) == 0);
     struct stat secondState{};
     TEST_CHECK(::stat(second.c_str(), &secondState) == 0);
-    window.m_multipleSelection = true;
-    window.m_selectionPermissionItems = {
+    window.m_model.m_multipleSelection = true;
+    window.m_model.m_selectionPermissionItems = {
         {.path = target, .device = state.st_dev, .inode = state.st_ino, .mode = 0640},
         {.path = second, .device = secondState.st_dev, .inode = secondState.st_ino + 1, .mode = 0640},
     };
-    window.m_pendingGroup.clear();
-    window.m_selectionTouchedMode = 0040;
-    window.applyPendingChanges();
-    pumpUntil([&] { return !window.m_applying; });
-    TEST_CHECK(primary.enabled() && window.permissionsPending() && window.m_editedMode == 0600);
-    TEST_CHECK(window.m_permissionError.contains("Updated 1 of 2 selected items"));
+    window.m_model.m_pendingGroup.clear();
+    window.m_model.m_selectionTouchedMode = 0040;
+    window.m_session.applyPendingChanges();
+    pumpUntil([&] { return !window.m_session.m_applying; });
+    TEST_CHECK(primary.enabled() && window.m_model.permissionsPending() && window.m_model.m_editedMode == 0600);
+    TEST_CHECK(window.m_model.m_permissionError.contains("Updated 1 of 2 selected items"));
 
-    window.m_selectionPermissionItems[1].inode = secondState.st_ino;
+    window.m_model.m_selectionPermissionItems[1].inode = secondState.st_ino;
     const auto previousOperations = manager.m_operations.operations().size();
-    window.applyPendingChanges();
-    pumpUntil([&] { return !window.m_applying; });
+    window.m_session.applyPendingChanges();
+    pumpUntil([&] { return !window.m_session.m_applying; });
     TEST_CHECK(manager.m_operations.operations().size() == previousOperations + 1);
-    TEST_CHECK(window.m_permissionError.empty() && !cancelSlot.visible() && primary.label()->text() == "Close");
+    TEST_CHECK(window.m_model.m_permissionError.empty() && !cancelSlot.visible() && primary.label()->text() == "Close");
     TEST_CHECK(::stat(second.c_str(), &secondState) == 0 && (secondState.st_mode & 0777) == 0600);
   }
 

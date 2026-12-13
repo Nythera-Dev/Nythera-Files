@@ -1,31 +1,22 @@
 #include "filemanager/properties/properties_window.h"
 
-#include "core/files/display_text.h"
-#include "core/files/metadata/capabilities.h"
-#include "core/input/keybind_matcher.h"
 #include "core/ui_phase.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/config/file_manager_settings.h"
 #include "filemanager/config/files_runtime_state.h"
-#include "filemanager/directory/file_entry_info.h"
-#include "filemanager/interaction/file_interaction.h"
-#include "filemanager/operations/file_operation_manager.h"
 #include "filemanager/places/places_model.h"
 #include "filemanager/properties/property_metadata.h"
 #include "filemanager/properties/property_scan_presentation.h"
-#include "filemanager/ui/byte_size_format.h"
 #include "filemanager/workspace/browser_tab.h"
 #include "render/scene/input_area.h"
 #include "ui/controls/box.h"
 #include "ui/controls/button.h"
 #include "ui/controls/checkbox.h"
 #include "ui/controls/flex.h"
-#include "ui/controls/glyph.h"
 #include "ui/controls/image.h"
 #include "ui/controls/input.h"
 #include "ui/controls/joined_action_row.h"
 #include "ui/controls/label.h"
-#include "ui/controls/progress_bar.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/select.h"
 #include "ui/controls/select_dropdown_popup.h"
@@ -41,15 +32,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <ctime>
-#include <gio/gunixmounts.h>
-#include <iomanip>
 #include <linux/input-event-codes.h>
-#include <locale>
 #include <ranges>
-#include <sstream>
-#include <sys/stat.h>
-#include <sys/statvfs.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 // Properties can defer a compositor close request while confirming staged edits.
@@ -61,84 +45,12 @@ public:
 };
 
 namespace {
-  struct QueryData {
+  struct DeferredWindowCall {
     PropertiesWindow* window;
     std::weak_ptr<bool> alive;
     std::uint64_t generation;
     std::filesystem::path path;
   };
-
-  std::string groupedNumber(std::uint64_t value) { return filemanager::propertyScanCountText(value); }
-
-  std::string formatCapacityText(std::uint64_t used, std::uint64_t total, nythera::files::SizeUnitFormat units) {
-    std::ostringstream capacity;
-    capacity
-        << filemanager::formatFixedByteSize(used, units)
-        << " / "
-        << filemanager::formatFixedByteSize(total, units)
-        << " used";
-    if (total)
-      capacity
-          << " ("
-          << std::fixed
-          << std::setprecision(1)
-          << static_cast<double>(used) / static_cast<double>(total) * 100.0
-          << "%)";
-    return capacity.str();
-  }
-
-  std::string specialPermissionsText(std::uint32_t mode) {
-    std::string bits;
-    if (mode & 04000)
-      bits += "Setuid  ";
-    if (mode & 02000)
-      bits += "Setgid  ";
-    if (mode & 01000)
-      bits += "Sticky";
-    return bits.empty() ? "None" : bits;
-  }
-
-  GFile* fileForPath(const std::filesystem::path& path) {
-    const auto text = path.string();
-    return text.starts_with("trash:/") ? g_file_new_for_uri(text.c_str()) : g_file_new_for_path(text.c_str());
-  }
-
-  void mergeSelectionScan(
-      filemanager::FolderSizeResult& target, const filemanager::FolderSizeResult& source,
-      const std::filesystem::path& root
-  ) {
-    const auto add = [&](std::uint64_t& value, std::uint64_t amount) {
-      if (amount > std::numeric_limits<std::uint64_t>::max() - value) {
-        ++target.errors;
-        if (target.reason.empty())
-          target.reason = "The combined selection total exceeds the supported range.";
-      } else
-        value += amount;
-    };
-    add(target.bytes, source.bytes);
-    add(target.allocatedBytes, source.allocatedBytes);
-    add(target.files, source.files);
-    add(target.folders, source.folders);
-    add(target.links, source.links);
-    add(target.other, source.other);
-    add(target.errors, source.errors);
-    add(target.excludedMounts, source.excludedMounts);
-    add(target.permissionErrors, source.permissionErrors);
-    add(target.vanishedEntries, source.vanishedEntries);
-    add(target.ioErrors, source.ioErrors);
-    add(target.unreadableDirectories, source.unreadableDirectories);
-    target.failed = target.failed || source.failed;
-    target.cancelled = target.cancelled || source.cancelled;
-    target.allocatedSizeAvailable = target.allocatedSizeAvailable && source.allocatedSizeAvailable;
-    if (target.reason.empty())
-      target.reason = source.reason;
-    for (auto diagnostic : source.diagnostics) {
-      if (target.diagnostics.size() >= 16)
-        break;
-      diagnostic.path = root.string() + (diagnostic.path.empty() ? "" : "/" + diagnostic.path);
-      target.diagnostics.push_back(std::move(diagnostic));
-    }
-  }
 } // namespace
 
 PropertiesWindow::PropertiesWindow(
@@ -147,8 +59,97 @@ PropertiesWindow::PropertiesWindow(
     std::function<void(std::string)> copyText
 )
     : m_wayland(wayland), m_renderer(renderer), m_settings(settings), m_runtimeState(runtimeState),
-      m_operations(operations), m_copyText(std::move(copyText)), m_thumbnails(thumbnails),
-      m_propertyThumbnail(thumbnails, [this] { requestThumbnailUpdate(); }) {}
+      m_copyText(std::move(copyText)), m_thumbnails(thumbnails),
+      m_propertyThumbnail(thumbnails, [this] { requestThumbnailUpdate(); }),
+      m_scanner(
+          filemanager::PropertiesFolderScanner::Callbacks{
+              .hasAdministratorTab = [this] { return m_session.hasAdministratorTab(); },
+              .activeAdministratorTab = [this] { return m_session.activeAdministratorTab(); },
+              .currentGeneration = [this] { return m_session.generation(); },
+              .currentPath = [this] { return m_model.m_path; },
+              .onRowsChanged =
+                  [this] {
+                    m_model.updateFolderSizeRows(
+                        m_scanner.scanning(), m_scanner.complete(), m_scanner.result(), m_settings
+                    );
+                    m_contentDirty = true;
+                    if (m_surface)
+                      m_surface->requestLayout();
+                  },
+              .onSelectionCompleted =
+                  [this](const filemanager::FolderSizeResult& result) {
+                    if (m_session.hasAdministratorTab()) {
+                      m_model.applyAdminSelectionSummary(result, m_session.activeAdministratorTab() != nullptr);
+                      if (m_model.m_selectionSameFilesystem && !m_model.m_selectionFilesystemQueryStarted) {
+                        m_session.queryFilesystemMetadata();
+                        m_model.m_selectionFilesystemQueryStarted = true;
+                      }
+                    } else {
+                      m_model.m_selectionBytes = result.bytes;
+                      m_model.m_selectionAllocatedBytes = result.allocatedBytes;
+                      m_model.m_selectionAllocatedAvailable = result.allocatedSizeAvailable;
+                    }
+                    m_contentDirty = true;
+                    updatePermissionControls();
+                    m_model.updateFolderSizeRows(
+                        m_scanner.scanning(), m_scanner.complete(), m_scanner.result(), m_settings
+                    );
+                    if (m_surface)
+                      m_surface->requestLayout();
+                  },
+          }
+      ),
+      m_session(
+          operations, settings, m_model, m_scanner,
+          filemanager::PropertiesSessionController::HostCallbacks{
+              .isOpen = [this] { return m_surface != nullptr; },
+              .markDirtyAndRequestLayout =
+                  [this] {
+                    m_contentDirty = true;
+                    if (m_surface)
+                      m_surface->requestLayout();
+                  },
+              .requestLayout =
+                  [this] {
+                    if (m_surface)
+                      m_surface->requestLayout();
+                  },
+              .updatePermissionControls =
+                  [this] {
+                    m_contentDirty = true;
+                    updatePermissionControls();
+                  },
+              .updateFooter = [this] { updateFooter(); },
+              .stopKeyRepeat = [this] { m_wayland.stopKeyRepeat(); },
+              .updateTitle =
+                  [this](const std::string& title) {
+                    if (m_surface)
+                      xdg_toplevel_set_title(m_surface->xdgToplevel(), title.c_str());
+                  },
+              .onRenameCommitted =
+                  [this] {
+                    if (m_editingName) {
+                      m_editingName = false;
+                      m_focusNameEditor = false;
+                      m_cancelNameOnRelease = false;
+                    }
+                  },
+              .updateMetadataTabButton =
+                  [this](bool available) {
+                    if (auto* button = m_tabButtons[kMetadataTab]) {
+                      button->setEnabled(available);
+                      button->setOpacity(available ? 1.0F : 0.5F);
+                    }
+                  },
+              .onMetadataTabFallback =
+                  [this](int metadataTab) {
+                    if (m_tab == metadataTab) {
+                      m_contentDirty = true;
+                      requestThumbnailUpdate();
+                    }
+                  },
+          }
+      ) {}
 
 PropertiesWindow::~PropertiesWindow() {
   *m_alive = false;
@@ -166,7 +167,7 @@ bool PropertiesWindow::ownsSurface(wl_surface* surface) const noexcept {
 bool PropertiesWindow::open(
     const std::filesystem::path& path, ToplevelSurface* parent, AdministratorTab administratorTab
 ) {
-  m_selectionPaths.clear();
+  m_model.m_selectionPaths.clear();
   return openTarget(path, parent, nullptr, std::move(administratorTab));
 }
 
@@ -175,23 +176,16 @@ bool PropertiesWindow::openSelection(
 ) {
   if (paths.size() < 2)
     return !paths.empty() && open(paths.front(), parent, std::move(administratorTab));
-  m_selectionPaths = paths;
+  m_model.m_selectionPaths = paths;
   return openTarget(paths.front(), parent, nullptr, std::move(administratorTab));
 }
 
 bool PropertiesWindow::usesAdministratorTab(const filemanager::BrowserTab& tab) const {
-  return m_administratorTab && m_administratorTab() == &tab;
-}
-
-filemanager::BrowserTab* PropertiesWindow::activeAdministratorTab() const {
-  auto* tab = m_administratorTab ? m_administratorTab() : nullptr;
-  return tab && tab->hasActiveAdminSession() && tab->adminSession.sessionGeneration() == m_administratorGeneration
-      ? tab
-      : nullptr;
+  return m_session.usesAdministratorTab(tab);
 }
 
 bool PropertiesWindow::openVolume(const filemanager::Place& place, ToplevelSurface* parent) {
-  m_selectionPaths.clear();
+  m_model.m_selectionPaths.clear();
   if (place.mounted)
     return !place.path.empty() && open(place.path, parent);
   return openTarget({}, parent, &place);
@@ -205,228 +199,18 @@ bool PropertiesWindow::openTarget(
     m_wayland.activateSurface(m_surface->wlSurface());
     return true;
   }
-  m_administratorTab = std::move(administratorTab);
-  const auto* tab = m_administratorTab ? m_administratorTab() : nullptr;
-  m_administratorGeneration = tab ? tab->adminSession.sessionGeneration() : 0;
-  m_volumeOnly = volume != nullptr;
-  m_multipleSelection = m_selectionPaths.size() > 1;
-  m_path = path;
-  m_nameDraft = path.filename().string();
-  m_itemAvailable = false;
-  m_mountTarget = false;
-  m_renaming = false;
+  const auto* tab = administratorTab ? administratorTab() : nullptr;
+  m_session.beginTarget(std::move(administratorTab));
+  const auto generation = m_session.generation();
+  m_model.resetForTarget(path, volume, tab, m_runtimeState.loadPropertiesSize());
+
   m_editingName = m_focusNameEditor = m_cancelNameOnRelease = false;
-  m_continueAfterRename = false;
   m_tooltipOwned = false;
-  m_applySummary.clear();
-  const auto generation = ++m_generation;
   m_tab = 0;
   m_renderedTab = -1;
   m_contentDirty = true;
-  m_general.clear();
-  clearCachedDisplayValues();
-  m_permissions.clear();
-  m_details.clear();
-  m_filesystem = {PropertySectionId::Filesystem, "Filesystem", {}};
-  m_filesystemId.clear();
-  m_loading = true;
-  m_directory = false;
-  m_preferredWidth = 500;
-  m_preferredHeight = 620;
-  m_permissionEditable = false;
-  m_modeAvailable = false;
-  m_selectionPermissionItems.clear();
-  m_selectionRegularFiles = 0;
-  m_selectionFolders = 0;
-  m_selectionBytes = 0;
-  m_selectionAllocatedBytes = 0;
-  m_selectionAllocatedAvailable = true;
-  m_selectionSameFilesystem = false;
-  m_selectionFilesystemDevice = 0;
-  m_selectionFilesystemQueryStarted = false;
-  m_selectionTouchedMode = 0;
-  m_selectionPermissionIndex = 0;
-  m_selectionPermissionSucceeded = 0;
-  m_selectionPermissionFailed = 0;
-  m_renameError.clear();
-  m_applicationError.clear();
-  m_permissionError.clear();
-  m_mime.clear();
-  m_pendingOwner.clear();
-  m_pendingGroup.clear();
-  m_pendingApplication.reset();
-  m_defaultApplication.reset();
-  m_applications.clear();
-  m_accounts = {};
-  m_recursive = false;
-  m_retainPending = false;
-  m_expandedMetadata.clear();
-  m_folderDetailsExpanded = false;
-  m_refreshing = false;
-  m_choicesLoading = false;
-  m_operation = 0;
-  m_modeAvailable = false;
-  m_applying = false;
   m_discardRequested = false;
-  m_originalMode = m_editedMode = 0;
-  m_permissionMessage.clear();
-  m_capacity = -1.0F;
-  m_iconNames = {"text-x-generic"};
-  m_displayName = m_multipleSelection ? std::to_string(m_selectionPaths.size()) + " items selected"
-      : path.filename().empty()       ? path.string()
-                                      : path.filename().string();
-  if (const auto saved = m_runtimeState.loadPropertiesSize()) {
-    m_preferredWidth = saved->first;
-    m_preferredHeight = saved->second;
-  }
-  if (volume) {
-    m_loading = false;
-    m_displayName = volume->label;
-    m_iconNames = volume->iconNames;
-    Section identity{
-        PropertySectionId::Identity,
-        "Identity",
-        {{PropertyRowId::Name, "Name", volume->label}, {PropertyRowId::None, "State", "Unmounted"}}
-    };
-    if (!volume->details.empty())
-      identity.rows.push_back({PropertyRowId::None, "Description", volume->details});
-    m_general.push_back(std::move(identity));
-    Section metadata{PropertySectionId::OtherMetadata, "Volume", {}};
-    if (!volume->filesystemType.empty())
-      metadata.rows.push_back({PropertyRowId::FilesystemType, "Filesystem type", volume->filesystemType});
-    if (!volume->mountSource.empty())
-      metadata.rows.push_back({PropertyRowId::CustomMetadata, "Source", volume->mountSource});
-    if (volume->volume) {
-      for (const auto& [label, kind] :
-           {std::pair{"UUID", G_VOLUME_IDENTIFIER_KIND_UUID},
-            std::pair{"Device", G_VOLUME_IDENTIFIER_KIND_UNIX_DEVICE}}) {
-        gchar* value = g_volume_get_identifier(volume->volume.get(), kind);
-        if (value && *value)
-          metadata.rows.push_back({PropertyRowId::CustomMetadata, label, value});
-        g_free(value);
-      }
-    }
-    if (!metadata.rows.empty())
-      m_details.push_back(std::move(metadata));
-  } else if (m_multipleSelection) {
-    const auto commonParent = m_selectionPaths.front().parent_path();
-    bool sameParent = true;
-    bool sameFilesystem = true;
-    bool allPermissionsAvailable = true;
-    bool allPermissionEditable = true;
-    bool firstIdentity = true;
-    uid_t commonOwner = 0;
-    gid_t commonGroup = 0;
-    dev_t commonDevice = 0;
-    std::uint32_t anyMode = 0;
-    std::uint32_t commonMode = 07777U;
-    for (const auto& selected : m_selectionPaths) {
-      sameParent = sameParent && selected.parent_path() == commonParent;
-      struct stat info{};
-      if (lstat(selected.c_str(), &info) != 0) {
-        allPermissionsAvailable = false;
-        allPermissionEditable = false;
-        SelectionPermissionItem item{.path = selected};
-        bool foundPrivilegedIdentity = false;
-        if (tab && tab->hasActiveAdminSession()) {
-          const auto found = std::ranges::find(tab->session.entries(), selected, &FileEntry::absPath);
-          if (found != tab->session.entries().end() && found->hasIdentity) {
-            item.device = found->device;
-            item.inode = found->inode;
-            item.directory = found->isDir;
-            item.supported = false;
-            foundPrivilegedIdentity = true;
-            if (item.directory)
-              ++m_selectionFolders;
-            else
-              ++m_selectionRegularFiles;
-            if (firstIdentity) {
-              commonDevice = static_cast<dev_t>(found->device);
-              firstIdentity = false;
-              sameFilesystem = true;
-            } else
-              sameFilesystem = sameFilesystem && found->device == commonDevice;
-          }
-        }
-        if (!foundPrivilegedIdentity)
-          sameFilesystem = false;
-        m_selectionPermissionItems.push_back(std::move(item));
-        continue;
-      }
-      if (firstIdentity) {
-        commonDevice = info.st_dev;
-        commonOwner = info.st_uid;
-        commonGroup = info.st_gid;
-        firstIdentity = false;
-      } else {
-        sameFilesystem = sameFilesystem && info.st_dev == commonDevice;
-        if (commonOwner != info.st_uid)
-          commonOwner = static_cast<uid_t>(-1);
-        if (commonGroup != info.st_gid)
-          commonGroup = static_cast<gid_t>(-1);
-      }
-      const bool directory = S_ISDIR(info.st_mode);
-      if (directory)
-        ++m_selectionFolders;
-      else
-        ++m_selectionRegularFiles;
-      const bool supported = directory || S_ISREG(info.st_mode);
-      allPermissionsAvailable = allPermissionsAvailable && supported;
-      allPermissionEditable = allPermissionEditable && supported && (geteuid() == 0 || geteuid() == info.st_uid);
-      anyMode |= static_cast<std::uint32_t>(info.st_mode & 07777U);
-      commonMode &= static_cast<std::uint32_t>(info.st_mode & 07777U);
-      m_selectionPermissionItems.push_back(
-          {selected, static_cast<std::uint64_t>(info.st_dev), static_cast<std::uint64_t>(info.st_ino),
-           static_cast<std::uint32_t>(info.st_mode & 07777U), directory, directory || S_ISREG(info.st_mode),
-           static_cast<std::uint32_t>(info.st_uid), static_cast<std::uint32_t>(info.st_gid)}
-      );
-    }
-    m_selectionSameFilesystem = !firstIdentity && sameFilesystem;
-    m_selectionFilesystemDevice = static_cast<std::uint64_t>(commonDevice);
-    m_directory = m_selectionFolders > 0;
-    m_modeAvailable = allPermissionsAvailable && m_selectionPermissionItems.size() == m_selectionPaths.size();
-    m_permissionEditable = m_modeAvailable && allPermissionEditable;
-    m_originalMode = m_editedMode = anyMode;
-    m_permissions = {
-        {PropertySectionId::Ownership,
-         "Ownership",
-         {{PropertyRowId::Owner, "Owner",
-           commonOwner == static_cast<uid_t>(-1) ? "Mixed" : "UID " + std::to_string(commonOwner)},
-          {PropertyRowId::Group, "Group",
-           commonGroup == static_cast<gid_t>(-1) ? "Mixed" : "GID " + std::to_string(commonGroup)}}}
-    };
-    if (m_modeAvailable) {
-      const bool mixedSpecial = ((anyMode ^ commonMode) & 07000U) != 0;
-      m_permissions.push_back(
-          {PropertySectionId::SpecialPermissions,
-           "Special permissions",
-           {{PropertyRowId::None, "Bits", mixedSpecial ? "Mixed" : specialPermissionsText(commonMode)}}}
-      );
-    }
-    m_permissionMessage = m_permissionEditable
-        ? "Permission changes apply to every selected item. Mixed bits appear checked when any selected item has them; "
-          "toggling a bit applies that value to all selected items."
-        : "Permission changes are unavailable because one or more selected items cannot be safely edited.";
-    m_general.push_back(
-        {PropertySectionId::Selection,
-         "Selection",
-         {{PropertyRowId::None, "Items", std::to_string(m_selectionPaths.size())},
-          {PropertyRowId::None, "Files", std::to_string(m_selectionRegularFiles)},
-          {PropertyRowId::None, "Folders", std::to_string(m_selectionFolders)},
-          {PropertyRowId::Location, "Location", sameParent ? commonParent.string() : "Multiple locations"}}}
-    );
-    m_general.push_back(
-        {PropertySectionId::SizeAndStorage,
-         "Size and storage",
-         {{PropertyRowId::TotalSize, "Total size", "Calculating…"},
-          {PropertyRowId::SizeOnDisk, "Size on disk", "Calculating…"},
-          {PropertyRowId::Contents, "Contents", "Calculating…"}}}
-    );
-    m_selectionAllocatedAvailable = m_selectionSameFilesystem;
-    m_loading = false;
-    // Reserve room for the storage rows that arrive after the filesystem query.
-    m_preferredHeight = m_selectionSameFilesystem ? 560 : 450;
-  }
+
   m_surface = std::make_unique<PropertiesSurface>(m_wayland);
   m_surface->setRenderContext(&m_renderer);
   m_surface->setHazeProfile("");
@@ -437,15 +221,15 @@ bool PropertiesWindow::openTarget(
     // xdg close is a request. Keep the surface drawable for discard confirmation
     // or while the already-authorised asynchronous Apply finishes.
     m_surface->keepOpen();
-    auto* pending = new QueryData{this, m_alive, generation};
+    auto* pending = new DeferredWindowCall{this, m_alive, generation, {}};
     g_idle_add(
         [](gpointer data) -> gboolean {
-          std::unique_ptr<QueryData> request(static_cast<QueryData*>(data));
+          std::unique_ptr<DeferredWindowCall> request(static_cast<DeferredWindowCall*>(data));
           const auto alive = request->alive.lock();
           if (alive
               && *alive
-              && request->generation == request->window->m_generation
-              && (request->path.empty() || request->path == request->window->m_path)) {
+              && request->generation == request->window->m_session.generation()
+              && (request->path.empty() || request->path == request->window->m_model.m_path)) {
             // The compositor callback runs inside the surface event handler; defer its destruction.
             request->window->deferClose();
           }
@@ -465,13 +249,14 @@ bool PropertiesWindow::openTarget(
   const auto minWidth = static_cast<std::uint32_t>(std::min(440, outputWidth));
   const auto minHeight = static_cast<std::uint32_t>(std::min(400, outputHeight));
   ToplevelSurfaceConfig config{
-      .width = std::clamp(m_preferredWidth, minWidth, static_cast<std::uint32_t>(outputWidth)),
-      .height = std::clamp(m_preferredHeight, minHeight, static_cast<std::uint32_t>(outputHeight)),
+      .width = std::clamp(m_model.m_preferredWidth, minWidth, static_cast<std::uint32_t>(outputWidth)),
+      .height = std::clamp(m_model.m_preferredHeight, minHeight, static_cast<std::uint32_t>(outputHeight)),
       .minWidth = minWidth,
       .minHeight = minHeight,
       .parent = parent ? parent->xdgToplevel() : nullptr,
-      .title = m_multipleSelection ? "Properties — " + std::to_string(m_selectionPaths.size()) + " items"
-                                   : "Properties — " + (volume ? volume->label : path.filename().string()),
+      .title = m_model.m_multipleSelection
+          ? "Properties — " + std::to_string(m_model.m_selectionPaths.size()) + " items"
+          : "Properties — " + (volume ? volume->label : path.filename().string()),
       .appId = "dev.nythera.FileManager.Properties"
   };
   if (!m_surface->initialize(output, config)) {
@@ -479,627 +264,27 @@ bool PropertiesWindow::openTarget(
     return false;
   }
   m_wayland.stopKeyRepeat();
-  if (m_multipleSelection) {
-    ensureSelectionSize();
-    if (m_selectionSameFilesystem) {
-      queryFilesystemMetadata();
-      m_selectionFilesystemQueryStarted = true;
+  if (m_model.m_multipleSelection) {
+    m_model.m_folderDetailsExpanded = false;
+    m_scanner.ensureSelectionSize(
+        m_model.m_path, m_model.m_selectionPaths, m_model.m_selectionPermissionItems, m_model.m_selectionSameFilesystem,
+        m_model.m_selectionFilesystemDevice, m_session.generation()
+    );
+    if (m_model.m_selectionSameFilesystem) {
+      m_session.queryFilesystemMetadata();
+      m_model.m_selectionFilesystemQueryStarted = true;
     }
-  } else if (!volume)
-    refreshMetadata();
+  } else if (!volume) {
+    m_session.refreshMetadata();
+  }
   return true;
-}
-
-void PropertiesWindow::cancelFolderSize() {
-  ++m_folderRevision;
-  if (auto cancel = std::exchange(m_cancelProtectedFolderSize, {}))
-    (void)cancel();
-  if (m_folderCancel) {
-    g_cancellable_cancel(m_folderCancel);
-    g_clear_object(&m_folderCancel);
-  }
-  m_folderScanning = false;
-  m_folderComplete = false;
-  m_folderRequest = {};
-  m_folderResult = {};
-}
-
-void PropertiesWindow::updateFolderSizeRows() {
-  auto size = std::ranges::find(m_general, PropertySectionId::SizeAndStorage, &Section::id);
-  if (size == m_general.end() || (!m_directory && !m_multipleSelection))
-    return;
-  std::erase_if(size->rows, [](const auto& row) {
-    return row.id == PropertyRowId::FolderSize
-        || row.id == PropertyRowId::TotalSize
-        || row.id == PropertyRowId::SizeOnDisk
-        || row.id == PropertyRowId::Contents
-        || row.id == PropertyRowId::ScanDetails;
-  });
-  std::vector<PropertyRow> rows;
-  if (m_folderScanning || !m_folderComplete) {
-    rows.push_back(
-        {m_multipleSelection ? PropertyRowId::TotalSize : PropertyRowId::FolderSize,
-         m_multipleSelection ? "Total size" : "Folder size", "Calculating…"}
-    );
-    if (m_multipleSelection)
-      rows.push_back({PropertyRowId::SizeOnDisk, "Size on disk", "Calculating…"});
-  } else {
-    auto text = formatSizeText(m_folderResult.bytes);
-    if (m_folderResult.bytes >= 1024)
-      text += " (" + groupedNumber(m_folderResult.bytes) + " bytes)";
-    rows.push_back(
-        {m_multipleSelection ? PropertyRowId::TotalSize : PropertyRowId::FolderSize,
-         m_multipleSelection ? "Total size" : "Folder size", text}
-    );
-    if (m_multipleSelection)
-      rows.push_back(
-          {PropertyRowId::SizeOnDisk, "Size on disk",
-           m_folderResult.allocatedSizeAvailable ? formatSizeText(m_folderResult.allocatedBytes)
-                                                 : "Unavailable from the active filesystem helper"}
-      );
-    std::string counts =
-        groupedNumber(m_folderResult.files) + " files · " + groupedNumber(m_folderResult.folders) + " folders";
-    if (m_folderResult.links)
-      counts += " · " + groupedNumber(m_folderResult.links) + " links";
-    if (m_folderResult.other)
-      counts += " · " + groupedNumber(m_folderResult.other) + " other entries";
-    rows.push_back({PropertyRowId::Contents, "Contents", std::move(counts)});
-    const auto scanPresentation = filemanager::propertyScanPresentation(m_folderResult);
-    if (scanPresentation.showDisclosure)
-      rows.push_back({PropertyRowId::ScanDetails, "Scan details", scanPresentation.summary});
-  }
-  size->rows.insert(size->rows.begin(), rows.begin(), rows.end());
-  m_contentDirty = true;
-  if (m_surface)
-    m_surface->requestLayout();
-}
-
-void PropertiesWindow::ensureSelectionSize() {
-  if (!m_multipleSelection)
-    return;
-  const filemanager::FolderSizeRequest target{m_path, 0, 0};
-  if (target == m_folderRequest && (m_folderScanning || m_folderComplete)) {
-    updateFolderSizeRows();
-    return;
-  }
-  m_folderDetailsExpanded = false;
-  cancelFolderSize();
-  m_folderRequest = target;
-  m_folderCancel = g_cancellable_new();
-  m_folderScanning = true;
-  updateFolderSizeRows();
-  if (m_administratorTab) {
-    if (!activeAdministratorTab()) {
-      auto failed = filemanager::FolderSizeResult{.failed = true, .reason = "The Administrator session has ended."};
-      finishSelectionSize(std::move(failed));
-    } else
-      scanAdministratorSelectionItem(0, std::make_shared<filemanager::FolderSizeResult>());
-    return;
-  }
-  filemanager::calculateSelectionSizeAsync(
-      m_selectionPaths, m_folderCancel,
-      [this, alive = std::weak_ptr<bool>(m_alive), generation = m_generation,
-       revision = m_folderRevision](filemanager::FolderSizeResult size) {
-        const auto token = alive.lock();
-        if (token && *token && generation == m_generation && revision == m_folderRevision)
-          finishSelectionSize(std::move(size));
-      }
-  );
-}
-
-void PropertiesWindow::finishSelectionSize(filemanager::FolderSizeResult result) {
-  m_folderResult = std::move(result);
-  m_selectionBytes = m_folderResult.bytes;
-  m_selectionAllocatedBytes = m_folderResult.allocatedBytes;
-  m_selectionAllocatedAvailable = m_folderResult.allocatedSizeAvailable;
-  m_folderScanning = false;
-  m_folderComplete = true;
-  m_cancelProtectedFolderSize = {};
-  g_clear_object(&m_folderCancel);
-  if (m_administratorTab) {
-    bool allSupported = m_selectionPermissionItems.size() == m_selectionPaths.size();
-    bool first = true;
-    std::uint32_t owner = 0, group = 0, anyMode = 0, commonMode = 07777U;
-    bool mixedOwner = false, mixedGroup = false;
-    for (const auto& item : m_selectionPermissionItems) {
-      allSupported = allSupported && item.supported;
-      if (!item.supported)
-        continue;
-      if (first) {
-        owner = item.owner;
-        group = item.group;
-        first = false;
-      } else {
-        mixedOwner = mixedOwner || owner != item.owner;
-        mixedGroup = mixedGroup || group != item.group;
-      }
-      anyMode |= item.mode;
-      commonMode &= item.mode;
-    }
-    m_modeAvailable = allSupported && !first;
-    m_permissionEditable = m_modeAvailable && activeAdministratorTab();
-    m_originalMode = m_editedMode = anyMode;
-    m_selectionTouchedMode = 0;
-    if (!m_permissions.empty() && m_permissions.front().id == PropertySectionId::Ownership) {
-      m_permissions.front().rows = {
-          {PropertyRowId::Owner, "Owner", mixedOwner ? "Mixed" : "UID " + std::to_string(owner)},
-          {PropertyRowId::Group, "Group", mixedGroup ? "Mixed" : "GID " + std::to_string(group)},
-      };
-      if (m_modeAvailable) {
-        const bool mixedSpecial = ((anyMode ^ commonMode) & 07000U) != 0;
-        m_permissions.resize(1);
-        m_permissions.push_back(
-            {PropertySectionId::SpecialPermissions,
-             "Special permissions",
-             {{PropertyRowId::None, "Bits", mixedSpecial ? "Mixed" : specialPermissionsText(commonMode)}}}
-        );
-      }
-    }
-    m_permissionMessage = m_permissionEditable
-        ? "Permission changes apply to every selected item. Mixed bits appear checked when any selected item has them; "
-          "toggling a bit applies that value to all selected items."
-        : "Permission changes are unavailable because one or more selected items cannot be safely edited.";
-    if (m_selectionSameFilesystem && !m_selectionFilesystemQueryStarted) {
-      queryFilesystemMetadata();
-      m_selectionFilesystemQueryStarted = true;
-    }
-  }
-  m_contentDirty = true;
-  updatePermissionControls();
-  updateFolderSizeRows();
-}
-
-void PropertiesWindow::scanAdministratorSelectionItem(
-    std::size_t index, std::shared_ptr<filemanager::FolderSizeResult> total
-) {
-  if (m_folderCancel && g_cancellable_is_cancelled(m_folderCancel)) {
-    total->cancelled = true;
-    finishSelectionSize(std::move(*total));
-    return;
-  }
-  auto* tab = activeAdministratorTab();
-  if (!tab) {
-    total->failed = true;
-    ++total->errors;
-    total->reason = "The originating Administrator session has ended.";
-    finishSelectionSize(std::move(*total));
-    return;
-  }
-  if (index >= m_selectionPaths.size()) {
-    finishSelectionSize(std::move(*total));
-    return;
-  }
-  const auto generation = m_generation;
-  const auto revision = m_folderRevision;
-  const auto path = m_selectionPaths[index];
-  const auto alive = std::weak_ptr<bool>(m_alive);
-  if (!tab->adminSession.statInfoAsync(
-          path, true,
-          [this, alive, generation, revision, index, path,
-           total](bool ok, const auto& record, auto, const std::string& detail) {
-            const auto token = alive.lock();
-            if (!token
-                || !*token
-                || generation != m_generation
-                || revision != m_folderRevision
-                || path != m_selectionPaths[index])
-              return;
-            auto* currentTab = activeAdministratorTab();
-            g_autoptr(GFileInfo) info = ok ? filemanager::decodePropertyInfo(record.properties) : nullptr;
-            if (!currentTab || !info) {
-              total->failed = true;
-              total->allocatedSizeAvailable = false;
-              ++total->errors;
-              if (total->reason.empty())
-                total->reason = detail.empty() ? "Administrator metadata is unavailable." : detail;
-              if (total->diagnostics.size() < 16)
-                total->diagnostics.push_back({path.string(), "inspect selected item", 0, true, total->reason});
-              scanAdministratorSelectionItem(index + 1, total);
-              return;
-            }
-            const auto mode = g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_MODE);
-            const auto device = g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_DEVICE);
-            const auto inode = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_UNIX_INODE);
-            const auto uid = g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_UID);
-            const auto gid = g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_GID);
-            const auto type = g_file_info_get_file_type(info);
-            const bool directory = type == G_FILE_TYPE_DIRECTORY;
-            const bool symlink = g_file_info_get_is_symlink(info);
-            auto& selected = m_selectionPermissionItems[index];
-            selected.device = device;
-            selected.inode = inode;
-            selected.mode = mode & 07777U;
-            selected.directory = directory;
-            selected.supported = !symlink
-                && (type == G_FILE_TYPE_DIRECTORY || type == G_FILE_TYPE_REGULAR)
-                && g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_MODE)
-                && g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_INODE)
-                && g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_DEVICE);
-            selected.owner = uid;
-            selected.group = gid;
-            if (index == 0) {
-              m_selectionFilesystemDevice = device;
-              m_selectionSameFilesystem = true;
-            } else
-              m_selectionSameFilesystem = m_selectionSameFilesystem && m_selectionFilesystemDevice == device;
-            if (!directory) {
-              filemanager::FolderSizeResult itemResult;
-              if (symlink)
-                ++itemResult.links;
-              else if (type == G_FILE_TYPE_REGULAR)
-                ++itemResult.files;
-              else
-                ++itemResult.other;
-              if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_STANDARD_SIZE))
-                itemResult.bytes = g_file_info_get_size(info);
-              if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_BLOCKS)) {
-                const auto blocks = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_UNIX_BLOCKS);
-                if (blocks <= std::numeric_limits<std::uint64_t>::max() / 512ULL)
-                  itemResult.allocatedBytes = blocks * 512ULL;
-                else {
-                  itemResult.allocatedSizeAvailable = false;
-                  ++itemResult.errors;
-                  itemResult.reason = "Allocated byte total exceeds the supported range.";
-                }
-              } else
-                itemResult.allocatedSizeAvailable = false;
-              mergeSelectionScan(*total, itemResult, path);
-              scanAdministratorSelectionItem(index + 1, total);
-              return;
-            }
-            auto operation = currentTab->adminSession.runOperation(
-                {.kind = filemanager::file_operation_engine::Kind::ProtectedFolderSize,
-                 .destination = path.string(),
-                 .renameIdentity = {{device, inode}}},
-                currentTab->adminSession.sessionGeneration(), nullptr,
-                [this, alive, generation, revision, index, path, total](const filemanager::AdminServerFrame& frame) {
-                  const auto frameToken = alive.lock();
-                  if (!frameToken
-                      || !*frameToken
-                      || generation != m_generation
-                      || revision != m_folderRevision
-                      || path != m_selectionPaths[index])
-                    return;
-                  m_cancelProtectedFolderSize = {};
-                  const auto folder =
-                      filemanager::decodeFolderSizeResult(frame.customDescription)
-                          .value_or(
-                              filemanager::FolderSizeResult{
-                                  .allocatedSizeAvailable = false, .failed = true, .reason = frame.detail
-                              }
-                          );
-                  mergeSelectionScan(*total, folder, path);
-                  scanAdministratorSelectionItem(index + 1, total);
-                }
-            );
-            m_cancelProtectedFolderSize = std::move(operation.cancel);
-          },
-          filemanager::AdminStatDetail::Properties
-      )) {
-    total->failed = true;
-    total->allocatedSizeAvailable = false;
-    ++total->errors;
-    if (total->reason.empty())
-      total->reason = "Could not request Administrator metadata.";
-    scanAdministratorSelectionItem(index + 1, std::move(total));
-  }
-}
-
-void PropertiesWindow::ensureFolderSize() {
-  const filemanager::FolderSizeRequest target{m_path, m_device, m_inode};
-  if (target == m_folderRequest && (m_folderScanning || m_folderComplete)) {
-    updateFolderSizeRows();
-    return;
-  }
-  m_folderDetailsExpanded = false;
-  cancelFolderSize();
-  m_folderRequest = target;
-  m_folderCancel = g_cancellable_new();
-  m_folderScanning = true;
-  updateFolderSizeRows();
-  if (m_administratorTab) {
-    auto* tab = activeAdministratorTab();
-    if (!tab) {
-      m_folderResult = {.failed = true, .reason = "The originating Administrator session ended."};
-      m_folderScanning = false;
-      m_folderComplete = true;
-      g_clear_object(&m_folderCancel);
-      updateFolderSizeRows();
-      return;
-    }
-    auto operation = tab->adminSession.runOperation(
-        {.kind = filemanager::file_operation_engine::Kind::ProtectedFolderSize,
-         .destination = target.path.string(),
-         .renameIdentity = {{target.device, target.inode}}},
-        tab->adminSession.sessionGeneration(), nullptr,
-        [this, alive = std::weak_ptr<bool>(m_alive),
-         revision = m_folderRevision](const filemanager::AdminServerFrame& frame) {
-          const auto token = alive.lock();
-          if (!token || !*token || revision != m_folderRevision)
-            return;
-          m_cancelProtectedFolderSize = {};
-          m_folderResult = filemanager::decodeFolderSizeResult(frame.customDescription)
-                               .value_or(filemanager::FolderSizeResult{.failed = true, .reason = frame.detail});
-          m_folderScanning = false;
-          m_folderComplete = true;
-          g_clear_object(&m_folderCancel);
-          updateFolderSizeRows();
-        }
-    );
-    m_cancelProtectedFolderSize = std::move(operation.cancel);
-    return;
-  }
-  struct Completion {
-    PropertiesWindow* window;
-    std::weak_ptr<bool> alive;
-    std::uint64_t generation;
-    std::uint64_t revision;
-    filemanager::FolderSizeRequest target;
-  };
-  struct Work {
-    filemanager::FolderSizeRequest target;
-    GCancellable* cancel;
-  };
-  auto* task = g_task_new(
-      nullptr, nullptr,
-      [](GObject*, GAsyncResult* result, gpointer data) {
-        std::unique_ptr<Completion> request(static_cast<Completion*>(data));
-        std::unique_ptr<filemanager::FolderSizeResult> size(
-            static_cast<filemanager::FolderSizeResult*>(g_task_propagate_pointer(G_TASK(result), nullptr))
-        );
-        const auto alive = request->alive.lock();
-        if (!alive || !*alive)
-          return;
-        auto* window = request->window;
-        if (request->generation != window->m_generation
-            || request->revision != window->m_folderRevision
-            || request->target != window->m_folderRequest
-            || request->target.path != window->m_path)
-          return;
-        window->m_folderResult = std::move(*size);
-        window->m_folderScanning = false;
-        window->m_folderComplete = true;
-        g_clear_object(&window->m_folderCancel);
-        window->updateFolderSizeRows();
-      },
-      new Completion{this, m_alive, m_generation, m_folderRevision, target}
-  );
-  g_task_set_task_data(task, new Work{target, G_CANCELLABLE(g_object_ref(m_folderCancel))}, [](gpointer data) {
-    auto* work = static_cast<Work*>(data);
-    g_object_unref(work->cancel);
-    delete work;
-  });
-  g_task_run_in_thread(task, [](GTask* worker, gpointer, gpointer data, GCancellable*) {
-    auto* work = static_cast<Work*>(data);
-    auto* result = new filemanager::FolderSizeResult(filemanager::calculateFolderSize(work->target, [work] {
-      return g_cancellable_is_cancelled(work->cancel);
-    }));
-    g_task_return_pointer(worker, result, [](gpointer value) {
-      delete static_cast<filemanager::FolderSizeResult*>(value);
-    });
-  });
-  g_object_unref(task);
-}
-
-void PropertiesWindow::refreshMetadata() {
-  if (m_volumeOnly)
-    return;
-  if (m_administratorTab) {
-    auto* tab = activeAdministratorTab();
-    if (!tab) {
-      queryReady(nullptr, "The originating Administrator session has ended.");
-      return;
-    }
-    const auto generation = m_generation;
-    const auto path = m_path;
-    const auto alive = std::weak_ptr<bool>(m_alive);
-    if (!tab->adminSession.statInfoAsync(
-            path, true,
-            [this, generation, path, alive](bool ok, const auto& record, auto, const std::string& detail) {
-              const auto token = alive.lock();
-              if (!token || !*token || generation != m_generation || path != m_path)
-                return;
-              if (!activeAdministratorTab()) {
-                queryReady(nullptr, "The originating Administrator session has ended.");
-                return;
-              }
-              g_autoptr(GFileInfo) info = ok ? filemanager::decodePropertyInfo(record.properties) : nullptr;
-              queryReady(info, detail.empty() ? "Administrator metadata is unavailable." : detail);
-            },
-            filemanager::AdminStatDetail::Properties
-        ))
-      queryReady(nullptr, "Could not request Administrator metadata.");
-    return;
-  }
-  auto* file = fileForPath(m_path);
-  auto* queryData = new QueryData{this, m_alive, m_generation, m_path};
-  g_file_query_info_async(
-      file, filemanager::kPropertyInfoAttributes, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, G_PRIORITY_DEFAULT, nullptr,
-      [](GObject* source, GAsyncResult* result, gpointer data) {
-        std::unique_ptr<QueryData> request(static_cast<QueryData*>(data));
-        GError* error = nullptr;
-        GFileInfo* info = g_file_query_info_finish(G_FILE(source), result, &error);
-        const auto alive = request->alive.lock();
-        if (alive
-            && *alive
-            && request->generation == request->window->m_generation
-            && (request->path.empty() || request->path == request->window->m_path))
-          request->window->queryReady(info, error ? error->message : std::string{});
-        if (info)
-          g_object_unref(info);
-        if (error)
-          g_error_free(error);
-      },
-      queryData
-  );
-  g_object_unref(file);
-}
-
-void PropertiesWindow::loadChoices() {
-  if (m_choicesLoading)
-    return;
-  m_choicesLoading = true;
-  struct Choices {
-    filemanager::PropertyAccounts accounts;
-    std::string mime;
-    std::vector<std::shared_ptr<GAppInfo>> apps;
-    std::shared_ptr<GAppInfo> current;
-  };
-  auto* task = g_task_new(
-      nullptr, nullptr,
-      [](GObject*, GAsyncResult* result, gpointer data) {
-        std::unique_ptr<QueryData> request(static_cast<QueryData*>(data));
-        std::unique_ptr<Choices> choices(static_cast<Choices*>(g_task_propagate_pointer(G_TASK(result), nullptr)));
-        const auto alive = request->alive.lock();
-        if (!alive
-            || !*alive
-            || request->generation != request->window->m_generation
-            || (!request->path.empty() && request->path != request->window->m_path))
-          return;
-        auto* window = request->window;
-        window->m_choicesLoading = false;
-        window->m_accounts = std::move(choices->accounts);
-        window->m_applications = std::move(choices->apps);
-        window->m_defaultApplication = std::move(choices->current);
-        if (window->m_pendingApplication
-            && window->m_defaultApplication
-            && g_app_info_equal(window->m_pendingApplication.get(), window->m_defaultApplication.get()))
-          window->m_pendingApplication.reset();
-        auto identity = std::ranges::find(window->m_general, PropertySectionId::Identity, &Section::id);
-        if (identity != window->m_general.end()) {
-          auto row = std::ranges::find(identity->rows, PropertyRowId::OpenWith, &PropertyRow::id);
-          if (row != identity->rows.end())
-            row->value = window->m_defaultApplication ? g_app_info_get_display_name(window->m_defaultApplication.get())
-                                                      : "No default application";
-        }
-        window->m_contentDirty = true;
-        if (window->m_surface)
-          window->m_surface->requestLayout();
-      },
-      new QueryData{this, m_alive, m_generation, m_path}
-  );
-  g_task_set_task_data(task, new Choices{{}, m_mime, {}, {}}, [](gpointer data) {
-    delete static_cast<Choices*>(data);
-  });
-  g_task_run_in_thread(task, [](GTask* worker, gpointer, gpointer data, GCancellable*) {
-    auto* choices = static_cast<Choices*>(data);
-    choices->accounts = filemanager::propertyAccounts();
-    if (!choices->mime.empty()) {
-      choices->current =
-          std::shared_ptr<GAppInfo>(g_app_info_get_default_for_type(choices->mime.c_str(), FALSE), g_object_unref);
-      GList* apps = g_app_info_get_all_for_type(choices->mime.c_str());
-      for (GList* item = apps; item; item = item->next) {
-        auto* app = G_APP_INFO(item->data);
-        if (g_app_info_get_id(app))
-          choices->apps.emplace_back(app, g_object_unref);
-        else
-          g_object_unref(app);
-      }
-      g_list_free(apps);
-    }
-    g_task_return_pointer(worker, new Choices(std::move(*choices)), [](gpointer value) {
-      delete static_cast<Choices*>(value);
-    });
-  });
-  g_object_unref(task);
-}
-
-void PropertiesWindow::applyPendingChanges() {
-  if (m_applying || m_refreshing)
-    return;
-  if (m_multipleSelection) {
-    m_applySummary.clear();
-    applyPermissions();
-    return;
-  }
-  m_applySummary.clear();
-  if (filemanager::propertyApplyStep(m_path.filename().string(), m_nameDraft, permissionsPending())
-      == filemanager::PropertyApplyStep::Rename)
-    confirmRename(true);
-  else
-    applyPermissions();
-}
-
-void PropertiesWindow::confirmRename(bool applyOtherChanges) {
-  if (m_applying || m_refreshing || !m_itemAvailable)
-    return;
-  if (m_nameDraft == m_path.filename().string()) {
-    if (m_editingName)
-      cancelNameEdit();
-    return;
-  }
-  if (const auto reason = filemanager::invalidFileNameReason(m_nameDraft); !reason.empty()) {
-    m_renameError = reason;
-    m_contentDirty = true;
-    m_surface->requestLayout();
-    return;
-  }
-  const auto destination = m_path.parent_path() / m_nameDraft;
-  auto* administrator = activeAdministratorTab();
-  if (m_administratorTab && !administrator) {
-    queryReady(nullptr, "The originating Administrator session has ended.");
-    return;
-  }
-  m_continueAfterRename = applyOtherChanges && permissionsPending();
-  m_applySummary.clear();
-  m_renaming = m_applying = true;
-  const auto alive = std::weak_ptr<bool>(m_alive);
-  const auto generation = m_generation;
-  m_operation = m_operations.renameChecked(
-      m_path.string(), destination.string(), m_device, m_inode,
-      [this, alive, generation, destination](bool success, const std::string& message) {
-        const auto token = alive.lock();
-        if (!token || !*token || generation != m_generation)
-          return;
-        m_operation = 0;
-        m_renaming = m_applying = false;
-        if (!success)
-          m_renameError = message;
-        else
-          m_renameError.clear();
-        if (!success)
-          m_continueAfterRename = false;
-        if (success) {
-          if (m_continueAfterRename)
-            m_applySummary = message + " ";
-          cancelFolderSize();
-          m_path = destination;
-          m_nameDraft = destination.filename().string();
-          m_editingName = false;
-          m_wayland.stopKeyRepeat();
-          auto identity = std::ranges::find(m_general, PropertySectionId::Identity, &Section::id);
-          if (identity != m_general.end()) {
-            auto name = std::ranges::find(identity->rows, PropertyRowId::Name, &PropertyRow::id);
-            if (name != identity->rows.end())
-              name->value = m_nameDraft;
-          }
-          xdg_toplevel_set_title(m_surface->xdgToplevel(), ("Properties — " + m_nameDraft).c_str());
-          m_choicesLoading = false;
-          m_refreshing = true;
-          m_retainPending = true;
-          m_mountTarget = false;
-          m_filesystem.rows.clear();
-          m_capacity = -1.0F;
-          refreshMetadata();
-        }
-        m_contentDirty = true;
-        m_surface->requestLayout();
-      },
-      filemanager::adminOperationContext(administrator)
-  );
-  if (!m_operation) {
-    m_renaming = m_applying = m_continueAfterRename = false;
-    m_renameError = "Wait for Undo or Redo to finish.";
-  }
-  m_contentDirty = true;
-  updatePermissionControls();
 }
 
 void PropertiesWindow::cancelNameEdit() {
   m_wayland.stopKeyRepeat();
   m_editingName = m_focusNameEditor = m_cancelNameOnRelease = false;
-  m_nameDraft = m_path.filename().string();
-  m_renameError.clear();
+  m_model.m_nameDraft = m_model.m_path.filename().string();
+  m_model.m_renameError.clear();
   m_contentDirty = true;
   m_discardRequested = false;
   updateFooter();
@@ -1108,9 +293,9 @@ void PropertiesWindow::cancelNameEdit() {
 }
 
 void PropertiesWindow::chooseApplication(Button* anchor) {
-  if (!m_dropdown || m_applying || m_refreshing)
+  if (!m_dropdown || m_session.applying() || m_session.refreshing())
     return;
-  const auto choices = m_applications;
+  const auto choices = m_model.m_applications;
   SelectPopupContext::DropdownRequest request;
   float left, top, right, bottom;
   Node::transformedBounds(anchor, left, top, right, bottom);
@@ -1123,7 +308,7 @@ void PropertiesWindow::chooseApplication(Button* anchor) {
   request.fontSize = Style::fontSizeBody;
   for (std::size_t i = 0; i < choices.size(); ++i) {
     request.options.emplace_back(g_app_info_get_display_name(choices[i].get()));
-    const auto& selected = m_pendingApplication ? m_pendingApplication : m_defaultApplication;
+    const auto& selected = m_model.m_pendingApplication ? m_model.m_pendingApplication : m_model.m_defaultApplication;
     if (selected && g_app_info_equal(choices[i].get(), selected.get()))
       request.selectedIndex = i;
   }
@@ -1131,10 +316,10 @@ void PropertiesWindow::chooseApplication(Button* anchor) {
       request,
       {.onSelect =
            [this, choices](std::size_t index) {
-             if (m_applying || index >= choices.size())
+             if (m_session.applying() || index >= choices.size())
                return;
-             m_pendingApplication =
-                 m_defaultApplication && g_app_info_equal(choices[index].get(), m_defaultApplication.get())
+             m_model.m_pendingApplication = m_model.m_defaultApplication
+                     && g_app_info_equal(choices[index].get(), m_model.m_defaultApplication.get())
                  ? nullptr
                  : choices[index];
              m_discardRequested = false;
@@ -1145,474 +330,17 @@ void PropertiesWindow::chooseApplication(Button* anchor) {
   );
 }
 
-void PropertiesWindow::queryFilesystemMetadata() {
-  if (!m_surface || !m_generation)
-    return;
-  const auto generation = m_generation;
-  struct MountData {
-    std::filesystem::path path;
-    Section section{PropertySectionId::Filesystem, "Filesystem", {}};
-    bool mountTarget = false;
-    bool selectionShared = false;
-  };
-  auto* task = g_task_new(
-      nullptr, nullptr,
-      [](GObject*, GAsyncResult* result, gpointer data) {
-        std::unique_ptr<QueryData> request(static_cast<QueryData*>(data));
-        std::unique_ptr<MountData> metadata(static_cast<MountData*>(g_task_propagate_pointer(G_TASK(result), nullptr)));
-        const auto alive = request->alive.lock();
-        if (!alive
-            || !*alive
-            || request->generation != request->window->m_generation
-            || request->path != request->window->m_path
-            || !metadata)
-          return;
-        auto* window = request->window;
-        window->m_mountTarget = metadata->mountTarget;
-        window->queryMountCapacity();
-        for (auto& row : metadata->section.rows)
-          window->m_filesystem.rows.push_back(std::move(row));
-        window->syncFilesystemSections();
-      },
-      new QueryData{this, m_alive, generation, m_path}
-  );
-  g_task_set_task_data(
-      task, new MountData{m_path, {PropertySectionId::Filesystem, "Filesystem", {}}, false, m_multipleSelection},
-      [](gpointer data) { delete static_cast<MountData*>(data); }
-  );
-  g_task_run_in_thread(task, [](GTask* worker, gpointer, gpointer data, GCancellable*) {
-    auto* metadata = static_cast<MountData*>(data);
-    if (auto* entry = g_unix_mount_entry_for(metadata->path.c_str(), nullptr)) {
-      const auto add = [&](PropertyRowId id, const char* key, const char* value) {
-        if (value && *value)
-          metadata->section.rows.push_back({id, key, value});
-      };
-      metadata->mountTarget = metadata->selectionShared
-          || filemanager::propertyMountTarget(metadata->path, g_unix_mount_entry_get_mount_path(entry));
-      if (metadata->mountTarget) {
-        const char* type = g_unix_mount_entry_get_fs_type(entry);
-        const char* options = g_unix_mount_entry_get_options(entry);
-        if (type && *type)
-          metadata->section.rows.push_back(
-              {PropertyRowId::FilesystemType, "Filesystem type",
-               filemanager::propertyFilesystemTypeDescription(type, options ? options : "")}
-          );
-        add(PropertyRowId::MountPoint, "Mount point", g_unix_mount_entry_get_mount_path(entry));
-        add(PropertyRowId::CustomMetadata, "Mount options", g_unix_mount_entry_get_options(entry));
-      }
-      g_unix_mount_entry_free(entry);
-    }
-    struct statvfs state{};
-    if (metadata->mountTarget && statvfs(metadata->path.c_str(), &state) == 0)
-      metadata->section.rows.push_back(
-          {PropertyRowId::CustomMetadata, "Block size",
-           filemanager::formatFixedByteSize(state.f_frsize, nythera::files::SizeUnitFormat::Binary)}
-      );
-    g_task_return_pointer(worker, new MountData(*metadata), [](gpointer value) {
-      delete static_cast<MountData*>(value);
-    });
-  });
-  g_object_unref(task);
-}
-
-void PropertiesWindow::queryMountCapacity() {
-  if (!m_surface)
-    return;
-  const auto generation = m_generation;
-  if (m_administratorTab) {
-    if (auto* tab = activeAdministratorTab()) {
-      (void)tab->adminSession.statVfsAsync(
-          m_path,
-          [this, alive = std::weak_ptr<bool>(m_alive), generation,
-           path = m_path](bool ok, const filemanager::AdminStatVfsRecord& record, auto, const std::string&) {
-            const auto token = alive.lock();
-            if (!token || !*token || !ok || generation != m_generation || path != m_path || !activeAdministratorTab())
-              return;
-            g_autoptr(GFileInfo) info = g_file_info_new();
-            g_file_info_set_attribute_boolean(info, G_FILE_ATTRIBUTE_FILESYSTEM_READONLY, record.readOnly);
-            g_file_info_set_attribute_uint64(info, G_FILE_ATTRIBUTE_FILESYSTEM_SIZE, record.totalBytes);
-            g_file_info_set_attribute_uint64(info, G_FILE_ATTRIBUTE_FILESYSTEM_FREE, record.freeBytes);
-            filesystemReady(info);
-          }
-      );
-    }
-    return;
-  }
-  auto* file = fileForPath(m_path);
-  auto* filesystemData = new QueryData{this, m_alive, generation, m_path};
-  g_file_query_filesystem_info_async(
-      file,
-      m_mountTarget ? G_FILE_ATTRIBUTE_FILESYSTEM_SIZE "," G_FILE_ATTRIBUTE_FILESYSTEM_FREE
-                                                       "," G_FILE_ATTRIBUTE_FILESYSTEM_TYPE
-                                                       "," G_FILE_ATTRIBUTE_FILESYSTEM_READONLY
-                    : G_FILE_ATTRIBUTE_FILESYSTEM_READONLY,
-      G_PRIORITY_DEFAULT, nullptr,
-      [](GObject* source, GAsyncResult* result, gpointer data) {
-        std::unique_ptr<QueryData> request(static_cast<QueryData*>(data));
-        GError* error = nullptr;
-        GFileInfo* info = g_file_query_filesystem_info_finish(G_FILE(source), result, &error);
-        const auto alive = request->alive.lock();
-        if (alive
-            && *alive
-            && request->generation == request->window->m_generation
-            && (request->path.empty() || request->path == request->window->m_path))
-          request->window->filesystemReady(info);
-        if (info)
-          g_object_unref(info);
-        if (error)
-          g_error_free(error);
-      },
-      filesystemData
-  );
-  g_object_unref(file);
-}
-
-void PropertiesWindow::queryReady(GFileInfo* info, const std::string& error) {
-  m_loading = false;
-  const bool replaced = info
-      && m_refreshing
-      && (g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_UNIX_INODE) != m_inode
-          || g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_DEVICE) != m_device);
-  if (std::exchange(m_refreshing, false))
-    m_applying = false;
-  m_itemAvailable = info && !replaced;
-  m_metadataEntry.reset();
-  m_propertyThumbnail.clear();
-  if (m_itemAvailable && !m_administratorTab && g_file_info_get_file_type(info) == G_FILE_TYPE_REGULAR)
-    m_metadataEntry = filemanager::makeFileEntry(info, m_path);
-  refreshExtendedMetadata();
-  if (!info || replaced) {
-    cancelFolderSize();
-    m_permissionEditable = false;
-    m_mountTarget = false;
-    m_filesystem.rows.clear();
-    m_capacity = -1.0F;
-    m_modeAvailable = false;
-    m_permissions.clear();
-    m_details.clear();
-    m_general = {
-        {PropertySectionId::None,
-         "Item status",
-         {{PropertyRowId::None, "State", "Unavailable"},
-          {PropertyRowId::None, "Reason", replaced ? "The item was replaced. Reopen Properties." : error}}}
-    };
-  } else {
-    const auto* const name = g_file_info_get_display_name(info);
-    if (name)
-      m_displayName = name;
-    const bool link = g_file_info_get_is_symlink(info);
-    const auto type = g_file_info_get_file_type(info);
-    m_directory = type == G_FILE_TYPE_DIRECTORY;
-    Section identity{PropertySectionId::Identity, "Identity", {}};
-    const auto namePresentation =
-        filemanager::propertyNamePresentation(m_path == m_path.root_path(), name ? name : m_path.filename().string());
-    identity.rows.push_back({PropertyRowId::Name, "Name", namePresentation.text});
-    identity.rows.push_back({PropertyRowId::None, "Type", filemanager::propertyTypeDescription(info)});
-    identity.rows.push_back({PropertyRowId::Location, "Location", m_path.parent_path().string()});
-    identity.rows.push_back({PropertyRowId::FullPath, "Full path", m_path.string()});
-    if (link) {
-      const auto* const target = g_file_info_get_symlink_target(info);
-      if (target) {
-        const std::filesystem::path targetPath(target);
-        identity.rows.push_back(
-            {PropertyRowId::LinkTarget, "Link target",
-             (targetPath.is_absolute() ? targetPath : m_path.parent_path() / targetPath).lexically_normal().string()}
-        );
-      }
-    }
-    const auto* const mime = g_file_info_get_content_type(info);
-    m_mime = mime && !link ? mime : "";
-    if (!m_mime.empty())
-      identity.rows.push_back({PropertyRowId::OpenWith, "Open with", "Loading applications…"});
-    m_general = {std::move(identity)};
-
-    Section size{PropertySectionId::SizeAndStorage, "Size and storage", {}};
-    if (link) {
-      if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_STANDARD_SIZE))
-        m_rawLinkSize = g_file_info_get_size(info);
-      size.rows.push_back(
-          {PropertyRowId::LinkSize, "Link size", m_rawLinkSize ? formatSizeText(*m_rawLinkSize) : "Unavailable"}
-      );
-    } else if (type != G_FILE_TYPE_DIRECTORY && g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_STANDARD_SIZE)) {
-      m_rawFileSize = g_file_info_get_size(info);
-      size.rows.push_back({PropertyRowId::Size, "Size", formatSizeText(*m_rawFileSize)});
-      if (!link && g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_BLOCKS)) {
-        m_rawSizeOnDisk = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_UNIX_BLOCKS) * 512ULL;
-        size.rows.push_back({PropertyRowId::SizeOnDisk, "Size on disk", formatSizeText(*m_rawSizeOnDisk)});
-      }
-    } else if (type == G_FILE_TYPE_DIRECTORY) {
-      size.rows.push_back({PropertyRowId::FolderSize, "Folder size", "Calculating…"});
-    }
-    m_general.push_back(std::move(size));
-
-    Section timestamps{PropertySectionId::Timestamps, "Timestamps", {}};
-    if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_TIME_CREATED)) {
-      m_createdTimeSec = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_CREATED);
-      timestamps.rows.push_back({PropertyRowId::None, "Created", formatTimeText(*m_createdTimeSec)});
-    }
-    if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_TIME_MODIFIED)) {
-      m_modifiedTimeSec = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_MODIFIED);
-      timestamps.rows.push_back({PropertyRowId::None, "Modified", formatTimeText(*m_modifiedTimeSec)});
-    }
-    if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_TIME_ACCESS)) {
-      m_accessedTimeSec = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_ACCESS);
-      timestamps.rows.push_back({PropertyRowId::None, "Last accessed", formatTimeText(*m_accessedTimeSec)});
-    }
-    if (!timestamps.rows.empty())
-      m_general.push_back(std::move(timestamps));
-
-    const bool hasUid = g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_UID);
-    const bool hasGid = g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_GID);
-    const bool hasMode = g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_MODE);
-    m_modeAvailable = hasMode;
-    const auto mode = g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_MODE);
-    const auto uid = g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_UID);
-    const auto gid = g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_GID);
-    m_uid = uid;
-    m_gid = gid;
-    if (!m_retainPending) {
-      m_pendingOwner.clear();
-      m_pendingGroup.clear();
-    } else {
-      for (const auto& account : m_accounts.users)
-        if (account.name == m_pendingOwner && account.id == uid)
-          m_pendingOwner.clear();
-      for (const auto& account : m_accounts.groups)
-        if (account.name == m_pendingGroup && account.id == gid)
-          m_pendingGroup.clear();
-    }
-    const auto pendingMask = (m_originalMode ^ m_editedMode) & 0777U;
-    const auto desired = m_editedMode;
-    m_originalMode = mode;
-    m_editedMode = m_retainPending ? (mode & ~pendingMask) | (desired & pendingMask) : mode;
-    m_retainPending = false;
-    m_inode = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_UNIX_INODE);
-    m_device = g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_DEVICE);
-    m_permissionEditable = hasMode
-        && hasUid
-        && !link
-        && m_path.is_absolute()
-        && (type == G_FILE_TYPE_REGULAR || type == G_FILE_TYPE_DIRECTORY)
-        && g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_INODE)
-        && g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_DEVICE);
-    const auto* ownerName = g_file_info_get_attribute_string(info, G_FILE_ATTRIBUTE_OWNER_USER);
-    const auto* groupName = g_file_info_get_attribute_string(info, G_FILE_ATTRIBUTE_OWNER_GROUP);
-    m_permissions = {
-        {PropertySectionId::Ownership,
-         "Ownership",
-         {{PropertyRowId::Owner, "Owner",
-           hasUid ? std::string(ownerName ? ownerName : "Unknown") + " (UID " + std::to_string(uid) + ")"
-                  : "Unavailable"},
-          {PropertyRowId::Group, "Group",
-           hasGid ? std::string(groupName ? groupName : "Unknown") + " (GID " + std::to_string(gid) + ")"
-                  : "Unavailable"}}}
-    };
-    m_permissionMessage = m_permissionEditable ? ""
-        : link                                 ? "Link permissions are read-only; the target is never changed."
-                                               : "Permissions are read-only for this item or current process.";
-    if (hasMode) {
-      Section special{PropertySectionId::SpecialPermissions, "Special permissions", {}};
-      special.rows.push_back({PropertyRowId::None, "Bits", specialPermissionsText(mode)});
-      m_permissions.push_back(std::move(special));
-    }
-
-    Section technical{PropertySectionId::Technical, "File information", {}};
-    if (mime)
-      technical.rows.push_back({PropertyRowId::CustomMetadata, "MIME type", mime});
-    const auto extension = filemanager::propertyFilenameSuffix(m_path, m_directory);
-    if (!extension.empty() && type != G_FILE_TYPE_DIRECTORY)
-      technical.rows.push_back({PropertyRowId::CustomMetadata, "Filename suffix", extension});
-    if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_INODE))
-      technical.rows.push_back(
-          {PropertyRowId::CustomMetadata, "Inode",
-           std::to_string(g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_UNIX_INODE))}
-      );
-    if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_DEVICE))
-      technical.rows.push_back(
-          {PropertyRowId::CustomMetadata, "Device ID",
-           std::to_string(g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_DEVICE))}
-      );
-    if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_NLINK))
-      technical.rows.push_back(
-          {PropertyRowId::CustomMetadata, "Hard links",
-           std::to_string(g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_NLINK))}
-      );
-    if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_STANDARD_IS_HIDDEN))
-      technical.rows.push_back(
-          {PropertyRowId::CustomMetadata, "Hidden", g_file_info_get_is_hidden(info) ? "Yes" : "No"}
-      );
-    if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_STANDARD_IS_BACKUP))
-      technical.rows.push_back(
-          {PropertyRowId::CustomMetadata, "Backup file", g_file_info_get_is_backup(info) ? "Yes" : "No"}
-      );
-    if (link)
-      technical.rows.push_back(
-          {PropertyRowId::CustomMetadata, "Link metadata",
-           "Metadata describes the link itself; its target was not followed"}
-      );
-    if (const auto* id = g_file_info_get_attribute_string(info, G_FILE_ATTRIBUTE_ID_FILESYSTEM))
-      m_filesystemId = id;
-    m_details = {std::move(technical)};
-    {
-      std::vector<std::string> iconNames;
-      GIcon* icon = g_file_info_get_icon(info);
-      if (icon && G_IS_EMBLEMED_ICON(icon))
-        icon = g_emblemed_icon_get_icon(G_EMBLEMED_ICON(icon));
-      if (icon && G_IS_THEMED_ICON(icon)) {
-        const gchar* const* names = g_themed_icon_get_names(G_THEMED_ICON(icon));
-        for (const auto* iconName = names; iconName && *iconName; ++iconName)
-          iconNames.emplace_back(*iconName);
-      }
-      if (iconNames.empty())
-        iconNames.emplace_back(m_directory ? "folder" : "text-x-generic");
-      m_iconNames = std::move(iconNames);
-      if (m_icon) {
-        m_icon->setFile(m_path, m_directory);
-        m_icon->setThemedIconNames(m_iconNames);
-      }
-    }
-    Section other{PropertySectionId::OtherMetadata, "Other metadata", {}};
-    if (const auto* context = g_file_info_get_attribute_string(info, G_FILE_ATTRIBUTE_SELINUX_CONTEXT))
-      other.rows.push_back({PropertyRowId::CustomMetadata, "SELinux context", context});
-    if (!other.rows.empty())
-      m_details.push_back(std::move(other));
-    if (!link)
-      queryFilesystemMetadata();
-    loadChoices();
-    if (m_directory && !link) {
-      m_details.push_back(
-          {PropertySectionId::OtherMetadata,
-           "Folder calculation",
-           {{PropertyRowId::CustomMetadata, "Counting policy",
-             "Regular files, folders, links and special entries are counted separately; the selected root is excluded. "
-             "Hidden entries are included."},
-            {PropertyRowId::CustomMetadata, "Logical bytes",
-             "Regular-file and link sizes; hard links count once per name. Directory inode sizes and allocated storage "
-             "are excluded."},
-            {PropertyRowId::CustomMetadata, "Boundaries",
-             "Symbolic links are not followed. Child mounts and unsafe or unreadable subtrees are excluded. One failed "
-             "subtree may omit many descendants."},
-            {PropertyRowId::CustomMetadata, "Limits",
-             "Depth 128; 1,000,000 entries; relative paths 4,096 bytes. Results are observations, not a filesystem "
-             "snapshot."}}}
-      );
-      ensureFolderSize();
-    }
-  }
-  syncFilesystemSections();
-  if (m_surface)
-    m_surface->requestLayout();
-  m_contentDirty = true;
-  if (m_continueAfterRename) {
-    m_continueAfterRename = false;
-    if (m_itemAvailable)
-      applyPermissions();
-    else {
-      m_renameError = "Incomplete apply. "
-          + m_applySummary
-          + "Could not refresh the renamed item; remaining changes were not applied.";
-      m_applySummary.clear();
-    }
-  }
-}
-
-void PropertiesWindow::filesystemReady(GFileInfo* info) {
-  if (!info)
-    return;
-  if (g_file_info_get_attribute_boolean(info, G_FILE_ATTRIBUTE_FILESYSTEM_READONLY)) {
-    m_permissionEditable = false;
-    m_permissionMessage = "This filesystem is read-only.";
-    m_contentDirty = true;
-    updatePermissionControls();
-  }
-  if (!m_mountTarget)
-    return;
-  // Unix mount metadata retains NFS version information that GIO can flatten
-  // to "nfs". Capacity completion must not replace that more precise label.
-  if (std::ranges::none_of(m_filesystem.rows, [](const auto& row) {
-        return row.id == PropertyRowId::FilesystemType;
-      })) {
-    if (const auto* type = g_file_info_get_attribute_string(info, G_FILE_ATTRIBUTE_FILESYSTEM_TYPE))
-      m_filesystem.rows.push_back(
-          {PropertyRowId::FilesystemType, "Filesystem type", filemanager::propertyFilesystemTypeDescription(type)}
-      );
-  }
-  if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_FILESYSTEM_SIZE)) {
-    const auto total = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_FILESYSTEM_SIZE);
-    m_rawFsTotal = total;
-    if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_FILESYSTEM_FREE)) {
-      const auto free = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_FILESYSTEM_FREE);
-      m_rawFsFree = free;
-      const auto used = total - std::min(total, free);
-      m_filesystem.rows.push_back(
-          {PropertyRowId::Capacity, "Capacity", formatCapacityText(used, total, m_settings.sizeFormat())}
-      );
-      m_filesystem.rows.push_back({PropertyRowId::FreeSpace, "Free space", formatSizeText(free)});
-      if (total)
-        m_capacity = static_cast<float>(static_cast<double>(used) / static_cast<double>(total));
-    } else {
-      m_rawFsFree.reset();
-      m_filesystem.rows.push_back({PropertyRowId::Capacity, "Capacity", formatSizeText(total)});
-    }
-  }
-  syncFilesystemSections();
-}
-
-void PropertiesWindow::syncFilesystemSections() {
-  // Keep the overview compact; technical filesystem fields belong to Details.
-  auto storage = std::ranges::find(m_general, PropertySectionId::SizeAndStorage, &Section::id);
-  if (storage != m_general.end()) {
-    std::erase_if(storage->rows, [](const auto& row) {
-      return row.id == PropertyRowId::FilesystemType
-          || row.id == PropertyRowId::MountPoint
-          || row.id == PropertyRowId::Capacity
-          || row.id == PropertyRowId::FreeSpace;
-    });
-    if (m_mountTarget)
-      for (const auto id :
-           {PropertyRowId::FilesystemType, PropertyRowId::MountPoint, PropertyRowId::Capacity,
-            PropertyRowId::FreeSpace})
-        for (const auto& row : m_filesystem.rows)
-          if (row.id == id)
-            storage->rows.push_back(row);
-  }
-  Section details{PropertySectionId::Filesystem, "Filesystem", {}};
-  if (m_mountTarget && !m_filesystemId.empty())
-    details.rows.push_back({PropertyRowId::CustomMetadata, "Filesystem ID", m_filesystemId});
-  if (m_mountTarget)
-    for (const auto& row : m_filesystem.rows)
-      if (row.id != PropertyRowId::Capacity && row.id != PropertyRowId::FreeSpace)
-        details.rows.push_back(row);
-  auto found = std::ranges::find(m_details, PropertySectionId::Filesystem, &Section::id);
-  if (found != m_details.end())
-    *found = std::move(details);
-  else if (!details.rows.empty())
-    m_details.insert(m_details.begin() + std::min<std::size_t>(1, m_details.size()), std::move(details));
-  if (!m_mountTarget)
-    std::erase_if(m_details, [](const auto& section) { return section.id == PropertySectionId::Filesystem; });
-  m_contentDirty = true;
-  if (m_surface)
-    m_surface->requestLayout();
-}
-
-bool PropertiesWindow::permissionsPending() const {
-  if (m_multipleSelection)
-    return m_selectionTouchedMode != 0;
-  return ((m_originalMode ^ m_editedMode) & 0777) != 0
-      || !m_pendingOwner.empty()
-      || !m_pendingGroup.empty()
-      || m_pendingApplication != nullptr;
-}
-
 void PropertiesWindow::updateFooter() {
   if (!m_cancelButton || !m_primaryFooterButton)
     return;
   const auto step = filemanager::propertyApplyStep(
-      m_path.filename().string(), m_multipleSelection ? m_path.filename().string() : m_nameDraft, permissionsPending()
+      m_model.m_path.filename().string(),
+      m_model.m_multipleSelection ? m_model.m_path.filename().string() : m_model.m_nameDraft,
+      m_model.permissionsPending()
   );
   const bool dirty = step != filemanager::PropertyApplyStep::None;
-  const bool busy = m_applying || m_continueAfterRename;
-  m_footerApplies = m_editingName || dirty || (m_applying && m_refreshing);
+  const bool busy = m_session.applying() || m_session.continueAfterRename();
+  m_footerApplies = m_editingName || dirty || (m_session.applying() && m_session.refreshing());
   m_cancelButton->setText(m_discardRequested && !busy ? "Discard & Close" : "Cancel");
   if (m_footerStatus)
     m_footerStatus->setText(busy ? "" : m_discardRequested ? "Discard changes?" : dirty ? "Unapplied changes" : "");
@@ -1620,7 +348,7 @@ void PropertiesWindow::updateFooter() {
   JoinedActionRow::setLeadingActionRevealed(*m_cancelButton, m_footerApplies);
   m_primaryFooterButton->setText(m_footerApplies ? "Apply" : "Close");
   m_primaryFooterButton->setTooltip(
-      permissionsPending() && step == filemanager::PropertyApplyStep::Rename
+      m_model.permissionsPending() && step == filemanager::PropertyApplyStep::Rename
           ? "Apply rename and all other pending changes"
           : ""
   );
@@ -1628,33 +356,38 @@ void PropertiesWindow::updateFooter() {
       !busy
       && (!m_footerApplies
           || (dirty
-              && !m_refreshing
+              && !m_session.refreshing()
               && (step == filemanager::PropertyApplyStep::Rename
-                      ? m_itemAvailable
-                      : (m_permissionEditable || m_pendingApplication != nullptr))))
+                      ? m_model.m_itemAvailable
+                      : (m_model.m_permissionEditable || m_model.m_pendingApplication != nullptr))))
   );
 }
 
 void PropertiesWindow::updatePermissionControls() {
-  for (std::size_t i = 0; i < m_ownershipSelects.size(); ++i)
-    if (auto* select = m_ownershipSelects[i])
+  const bool applying = m_session.applying();
+  const bool refreshing = m_session.refreshing();
+  const bool choicesLoading = m_session.choicesLoading();
+  for (std::size_t i = 0; i < m_tabWidgets.ownershipSelects.size(); ++i)
+    if (auto* select = m_tabWidgets.ownershipSelects[i])
       select->setEnabled(
-          m_permissionEditable
-          && !m_applying
-          && !m_refreshing
-          && !m_choicesLoading
-          && !(i == 0 ? m_accounts.users : m_accounts.groups).empty()
+          m_model.m_permissionEditable
+          && !applying
+          && !refreshing
+          && !choicesLoading
+          && !(i == 0 ? m_model.m_accounts.users : m_model.m_accounts.groups).empty()
       );
-  if (m_recursiveCheck) {
-    m_recursiveCheck->setChecked(m_recursive);
-    m_recursiveCheck->setEnabled(!m_applying && !m_refreshing && m_pendingOwner.empty() && m_pendingGroup.empty());
+  if (m_tabWidgets.recursiveCheck) {
+    m_tabWidgets.recursiveCheck->setChecked(m_model.m_recursive);
+    m_tabWidgets.recursiveCheck->setEnabled(
+        !applying && !refreshing && m_model.m_pendingOwner.empty() && m_model.m_pendingGroup.empty()
+    );
   }
   for (std::size_t row = 0; row < 3; ++row) {
-    const auto bits = (m_editedMode >> ((2 - row) * 3)) & 7U;
+    const auto bits = (m_model.m_editedMode >> ((2 - row) * 3)) & 7U;
     for (std::size_t bit = 0; bit < 3; ++bit)
-      if (auto* check = m_permissionChecks[row][bit]) {
+      if (auto* check = m_tabWidgets.permissionChecks[row][bit]) {
         check->setChecked((bits & (4U >> bit)) != 0);
-        check->setEnabled(m_permissionEditable && !m_applying && !m_refreshing);
+        check->setEnabled(m_model.m_permissionEditable && !applying && !refreshing);
       }
   }
   updateFooter();
@@ -1662,235 +395,8 @@ void PropertiesWindow::updatePermissionControls() {
     m_surface->requestLayout();
 }
 
-void PropertiesWindow::applyPermissions() {
-  if (m_applying || m_refreshing || !permissionsPending())
-    return;
-  const bool filesystemChange =
-      (m_multipleSelection ? m_selectionTouchedMode != 0 : ((m_originalMode ^ m_editedMode) & 0777) != 0)
-      || !m_pendingOwner.empty()
-      || !m_pendingGroup.empty();
-  if (!filesystemChange) {
-    applyDefaultApplication();
-    return;
-  }
-  auto* administrator = activeAdministratorTab();
-  if (m_administratorTab && !administrator) {
-    queryReady(nullptr, "The originating Administrator session has ended.");
-    return;
-  }
-  if (!m_permissionEditable) {
-    m_permissionError = "Incomplete apply. "
-        + m_applySummary
-        + "Permission or ownership changes are unavailable; remaining edits stay staged.";
-
-    m_applySummary.clear();
-    m_contentDirty = true;
-    updatePermissionControls();
-    return;
-  }
-  if (m_multipleSelection) {
-    m_applying = true;
-    m_selectionPermissionIndex = 0;
-    m_selectionPermissionSucceeded = 0;
-    m_selectionPermissionFailed = 0;
-    m_permissionError.clear();
-    m_contentDirty = true;
-    m_discardRequested = false;
-    updatePermissionControls();
-    applyNextSelectionPermission();
-    return;
-  }
-  const filemanager::PropertyRequest request{
-      m_path,         m_device,       m_inode,    m_originalMode & 07777U, m_editedMode & 07777U,
-      m_pendingOwner, m_pendingGroup, m_recursive
-  };
-  m_applying = true;
-  m_contentDirty = true;
-  m_discardRequested = false;
-  const auto alive = std::weak_ptr<bool>(m_alive);
-  const auto generation = m_generation;
-  m_operation = m_operations.modifyProperties(
-      request, m_uid,
-      [this, alive, generation](const auto& result) {
-        const auto token = alive.lock();
-        if (!token || !*token || generation != m_generation)
-          return;
-        m_operation = 0;
-        m_permissionError = result.needsFeedback() ? m_applySummary + result.summary() : "";
-        if (result.ok() && m_pendingApplication) {
-          m_applySummary += result.summary() + " ";
-          applyDefaultApplication();
-          return;
-        }
-        finishChanges(!result.ok());
-      },
-      filemanager::adminOperationContext(administrator)
-  );
-  if (!m_operation) {
-    m_applying = false;
-    m_permissionError = "An operation on this item is already active.";
-    m_contentDirty = true;
-  }
-  updatePermissionControls();
-}
-
-void PropertiesWindow::finishChanges(bool retainPending) {
-  if (m_multipleSelection) {
-    m_retainPending = false;
-    m_applying = false;
-    if (!retainPending) {
-      m_recursive = false;
-      m_selectionTouchedMode = 0;
-    }
-    m_originalMode = 0;
-    for (auto& item : m_selectionPermissionItems) {
-      m_originalMode |= item.mode;
-      if (!retainPending)
-        item.applied = false;
-    }
-    m_editedMode = (m_originalMode & ~m_selectionTouchedMode) | (m_editedMode & m_selectionTouchedMode);
-    m_contentDirty = true;
-    updatePermissionControls();
-    return;
-  }
-  m_contentDirty = true;
-  m_retainPending = retainPending;
-  // Keep the footer busy until the refreshed metadata resolves which edits remain staged.
-  m_applying = true;
-  m_applySummary.clear();
-  m_recursive = false;
-  m_refreshing = true;
-  m_filesystem.rows.clear();
-  refreshMetadata();
-  updatePermissionControls();
-}
-
-void PropertiesWindow::applyNextSelectionPermission() {
-  if (!m_multipleSelection || !m_applying)
-    return;
-  while (m_selectionPermissionIndex < m_selectionPermissionItems.size()
-         && m_selectionPermissionItems[m_selectionPermissionIndex].applied) {
-    ++m_selectionPermissionSucceeded;
-    ++m_selectionPermissionIndex;
-  }
-  if (m_selectionPermissionIndex >= m_selectionPermissionItems.size()) {
-    const auto firstError = m_permissionError;
-    m_permissionError = m_selectionPermissionFailed ? "Updated "
-            + std::to_string(m_selectionPermissionSucceeded)
-            + " of "
-            + std::to_string(m_selectionPermissionItems.size())
-            + " selected items; "
-            + std::to_string(m_selectionPermissionFailed)
-            + " could not be updated."
-            + (firstError.empty() ? "" : " " + firstError)
-                                                    : firstError;
-    finishChanges(m_selectionPermissionFailed != 0);
-    return;
-  }
-  auto* administrator = activeAdministratorTab();
-  if (m_administratorTab && !administrator) {
-    ++m_selectionPermissionFailed;
-    ++m_selectionPermissionIndex;
-    m_permissionError = "The originating Administrator session has ended.";
-    applyNextSelectionPermission();
-    return;
-  }
-  const auto& item = m_selectionPermissionItems[m_selectionPermissionIndex];
-  const auto touched = m_selectionTouchedMode;
-  const auto edited = (item.mode & ~touched) | (m_editedMode & touched);
-  filemanager::PropertyRequest request{item.path, item.device, item.inode, item.mode,
-                                       edited,    {},          {},         m_recursive && item.directory};
-  const auto alive = std::weak_ptr<bool>(m_alive);
-  const auto generation = m_generation;
-  m_operation = m_operations.modifyProperties(
-      std::move(request), m_uid,
-      [this, alive, generation](const filemanager::PropertyResult& result) {
-        const auto token = alive.lock();
-        if (!token || !*token || generation != m_generation)
-          return;
-        m_operation = 0;
-        auto& completed = m_selectionPermissionItems[m_selectionPermissionIndex];
-        if (result.ok()) {
-          completed.mode = (completed.mode & ~m_selectionTouchedMode) | (m_editedMode & m_selectionTouchedMode);
-          completed.applied = true;
-          ++m_selectionPermissionSucceeded;
-        } else {
-          ++m_selectionPermissionFailed;
-        }
-        if (result.needsFeedback() && m_permissionError.empty())
-          m_permissionError = result.summary();
-        if (result.cancelled)
-          m_selectionPermissionIndex = m_selectionPermissionItems.size();
-        else
-          ++m_selectionPermissionIndex;
-        applyNextSelectionPermission();
-      },
-      filemanager::adminOperationContext(administrator)
-  );
-  if (!m_operation) {
-    ++m_selectionPermissionFailed;
-    ++m_selectionPermissionIndex;
-    if (m_permissionError.empty())
-      m_permissionError = "An operation on a selected item is already active.";
-    applyNextSelectionPermission();
-  }
-}
-
-void PropertiesWindow::applyDefaultApplication() {
-  if (!m_pendingApplication || m_mime.empty()) {
-    finishChanges();
-    return;
-  }
-  struct ApplicationChange {
-    std::shared_ptr<GAppInfo> app;
-    std::string mime;
-  };
-  m_applying = true;
-  m_contentDirty = true;
-  updatePermissionControls();
-  auto* task = g_task_new(
-      nullptr, nullptr,
-      [](GObject*, GAsyncResult* result, gpointer data) {
-        std::unique_ptr<QueryData> request(static_cast<QueryData*>(data));
-        GError* error = nullptr;
-        const bool ok = g_task_propagate_boolean(G_TASK(result), &error);
-        const auto alive = request->alive.lock();
-        if (alive
-            && *alive
-            && request->generation == request->window->m_generation
-            && (request->path.empty() || request->path == request->window->m_path)) {
-          auto* window = request->window;
-          if (ok) {
-            window->m_pendingApplication.reset();
-            window->m_applicationError.clear();
-          } else
-            window->m_applicationError = window->m_applySummary
-                + "Could not save default application: "
-                + (error ? error->message : "Unknown error");
-          window->finishChanges();
-        }
-        g_clear_error(&error);
-      },
-      new QueryData{this, m_alive, m_generation, m_path}
-  );
-  g_task_set_task_data(task, new ApplicationChange{m_pendingApplication, m_mime}, [](gpointer data) {
-    delete static_cast<ApplicationChange*>(data);
-  });
-  g_task_run_in_thread(task, [](GTask* worker, gpointer, gpointer data, GCancellable*) {
-    const auto* change = static_cast<ApplicationChange*>(data);
-    GError* error = nullptr;
-    if (filemanager::savePropertyDefaultApplication(change->app.get(), change->mime, &error))
-      g_task_return_boolean(worker, true);
-    else if (error)
-      g_task_return_error(worker, error);
-    else
-      g_task_return_new_error(worker, G_IO_ERROR, G_IO_ERROR_FAILED, "Could not save default application");
-  });
-  g_object_unref(task);
-}
-
 void PropertiesWindow::close(bool finishOperation) {
-  m_metadataEntry.reset();
+  m_model.m_metadataEntry.reset();
   refreshExtendedMetadata();
   m_propertyThumbnail.clear();
   if (m_surface && m_root)
@@ -1898,28 +404,24 @@ void PropertiesWindow::close(bool finishOperation) {
   m_propertyThumbnail.releaseRetired();
   m_wayland.stopKeyRepeat();
   m_input.setTextInputContext(nullptr, nullptr);
-  m_administratorTab = {};
   ++m_copyTargetRevision;
-  m_readOnlyInputs.clear();
-  cancelFolderSize();
+  m_tabWidgets.reset();
+  m_scanner.cancel();
   if (m_tooltipOwned)
     TooltipManager::instance().forceDestroy();
   m_tooltipOwned = false;
-  m_continueAfterRename = false;
-  if (const auto operation = std::exchange(m_operation, 0); operation && !finishOperation)
-    m_operations.cancel(operation);
+  m_session.cancelForClose(finishOperation);
   if (m_dropdown)
     m_dropdown->closeSelectDropdown();
   if (m_copyMenu)
     m_copyMenu->close();
   m_copyMenu.reset();
   m_dropdown.reset();
-  if (!m_multipleSelection && m_surface && m_surface->width() >= 440 && m_surface->height() >= 400) {
-    m_preferredWidth = m_surface->width();
-    m_preferredHeight = m_surface->height();
-    (void)m_runtimeState.savePropertiesSize(m_preferredWidth, m_preferredHeight);
+  if (!m_model.m_multipleSelection && m_surface && m_surface->width() >= 440 && m_surface->height() >= 400) {
+    m_model.m_preferredWidth = m_surface->width();
+    m_model.m_preferredHeight = m_surface->height();
+    (void)m_runtimeState.savePropertiesSize(m_model.m_preferredWidth, m_model.m_preferredHeight);
   }
-  ++m_generation;
   m_input.setSceneRoot(nullptr);
   if (m_surface)
     m_surface->setSceneRoot(nullptr);
@@ -1930,61 +432,27 @@ void PropertiesWindow::close(bool finishOperation) {
   m_tabViewport = nullptr;
   m_scroll = m_outgoingScroll = nullptr;
   m_tabUnderline = nullptr;
-  m_filenameLabel = nullptr;
   m_footerSeparator = nullptr;
-  m_sizeSpinner = nullptr;
-  m_sizeRefreshButton = nullptr;
-  m_sizeStopButton = nullptr;
   m_body = nullptr;
-  m_icon = nullptr;
-  m_headerThumbnail = nullptr;
   m_resizeEdges = {};
-  m_nameInput = nullptr;
-  m_recursiveCheck = nullptr;
   m_cancelButton = m_primaryFooterButton = nullptr;
   m_footerStatus = nullptr;
-  m_ownershipSelects = {};
-  m_permissionChecks = {};
   m_tabButtons.fill(nullptr);
   m_surface.reset();
 }
 
 void PropertiesWindow::deferClose(bool discard) {
-  if (m_continueAfterRename && m_refreshing) {
-    m_continueAfterRename = false;
-    m_permissionError = "Remaining changes cancelled; they remain staged.";
-    m_contentDirty = true;
-    m_applySummary.clear();
-    updatePermissionControls();
+  if (!m_session.handleDeferClose(discard, m_editingName, m_discardRequested))
     return;
-  }
-  // Permission changes can be cancelled through the persistent operation notification.
-  if (m_applying) {
-    if (!m_renaming || !m_operation)
-      return;
-    m_continueAfterRename = false;
-    m_operations.cancel(m_operation);
-    m_permissionError = "Cancellation requested. Previously applied changes are not rolled back.";
-    m_contentDirty = true;
-    updatePermissionControls();
-    return;
-  }
-  if ((permissionsPending() || m_nameDraft != m_path.filename().string()) && !discard) {
-    m_discardRequested = true;
-    updateFooter();
-    if (m_surface)
-      m_surface->requestLayout();
-    return;
-  }
-  auto* pending = new QueryData{this, m_alive, m_generation, m_path};
+  auto* pending = new DeferredWindowCall{this, m_alive, m_session.generation(), m_model.m_path};
   g_idle_add(
       [](gpointer data) -> gboolean {
-        std::unique_ptr<QueryData> request(static_cast<QueryData*>(data));
+        std::unique_ptr<DeferredWindowCall> request(static_cast<DeferredWindowCall*>(data));
         const auto alive = request->alive.lock();
         if (alive
             && *alive
-            && request->generation == request->window->m_generation
-            && (request->path.empty() || request->path == request->window->m_path))
+            && request->generation == request->window->m_session.generation()
+            && (request->path.empty() || request->path == request->window->m_model.m_path))
           request->window->close();
         return G_SOURCE_REMOVE;
       },
@@ -2029,600 +497,50 @@ void PropertiesWindow::positionTabTransition() {
   m_scroll->setOpacity(m_tabProgress);
 }
 
-namespace {
-
-  std::unique_ptr<Label> makePropertyLabel(const std::string& text, bool subdued = false) {
-    auto result = std::make_unique<Label>();
-    result->setText(text);
-    result->setFontSize(Style::fontSizeBody * 0.92F);
-    if (subdued)
-      result->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
-    return result;
-  }
-
-  std::unique_ptr<Flex> makePropertySection(const std::string& text) {
-    auto result = std::make_unique<Flex>();
-    result->setDirection(FlexDirection::Vertical);
-    result->setAlign(FlexAlign::Stretch);
-    result->setGap(7.0F);
-    result->setPadding(3.0F, 2.0F);
-    auto title = makePropertyLabel(text);
-    title->setFontWeight(FontWeight::SemiBold);
-    title->setColor(colorSpecFromRole(ColorRole::Primary));
-    result->addChild(std::move(title));
-    result->addChild(std::make_unique<Separator>());
-    return result;
-  }
-
-} // namespace
-
-void PropertiesWindow::appendErrorNote(Flex& parent, const std::string& message, std::function<void()> dismiss) {
-  if (message.empty())
-    return;
-  auto row = std::make_unique<Flex>();
-  row->setDirection(FlexDirection::Horizontal);
-  row->setAlign(FlexAlign::Start);
-  row->setGap(6.0F);
-  auto text = makePropertyLabel(message);
-  text->setColor(colorSpecFromRole(ColorRole::Error));
-  text->setFlexGrow(1.0F);
-  text->setMaxLines(0);
-  row->addChild(std::move(text));
-  auto button = std::make_unique<Button>();
-  button->setText("Dismiss");
-  button->setVariant(ButtonVariant::Ghost);
-  button->useForegroundHover();
-  button->setControlHeight(Style::controlHeightSm);
-  button->setOnClick([this, dismiss = std::move(dismiss)] {
-    dismiss();
-    m_contentDirty = true;
-    m_surface->requestLayout();
-  });
-  row->addChild(std::move(button));
-  parent.addChild(std::move(row));
-}
-
-std::unique_ptr<Input> PropertiesWindow::makeReadOnlyValue(const std::string& value, bool expanded, bool prominent) {
-  auto field = std::make_unique<Input>();
-  field->setValue(value.empty() ? "Unavailable" : value);
-  const float fontSize = prominent ? Style::fontSizeBody : Style::fontSizeBody * 0.92F;
-  field->setFontSize(fontSize);
-  if (prominent)
-    field->setFontWeight(FontWeight::SemiBold);
-  field->setReadOnly(true);
-  field->setFrameVisible(false);
-  field->setHorizontalPadding(0.0F);
-  field->setMinLayoutWidth(0.0F);
-  field->setFlexGrow(1.0F);
-  field->setMultiline(expanded);
-  field->setControlHeight(Style::fontSizeBody * (expanded ? 6.0F : prominent ? 1.4F : 1.25F));
-  field->setOnCopyText(m_copyText);
-  m_readOnlyInputs.emplace(field->inputArea(), field.get());
-  return field;
-}
-
-void PropertiesWindow::addPathCopyButton(
-    Flex& row, InputArea* valueArea, const std::string& name, const std::string& value
-) {
-  if (!m_copyText || value.size() <= 48)
-    return;
-  auto copy = std::make_unique<Button>();
-  copy->setGlyph("copy");
-  copy->setGlyphSize(12.0F);
-  copy->setVariant(ButtonVariant::Ghost);
-  copy->useForegroundHover();
-  copy->setControlHeight(24.0F);
-  copy->setPadding(3.0F);
-  copy->setTooltip("Copy " + name);
-  copy->setOpacity(0.0F);
-  copy->setTabStop(false);
-  auto* copyAction = copy.get();
-  valueArea->setOnEnter([copyAction](const InputArea::PointerData&) { copyAction->setOpacity(1.0F); });
-  valueArea->setOnLeave([copyAction] { copyAction->setOpacity(0.0F); });
-  copy->setOnEnter([copyAction] { copyAction->setOpacity(1.0F); });
-  copy->setOnLeave([copyAction] { copyAction->setOpacity(0.0F); });
-  copy->setOnClick([this, value] { m_copyText(value); });
-  row.addChild(std::move(copy));
-}
-
-std::unique_ptr<Input> PropertiesWindow::makeNameEditor() {
-  auto editor = std::make_unique<Input>();
-  editor->setValue(m_nameDraft);
-  editor->setInvalid(!filemanager::validFileName(m_nameDraft));
-  editor->inputArea()->setTabFocusKey("properties-filename");
-  editor->setFontSize(Style::fontSizeTitle);
-  editor->setFontWeight(FontWeight::SemiBold);
-  editor->setControlHeight(Style::controlHeightSm);
-  editor->setMinLayoutWidth(0.0F);
-  editor->setEnabled(!m_applying && !m_refreshing && m_itemAvailable && m_path != m_path.root_path());
-  editor->setOnChange([this](const std::string& draft) {
-    m_nameDraft = draft;
-    if (m_nameInput)
-      m_nameInput->setInvalid(!filemanager::validFileName(draft));
-    m_discardRequested = false;
-    updateFooter();
-  });
-  editor->setOnCopyText(m_copyText);
-  editor->setOnSubmit([this](const std::string&) { confirmRename(); });
-  editor->setOnKeyEvent([this](std::uint32_t symbol, std::uint32_t) {
-    if (symbol != XKB_KEY_Escape || m_applying)
-      return false;
-    cancelNameEdit();
-    return true;
-  });
-  m_nameInput = editor.get();
-  m_readOnlyInputs.emplace(editor->inputArea(), editor.get()); // Copy also preserves the editable filename.
-  return editor;
-}
-
-void PropertiesWindow::buildGeneralTab() {
-  const auto lastSection =
-      std::ranges::find_if(std::views::reverse(m_general), [](const auto& s) { return !s.rows.empty(); });
-  if (lastSection == m_general.rend()) {
-    m_body->addChild(makePropertyLabel("No metadata available for this item.", true));
-    return;
-  }
-  for (const auto& sectionData : m_general) {
-    if (sectionData.rows.empty())
-      continue;
-    const bool generalIdentity = sectionData.id == PropertySectionId::Identity;
-    const bool generalSelection = m_multipleSelection && sectionData.id == PropertySectionId::Selection;
-    if (generalIdentity || generalSelection) {
-      auto identity = std::make_unique<Flex>();
-      identity->setDirection(FlexDirection::Horizontal);
-      identity->setAlign(FlexAlign::Center);
-      identity->setGap(14.0F);
-      identity->setPadding(2.0F, 2.0F);
-      auto icon = std::make_unique<FileIcon>();
-      if (generalSelection) {
-        icon->setFallbackGlyph("copy");
-      } else {
-        if (!m_volumeOnly)
-          icon->setFile(m_path, m_directory);
-        icon->setThemedIconNames(m_iconNames);
-      }
-      icon->setGlyphSize(52.0F);
-      m_icon = icon.get();
-      auto artwork = std::make_unique<Flex>();
-      artwork->setAlign(FlexAlign::Center);
-      artwork->setMinWidth(52.0F);
-      artwork->setMaxWidth(52.0F);
-      artwork->setMinHeight(52.0F);
-      artwork->setMaxHeight(52.0F);
-      artwork->addChild(std::move(icon));
-      auto thumbnail = std::make_unique<Image>();
-      thumbnail->setFit(ImageFit::Contain);
-      thumbnail->setSize(52.0F, 52.0F);
-      thumbnail->setVisible(false);
-      thumbnail->setParticipatesInLayout(false);
-      m_headerThumbnail = static_cast<Image*>(artwork->addChild(std::move(thumbnail)));
-      identity->addChild(std::move(artwork));
-      const auto name = std::ranges::find(sectionData.rows, PropertyRowId::Name, &PropertyRow::id);
-      const bool editable = generalIdentity
-          && name != sectionData.rows.end()
-          && !m_volumeOnly
-          && filemanager::propertyNamePresentation(m_path == m_path.root_path(), name->value).editable;
-      if (editable && m_editingName) {
-        auto editor = makeNameEditor();
-        editor->setFlexGrow(1.0F);
-        identity->addChild(std::move(editor));
-      } else if (generalSelection || name != sectionData.rows.end()) {
-        auto nameRow = std::make_unique<Flex>();
-        nameRow->setDirection(FlexDirection::Horizontal);
-        nameRow->setAlign(FlexAlign::Center);
-        nameRow->setGap(6.0F);
-        nameRow->setFlexGrow(1.0F);
-        const auto displayText =
-            generalSelection ? m_displayName : filemanager::sanitizeFilenameForDisplay(name->value);
-        auto displayName = makePropertyLabel(displayText);
-        displayName->setFontSize(Style::fontSizeTitle);
-        displayName->setFontWeight(FontWeight::SemiBold);
-        displayName->setMaxLines(1);
-        displayName->setTooltip(displayText);
-        m_filenameLabel = displayName.get();
-        nameRow->addChild(std::move(displayName));
-        if (editable && m_itemAvailable && !m_applying && !m_refreshing) {
-          auto pencil = std::make_unique<Button>();
-          pencil->setGlyph("pencil");
-          pencil->setGlyphSize(14.0F);
-          pencil->setVariant(ButtonVariant::Ghost);
-          pencil->useForegroundHover();
-          pencil->setControlHeight(24.0F);
-          pencil->setPadding(4.0F);
-          pencil->setTooltip("Rename");
-          pencil->inputArea()->setTabFocusKey("properties-filename");
-          pencil->setOnClick([this] {
-            if (!m_itemAvailable || m_applying || m_refreshing)
+filemanager::PropertiesTabCallbacks PropertiesWindow::tabCallbacks() {
+  return filemanager::PropertiesTabCallbacks{
+      .copyText = m_copyText,
+      .markDirtyAndRequestLayout =
+          [this] {
+            m_contentDirty = true;
+            if (m_surface)
+              m_surface->requestLayout();
+          },
+      .updateFooter = [this] { updateFooter(); },
+      .updatePermissionControls = [this] { updatePermissionControls(); },
+      .confirmRename = [this] { m_session.confirmRename(); },
+      .cancelNameEdit = [this] { cancelNameEdit(); },
+      .clearDiscardRequested = [this] { m_discardRequested = false; },
+      .onStartRename =
+          [this] {
+            if (!m_model.m_itemAvailable || m_session.applying() || m_session.refreshing())
               return;
             m_wayland.stopKeyRepeat();
             m_editingName = m_focusNameEditor = true;
             m_contentDirty = true;
-            m_surface->requestLayout();
-          });
-          nameRow->addChild(std::move(pencil));
-        }
-        identity->addChild(std::move(nameRow));
-      }
-      m_body->addChild(std::move(identity));
-      if (editable)
-        appendErrorNote(*m_body, m_renameError, [this] { m_renameError.clear(); });
-    }
-    const bool sizeSection = sectionData.id == PropertySectionId::SizeAndStorage;
-    const auto sectionTitle = sizeSection && !m_mountTarget && !m_multipleSelection ? "Size" : sectionData.title;
-    auto group = makePropertySection(sectionTitle);
-    if (&sectionData == &*lastSection)
-      group->setPadding(3.0F, 2.0F, 0.0F, 2.0F);
-    if (sizeSection && (m_directory || m_multipleSelection)) {
-      auto heading = std::make_unique<Flex>();
-      heading->setDirection(FlexDirection::Horizontal);
-      heading->setAlign(FlexAlign::Center);
-      heading->setGap(4.0F);
-      auto title = makePropertyLabel(sectionTitle);
-      title->setFontWeight(FontWeight::SemiBold);
-      title->setColor(colorSpecFromRole(ColorRole::Primary));
-      // The section stretches this row to its full width; let the title absorb
-      // the remaining space so the scan controls stay at the far right.
-      title->setFlexGrow(1.0F);
-      heading->addChild(std::move(title));
-      auto refresh = std::make_unique<Button>();
-      refresh->setGlyph("refresh");
-      refresh->setGlyphSize(14.0F);
-      refresh->setVariant(ButtonVariant::Ghost);
-      refresh->useForegroundHover();
-      refresh->setControlHeight(26.0F);
-      refresh->setPadding(5.0F);
-      refresh->setTooltip(m_multipleSelection ? "Refresh selection size" : "Refresh folder size");
-      refresh->setEnabled(!m_folderScanning);
-      refresh->setOnClick([this] {
-        if (!m_folderScanning) {
-          if (m_multipleSelection)
-            ensureSelectionSize();
-          else {
-            cancelFolderSize();
-            ensureFolderSize();
-          }
-        }
-      });
-      m_sizeRefreshButton = refresh.get();
-      heading->addChild(std::move(refresh));
-      auto stop = std::make_unique<Button>();
-      stop->setGlyph("stop");
-      stop->setGlyphSize(13.0F);
-      stop->setVariant(ButtonVariant::Ghost);
-      stop->useForegroundHover();
-      stop->setControlHeight(26.0F);
-      stop->setPadding(5.0F);
-      stop->setTooltip(m_multipleSelection ? "Stop selection size calculation" : "Stop folder size calculation");
-      stop->setEnabled(m_folderScanning);
-      stop->setOnClick([this] {
-        if (m_folderScanning && m_folderCancel) {
-          g_cancellable_cancel(m_folderCancel);
-          if (m_cancelProtectedFolderSize)
-            (void)m_cancelProtectedFolderSize();
-        }
-      });
-      m_sizeStopButton = stop.get();
-      heading->addChild(std::move(stop));
-      // Replace the standard title row while retaining the section divider.
-      group->removeChild(group->children().front().get());
-      group->insertChildAt(0, std::move(heading));
-    }
-    auto rows = std::make_unique<Flex>();
-    rows->setDirection(FlexDirection::Vertical);
-    rows->setAlign(FlexAlign::Stretch);
-    rows->setGap(5.0F);
-    for (const auto& [rowId, name, value] : sectionData.rows) {
-      if (generalIdentity && rowId == PropertyRowId::Name)
-        continue;
-      if (rowId == PropertyRowId::ScanDetails) {
-        const auto scan = filemanager::propertyScanPresentation(m_folderResult);
-        auto disclosure = std::make_unique<Flex>();
-        disclosure->setDirection(FlexDirection::Horizontal);
-        disclosure->setAlign(FlexAlign::Center);
-        disclosure->setGap(8.0F);
-        auto details = std::make_unique<Button>();
-        details->setText(std::string(m_folderDetailsExpanded ? "▾ " : "▸ ") + "Scan details");
-        details->setVariant(ButtonVariant::Ghost);
-        details->useForegroundHover();
-        // Use the metadata label's typography, retaining the existing
-        // chevron size within the same text run and button layout.
-        const auto metadataLabel = makePropertyLabel("Scan details", true);
-        const float chevronScale = details->label()->fontSize() / metadataLabel->fontSize();
-        details->setFontSize(metadataLabel->fontSize());
-        details->label()->setUseMarkup(true);
-        details->setText(
-            "<span size=\""
-            + std::to_string(chevronScale * 100.0F)
-            + "%\">"
-            + (m_folderDetailsExpanded ? "▾ " : "▸ ")
-            + "</span>Scan details"
-        );
-        auto typography = Button::defaultPalette(ButtonVariant::Ghost);
-        for (auto* state : {&typography.normal, &typography.hover, &typography.pressed, &typography.disabled})
-          state->label = colorSpecFromRole(ColorRole::OnSurfaceVariant);
-        if (typography.selected)
-          typography.selected->label = colorSpecFromRole(ColorRole::OnSurfaceVariant);
-        details->setCustomPalette(typography);
-        details->setControlHeight(Style::controlHeightSm);
-        details->setContentAlign(ButtonContentAlign::Start);
-        details->setOnClick([this] {
-          m_folderDetailsExpanded = !m_folderDetailsExpanded;
-          m_contentDirty = true;
-          m_surface->requestLayout();
-        });
-        disclosure->addChild(std::move(details));
-        auto summary = makePropertyLabel(value, true);
-        summary->setFlexGrow(1.0F);
-        summary->setMinWidth(0.0F);
-        summary->setMaxLines(0);
-        disclosure->addChild(std::move(summary));
-        rows->addChild(std::move(disclosure));
-        if (m_folderDetailsExpanded) {
-          auto diagnosticRows = std::make_unique<Flex>();
-          diagnosticRows->setDirection(FlexDirection::Vertical);
-          diagnosticRows->setAlign(FlexAlign::Stretch);
-          diagnosticRows->setGap(5.0F);
-          diagnosticRows->setPadding(0.0F, 0.0F, 0.0F, 18.0F);
-          for (const auto& [diagnosticName, diagnosticValue] : scan.details) {
-            auto diagnosticRow = std::make_unique<Flex>();
-            diagnosticRow->setDirection(FlexDirection::Horizontal);
-            diagnosticRow->setAlign(FlexAlign::Start);
-            diagnosticRow->setGap(12.0F);
-            auto key = makePropertyLabel(diagnosticName, true);
-            key->setMinWidth(126.0F);
-            key->setMaxWidth(126.0F);
-            key->setMaxLines(0);
-            diagnosticRow->addChild(std::move(key));
-            auto diagnostic = makePropertyLabel(diagnosticValue, true);
-            diagnostic->setFlexGrow(1.0F);
-            diagnostic->setMinWidth(0.0F);
-            diagnostic->setMaxLines(0);
-            diagnosticRow->addChild(std::move(diagnostic));
-            diagnosticRows->addChild(std::move(diagnosticRow));
-          }
-          rows->addChild(std::move(diagnosticRows));
-        }
-        continue;
-      }
-
-      auto row = std::make_unique<Flex>();
-      row->setDirection(FlexDirection::Horizontal);
-      row->setAlign(FlexAlign::Center);
-      row->setGap(12.0F);
-      auto key = makePropertyLabel(name, true);
-      key->setMinWidth(110.0F);
-      key->setMaxWidth(110.0F);
-      row->addChild(std::move(key));
-
-      const bool application = rowId == PropertyRowId::OpenWith;
-      const bool prominentSize = sizeSection
-          && (rowId == PropertyRowId::Size
-              || rowId == PropertyRowId::FolderSize
-              || rowId == PropertyRowId::LinkSize
-              || rowId == PropertyRowId::TotalSize);
-      auto val = makeReadOnlyValue(
-          application && m_pendingApplication
-              ? std::string(g_app_info_get_display_name(m_pendingApplication.get())) + " (pending)"
-              : value,
-          false, prominentSize
-      );
-      auto* valueArea = val->inputArea();
-      row->addChild(std::move(val));
-      if ((rowId == PropertyRowId::FolderSize || rowId == PropertyRowId::TotalSize) && m_folderScanning) {
-        auto spinner = std::make_unique<Spinner>();
-        spinner->setSpinnerSize(12.0F);
-        spinner->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
-        m_sizeSpinner = spinner.get();
-        row->addChild(std::move(spinner));
-      }
-      if (application) {
-        auto change = std::make_unique<Button>();
-        change->setText("Change…");
-        change->useEmbeddedAction("apps");
-        change->setControlHeight(Style::controlHeightSm);
-        change->setEnabled(!m_applying && !m_refreshing && !m_choicesLoading && !m_applications.empty());
-        auto* action = change.get();
-        change->setOnClick([this, action] { chooseApplication(action); });
-        row->addChild(std::move(change));
-      }
-      if (rowId == PropertyRowId::Location || rowId == PropertyRowId::FullPath || rowId == PropertyRowId::LinkTarget)
-        addPathCopyButton(*row, valueArea, name, value);
-      rows->addChild(std::move(row));
-      if (application)
-        appendErrorNote(*rows, m_applicationError, [this] { m_applicationError.clear(); });
-    }
-    group->addChild(std::move(rows));
-    if (generalIdentity && !m_mime.empty()) {
-      auto scope = makePropertyLabel("Default application changes apply to all " + m_mime + " items.", true);
-      scope->setMaxLines(2);
-      group->addChild(std::move(scope));
-    }
-    if (sizeSection && m_mountTarget && m_capacity >= 0) {
-      auto capacity = std::make_unique<ProgressBar>();
-      capacity->setProgress(m_capacity);
-      capacity->setSize(0.0F, 8.0F);
-      capacity->setRadius(4.0F);
-      group->addChild(std::move(capacity));
-    }
-    m_body->addChild(std::move(group));
-  }
+            if (m_surface)
+              m_surface->requestLayout();
+          },
+      .onChooseApplication = [this](Button* anchor) { chooseApplication(anchor); },
+      .onRefreshSize =
+          [this] {
+            if (!m_scanner.scanning()) {
+              m_model.m_folderDetailsExpanded = false;
+              if (m_model.m_multipleSelection) {
+                m_scanner.ensureSelectionSize(
+                    m_model.m_path, m_model.m_selectionPaths, m_model.m_selectionPermissionItems,
+                    m_model.m_selectionSameFilesystem, m_model.m_selectionFilesystemDevice, m_session.generation()
+                );
+              } else {
+                m_scanner.cancel();
+                m_scanner.ensureFolderSize({m_model.m_path, m_model.m_device, m_model.m_inode}, m_session.generation());
+              }
+            }
+          },
+      .onStopSize = [this] { m_scanner.requestStop(); },
+      .onRequestExtendedMetadata = [this] { m_session.requestExtendedMetadata(m_tab); },
+  };
 }
-
-void PropertiesWindow::buildPermissionsTab() {
-  if (m_permissions.empty()) {
-    m_body->addChild(makePropertyLabel("No metadata available for this item.", true));
-    return;
-  }
-  for (const auto& sectionData : m_permissions) {
-    if (sectionData.rows.empty())
-      continue;
-    auto group = makePropertySection(sectionData.title);
-    auto rows = std::make_unique<Flex>();
-    rows->setDirection(FlexDirection::Vertical);
-    rows->setAlign(FlexAlign::Stretch);
-    rows->setGap(7.0F);
-    for (const auto& [rowId, name, value] : sectionData.rows) {
-      auto row = std::make_unique<Flex>();
-      row->setDirection(FlexDirection::Horizontal);
-      row->setAlign(FlexAlign::Center);
-      row->setGap(12.0F);
-      auto key = makePropertyLabel(name, true);
-      key->setMinWidth(126.0F);
-      key->setMaxWidth(126.0F);
-      row->addChild(std::move(key));
-      if (!m_multipleSelection
-          && m_permissionEditable
-          && sectionData.id == PropertySectionId::Ownership
-          && (rowId == PropertyRowId::Owner || rowId == PropertyRowId::Group)) {
-        const bool groupChoice = rowId == PropertyRowId::Group;
-        const auto choices = groupChoice ? m_accounts.groups : m_accounts.users;
-        const auto current = groupChoice ? m_gid : m_uid;
-        const auto pending = groupChoice ? m_pendingGroup : m_pendingOwner;
-        auto select = std::make_unique<Select>();
-        select->setControlHeight(Style::controlHeightSm);
-        select->setFlexGrow(1.0F);
-        select->setFontSize(Style::fontSizeBody * 0.92F);
-        std::vector<std::string> options;
-        auto selected = static_cast<std::size_t>(-1);
-        for (std::size_t i = 0; i < choices.size(); ++i) {
-          options.push_back(
-              choices[i].name + (groupChoice ? " (GID " : " (UID ") + std::to_string(choices[i].id) + ")"
-          );
-          if ((!pending.empty() && choices[i].name == pending) || (pending.empty() && choices[i].id == current))
-            selected = i;
-        }
-        select->setOptions(std::move(options));
-        if (selected != static_cast<std::size_t>(-1))
-          select->setSelectedIndexSilently(selected);
-        else {
-          select->clearSelection();
-          select->setPlaceholder(value);
-        }
-        select->setEnabled(
-            m_permissionEditable && !m_applying && !m_refreshing && !m_choicesLoading && !choices.empty()
-        );
-        select->setOnSelectionChanged([this, choices, groupChoice, current](std::size_t index, std::string_view) {
-          if (m_applying || index >= choices.size())
-            return;
-          auto& staged = groupChoice ? m_pendingGroup : m_pendingOwner;
-          staged = choices[index].id == current ? "" : choices[index].name;
-          m_recursive = false;
-          m_discardRequested = false;
-          updatePermissionControls();
-        });
-        m_ownershipSelects[groupChoice ? 1 : 0] = select.get();
-        row->addChild(std::move(select));
-        rows->addChild(std::move(row));
-        continue;
-      }
-      row->addChild(makeReadOnlyValue(value, false, false));
-      rows->addChild(std::move(row));
-    }
-    if (sectionData.id == PropertySectionId::Ownership) {
-      if (!m_permissionEditable && !m_permissionMessage.empty()) {
-        auto note = makePropertyLabel(m_permissionMessage, true);
-        note->setMaxLines(0);
-        rows->addChild(std::move(note));
-      }
-      if (!m_modeAvailable || m_multipleSelection)
-        appendErrorNote(*rows, m_permissionError, [this] { m_permissionError.clear(); });
-    }
-    group->addChild(std::move(rows));
-    m_body->addChild(std::move(group));
-  }
-  if (m_modeAvailable) {
-    auto access = makePropertySection("Access permissions");
-    const char* names[] = {"Owner", "Group", "Others"};
-    const char* headings[] = {
-        "Read", "Write",
-        m_multipleSelection ? "Execute / Traverse"
-            : m_directory   ? "Traverse"
-                            : "Execute"
-    };
-    auto columns = std::make_unique<Flex>();
-    columns->setDirection(FlexDirection::Horizontal);
-    columns->setAlign(FlexAlign::Center);
-    columns->setGap(8.0F);
-    auto blank = std::make_unique<Flex>();
-    blank->setFlexGrow(1.0F);
-    columns->addChild(std::move(blank));
-    for (const auto* heading : headings) {
-      auto column = std::make_unique<Flex>();
-      column->setMinWidth(70);
-      column->setMaxWidth(70);
-      column->setJustify(FlexJustify::Center);
-      column->addChild(makePropertyLabel(heading, true));
-      columns->addChild(std::move(column));
-    }
-    access->addChild(std::move(columns));
-    if (m_multipleSelection) {
-      auto mixed = makePropertyLabel(m_permissionMessage, true);
-      mixed->setMaxLines(0);
-      access->addChild(std::move(mixed));
-    }
-    for (std::size_t rowIndex = 0; rowIndex < 3; ++rowIndex) {
-      auto row = std::make_unique<Flex>();
-      row->setDirection(FlexDirection::Horizontal);
-      row->setAlign(FlexAlign::Center);
-      row->setGap(8.0F);
-      auto name = makePropertyLabel(names[rowIndex]);
-      name->setFlexGrow(1.0F);
-      row->addChild(std::move(name));
-      for (std::size_t bit = 0; bit < 3; ++bit) {
-        auto check = std::make_unique<Checkbox>();
-        const auto mask = (4U >> bit) << ((2 - rowIndex) * 3);
-        check->setOnChange([this, mask](bool checked) {
-          m_editedMode = checked ? m_editedMode | mask : m_editedMode & ~mask;
-          if (m_multipleSelection) {
-            m_selectionTouchedMode |= mask;
-            for (auto& item : m_selectionPermissionItems)
-              item.applied = false;
-          }
-          m_discardRequested = false;
-          updatePermissionControls();
-        });
-        m_permissionChecks[rowIndex][bit] = check.get();
-        auto cell = std::make_unique<Flex>();
-        cell->setMinWidth(70);
-        cell->setMaxWidth(70);
-        cell->setJustify(FlexJustify::Center);
-        cell->addChild(std::move(check));
-        row->addChild(std::move(cell));
-      }
-      access->addChild(std::move(row));
-      if (rowIndex != 2)
-        access->addChild(std::make_unique<Separator>());
-    }
-    appendErrorNote(*access, m_permissionError, [this] { m_permissionError.clear(); });
-    m_body->addChild(std::move(access));
-  }
-  if (m_directory && m_permissionEditable) {
-    auto contents = makePropertySection("Apply to contents");
-    auto row = std::make_unique<Flex>();
-    row->setDirection(FlexDirection::Horizontal);
-    row->setAlign(FlexAlign::Center);
-    row->setGap(6.0F);
-    auto recursive = std::make_unique<Checkbox>();
-    m_recursiveCheck = recursive.get();
-    recursive->setOnChange([this](bool checked) {
-      m_recursive = checked;
-      for (auto& item : m_selectionPermissionItems)
-        if (item.directory)
-          item.applied = false;
-      m_discardRequested = false;
-      updatePermissionControls();
-    });
-    row->addChild(std::move(recursive));
-    auto text = makePropertyLabel("Apply changes recursively to all files and folders");
-    text->setFlexGrow(1.0F);
-    text->setMaxLines(2);
-    row->addChild(std::move(text));
-    contents->addChild(std::move(row));
-    m_body->addChild(std::move(contents));
-  }
-}
-
-void PropertiesWindow::buildDetailsTab() { buildPropertySections(m_details); }
 
 void PropertiesWindow::requestThumbnailUpdate() {
   if (m_surface)
@@ -2630,201 +548,38 @@ void PropertiesWindow::requestThumbnailUpdate() {
 }
 
 void PropertiesWindow::updateHeaderThumbnail(Renderer& renderer) {
-  if (!m_headerThumbnail || !m_icon)
+  if (!m_tabWidgets.headerThumbnail || !m_tabWidgets.icon)
     return;
   std::vector<std::string> paths;
-  if (m_metadataEntry && filemanager::SearchThumbnails::eligible(*m_metadataEntry)) {
-    const auto& entry = *m_metadataEntry;
+  if (m_model.m_metadataEntry && filemanager::SearchThumbnails::eligible(*m_model.m_metadataEntry)) {
+    const auto& entry = *m_model.m_metadataEntry;
     const auto limit = static_cast<std::uintmax_t>(m_settings.thumbnailMaxFileMiB()) * 1024 * 1024;
     if (entry.size <= limit || entry.type.starts_with("audio/") || entry.type.starts_with("video/"))
       paths.push_back(entry.absPath.string());
   }
   m_propertyThumbnail.updateVisible(paths, ThumbnailService::kDefaultTargetPx, m_settings.thumbnailPolicy());
   const auto handle = paths.empty() ? TextureHandle{} : m_propertyThumbnail.peek(paths.front());
-  if (m_headerThumbnail->textureId() != handle.id)
-    m_headerThumbnail->setExternalTexture(renderer, handle);
+  if (m_tabWidgets.headerThumbnail->textureId() != handle.id)
+    m_tabWidgets.headerThumbnail->setExternalTexture(renderer, handle);
   const bool show = handle.valid();
-  m_headerThumbnail->setVisible(show);
-  m_headerThumbnail->setParticipatesInLayout(show);
-  m_icon->setVisible(!show);
-  m_icon->setParticipatesInLayout(!show);
+  m_tabWidgets.headerThumbnail->setVisible(show);
+  m_tabWidgets.headerThumbnail->setParticipatesInLayout(show);
+  m_tabWidgets.icon->setVisible(!show);
+  m_tabWidgets.icon->setParticipatesInLayout(!show);
 }
 
-bool PropertiesWindow::metadataTabAvailable() const {
-  return m_metadataEntry
-      && !m_metadataEntry->isDir
-      && !m_metadataEntry->isSymlink
-      && nythera::metadata::supportsExtendedMetadata(m_metadataEntry->absPath, m_metadataEntry->type);
-}
-
-int PropertiesWindow::adjacentTab(int delta) const {
-  const int count = static_cast<int>(m_tabButtons.size());
-  const int next = (m_tab + delta + count) % count;
-  return next == kMetadataTab && !metadataTabAvailable() ? (next + delta + count) % count : next;
-}
-
-void PropertiesWindow::refreshExtendedMetadata() {
-  m_extendedMetadataDispatch.stop();
-  if (m_extendedMetadataClient) {
-    m_extendedMetadataService->removeClient(m_extendedMetadataClient);
-    m_extendedMetadataClient = 0;
-  }
-  m_extendedMetadata.reset();
-  const bool available = metadataTabAvailable();
-  if (auto* button = m_tabButtons[kMetadataTab]) {
-    button->setEnabled(available);
-    button->setOpacity(available ? 1.0F : 0.5F);
-  }
-  if (m_tab == kMetadataTab) {
-    if (!available)
-      m_tab = kMetadataTab - 1;
-    m_contentDirty = true;
-    requestThumbnailUpdate();
-  }
-}
-
-void PropertiesWindow::requestExtendedMetadata() {
-  using namespace nythera::metadata;
-  if (m_tab != kMetadataTab || !metadataTabAvailable() || m_extendedMetadata || m_extendedMetadataClient)
-    return;
-  const auto scope = m_settings.metadataScope();
-  if (scope == Scope::Never) {
-    m_extendedMetadata.emplace();
-    return;
-  }
-  auto roles = filemanager::propertyMetadataRoles(*m_metadataEntry);
-  std::erase_if(roles, [](auto role) { return !filemanager::columnNeedsExtraction(role); });
-  m_extendedMetadataService = filemanager::applicationMetadata(m_settings.metadataCacheMiB());
-  m_extendedMetadataClient = m_extendedMetadataService->addClient();
-  m_extendedMetadataService->submit(
-      m_extendedMetadataClient,
-      {{.location = m_metadataEntry->absPath.string(),
-        .mime = m_metadataEntry->type,
-        .roles = std::move(roles),
-        .scope = scope,
-        .persistent = m_settings.metadataCache()}},
-      [this](const Request&, Values values) {
-        m_extendedMetadata = std::move(values);
-        m_extendedMetadataDispatch.stop();
-        m_extendedMetadataService->removeClient(m_extendedMetadataClient);
-        m_extendedMetadataClient = 0;
-        if (m_tab == kMetadataTab) {
-          m_contentDirty = true;
-          requestThumbnailUpdate();
-        }
-      }
-  );
-  m_extendedMetadataDispatch.startRepeating(std::chrono::milliseconds(40), [this] {
-    m_extendedMetadataService->dispatch();
-  });
-}
-
-void PropertiesWindow::buildMetadataTab() {
-  if (!m_metadataEntry) {
-    buildPropertySections({});
-    return;
-  }
-  requestExtendedMetadata();
-  if (!m_extendedMetadata) {
-    m_body->addChild(makePropertyLabel("Reading extended metadata…", true));
-    return;
-  }
-
-  std::vector<Section> sections;
-  const auto append = [&](std::string_view title, filemanager::ViewColumn first, filemanager::ViewColumn last) {
-    Section group{PropertySectionId::OtherMetadata, std::string(title), {}};
-    for (auto column : filemanager::kViewColumns) {
-      if (column < first || column > last)
-        continue;
-      const auto role = *filemanager::metadataRole(column);
-      const auto value = filemanager::columnMetadataValue(*m_metadataEntry, role, &*m_extendedMetadata);
-      auto text = filemanager::formatColumnMetadata(value, role, m_settings.displayFormat());
-      if (!text.empty())
-        group.rows.push_back(
-            {PropertyRowId::CustomMetadata,
-             std::string(filemanager::kViewColumnLabels[filemanager::viewColumnIndex(column)]),
-             filemanager::sanitizeFilenameForDisplay(text)}
-        );
-    }
-    if (!group.rows.empty())
-      sections.push_back(std::move(group));
-  };
-  append("General", filemanager::ViewColumn::MimeType, filemanager::ViewColumn::MimeType);
-  for (const auto& group : filemanager::kMetadataColumnGroups)
-    append(group.label, group.first, group.last);
-  buildPropertySections(sections);
-}
-
-void PropertiesWindow::buildPropertySections(const std::vector<Section>& sections) {
-  if (sections.empty()) {
-    m_body->addChild(makePropertyLabel("No metadata available for this item.", true));
-    return;
-  }
-  for (const auto& sectionData : sections) {
-    if (sectionData.rows.empty())
-      continue;
-    auto group = makePropertySection(sectionData.title);
-    auto rows = std::make_unique<Flex>();
-    rows->setDirection(FlexDirection::Vertical);
-    rows->setAlign(FlexAlign::Stretch);
-    rows->setGap(7.0F);
-    for (const auto& [rowId, name, value] : sectionData.rows) {
-      auto row = std::make_unique<Flex>();
-      row->setDirection(FlexDirection::Horizontal);
-      row->setAlign(FlexAlign::Center);
-      row->setGap(12.0F);
-      auto key = makePropertyLabel(name, true);
-      const float keyWidth = sectionData.id == PropertySectionId::Identity ? 84.0F : 126.0F;
-      key->setMinWidth(keyWidth);
-      key->setMaxWidth(keyWidth);
-      row->addChild(std::move(key));
-      const bool expanded = m_expandedMetadata.contains(name);
-      auto val = makeReadOnlyValue(value, expanded, false);
-      auto* valueArea = val->inputArea();
-      row->addChild(std::move(val));
-      if (value.size() > 36) {
-        auto expand = std::make_unique<Button>();
-        expand->setText(expanded ? "Less" : "More");
-        expand->setVariant(ButtonVariant::Ghost);
-        expand->useForegroundHover();
-        expand->setControlHeight(Style::controlHeightSm);
-        expand->setOnClick([this, name] {
-          if (!m_expandedMetadata.erase(name))
-            m_expandedMetadata.insert(name);
-          m_contentDirty = true;
-          m_surface->requestLayout();
-        });
-        row->addChild(std::move(expand));
-      }
-      if (rowId == PropertyRowId::Location || rowId == PropertyRowId::FullPath || rowId == PropertyRowId::LinkTarget)
-        addPathCopyButton(*row, valueArea, name, value);
-      rows->addChild(std::move(row));
-    }
-    group->addChild(std::move(rows));
-    m_body->addChild(std::move(group));
-  }
-}
+void PropertiesWindow::refreshExtendedMetadata() { m_session.refreshExtendedMetadata(m_tab); }
 
 void PropertiesWindow::rebuildTab() {
   if (m_copyMenu)
     m_copyMenu->close();
   ++m_copyTargetRevision;
-  m_readOnlyInputs.clear();
-  m_sizeSpinner = nullptr;
-  m_sizeRefreshButton = nullptr;
-  m_sizeStopButton = nullptr;
+  m_tabWidgets.reset();
   auto focus = m_input.captureTabFocus();
   m_input.setFocus(nullptr);
   if (m_tooltipOwned)
     TooltipManager::instance().forceDestroy();
   m_tooltipOwned = false;
-  m_ownershipSelects = {};
-  m_permissionChecks = {};
-  m_nameInput = nullptr;
-  m_filenameLabel = nullptr;
-  m_icon = nullptr;
-  m_headerThumbnail = nullptr;
-  m_recursiveCheck = nullptr;
   if (m_dropdown)
     m_dropdown->closeSelectDropdown();
   if (m_renderedTab >= 0 && m_renderedTab != m_tab) {
@@ -2863,28 +618,39 @@ void PropertiesWindow::rebuildTab() {
     m_body->removeChild(m_body->children().back().get());
 
   m_body->setGap(m_tab == 0 ? 8.0F : 12.0F);
-  if (m_loading) {
-    m_body->addChild(makePropertyLabel("Reading item metadata…", true));
+  const filemanager::PropertiesTabState tabState{
+      .editingName = m_editingName,
+      .applying = m_session.applying(),
+      .refreshing = m_session.refreshing(),
+      .choicesLoading = m_session.choicesLoading(),
+      .folderScanning = m_scanner.scanning(),
+      .folderResult = m_scanner.result(),
+      .extendedMetadata = m_session.extendedMetadata(),
+      .settings = m_settings,
+  };
+  const auto callbacks = tabCallbacks();
+  if (m_model.m_loading) {
+    m_body->addChild(filemanager::PropertiesTabBuilder::makePropertyLabel("Reading item metadata…", true));
   } else if (m_tab == 0) {
-    buildGeneralTab();
+    filemanager::PropertiesTabBuilder::buildGeneralTab(*m_body, m_model, tabState, m_tabWidgets, callbacks);
   } else if (m_tab == 1) {
-    buildPermissionsTab();
+    filemanager::PropertiesTabBuilder::buildPermissionsTab(*m_body, m_model, tabState, m_tabWidgets, callbacks);
   } else if (m_tab == 2) {
-    buildDetailsTab();
+    filemanager::PropertiesTabBuilder::buildDetailsTab(*m_body, m_model, m_tabWidgets, callbacks);
   } else {
-    buildMetadataTab();
+    filemanager::PropertiesTabBuilder::buildMetadataTab(*m_body, m_model, tabState, m_tabWidgets, callbacks);
   }
   updatePermissionControls();
-  if (m_sizeSpinner) {
-    m_sizeSpinner->setAnimationManager(&m_animations);
-    m_sizeSpinner->start();
+  if (m_tabWidgets.sizeSpinner) {
+    m_tabWidgets.sizeSpinner->setAnimationManager(&m_animations);
+    m_tabWidgets.sizeSpinner->start();
   }
   m_renderedTab = m_tab;
   m_contentDirty = false;
   m_input.restoreTabFocus(std::move(focus));
-  if (std::exchange(m_focusNameEditor, false) && m_nameInput) {
-    m_input.setFocus(m_nameInput->inputArea());
-    m_scroll->requestScrollIntoView(m_nameInput);
+  if (std::exchange(m_focusNameEditor, false) && m_tabWidgets.nameInput) {
+    m_input.setFocus(m_tabWidgets.nameInput->inputArea());
+    m_scroll->requestScrollIntoView(m_tabWidgets.nameInput);
   } else if (
       m_input.focusedArea() == nullptr
       && m_tab >= 0
@@ -2935,7 +701,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
       auto tab = std::make_unique<Button>();
       tab->setText(names[i]);
       tab->setVisible(true);
-      if (i == kMetadataTab && !metadataTabAvailable()) {
+      if (i == kMetadataTab && !m_session.metadataTabAvailable()) {
         tab->setEnabled(false);
         tab->setOpacity(0.5F);
       }
@@ -2945,7 +711,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
       tab->inputArea()->setTabFocusKey("properties-tab-" + std::to_string(i));
       m_tabButtons[static_cast<std::size_t>(i)] = tab.get();
       tab->setOnClick([this, i] {
-        if (m_tab == i || (i == kMetadataTab && !metadataTabAvailable()))
+        if (m_tab == i || (i == kMetadataTab && !m_session.metadataTabAvailable()))
           return;
         m_tab = i;
         m_contentDirty = true;
@@ -2998,7 +764,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
     auto footerActions = std::make_unique<JoinedActionRow>();
     auto cancel = std::make_unique<Button>();
     cancel->setOnClick([this] {
-      if (m_editingName && m_nameDraft == m_path.filename().string() && !permissionsPending())
+      if (m_editingName && m_model.m_nameDraft == m_model.m_path.filename().string() && !m_model.permissionsPending())
         cancelNameEdit();
       else
         deferClose(m_discardRequested);
@@ -3007,7 +773,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
     auto primary = std::make_unique<Button>();
     primary->setOnClick([this] {
       if (m_footerApplies)
-        applyPendingChanges();
+        m_session.applyPendingChanges();
       else
         deferClose(m_discardRequested);
     });
@@ -3068,7 +834,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
   if (m_contentDirty || m_renderedTab != m_tab)
     rebuildTab();
   updateHeaderThumbnail(renderer);
-  if (!m_headerThumbnail)
+  if (!m_tabWidgets.headerThumbnail)
     m_propertyThumbnail.releaseRetired();
   if (needsLayout || m_root->layoutDirty()) {
     UiPhaseScope phase(UiPhase::Layout);
@@ -3077,8 +843,8 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
       m_outgoingScroll = nullptr;
     }
     const auto w = static_cast<float>(m_surface->width()), h = static_cast<float>(m_surface->height());
-    if (m_filenameLabel)
-      m_filenameLabel->setMaxWidth(std::max(1.0F, w - 160.0F));
+    if (m_tabWidgets.filenameLabel)
+      m_tabWidgets.filenameLabel->setMaxWidth(std::max(1.0F, w - 160.0F));
     m_root->setSize(w, h);
     m_root->layout(renderer);
     positionTabTransition();
@@ -3125,14 +891,15 @@ void PropertiesWindow::handleKeyForRoot(const KeyboardEvent& event) {
       m_input.keyEvent(event.sym, event.utf32, event.modifiers, true, true, false);
     return;
   }
-  const bool renamingFocused = m_nameInput != nullptr && m_input.focusedArea() == m_nameInput->inputArea();
+  const bool renamingFocused =
+      m_tabWidgets.nameInput != nullptr && m_input.focusedArea() == m_tabWidgets.nameInput->inputArea();
   if (renamingFocused) {
     if (!event.repeat && event.modifiers == 0U && (event.sym == XKB_KEY_Return || event.sym == XKB_KEY_KP_Enter)) {
       m_wayland.stopKeyRepeat();
-      confirmRename();
+      m_session.confirmRename();
       return;
     }
-    if (!event.repeat && event.modifiers == 0U && event.sym == XKB_KEY_Escape && !m_applying) {
+    if (!event.repeat && event.modifiers == 0U && event.sym == XKB_KEY_Escape && !m_session.applying()) {
       cancelNameEdit();
       return;
     }
@@ -3162,15 +929,16 @@ void PropertiesWindow::handleKeyForRoot(const KeyboardEvent& event) {
       && event.sym == XKB_KEY_F2
       && m_tab == 0
       && !m_editingName
-      && m_itemAvailable
-      && !m_applying
-      && !m_refreshing
-      && !m_volumeOnly) {
-    const auto identity = std::ranges::find(m_general, PropertySectionId::Identity, &Section::id);
-    if (identity != m_general.end()) {
+      && m_model.m_itemAvailable
+      && !m_session.applying()
+      && !m_session.refreshing()
+      && !m_model.m_volumeOnly) {
+    const auto identity = std::ranges::find(m_model.m_general, PropertySectionId::Identity, &Section::id);
+    if (identity != m_model.m_general.end()) {
       const auto name = std::ranges::find(identity->rows, PropertyRowId::Name, &PropertyRow::id);
       if (name != identity->rows.end()
-          && filemanager::propertyNamePresentation(m_path == m_path.root_path(), name->value).editable) {
+          && filemanager::propertyNamePresentation(m_model.m_path == m_model.m_path.root_path(), name->value)
+                 .editable) {
         m_wayland.stopKeyRepeat();
         m_editingName = m_focusNameEditor = true;
         m_contentDirty = true;
@@ -3181,7 +949,7 @@ void PropertiesWindow::handleKeyForRoot(const KeyboardEvent& event) {
     }
   }
   const auto switchTab = [this](int delta, bool focusButton) {
-    const int nextTab = adjacentTab(delta);
+    const int nextTab = m_session.adjacentTab(m_tab, static_cast<int>(m_tabButtons.size()), delta);
     if (nextTab != m_tab) {
       m_tab = nextTab;
       m_contentDirty = true;
@@ -3262,20 +1030,20 @@ void PropertiesWindow::handlePointer(const PointerEvent& event) {
       if (event.pressed) {
         auto* area = m_input.inputAreaAt(static_cast<float>(event.sx), static_cast<float>(event.sy));
         m_cancelNameOnRelease = m_editingName
-            && m_nameInput
-            && !m_applying
-            && area != m_nameInput->inputArea()
+            && m_tabWidgets.nameInput
+            && !m_session.applying()
+            && area != m_tabWidgets.nameInput->inputArea()
             && area != m_primaryFooterButton->inputArea()
             && area != m_cancelButton->inputArea();
-      } else if (std::exchange(m_cancelNameOnRelease, false) && m_editingName && !m_applying) {
+      } else if (std::exchange(m_cancelNameOnRelease, false) && m_editingName && !m_session.applying()) {
         // Leave the pressed control in place until the dispatcher delivers its release.
         cancelNameEdit();
       }
     }
     if (event.pressed && event.button == BTN_RIGHT) {
       auto* area = m_input.inputAreaAt(static_cast<float>(event.sx), static_cast<float>(event.sy));
-      const auto found = m_readOnlyInputs.find(area);
-      if (found != m_readOnlyInputs.end()) {
+      const auto found = m_tabWidgets.readOnlyInputs.find(area);
+      if (found != m_tabWidgets.readOnlyInputs.end()) {
         m_input.pointerLeave();
         if (m_tooltipOwned)
           TooltipManager::instance().forceDestroy();
@@ -3288,7 +1056,7 @@ void PropertiesWindow::handlePointer(const PointerEvent& event) {
         ContextMenuControlEntry copyEntry{
             .id = 1, .label = "Copy", .enabled = found->second->hasTextSelection(), .shortcut = "Ctrl+C"
         };
-        m_copyMenu->setOnActivate([this, input = found->second, revision, alive](const ContextMenuControlEntry& entry) {
+        m_copyMenu->setOnActivate([input = found->second, revision, alive, this](const ContextMenuControlEntry& entry) {
           const auto token = alive.lock();
           if (token && *token && revision == m_copyTargetRevision && entry.id == 1)
             (void)input->copySelectedText();
@@ -3334,99 +1102,10 @@ void PropertiesWindow::handlePointer(const PointerEvent& event) {
   }
 }
 
-void PropertiesWindow::clearCachedDisplayValues() {
-  m_createdTimeSec.reset();
-  m_modifiedTimeSec.reset();
-  m_accessedTimeSec.reset();
-  m_rawLinkSize.reset();
-  m_rawFileSize.reset();
-  m_rawSizeOnDisk.reset();
-  m_rawBlockSize.reset();
-  m_rawFsFree.reset();
-  m_rawFsTotal.reset();
-}
-
-std::string PropertiesWindow::formatSizeText(std::uint64_t bytes) const {
-  return filemanager::formatFixedByteSize(bytes, m_settings.sizeFormat());
-}
-
-std::string PropertiesWindow::formatTimeText(std::uint64_t seconds) const {
-  return nythera::files::formatUnixTimestamp(static_cast<std::int64_t>(seconds), m_settings.displayFormat());
-}
-
 void PropertiesWindow::refreshDisplayFormatting() {
   if (!isOpen())
     return;
-
-  bool updated = false;
-  for (auto& section : m_general) {
-    if (section.id == PropertySectionId::Timestamps) {
-      for (auto& row : section.rows) {
-        if (row.label == "Created" && m_createdTimeSec) {
-          row.value = formatTimeText(*m_createdTimeSec);
-          updated = true;
-        } else if (row.label == "Modified" && m_modifiedTimeSec) {
-          row.value = formatTimeText(*m_modifiedTimeSec);
-          updated = true;
-        } else if (row.label == "Last accessed" && m_accessedTimeSec) {
-          row.value = formatTimeText(*m_accessedTimeSec);
-          updated = true;
-        }
-      }
-    } else if (section.id == PropertySectionId::SizeAndStorage) {
-      for (auto& row : section.rows) {
-        if (row.id == PropertyRowId::LinkSize && m_rawLinkSize) {
-          row.value = formatSizeText(*m_rawLinkSize);
-          updated = true;
-        } else if (row.id == PropertyRowId::Size && m_rawFileSize) {
-          row.value = formatSizeText(*m_rawFileSize);
-          updated = true;
-        } else if (row.id == PropertyRowId::SizeOnDisk) {
-          if (m_multipleSelection && m_folderComplete && m_folderResult.allocatedSizeAvailable) {
-            row.value = formatSizeText(m_folderResult.allocatedBytes);
-            updated = true;
-          } else if (m_rawSizeOnDisk) {
-            row.value = formatSizeText(*m_rawSizeOnDisk);
-            updated = true;
-          }
-        } else if ((row.id == PropertyRowId::FolderSize || row.id == PropertyRowId::TotalSize) && m_folderComplete) {
-          auto text = formatSizeText(m_folderResult.bytes);
-          if (m_folderResult.bytes >= 1024)
-            text += " (" + groupedNumber(m_folderResult.bytes) + " bytes)";
-          row.value = std::move(text);
-          updated = true;
-        } else if (row.id == PropertyRowId::Capacity && m_rawFsTotal) {
-          if (m_rawFsFree) {
-            const auto used = *m_rawFsTotal - std::min(*m_rawFsTotal, *m_rawFsFree);
-            row.value = formatCapacityText(used, *m_rawFsTotal, m_settings.sizeFormat());
-          } else {
-            row.value = formatSizeText(*m_rawFsTotal);
-          }
-          updated = true;
-        } else if (row.id == PropertyRowId::FreeSpace && m_rawFsFree) {
-          row.value = formatSizeText(*m_rawFsFree);
-          updated = true;
-        }
-      }
-    }
-  }
-
-  for (auto& row : m_filesystem.rows) {
-    if (row.id == PropertyRowId::Capacity && m_rawFsTotal) {
-      if (m_rawFsFree) {
-        const auto used = *m_rawFsTotal - std::min(*m_rawFsTotal, *m_rawFsFree);
-        row.value = formatCapacityText(used, *m_rawFsTotal, m_settings.sizeFormat());
-      } else {
-        row.value = formatSizeText(*m_rawFsTotal);
-      }
-      updated = true;
-    } else if (row.id == PropertyRowId::FreeSpace && m_rawFsFree) {
-      row.value = formatSizeText(*m_rawFsFree);
-      updated = true;
-    }
-  }
-
-  if (updated) {
+  if (m_model.refreshDisplayFormatting(m_scanner.complete(), m_scanner.result(), m_settings)) {
     m_contentDirty = true;
     if (m_surface)
       m_surface->requestLayout();

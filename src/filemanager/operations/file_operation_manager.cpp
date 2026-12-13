@@ -2,9 +2,8 @@
 
 #include "core/files/display_text.h"
 #include "core/log.h"
-#include "filemanager/archive/archive_backend.h"
-#include "filemanager/config/files_runtime_state.h"
-#include "filemanager/config/runtime_file_lock.h"
+#include "filemanager/admin/admin_operation_executor.h"
+#include "filemanager/archive/archive_operation_executor.h"
 #include "filemanager/operations/job_view_reporter.h"
 
 #include <algorithm>
@@ -1279,195 +1278,106 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
   };
 
   if (data->waitForAdminFrames) {
-    using namespace filemanager;
-    if (data->startAdminOperation) {
-      bool pendingPause = false;
-      if (data->leaseSlot) {
-        std::scoped_lock lock(data->leaseSlot->mutex);
-        pendingPause = data->leaseSlot->pendingPause;
-      }
-      if (data->startAdminOperation() && pendingPause && data->pauseAdminOperation)
-        (void)data->pauseAdminOperation(true);
-    }
-    for (;;) {
-      auto frames = data->waitForAdminFrames();
-      for (auto& frame : frames) {
-        switch (frame.kind) {
-        case AdminServerFrameKind::OpProgress:
-          transferCallbacks.report(
-              frame.completedBytes, frame.totalBytes, frame.completedItems, frame.totalItems, frame.speed
-          );
-          data->completedMeasure = {frame.completedBytes, frame.completedItems};
-          data->totalMeasure = {frame.totalBytes, frame.totalItems};
-          break;
-        case AdminServerFrameKind::OpVerificationProgress:
-          transferCallbacks.verificationProgress(frame.verifying, frame.completedBytes, frame.totalBytes);
-          break;
-        case AdminServerFrameKind::OpVerificationResult:
-          result->verification.push_back(std::move(frame.verification));
-          break;
-        case AdminServerFrameKind::OpFailedTransfer:
-          result->failedTransfers.push_back(std::move(frame.failedTransfer));
-          break;
-        case AdminServerFrameKind::OpPaused:
-          if (data->leaseSlot) {
-            if (frame.paused) {
-              nythera::files::WorkScheduler::Lease released;
-              {
-                std::scoped_lock lock(data->leaseSlot->mutex);
-                released = std::move(data->leaseSlot->lease);
+    auto acknowledgePause = transferCallbacks.acknowledgePause;
+    auto adminResult = filemanager::executeAdminOperation({
+        .kind = data->kind,
+        .sources = data->sources,
+        .destination = std::move(data->destination),
+        .totalMeasure = data->totalMeasure,
+        .completedMeasure = data->completedMeasure,
+        .waitForFrames = std::move(data->waitForAdminFrames),
+        .start = std::move(data->startAdminOperation),
+        .pause = std::move(data->pauseAdminOperation),
+        .replyToConflict = std::move(data->replyToAdminConflict),
+        .conflictResolver = std::move(data->conflictResolver),
+        .transferCallbacks = std::move(transferCallbacks),
+        .pendingPause =
+            [data] {
+              if (!data->leaseSlot)
+                return false;
+              std::scoped_lock lock(data->leaseSlot->mutex);
+              return data->leaseSlot->pendingPause;
+            },
+        .onPaused =
+            [data, cancellable, acknowledgePause = std::move(acknowledgePause)](bool paused) {
+              if (!data->leaseSlot) {
+                if (acknowledgePause)
+                  acknowledgePause(paused);
+                return;
               }
-              released.release();
-            } else {
-              bool hasLease = false;
-              bool finished = false;
-              {
-                std::scoped_lock lock(data->leaseSlot->mutex);
-                hasLease = data->leaseSlot->lease.active();
-                finished = data->leaseSlot->finished;
-              }
-              if (!hasLease && !finished && data->scheduler && !g_cancellable_is_cancelled(cancellable)) {
-                auto lease = data->scheduler->acquireBlocking(data->priority, data->drives, [cancellable] {
-                  return g_cancellable_is_cancelled(cancellable) != FALSE;
-                });
+              if (paused) {
+                nythera::files::WorkScheduler::Lease released;
                 {
                   std::scoped_lock lock(data->leaseSlot->mutex);
-                  if (!data->leaseSlot->finished)
-                    data->leaseSlot->lease = std::move(lease);
+                  released = std::move(data->leaseSlot->lease);
+                }
+                released.release();
+              } else {
+                bool hasLease = false;
+                bool finished = false;
+                {
+                  std::scoped_lock lock(data->leaseSlot->mutex);
+                  hasLease = data->leaseSlot->lease.active();
+                  finished = data->leaseSlot->finished;
+                }
+                if (!hasLease && !finished && data->scheduler && !g_cancellable_is_cancelled(cancellable)) {
+                  auto lease = data->scheduler->acquireBlocking(data->priority, data->drives, [cancellable] {
+                    return g_cancellable_is_cancelled(cancellable) != FALSE;
+                  });
+                  {
+                    std::scoped_lock lock(data->leaseSlot->mutex);
+                    if (!data->leaseSlot->finished)
+                      data->leaseSlot->lease = std::move(lease);
+                  }
                 }
               }
-            }
-            using Ack = std::tuple<FileOperationManager*, std::uint64_t, std::weak_ptr<bool>, bool>;
-            g_idle_add(
-                [](gpointer value) -> gboolean {
-                  std::unique_ptr<Ack> ack(static_cast<Ack*>(value));
-                  if (const auto locked = std::get<2>(*ack).lock(); locked && *locked)
-                    std::get<0>(*ack)->updatePaused(std::get<1>(*ack), std::get<3>(*ack));
-                  return G_SOURCE_REMOVE;
-                },
-                new Ack{data->owner, data->id, data->alive, frame.paused}
-            );
-          } else {
-            transferCallbacks.acknowledgePause(frame.paused);
-          }
-          break;
-        case AdminServerFrameKind::OpConflict:
-          if (!g_cancellable_is_cancelled(cancellable)) {
-            const auto decision = data->conflictResolver
-                ? data->conflictResolver(
-                      frame.sourcePath, frame.destinationPath, frame.hasRemaining, frame.conflictMetadata, cancellable
-                  )
-                : ConflictDecision{};
-            if (!g_cancellable_is_cancelled(cancellable)) {
-              const bool replied = data->replyToAdminConflict(frame.conflictId, decision);
-              result->adminSkipSelected |= replied && isTransfer(data->kind) && decision.action == ConflictAction::Skip;
-            }
-          }
-          break;
-        case AdminServerFrameKind::OpCompletedEntry:
-          result->completedEntries.push_back(std::move(frame.completedEntry));
-          break;
-        case AdminServerFrameKind::OpMovedSource:
-          result->movedSources.push_back(std::move(frame.sourcePath));
-          break;
-        case AdminServerFrameKind::OpResult:
-          if (data->kind == Kind::Properties)
-            result->metadata = frame.properties.value_or(
-                filemanager::PropertyResult{
-                    .cancelled = frame.status == AdminStatusCode::Cancelled, .error = frame.detail
-                }
-            );
-          result->ok = frame.status == AdminStatusCode::Ok;
-          result->cancelled = frame.status == AdminStatusCode::Cancelled;
-          result->mutated = frame.mutated;
-          result->message = std::move(frame.detail);
-          result->customDescription = std::move(frame.customDescription);
-          result->outcomeUncertain = frame.outcomeUncertain;
-          if (frame.outcomeUncertain) {
-            result->customTitle = std::string(operationName(data->kind)) + " outcome uncertain";
-            result->customDescription = result->message;
-          } else if (data->kind != Kind::Delete) {
-            data->completedMeasure = {frame.completedBytes, frame.completedItems};
-            data->totalMeasure = {frame.totalBytes, frame.totalItems};
-          }
-          if (result->customDescription.empty()) {
-            if (data->kind == Kind::Delete
-                && data->completedMeasure.items != data->sources.size()
-                && (result->ok || data->completedMeasure.items > 0)) {
-              result->customDescription =
-                  std::format("{} of {} selected items deleted", data->completedMeasure.items, data->sources.size());
-              if (!result->message.empty())
-                result->customDescription += ". " + result->message;
-            } else if (result->cancelled && !isTransfer(data->kind)) {
-              result->customDescription = result->message;
-            }
-          }
-          if (result->ok && !frame.destinationPath.empty())
-            data->destination = std::move(frame.destinationPath);
-          g_task_return_pointer(task, result, [](gpointer value) { delete static_cast<Result*>(value); });
-          return;
-        default:
-          break;
-        }
-      }
-    }
+              using Ack = std::tuple<FileOperationManager*, std::uint64_t, std::weak_ptr<bool>, bool>;
+              g_idle_add(
+                  [](gpointer value) -> gboolean {
+                    std::unique_ptr<Ack> item(static_cast<Ack*>(value));
+                    if (const auto locked = std::get<2>(*item).lock(); locked && *locked)
+                      std::get<0>(*item)->updatePaused(std::get<1>(*item), std::get<3>(*item));
+                    return G_SOURCE_REMOVE;
+                  },
+                  new Ack{data->owner, data->id, data->alive, paused}
+              );
+            },
+        .cancellable = cancellable,
+    });
+    data->destination = std::move(adminResult.destination);
+    data->totalMeasure = adminResult.totalMeasure;
+    data->completedMeasure = adminResult.completedMeasure;
+    result->metadata = std::move(adminResult.metadata);
+    result->adminSkipSelected = adminResult.adminSkipSelected;
+    result->outcomeUncertain = adminResult.outcomeUncertain;
+    result->customTitle = std::move(adminResult.customTitle);
+    static_cast<engine::Result&>(*result) = std::move(adminResult);
+    g_task_return_pointer(task, result, [](gpointer value) { delete static_cast<Result*>(value); });
+    return;
   }
 
 #ifdef NYTHERA_FILES_ARCHIVES
   if (isArchive(data->kind)) {
-    namespace archives = filemanager::archive_backend;
-    const auto checkpoint = [&](const std::function<void(bool)>& helper) {
-      if (!data->pause->checkpoint(cancellable, [&](bool paused) {
-            if (helper)
-              helper(paused);
-            transferCallbacks.acknowledgePause(paused);
-          }))
-        g_cancellable_cancel(cancellable);
-    };
-    const archives::Callbacks callbacks{
-        .resolveConflict = std::move(data->conflictResolver),
-        .checkpoint =
-            [&] {
-              if (transferCallbacks.boundary)
-                transferCallbacks.boundary(data->archiveProgress.bytes);
-              checkpoint({});
-            },
-        .progress =
-            [&](std::uint64_t bytes, std::uint64_t items) {
-              data->archiveProgress = {.bytes = bytes, .items = items};
-              transferCallbacks.report(bytes, 0, items, 0, 0);
-            },
-        .password = [&] -> std::function<std::optional<std::string>(bool)> {
-          if (data->archiveOptions->password)
-            return [&](bool retry) { return data->archiveOptions->password(retry, cancellable); };
-          if (data->archivePassword)
-            return [&](bool retry) { return data->archivePassword(data->sources.front(), retry, cancellable); };
-          return {};
-        }(),
-        .helperCheckpoint = checkpoint,
-    };
-    archives::Result archiveResult;
-    if (data->kind == Kind::Compress) {
-      std::vector<std::filesystem::path> sources(data->sources.begin(), data->sources.end());
-      const auto& options = *data->archiveOptions;
-      archiveResult = archives::compress(
-          sources, data->destination, options.format, options.level, cancellable, callbacks, options.encryption
-      );
-      explicit_bzero(
-          data->archiveOptions->encryption.password.data(), data->archiveOptions->encryption.password.size()
-      );
-      data->archiveOptions->encryption.password.clear();
-      if (!archiveResult.completedEntries.empty())
-        data->destination = archiveResult.completedEntries.front().path;
-    } else if (data->archiveOptions->selection) {
-      archiveResult =
-          archives::extractSelected(*data->archiveOptions->selection, data->destination, cancellable, callbacks);
-    } else {
-      archiveResult = archives::extract(
-          data->sources.front(), data->destination, cancellable, callbacks, data->archiveOptions->extraction
-      );
-    }
-    result->skippedEntries = archiveResult.skippedEntries.size();
+    auto& archiveOptions = *data->archiveOptions;
+    auto archiveResult = filemanager::executeArchiveOperation({
+        .kind = data->kind,
+        .sources = data->sources,
+        .destination = std::move(data->destination),
+        .format = archiveOptions.format,
+        .level = archiveOptions.level,
+        .extraction = archiveOptions.extraction,
+        .selection = std::move(archiveOptions.selection),
+        .encryption = std::move(archiveOptions.encryption),
+        .password = std::move(archiveOptions.password),
+        .fallbackPassword = std::move(data->archivePassword),
+        .conflictResolver = std::move(data->conflictResolver),
+        .transferCallbacks = std::move(transferCallbacks),
+        .pause = data->pause.get(),
+        .cancellable = cancellable,
+    });
+    archiveOptions.encryption.password.clear();
+    data->destination = std::move(archiveResult.destination);
+    result->skippedEntries = archiveResult.skippedEntries;
     data->archiveProgress = archiveResult.processedMeasure;
     static_cast<engine::Result&>(*result) = std::move(archiveResult);
     g_task_return_pointer(task, result, [](gpointer value) { delete static_cast<Result*>(value); });
@@ -1509,83 +1419,31 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
 
   if (data->kind == Kind::WastebinAutoCleanup) {
     const auto& options = data->autoCleanupOptions.value();
-    filemanager::RuntimeFileLock wastebinLock;
-    if (!data->wastebinLockPath.empty()) {
-      wastebinLock = filemanager::RuntimeFileLock::tryAcquire(data->wastebinLockPath);
-      if (!wastebinLock) {
-        result->ok = true;
-        result->autoCleanupResult.ok = true;
-        result->autoCleanupDeferred = true;
-        g_task_return_pointer(task, result, [](gpointer value) { delete static_cast<Result*>(value); });
-        return;
-      }
-    }
-    std::optional<filemanager::WastebinAutoCleanupRecord> lastRecord;
-    if (!options.statePath.empty()) {
-      filemanager::FilesRuntimeState state(options.statePath);
-      lastRecord = state.loadWastebinAutoCleanupRecord(true);
-      if (!options.policyToken.empty()) {
-        if (lastRecord
-            && lastRecord->policyToken == options.policyToken
-            && options.nowUnixSec >= lastRecord->timestampSec
-            && options.nowUnixSec - lastRecord->timestampSec < options.minIntervalSec) {
-          result->ok = true;
-          result->autoCleanupResult.ok = true;
-          result->autoCleanupDeferred = true;
-          g_task_return_pointer(task, result, [](gpointer value) { delete static_cast<Result*>(value); });
-          return;
-        }
-      } else if (
-          !options.ignoreCooldown
-          && lastRecord
-          && options.nowUnixSec >= lastRecord->timestampSec
-          && options.nowUnixSec - lastRecord->timestampSec < options.minIntervalSec
-      ) {
-        result->ok = true;
-        result->autoCleanupResult.ok = true;
-        result->autoCleanupDeferred = true;
-        g_task_return_pointer(task, result, [](gpointer value) { delete static_cast<Result*>(value); });
-        return;
-      }
-    }
-    result->autoCleanupResult = filemanager::wastebin_operations::runAutoCleanup(
-        options.maxAgeDays, options.nowUnixSec, options.backend, cancellable
+    auto cleanup = filemanager::wastebin_operations::executeAutoCleanup(
+        {
+            .maxAgeDays = options.maxAgeDays,
+            .nowUnixSec = options.nowUnixSec,
+            .minIntervalSec = options.minIntervalSec,
+            .ignoreCooldown = options.ignoreCooldown,
+            .policyToken = options.policyToken,
+            .statePath = options.statePath,
+            .lockPath = data->wastebinLockPath,
+            .backend = options.backend,
+        },
+        cancellable
     );
-    result->ok = result->autoCleanupResult.ok;
-    result->cancelled = g_cancellable_is_cancelled(cancellable) != FALSE;
-    result->message = result->autoCleanupResult.error;
-    if (!result->cancelled && result->ok && !options.statePath.empty()) {
-      const filemanager::WastebinAutoCleanupRecord nextRecord{
-          .timestampSec = options.nowUnixSec,
-          .policyToken = !options.policyToken.empty() ? options.policyToken
-                                                      : (lastRecord ? lastRecord->policyToken : std::string{}),
-      };
-      (void)filemanager::FilesRuntimeState(options.statePath).saveWastebinAutoCleanupRecord(nextRecord);
-    }
+    result->ok = cleanup.ok;
+    result->cancelled = cleanup.cancelled;
+    result->autoCleanupDeferred = cleanup.deferred;
+    result->message = std::move(cleanup.message);
+    result->autoCleanupResult = std::move(cleanup.autoCleanupResult);
     g_task_return_pointer(task, result, [](gpointer value) { delete static_cast<Result*>(value); });
     return;
   }
 
-  filemanager::RuntimeFileLock wastebinLock;
-  if (!data->wastebinLockPath.empty()) {
-    for (;;) {
-      if (g_cancellable_is_cancelled(cancellable)) {
-        result->ok = false;
-        result->cancelled = true;
-        result->message = "Operation cancelled";
-        g_task_return_pointer(task, result, [](gpointer value) { delete static_cast<Result*>(value); });
-        return;
-      }
-      wastebinLock = filemanager::RuntimeFileLock::tryAcquire(data->wastebinLockPath);
-      if (wastebinLock)
-        break;
-      std::this_thread::sleep_for(std::chrono::milliseconds(25));
-    }
-  }
-
-  auto wastebin = filemanager::wastebin_operations::execute(
-      data->kind, data->sources, data->destination, data->wastebinBackend, data->conflictResolver, transferCallbacks,
-      cancellable, data->pause.get()
+  auto wastebin = filemanager::wastebin_operations::executeLocked(
+      data->kind, data->sources, data->destination, data->wastebinLockPath, data->wastebinBackend,
+      data->conflictResolver, transferCallbacks, cancellable, data->pause.get()
   );
   data->totalMeasure = wastebin.totalMeasure;
   data->completedMeasure = wastebin.completedMeasure;
