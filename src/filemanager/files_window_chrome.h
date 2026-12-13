@@ -47,6 +47,7 @@ namespace filemanager::chrome {
   inline constexpr float kHeaderDividerOpacity = 0.45F;
 
   inline constexpr float kToolbarHeight = 32.0F;
+  inline constexpr float kToolbarButtonPadding = 5.0F;
   inline constexpr float kWindowPadding = 8.0F;
   inline constexpr float kPaneGap = 2.0F;
   inline constexpr float kSidebarDividerWidth = 4.0F;
@@ -91,11 +92,17 @@ namespace filemanager::chrome {
     button->setText(text);
     button->setVariant(ButtonVariant::Ghost);
     button->setControlHeight(kToolbarHeight);
-    button->setPadding(5.0F);
+    button->setPadding(kToolbarButtonPadding);
     button->setOnClick(std::move(action));
     if (out != nullptr)
       *out = button.get();
     return button;
+  }
+
+  inline void sizeSquareToolbarButton(Button& button, float size) {
+    button.setControlHeight(size);
+    button.setMinWidth(size);
+    button.setMaxWidth(size);
   }
 
   inline void styleAppBar(Flex& appBar) {
@@ -204,8 +211,18 @@ namespace filemanager::chrome {
     return appName;
   }
 
-  inline std::unique_ptr<Flex>
-  buildSegmentedViewSelector(std::array<Button*, 3>& outButtons, const std::function<void(BrowseViewMode)>& onSelect) {
+  struct ViewSelectorOptions {
+    std::array<float, 3> glyphSizes{Style::fontSizeBody, Style::fontSizeBody, Style::fontSizeBody};
+    float buttonSize = kToolbarHeight;
+    std::string_view listGlyph = "layout-list";
+    bool listFirst = false;
+    bool showTrailingDivider = true;
+  };
+
+  inline std::unique_ptr<Flex> buildSegmentedViewSelector(
+      std::array<Button*, 3>& outButtons, const std::function<void(BrowseViewMode)>& onSelect,
+      ViewSelectorOptions options = {}
+  ) {
     auto viewSelector = std::make_unique<Flex>();
     viewSelector->setAlign(FlexAlign::Center);
     viewSelector->setGap(Style::spaceXs);
@@ -217,19 +234,22 @@ namespace filemanager::chrome {
         .label = colorSpecFromRole(ColorRole::Primary),
     };
     constexpr std::array modes{BrowseViewMode::Grid, BrowseViewMode::List, BrowseViewMode::Column};
-    constexpr std::array glyphs{"layout-grid", "layout-list", "columns-3"};
+    const std::array<std::string_view, 3> glyphs{"layout-grid", options.listGlyph, "columns-3"};
     constexpr std::array labels{"Grid view", "List view", "Column view"};
-    for (std::size_t i = 0; i < modes.size(); ++i) {
+    // Only the child order changes. Callers index the buttons by view mode for selection and enablement.
+    const auto order = options.listFirst ? std::array{1U, 0U, 2U} : std::array{0U, 1U, 2U};
+    for (const auto i : order) {
       auto button = makeGhostToolbarButton("", [onSelect, mode = modes[i]] { onSelect(mode); }, &outButtons[i]);
       button->setGlyph(glyphs[i]);
+      button->setGlyphSize(options.glyphSizes[i]);
       button->useForegroundHover();
       button->setTooltip(labels[i]);
       button->setCustomPalette(viewButtonPalette);
-      button->setMinWidth(kToolbarHeight);
-      button->setMaxWidth(kToolbarHeight);
+      sizeSquareToolbarButton(*button, options.buttonSize);
       viewSelector->addChild(std::move(button));
     }
-    viewSelector->addChild(makeColumnMarker(colorSpecFromRole(ColorRole::OutlineVariant)));
+    if (options.showTrailingDivider)
+      viewSelector->addChild(makeColumnMarker(colorSpecFromRole(ColorRole::OutlineVariant)));
     return viewSelector;
   }
 

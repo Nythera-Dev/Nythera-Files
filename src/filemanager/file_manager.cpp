@@ -368,6 +368,10 @@ void FileManager::setPaneAdapterRenderers(Renderer* renderer) {
 
 namespace {
   constexpr float kToolbarHeight = filemanager::chrome::kToolbarHeight;
+  constexpr float kToolbarGlyphSize = Style::fontSizeBody * 1.25F;
+  constexpr float kFileToolbarButtonSize = 24.0F;
+  // Grid, List and Column sizes matched against the visible Column glyph.
+  constexpr std::array kFileViewGlyphSizes{19.5F, 21.0F, kToolbarGlyphSize};
   constexpr float kWindowPadding = filemanager::chrome::kWindowPadding;
   constexpr float kPaneGap = filemanager::chrome::kPaneGap;
   constexpr float kSidebarDividerWidth = filemanager::chrome::kSidebarDividerWidth;
@@ -387,9 +391,19 @@ namespace {
     return {scaled.value, std::string(scaled.unit), scaled.unitIndex};
   }
 
-  std::unique_ptr<Button> makeButton(std::string_view text, std::function<void()> action, Button** out = nullptr) {
+  std::unique_ptr<Button>
+  makeToolbarButton(std::string_view text, std::function<void()> action, Button** out = nullptr) {
     auto button = filemanager::chrome::makeGhostToolbarButton(text, std::move(action), out);
     button->useForegroundHover();
+    return button;
+  }
+
+  std::unique_ptr<Button>
+  makeNavigationGlyphButton(std::string_view glyph, std::function<void()> action, Button** out) {
+    auto button = makeToolbarButton("", std::move(action), out);
+    button->setGlyph(glyph);
+    button->setGlyphSize(kToolbarGlyphSize);
+    button->glyph()->setHitTestVisible(false);
     return button;
   }
 
@@ -4442,13 +4456,19 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     mainPane->setFlexGrow(1.0F);
     m_statusHeight = m_runtimeState.loadStatusHeight(m_statusHeight, kStatusMinHeight, kStatusMaxHeight);
 
-    constexpr float navigationGap = 2.0F;
+    constexpr float locationGap = Style::spaceSm;
     auto navigation = std::make_unique<Flex>();
     navigation->setAlign(FlexAlign::Center);
-    navigation->setGap(navigationGap);
-    navigation->addChild(makeButton("‹", [this] { navigateBack(); }, &m_backButton));
-    navigation->addChild(makeButton("›", [this] { navigateForward(); }, &m_forwardButton));
-    navigation->addChild(makeButton("↑", [this] { navigateUp(); }, &m_upButton));
+    navigation->setGap(locationGap);
+    auto navigationButtons = std::make_unique<Flex>();
+    navigationButtons->setAlign(FlexAlign::Center);
+    navigationButtons->setGap(12.0F);
+    navigationButtons->addChild(makeNavigationGlyphButton("arrow-left", [this] { navigateBack(); }, &m_backButton));
+    navigationButtons->addChild(
+        makeNavigationGlyphButton("arrow-right", [this] { navigateForward(); }, &m_forwardButton)
+    );
+    navigationButtons->addChild(makeNavigationGlyphButton("arrow-up", [this] { navigateUp(); }, &m_upButton));
+    navigation->addChild(std::move(navigationButtons));
 
     auto addressBar = std::make_unique<filemanager::AddressBar>(filemanager::AddressBar::Actions{
         .navigate = [this](const auto& target) { navigateLocation(target); },
@@ -4471,28 +4491,53 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     m_locationInput->setOnSubmit([this](const std::string& value) { submitLocationInput(value); });
     m_locationInput->setOnFocusLoss([this] { deferCancelLocationEdit(); });
     navigation->addChild(std::move(addressBar));
-    navigation->addChild(
-        makeButton("↻", [this] { activateContextMenuEntry({.id = filemanager::menu_id::kRefresh}); }, &m_refreshButton)
+    auto refreshButton = makeToolbarButton(
+        "↻", [this] { activateContextMenuEntry({.id = filemanager::menu_id::kRefresh}); }, &m_refreshButton
     );
+    filemanager::chrome::sizeSquareToolbarButton(*refreshButton, kFileToolbarButtonSize);
+    // Refresh uses a text symbol. Give it the full label width to avoid ellipsising it.
+    refreshButton->setPadding(0.0F);
+    refreshButton->label()->setFontSize(21.0F);
+    refreshButton->label()->setBaselineMode(LabelBaselineMode::InkCentered);
+    navigation->addChild(std::move(refreshButton));
 
+    constexpr float fileControlGap = 2.0F;
+    constexpr float dividerInset = Style::spaceSm - fileControlGap;
     auto fileControls = std::make_unique<Flex>();
     fileControls->setAlign(FlexAlign::Center);
-    fileControls->setGap(navigationGap);
-    // The gap after Refresh retracts with the file controls.
-    fileControls->setPadding(0.0F, 0.0F, 0.0F, navigationGap);
-    fileControls->addChild(
-        filemanager::chrome::buildSegmentedViewSelector(m_viewButtons, [this](filemanager::BrowseViewMode mode) {
-          setViewMode(mode);
-        })
+    fileControls->setGap(fileControlGap);
+    // The reveal has no preceding gap, so the first divider supplies all of its leading clearance.
+    const auto addDivider = [&](float leadingInset) {
+      auto dividerContainer = std::make_unique<Flex>();
+      dividerContainer->setAlign(FlexAlign::Center);
+      dividerContainer->setPadding(0.0F, dividerInset, 0.0F, leadingInset);
+      dividerContainer->setHitTestVisible(false);
+      dividerContainer->addChild(filemanager::makeColumnMarker(colorSpecFromRole(ColorRole::OutlineVariant)));
+      fileControls->addChild(std::move(dividerContainer));
+    };
+    addDivider(Style::spaceSm);
+    auto viewSelector = filemanager::chrome::buildSegmentedViewSelector(
+        m_viewButtons, [this](filemanager::BrowseViewMode mode) { setViewMode(mode); },
+        {.glyphSizes = kFileViewGlyphSizes,
+         .buttonSize = kFileToolbarButtonSize,
+         .listGlyph = "list",
+         .listFirst = true,
+         .showTrailingDivider = false}
     );
+    viewSelector->setGap(fileControlGap);
+    viewSelector->setPadding(0.0F);
+    fileControls->addChild(std::move(viewSelector));
+    addDivider(dividerInset);
     Button* searchBtn = nullptr;
-    auto searchButton = makeButton("", [this] { toggleSearch(); }, &searchBtn);
+    auto searchButton = makeToolbarButton("", [this] { toggleSearch(); }, &searchBtn);
     searchButton->setSelectedForeground(filemanager::kFilledPrimarySelectionText);
     searchButton->setGlyph("search");
+    searchButton->setGlyphSize(kToolbarGlyphSize);
+    filemanager::chrome::sizeSquareToolbarButton(*searchButton, kFileToolbarButtonSize);
     searchButton->setTooltip("Search (Ctrl+F)");
     m_searchBarController.setSearchButton(searchBtn);
     fileControls->addChild(std::move(searchButton));
-    auto splitButton = makeButton(
+    auto splitButton = makeToolbarButton(
         "",
         [this] {
           if (m_splitButton == nullptr)
@@ -4505,6 +4550,8 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
         &m_splitButton
     );
     splitButton->setGlyph("layout-columns");
+    splitButton->setGlyphSize(19.5F);
+    filemanager::chrome::sizeSquareToolbarButton(*splitButton, kFileToolbarButtonSize);
     splitButton->setTooltip("Split View");
     splitButton->setSelectedForeground(filemanager::kFilledPrimarySelectionText);
     splitButton->setSelected(m_tabs.isSplit(activeTab().id));
@@ -4620,9 +4667,21 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
       const float barWidth = std::clamp(summaryWidth * 0.18F, 64.0F, 120.0F);
       m_transferStatusProgress->setSize(barWidth, 5.0F);
     }
+    // Keep the navigation buttons as wide as their original text-based controls.
+    constexpr float padding = filemanager::chrome::kToolbarButtonPadding;
+    for (const auto& [button, symbol] :
+         {std::pair{m_backButton, "‹"}, std::pair{m_forwardButton, "›"}, std::pair{m_upButton, "↑"}}) {
+      const float width = std::ceil(renderer.measureText(symbol, Style::fontSizeBody).width) + 2.0F * padding;
+      button->setSize(width, kToolbarHeight);
+    }
     syncWindowDecorations(false);
     m_root->setSize(static_cast<float>(m_surface->width()), static_cast<float>(m_surface->height()));
     m_root->layout(renderer);
+    // The text advance can be asymmetric around the Refresh symbol's ink.
+    auto& refreshLabel = *m_refreshButton->label();
+    const auto ink = renderer.measureText(refreshLabel.text(), refreshLabel.fontSize(), refreshLabel.font());
+    const float inkCenter = refreshLabel.x() + refreshLabel.textOriginX() + (ink.inkLeft + ink.inkRight) * 0.5F;
+    refreshLabel.setTranslate(m_refreshButton->width() * 0.5F - inkCenter, 0.0F);
     layoutWindowDragAreas(renderer, m_root->width(), m_root->height());
     m_tabBar.syncLayout(renderer);
     syncSplitLayout(renderer);
