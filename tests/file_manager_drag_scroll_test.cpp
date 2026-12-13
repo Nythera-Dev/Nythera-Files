@@ -11,6 +11,7 @@
 #include "ui/controls/flex.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/virtual_grid_view.h"
+#include "ui/style.h"
 #include "wayland/toplevel_surface.h"
 
 #include <algorithm>
@@ -25,6 +26,7 @@
 #include <linux/input-event-codes.h>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <source_location>
 #include <string>
 #include <thread>
@@ -35,6 +37,8 @@
 namespace {
 
   using namespace filemanager;
+
+  constexpr float kGridRowHeight = 30.0F;
 
   class StubTextures final : public TextureManager {
   public:
@@ -222,7 +226,10 @@ class FileManagerTestAccess {
 
     std::vector<std::filesystem::path> placeDirs;
 
-    void attach(FileManager& manager, const std::filesystem::path& rootDir, std::size_t entryCount = 20) {
+    void attach(
+        FileManager& manager, const std::filesystem::path& rootDir, std::size_t entryCount = 20,
+        std::optional<std::size_t> dropFolderIndex = std::nullopt
+    ) {
       while (!root.children().empty())
         root.removeChild(root.children().front().get());
       auto& tab = manager.activeTab();
@@ -230,7 +237,7 @@ class FileManagerTestAccess {
       auto& session = tab.session;
       session.m_entries.clear();
       for (std::size_t i = 0; i < entryCount; ++i) {
-        const bool isFolder = (i == 6 || i == 7 || i == 12);
+        const bool isFolder = (i == 6 || i == 7 || i == 12 || i == dropFolderIndex);
         const std::string name = isFolder ? "folder-" + std::to_string(i) : "file-" + std::to_string(i) + ".txt";
         const auto entryPath = rootDir / name;
         if (isFolder)
@@ -293,7 +300,7 @@ class FileManagerTestAccess {
       gridNode->setAdapter(adapter.get());
       gridNode->setColumns(1);
       gridNode->setSquareCells(false);
-      gridNode->setCellHeight(30.0F);
+      gridNode->setCellHeight(kGridRowHeight);
       gridNode->setRowGap(0.0F);
       gridNode->bindScrollState(&tab.scrollState);
       grid = static_cast<VirtualGridView*>(root.addChild(std::move(gridNode)));
@@ -486,8 +493,12 @@ public:
   }
 
   static void runWheelScrollingDuringDrag(FileManager& manager, const std::filesystem::path& rootDir) {
+    constexpr int wheelNotches = 3;
+    constexpr float pointerY = 65.0F;
+    constexpr float expectedOffset = wheelNotches * Style::scrollWheelStep;
+    constexpr auto expectedDropIndex = static_cast<std::size_t>((pointerY + expectedOffset) / kGridRowHeight);
     DragScene scene;
-    scene.attach(manager, rootDir);
+    scene.attach(manager, rootDir, 20, expectedDropIndex);
     const auto cleanup = nythera::test::makeScopeExit([&] { scene.detach(manager); });
 
     auto* wlSurface = manager.m_surface->wlSurface();
@@ -564,19 +575,19 @@ public:
         .type = PointerEvent::Type::Motion,
         .surface = wlSurface,
         .sx = 260.0F,
-        .sy = 60.0F,
+        .sy = pointerY,
     });
     TEST_CHECK(manager.m_transfers.isDraggingFiles());
     TEST_CHECK(!manager.m_transfer.dragging());
 
-    // Scroll down via Ctrl+wheel during local drag until folder-6 (y=180..210) moves under y=60 (scroll ~135..145).
+    // Scroll down via Ctrl+wheel during local drag and check the drop target under the pointer.
     manager.m_keyboardModifiers = KeyMod::Ctrl;
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < wheelNotches; ++i) {
       manager.handlePointer({
           .type = PointerEvent::Type::Axis,
           .surface = wlSurface,
           .sx = 260.0F,
-          .sy = 60.0F,
+          .sy = pointerY,
           .axis = WL_POINTER_AXIS_VERTICAL_SCROLL,
           .axisValue = 15.0,
           .axisDiscrete = 1,
@@ -586,9 +597,8 @@ public:
       scene.root.layout(scene.renderer);
     }
     TEST_CHECK(std::abs(manager.m_listHeader.viewScale() - initialScale) < 0.0001F);
-    TEST_CHECK(scene.grid->scrollView().scrollOffset() > 120.0F);
-    // Scroll offset is 3 * 56 = 168 -> at y=60, content y = 228 -> index 7 (folder-7).
-    TEST_CHECK(manager.m_transfers.dropIndex() == 7);
+    TEST_CHECK(std::abs(scene.grid->scrollView().scrollOffset() - expectedOffset) < 0.0001F);
+    TEST_CHECK(manager.m_transfers.dropIndex() == expectedDropIndex);
     manager.m_keyboardModifiers = 0;
 
     // Local drag edge autoscroll near bottom edge also works.
