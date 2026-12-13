@@ -14,6 +14,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <gio/gio.h>
@@ -29,8 +30,12 @@ int main() {
   using namespace std::chrono_literals;
 
   const nythera::test::ScopedTestEnv env({.prefix = "files-net-plumbing", .setXdgDirs = true});
-  const nythera::test::ScopedEnvVar vfs("GIO_USE_VFS", "local");
-  const nythera::test::ScopedEnvVar dbus("DBUS_SESSION_BUS_ADDRESS", "");
+  const auto disabledBus = env.runtime() / "disabled-bus";
+  const char* busAddress = std::getenv("DBUS_SESSION_BUS_ADDRESS");
+  const char* vfs = std::getenv("GIO_USE_VFS");
+  TEST_CHECK(busAddress && busAddress == "unix:path=" + disabledBus.string());
+  TEST_CHECK(!fs::exists(disabledBus));
+  TEST_CHECK(vfs && std::string_view(vfs) == "local");
 
   {
     std::function<void(std::optional<std::string>)> answer;
