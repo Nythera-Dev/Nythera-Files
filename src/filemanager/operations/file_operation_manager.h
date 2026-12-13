@@ -9,7 +9,7 @@
 #include "filemanager/operations/transfer_rates.h"
 #include "filemanager/properties/property_operations.h"
 #include "filemanager/wastebin/wastebin_operations.h"
-#include "filemanager/workspace/tab_presentation.h"
+#include "filemanager/workspace/tab_id.h"
 
 #include <atomic>
 #include <cstddef>

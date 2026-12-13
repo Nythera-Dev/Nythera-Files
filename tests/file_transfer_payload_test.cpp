@@ -1,4 +1,5 @@
 #include "filemanager/transfer/file_transfer_payload.h"
+#include "filemanager/transfer/transfer_path.h"
 #include "tests/test_check.h"
 
 #include <stdexcept>
@@ -19,6 +20,15 @@ namespace {
 } // namespace
 
 int main() {
+  using filemanager::normalizeTransferPath;
+  TEST_CHECK(normalizeTransferPath({}).empty());
+  TEST_CHECK(normalizeTransferPath(".").empty());
+  TEST_CHECK(normalizeTransferPath("a/..").empty());
+  TEST_CHECK(normalizeTransferPath("/") == "/");
+  TEST_CHECK(normalizeTransferPath("/tmp/a/../b/") == "/tmp/b");
+  TEST_CHECK(normalizeTransferPath("a/./b/") == "a/b");
+  TEST_CHECK(normalizeTransferPath("../a") == "../a");
+
   const auto copy = encodeFileTransfer({"/tmp/space name", "/tmp/é"}, false);
   TEST_CHECK(copy.at("text/uri-list") == "file:///tmp/space%20name\r\nfile:///tmp/%C3%A9\r\n");
   TEST_CHECK(copy.at("x-special/gnome-copied-files") == "copy\nfile:///tmp/space%20name\nfile:///tmp/%C3%A9\n");

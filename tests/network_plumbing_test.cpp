@@ -1,4 +1,5 @@
 #include "filemanager/config/files_runtime_state.h"
+#include "filemanager/dialogs/mount_prompt_dialog.h"
 #include "filemanager/directory/directory_session.h"
 #include "filemanager/navigation/file_breadcrumbs.h"
 #include "filemanager/network/network_device_presentation.h"
@@ -35,6 +36,24 @@ int main() {
   const char* vfs = std::getenv("GIO_USE_VFS");
   TEST_CHECK(busAddress && busAddress == "unix:path=" + disabledBus.string());
   TEST_CHECK(!fs::exists(disabledBus));
+
+  {
+    const std::vector<std::pair<std::string, int>> choices{{"Delete", 0},      {"Cancel", 5},
+                                                           {"Quit", 2},        {"Empty Wastebin", 4},
+                                                           {"Replace all", 3}, {"Delete item", 1},
+                                                           {"OK", 6}};
+    const auto places = mountDialogChoices(choices, MountPromptSource::Places);
+    const auto network = mountDialogChoices(choices, MountPromptSource::Network);
+    TEST_CHECK(places.size() == choices.size() && network.size() == choices.size());
+    for (std::size_t i = 0; i < choices.size(); ++i) {
+      const auto& [label, response] = choices[i];
+      TEST_CHECK(places[i].label == label && places[i].response == response);
+      TEST_CHECK(network[i].label == label && network[i].response == response);
+      const auto base = label == "Cancel" ? DialogChoiceStyle::Cancel : DialogChoiceStyle::Normal;
+      TEST_CHECK(network[i].style == base);
+      TEST_CHECK(places[i].style == (i >= 2 && i <= 5 ? DialogChoiceStyle::Destructive : base));
+    }
+  }
   TEST_CHECK(vfs && std::string_view(vfs) == "local");
 
   {

@@ -2,8 +2,8 @@
 
 #include "config/application_paths.h"
 #include "filemanager/config/runtime_file_lock.h"
+#include "filemanager/navigation/location_path.h"
 #include "filemanager/views/file_view_zoom.h"
-#include "filemanager/workspace/tab_presentation.h"
 
 #include <algorithm>
 #include <array>

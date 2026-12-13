@@ -1,7 +1,7 @@
 #pragma once
 
 #include "filemanager/navigation/address_bar.h"
-#include "filemanager/workspace/tab_presentation.h"
+#include "filemanager/workspace/tab_id.h"
 #include "ui/controls/context_menu.h"
 
 #include <memory>

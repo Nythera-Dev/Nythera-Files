@@ -1,7 +1,8 @@
 #pragma once
 
 #include "core/timer_manager.h"
-#include "filemanager/workspace/tab_presentation.h"
+#include "filemanager/views/view_columns.h"
+#include "filemanager/workspace/tab_id.h"
 
 #include <functional>
 #include <memory>

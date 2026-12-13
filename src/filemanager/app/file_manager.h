@@ -22,6 +22,7 @@
 #include "filemanager/dialogs/help_dialog.h"
 #include "filemanager/dialogs/integration_dialog_controller.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
+#include "filemanager/dialogs/mount_prompt_dialog.h"
 #include "filemanager/dialogs/progress_window.h"
 #include "filemanager/dialogs/trash_fallback_dialog.h"
 #include "filemanager/directory/path_resolution_cache.h"
@@ -56,6 +57,7 @@
 #include "filemanager/wastebin/wastebin_maintenance_controller.h"
 #include "filemanager/window/files_appearance_controller.h"
 #include "filemanager/window/window_decorations.h"
+#include "filemanager/workspace/pane_hit.h"
 #include "filemanager/workspace/split_layout.h"
 #include "filemanager/workspace/tab_bar_controller.h"
 #include "filemanager/workspace/tab_manager.h"
@@ -275,9 +277,6 @@ private:
     if (!m_transfers.switchingDragTab())
       m_transfers.cancelFileGesture();
   }
-  void textPrompt(
-      std::string title, std::string message, bool password, std::function<void(std::optional<std::string>)> response
-  );
   void applyViewScale();
   void adjustViewScale(float value);
   void setGridMode(bool gridMode);
@@ -619,32 +618,7 @@ private:
                             std::vector<ContextMenuControlEntry> entries, float x, float y
                         ) { m_menus.showPlacesMenu(std::move(entries), x, y); },
           .onInputSerial = [this](std::uint32_t serial) { m_lastInputSerial = serial; },
-          .onTextPrompt = [this](
-                              std::string title, std::string message, bool password,
-                              std::function<void(std::optional<std::string>)> response
-                          ) { textPrompt(std::move(title), std::move(message), password, std::move(response)); },
-          .onShowDialog =
-              [this](
-                  std::string title, std::string message, std::vector<std::pair<std::string, int>> choices,
-                  std::function<void(int)> response
-              ) {
-                std::vector<filemanager::DialogChoice> actions;
-                actions.reserve(choices.size());
-                // GMountOperation supplies labels and indices without action roles.
-                // Translate those provider choices at the boundary for compatibility.
-                for (auto& [label, result] : choices) {
-                  const bool destructive = result != 0
-                      && (label.contains("Delete")
-                          || label == "Quit"
-                          || label == "Empty Wastebin"
-                          || label.starts_with("Replace"));
-                  const auto style = destructive ? filemanager::DialogChoiceStyle::Destructive
-                      : label == "Cancel"        ? filemanager::DialogChoiceStyle::Cancel
-                                                 : filemanager::DialogChoiceStyle::Normal;
-                  actions.push_back({std::move(label), result, style});
-                }
-                showDialog(std::move(title), std::move(message), std::move(actions), std::move(response));
-              },
+          .mountPrompts = filemanager::makeMountPrompts(m_modalDialog, filemanager::MountPromptSource::Places),
           .onStatus = [this](std::string text) { setStatus(std::move(text)); },
           .onUpdateNavigationControls = [this] { updateNavigationControls(); },
           .onRequestLayout =
@@ -730,26 +704,9 @@ private:
   };
   filemanager::NetworkDiscoveryController m_networkDiscovery;
   std::unordered_map<std::string, std::string> m_networkDeviceLabels;
-  filemanager::GvfsShareOpener m_shareOpener{filemanager::MountPromptCallbacks{
-      .onTextPrompt = [this](
-                          std::string title, std::string message, bool password,
-                          std::function<void(std::optional<std::string>)> cb
-                      ) { m_modalDialog.textPrompt(std::move(title), std::move(message), password, std::move(cb)); },
-      .onShowDialog =
-          [this](
-              std::string title, std::string message, std::vector<std::pair<std::string, int>> choices,
-              std::function<void(int)> response
-          ) {
-            std::vector<filemanager::DialogChoice> actions;
-            actions.reserve(choices.size());
-            for (auto& [label, result] : choices) {
-              const auto style =
-                  label == "Cancel" ? filemanager::DialogChoiceStyle::Cancel : filemanager::DialogChoiceStyle::Normal;
-              actions.push_back({std::move(label), result, style});
-            }
-            showDialog(std::move(title), std::move(message), std::move(actions), std::move(response));
-          },
-  }};
+  filemanager::GvfsShareOpener m_shareOpener{
+      filemanager::makeMountPrompts(m_modalDialog, filemanager::MountPromptSource::Network)
+  };
   filemanager::WastebinMaintenanceController m_wastebinMaintenance{
       m_settings,
       m_runtimeState,
@@ -809,6 +766,8 @@ private:
     float y = 0.0F;
   };
 
+  enum class PaneGridScope : std::uint8_t { Bound, Administrator };
+  void notifyPaneGrids(PaneGridScope scope);
   [[nodiscard]] std::unique_ptr<VirtualGridAdapter> makeAdapter(std::size_t slotIndex);
   void setPaneAdapterRenderers(Renderer* renderer);
   [[nodiscard]] filemanager::FileListHeaderController::Callbacks makeListHeaderCallbacks(std::size_t slotIndex);
@@ -825,7 +784,7 @@ private:
   [[nodiscard]] bool isPointOverSplitCloseButton(float x, float y) const;
   void applyPaneViewState(std::size_t slotIndex);
   bool handleSplitPointer(const PointerEvent& event, float x, float y);
-  [[nodiscard]] std::pair<filemanager::TabId, VirtualGridView*> paneAt(float x, float y) const;
+  [[nodiscard]] filemanager::PaneHit paneAt(float x, float y) const;
   [[nodiscard]] std::size_t activePaneSlotIndex() const noexcept;
   [[nodiscard]] filemanager::FileListHeaderController& activeListHeader() noexcept;
   [[nodiscard]] const filemanager::FileListHeaderController& activeListHeader() const noexcept;
@@ -935,15 +894,7 @@ private:
           .onStatus = [this](std::string text) { setStatus(std::move(text)); },
           .onThumbnailReady =
               [this] {
-                bool anyNotified = false;
-                for (const auto& slot : m_paneSlots) {
-                  if (slot.paneId != filemanager::kInvalidTabId && slot.grid != nullptr) {
-                    slot.grid->notifyDataChanged();
-                    anyNotified = true;
-                  }
-                }
-                if (!anyNotified && m_grid != nullptr)
-                  m_grid->notifyDataChanged();
+                notifyPaneGrids(PaneGridScope::Bound);
                 if (m_grid != nullptr)
                   restoreSelection();
               },
@@ -1010,15 +961,7 @@ private:
           .onUpdateSelectionSummary = [this] { updateSelectionSummary(); },
           .onCutStateChanged =
               [this] {
-                bool anyNotified = false;
-                for (const auto& slot : m_paneSlots) {
-                  if (slot.paneId != filemanager::kInvalidTabId && slot.grid != nullptr) {
-                    slot.grid->notifyDataChanged();
-                    anyNotified = true;
-                  }
-                }
-                if (!anyNotified && m_grid != nullptr)
-                  m_grid->notifyDataChanged();
+                notifyPaneGrids(PaneGridScope::Bound);
                 if (m_surface)
                   m_surface->requestRedraw();
               },

@@ -2,6 +2,7 @@
 
 #include "filemanager/search/file_search_session.h"
 #include "filemanager/transfer/file_transfer_payload.h"
+#include "filemanager/transfer/transfer_path.h"
 #include "render/core/renderer.h"
 #include "ui/controls/virtual_grid_view.h"
 
@@ -11,19 +12,7 @@
 namespace filemanager {
 
   namespace {
-    std::filesystem::path normalizeDirectoryPath(const std::filesystem::path& path) {
-      if (path.empty())
-        return {};
-      auto normalized = path.lexically_normal();
-      if (normalized.has_filename() && normalized.filename() == ".")
-        normalized = normalized.parent_path();
-      const auto text = normalized.string();
-      if (text.size() > 1 && text.ends_with('/'))
-        return std::filesystem::path(text.substr(0, text.size() - 1));
-      return normalized;
-    }
-
-    std::string normalizeCutPathKey(const std::filesystem::path& path) { return normalizeDirectoryPath(path).string(); }
+    std::string normalizeCutPathKey(const std::filesystem::path& path) { return normalizeTransferPath(path).string(); }
 
     std::optional<filemanager::FileTransferPayload> decodeClipboardPayload(const NativeDataTransfer::Payload& payload) {
       try {

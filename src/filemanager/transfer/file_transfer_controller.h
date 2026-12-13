@@ -7,6 +7,7 @@
 #include "filemanager/transfer/drag_preview_renderer.h"
 #include "filemanager/transfer/file_clipboard_controller.h"
 #include "filemanager/workspace/browser_tab.h"
+#include "filemanager/workspace/pane_hit.h"
 #include "filemanager/workspace/tab_manager.h"
 #include "render/render_context.h"
 #include "render/scene/input_dispatcher.h"
@@ -64,7 +65,7 @@ namespace filemanager {
       std::function<void()> onUpdateNavigationControls;
       std::function<void(std::string)> onStatus;
       std::function<TabId(float, float)> fileDropTabAt;
-      std::function<std::pair<TabId, VirtualGridView*>(float, float)> paneAt;
+      std::function<PaneHit(float, float)> paneAt;
       std::function<VirtualGridView*(TabId)> gridForPane;
     };
 

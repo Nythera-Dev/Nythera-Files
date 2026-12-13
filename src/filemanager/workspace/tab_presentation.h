@@ -3,6 +3,7 @@
 #include "core/files/directory_scanner.h"
 #include "core/files/display_text.h"
 #include "filemanager/navigation/file_breadcrumbs.h"
+#include "filemanager/navigation/location_path.h"
 #include "filemanager/views/view_columns.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -14,8 +15,6 @@
 
 namespace filemanager {
 
-  using TabId = std::uint64_t;
-  inline constexpr TabId kInvalidTabId = 0;
   inline constexpr ColorRole kAdminWarningColorRole = ColorRole::Error;
 
   enum class BrowseViewMode : std::uint8_t { List, Grid, Column };
@@ -187,25 +186,6 @@ namespace filemanager {
       };
     }
   };
-
-  [[nodiscard]] inline bool isTrashTabPath(const std::filesystem::path& path) {
-    return path == "trash:" || path.string().starts_with("trash:/");
-  }
-
-  [[nodiscard]] inline std::filesystem::path normalizeTabPath(const std::filesystem::path& path) {
-    if (isRecentTabPath(path))
-      return "recent:/";
-    if (isNetworkTabPath(path))
-      return "network:/";
-    if (!smbServerHost(path.native()).empty())
-      return path;
-    if (path.empty() || isTrashTabPath(path))
-      return path == "trash:" ? std::filesystem::path("trash:/") : path.lexically_normal();
-    auto normalized = path.lexically_normal();
-    if (normalized.filename().empty() && normalized.has_parent_path() && normalized != normalized.root_path())
-      normalized = normalized.parent_path();
-    return normalized;
-  }
 
   [[nodiscard]] inline std::string
   tabDisplayLabel(const std::filesystem::path& path, const std::filesystem::path& homePath) {

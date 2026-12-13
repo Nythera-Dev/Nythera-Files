@@ -1,5 +1,6 @@
 #include "filemanager/app/file_manager.h"
 #include "filemanager/app/startup_path.h"
+#include "filemanager/config/recent_activity_store.h"
 #include "filemanager/navigation/path_autocomplete.h"
 #include "test_isolation.h"
 #include "theme/fixed_palette_json.h"

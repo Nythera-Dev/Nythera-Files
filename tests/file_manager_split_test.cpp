@@ -449,6 +449,14 @@ public:
     TEST_CHECK(!slot0.activeBar->visible());
     TEST_CHECK(slot1.activeBar->visible());
 
+    // Administrator thumbnails must leave both ordinary panes alone. Shared changes reach both.
+    slot0.grid->clearDirty();
+    slot1.grid->clearDirty();
+    manager.notifyPaneGrids(FileManager::PaneGridScope::Administrator);
+    TEST_CHECK(!slot0.grid->layoutDirty() && !slot1.grid->layoutDirty());
+    manager.notifyPaneGrids(FileManager::PaneGridScope::Bound);
+    TEST_CHECK(slot0.grid->layoutDirty() && slot1.grid->layoutDirty());
+
     const LayoutRect p0Rect{
         slot0.container->x(), slot0.container->y(), slot0.container->width(), slot0.container->height()
     };

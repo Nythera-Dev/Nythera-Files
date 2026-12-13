@@ -4,6 +4,7 @@
 #include "filemanager/directory/directory_session.h"
 #include "filemanager/interaction/pattern_selection.h"
 #include "filemanager/operations/file_operation_manager.h"
+#include "filemanager/workspace/tab_id.h"
 #include "filemanager/workspace/tab_presentation.h"
 #include "ui/controls/scroll_view.h"
 

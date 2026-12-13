@@ -4,6 +4,7 @@
 #include "filemanager/config/files_runtime_state.h"
 #include "filemanager/config/recent_activity_store.h"
 #include "filemanager/directory/path_resolution_cache.h"
+#include "filemanager/places/mount_prompt_helper.h"
 #include "filemanager/places/places_model.h"
 #include "ui/controls/context_menu_popup.h"
 
@@ -52,14 +53,7 @@ namespace filemanager {
       std::function<void(const std::filesystem::path&, bool recordHistory)> onNavigate;
       std::function<void(std::vector<ContextMenuControlEntry>, float x, float y)> onShowMenu;
       std::function<void(std::uint32_t serial)> onInputSerial;
-      std::function<
-          void(std::string title, std::string message, bool password, std::function<void(std::optional<std::string>)>)>
-          onTextPrompt;
-      std::function<void(
-          std::string title, std::string message, std::vector<std::pair<std::string, int>> choices,
-          std::function<void(int)> response
-      )>
-          onShowDialog;
+      MountPromptCallbacks mountPrompts;
       std::function<void(std::string)> onStatus;
       std::function<void()> onUpdateNavigationControls;
       std::function<void()> onRequestLayout;

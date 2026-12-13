@@ -12,6 +12,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/app/gio_poll_source.h"
 #include "filemanager/config/files_runtime_state.h"
+#include "filemanager/config/recent_activity_store.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
 #include "filemanager/interaction/file_interaction.h"
 #include "filemanager/picker/address_bar_preferences.h"

@@ -1,8 +1,7 @@
 #include "filemanager/directory/directory_session.h"
-#include "filemanager/navigation/file_breadcrumbs.h"
+#include "filemanager/navigation/location_path.h"
 #include "filemanager/wastebin/wastebin_fallback.h"
 #include "filemanager/wastebin/wastebin_operations.h"
-#include "filemanager/workspace/tab_presentation.h"
 
 #include <algorithm>
 #include <memory>

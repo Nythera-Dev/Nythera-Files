@@ -5,6 +5,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/interaction/file_interaction.h"
 #include "filemanager/transfer/file_transfer_payload.h"
+#include "filemanager/transfer/transfer_path.h"
 #include "render/core/renderer.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
@@ -24,18 +25,6 @@
 namespace filemanager {
 
   namespace {
-
-    std::filesystem::path normalizeDirectoryPath(const std::filesystem::path& path) {
-      if (path.empty())
-        return {};
-      auto normalized = path.lexically_normal();
-      if (normalized.has_filename() && normalized.filename() == ".")
-        normalized = normalized.parent_path();
-      const auto text = normalized.string();
-      if (text.size() > 1 && text.ends_with('/'))
-        return std::filesystem::path(text.substr(0, text.size() - 1));
-      return normalized;
-    }
 
     // Drag-and-drop edge autoscroll adapted from Luciole (src/app/page/drag_drop_controller.cpp).
     // MIT License — Copyright (c) 2026 noctalia-dev
@@ -264,7 +253,7 @@ namespace filemanager {
 
     const auto [paneId, paneGrid] = m_callbacks.paneAt
         ? m_callbacks.paneAt(x, y)
-        : std::pair{activeTab.id, m_callbacks.grid ? m_callbacks.grid() : nullptr};
+        : PaneHit{activeTab.id, m_callbacks.grid ? m_callbacks.grid() : nullptr};
     const auto* tab = m_tabs.findTab(paneId);
     if (tab == nullptr)
       tab = &activeTab;
@@ -354,8 +343,8 @@ namespace filemanager {
       m_dropValidationPending.reset();
       m_dropValidation = result;
       if (result.target && !administrator) {
-        const auto normRaw = normalizeDirectoryPath(result.rawDestination);
-        const auto normTarget = normalizeDirectoryPath(*result.target);
+        const auto normRaw = normalizeTransferPath(result.rawDestination);
+        const auto normTarget = normalizeTransferPath(*result.target);
         const PlacePathResolution resolved{.exists = true, .isDirectory = true, .canonicalPath = normTarget};
         m_pathCache.cacheResolved(normRaw, resolved);
         m_pathCache.cacheResolved(normTarget, resolved);
@@ -509,7 +498,7 @@ namespace filemanager {
                 } else {
                   const auto [paneId, paneGrid] = m_callbacks.paneAt
                       ? m_callbacks.paneAt(m_dragPointerX, m_dragPointerY)
-                      : std::pair{tab->id, m_callbacks.grid ? m_callbacks.grid() : nullptr};
+                      : PaneHit{tab->id, m_callbacks.grid ? m_callbacks.grid() : nullptr};
                   const auto* targetTab = m_tabs.findTab(paneId);
                   VirtualGridView* grid =
                       paneGrid != nullptr ? paneGrid : (m_callbacks.grid ? m_callbacks.grid() : nullptr);
@@ -705,8 +694,7 @@ namespace filemanager {
     m_protocolDropDestination = destination;
     if (own && !archiveDrag)
       m_protocolDropSources = m_dragSources;
-    const auto [paneId, paneGrid] =
-        m_callbacks.paneAt ? m_callbacks.paneAt(x, y) : std::pair{m_tabs.activeTabId(), grid};
+    const auto [paneId, paneGrid] = m_callbacks.paneAt ? m_callbacks.paneAt(x, y) : PaneHit{m_tabs.activeTabId(), grid};
     const auto* targetTab = m_tabs.findTab(paneId);
     VirtualGridView* targetGrid = paneGrid != nullptr ? paneGrid : grid;
     const auto& targetSession = targetTab != nullptr ? targetTab->session : activeSession;
@@ -1290,7 +1278,7 @@ namespace filemanager {
         m_dropPlace->setSelected(true);
       } else {
         const auto [paneId, paneGrid] =
-            m_callbacks.paneAt ? m_callbacks.paneAt(x, y) : std::pair{m_tabs.activeTabId(), grid};
+            m_callbacks.paneAt ? m_callbacks.paneAt(x, y) : PaneHit{m_tabs.activeTabId(), grid};
         VirtualGridView* targetGrid = paneGrid != nullptr ? paneGrid : grid;
         if (targetGrid != nullptr) {
           if (auto index = targetGrid->indexAtSurface(x, y)) {

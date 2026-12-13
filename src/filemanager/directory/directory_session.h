@@ -3,10 +3,9 @@
 #include "core/files/directory_scanner.h"
 #include "filemanager/admin/admin_protocol.h"
 #include "filemanager/archive/archive_backend.h"
-#include "filemanager/config/recent_activity_store.h"
+#include "filemanager/config/recent_activity.h"
 #include "filemanager/search/file_search_session.h"
 #include "filemanager/views/column_metadata.h"
-#include "ui/dialogs/file_dialog.h"
 
 #include <cstdint>
 #include <filesystem>

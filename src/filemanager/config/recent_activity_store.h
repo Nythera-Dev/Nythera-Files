@@ -1,11 +1,13 @@
 #pragma once
 
-#include "filemanager/config/file_manager_settings.h"
+#include "filemanager/config/recent_activity.h"
 
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace filemanager {
@@ -26,12 +28,6 @@ namespace filemanager {
     bool excluded = false;
 
     bool operator==(const LocationActivityRecord&) const = default;
-  };
-
-  struct RecentActivityItem {
-    std::filesystem::path path;
-    std::int64_t timestampSec = 0;
-    bool isDirectory = false;
   };
 
   class RecentActivityStore {

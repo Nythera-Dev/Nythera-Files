@@ -2,6 +2,7 @@
 
 #include "filemanager/workspace/browser_tab.h"
 #include "filemanager/workspace/split_layout.h"
+#include "filemanager/workspace/tab_id.h"
 #include "filemanager/workspace/tab_presentation.h"
 
 #include <cstddef>

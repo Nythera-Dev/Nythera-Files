@@ -4074,12 +4074,6 @@ void FileManager::updateNavigationControls() {
   syncViewSelector();
 }
 
-void FileManager::textPrompt(
-    std::string title, std::string message, bool password, std::function<void(std::optional<std::string>)> response
-) {
-  m_modalDialog.textPrompt(std::move(title), std::move(message), password, std::move(response));
-}
-
 void FileManager::setGridMode(bool gridMode) {
   setViewMode(gridMode ? filemanager::BrowseViewMode::Grid : filemanager::BrowseViewMode::List);
 }
@@ -4380,16 +4374,7 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
   }
   Renderer& renderer = m_surface->renderTarget().renderer();
   if (m_pickerThumbnails.uploadPending(renderer.textureManager())) {
-    bool anyNotified = false;
-    for (std::size_t i = 0; i < m_paneSlots.size(); ++i) {
-      const auto* pane = paneForSlot(i);
-      if (pane != nullptr && pane->hasActiveAdminSession() && m_paneSlots[i].grid != nullptr) {
-        m_paneSlots[i].grid->notifyDataChanged();
-        anyNotified = true;
-      }
-    }
-    if (!anyNotified && m_grid != nullptr && activeTab().hasActiveAdminSession())
-      m_grid->notifyDataChanged();
+    notifyPaneGrids(PaneGridScope::Administrator);
   }
   setPaneAdapterRenderers(&renderer);
   if (!m_root) {

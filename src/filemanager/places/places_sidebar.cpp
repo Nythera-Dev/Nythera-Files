@@ -477,12 +477,7 @@ namespace filemanager {
       m_deviceWastebinLocks[place.identity] = std::move(wastebinLock);
     if (m_callbacks.onStatus)
       m_callbacks.onStatus("Working on " + place.label + "…");
-    auto prompt = createMountPromptOperation(
-        MountPromptCallbacks{
-            .onTextPrompt = m_callbacks.onTextPrompt,
-            .onShowDialog = m_callbacks.onShowDialog,
-        }
-    );
+    auto prompt = createMountPromptOperation(m_callbacks.mountPrompts);
     m_mountPrompts.push_back(prompt);
     std::weak_ptr<bool> alive = m_alive;
     m_model->operateDevice(

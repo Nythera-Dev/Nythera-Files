@@ -1,6 +1,6 @@
 #pragma once
 
-#include "filemanager/workspace/tab_presentation.h"
+#include "filemanager/workspace/tab_id.h"
 
 #include <algorithm>
 #include <cmath>

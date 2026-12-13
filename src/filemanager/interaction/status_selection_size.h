@@ -2,8 +2,11 @@
 
 #include "core/timer_manager.h"
 #include "filemanager/directory/folder_size.h"
-#include "filemanager/workspace/tab_presentation.h"
+#include "filemanager/workspace/tab_id.h"
 
+#include <functional>
+#include <optional>
+#include <string>
 #include <unordered_set>
 
 namespace filemanager {

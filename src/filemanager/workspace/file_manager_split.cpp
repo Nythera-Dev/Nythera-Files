@@ -416,6 +416,26 @@ void FileManager::detachSplitWorkspace() {
   }
 }
 
+void FileManager::notifyPaneGrids(PaneGridScope scope) {
+  bool notified = false;
+  for (std::size_t i = 0; i < m_paneSlots.size(); ++i) {
+    const auto& slot = m_paneSlots[i];
+    if (!slot.grid)
+      continue;
+    if (scope == PaneGridScope::Administrator) {
+      const auto* pane = paneForSlot(i);
+      if (!pane || !pane->hasActiveAdminSession())
+        continue;
+    } else if (slot.paneId == filemanager::kInvalidTabId) {
+      continue;
+    }
+    slot.grid->notifyDataChanged();
+    notified = true;
+  }
+  if (!notified && m_grid && (scope == PaneGridScope::Bound || activeTab().hasActiveAdminSession()))
+    m_grid->notifyDataChanged();
+}
+
 filemanager::BrowserTab* FileManager::paneForSlot(std::size_t slotIndex) const noexcept {
   if (slotIndex >= m_paneSlots.size())
     return nullptr;
@@ -813,7 +833,7 @@ void FileManager::syncSplitLayout(Renderer& renderer) {
   }
 }
 
-std::pair<filemanager::TabId, VirtualGridView*> FileManager::paneAt(float x, float y) const {
+filemanager::PaneHit FileManager::paneAt(float x, float y) const {
   if (m_splitContainer == nullptr)
     return {m_tabs.activeTabId(), m_grid};
   for (const auto& slot : m_paneSlots) {

@@ -7,6 +7,7 @@
 #include "core/files/directory_scanner.h"
 #include "core/files/file_display_format.h"
 #include "filemanager/config/configuration_notice.h"
+#include "filemanager/config/recent_activity.h"
 #include "filemanager/integrations/custom_actions.h"
 #include "filemanager/integrations/integration_preferences.h"
 #include "filemanager/interaction/application_shortcuts.h"
@@ -88,7 +89,6 @@ namespace filemanager {
   enum class ClickActivation : std::uint8_t { Double, Single };
   enum class AddressBarMode : std::uint8_t { Breadcrumbs, FullPath };
   enum class AddressBarStyle : std::uint8_t { Precision, ChevronSegments, Pathline };
-  enum class RecentRetention : std::uint8_t { Days7, Days30, Days90, Indefinite };
 
   using SizeFormat = nythera::files::SizeUnitFormat;
   using nythera::files::DateTimeFormat;

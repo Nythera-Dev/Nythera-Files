@@ -2,7 +2,7 @@
 
 #include "admin_helper_paths.h"
 #include "filemanager/admin/admin_helper_session.h"
-#include "filemanager/workspace/tab_presentation.h"
+#include "filemanager/navigation/location_path.h"
 
 #include <algorithm>
 #include <array>

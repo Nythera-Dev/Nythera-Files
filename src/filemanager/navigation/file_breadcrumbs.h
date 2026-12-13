@@ -1,5 +1,7 @@
 #pragma once
 
+#include "filemanager/navigation/location_path.h"
+
 #include <filesystem>
 #include <gio/gio.h>
 #include <string>
@@ -12,26 +14,6 @@ namespace filemanager {
     std::string label;
     std::filesystem::path path;
   };
-
-  [[nodiscard]] inline bool isRecentTabPath(const std::filesystem::path& path) {
-    return path == "recent:" || path == "recent:/";
-  }
-
-  [[nodiscard]] inline bool isNetworkTabPath(const std::filesystem::path& path) {
-    return path == "network:" || path == "network:/";
-  }
-
-  inline std::string smbServerHost(const std::string& uri) {
-    if (!std::string_view(uri).starts_with("smb://"))
-      return {};
-    g_autoptr(GUri) parsed = g_uri_parse(uri.c_str(), G_URI_FLAGS_HAS_PASSWORD, nullptr);
-    if (parsed == nullptr || g_uri_get_host(parsed) == nullptr || g_uri_get_password(parsed) != nullptr)
-      return {};
-    const std::string_view path(g_uri_get_path(parsed));
-    if (path.empty() || path == "/")
-      return g_uri_get_host(parsed);
-    return {};
-  }
 
   inline std::filesystem::path smbGvfsMountRoot(const std::filesystem::path& path) {
     if (!path.is_absolute())

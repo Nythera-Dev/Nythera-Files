@@ -2,7 +2,7 @@
 
 #include "filemanager/admin/admin_protocol.h"
 #include "filemanager/admin/polkit_helper_launch.h"
-#include "filemanager/workspace/tab_presentation.h"
+#include "filemanager/workspace/tab_id.h"
 
 #include <chrono>
 #include <cstdint>
