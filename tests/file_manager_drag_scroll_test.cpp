@@ -757,7 +757,7 @@ public:
     scene.detach(manager);
     InProcessHelperFixture helper;
     manager.m_tabs.setAdminTransportLauncherForTesting(helper.makeLauncher());
-    TEST_CHECK(manager.enterAdministratorMode(tab.id));
+    TEST_CHECK(manager.m_adminMode.enterAdministratorMode(tab.id));
     pumpUntil([&] { return tab.hasActiveAdminSession() && !tab.session.loading(); });
     DragScene adminScene;
     adminScene.attach(manager, rootDir);

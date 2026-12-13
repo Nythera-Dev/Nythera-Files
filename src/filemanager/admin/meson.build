@@ -1,4 +1,5 @@
 _nythera_files_sources += files(
+  'admin_mode_controller.cpp',
   'admin_helper_session.cpp',
   'admin_protocol.cpp',
   'admin_session_client.cpp',

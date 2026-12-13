@@ -404,13 +404,13 @@ class FileManagerTestAccess {
     manager.activeTab().searchViewState.sortOrder = FileDialogSortOrder::Descending;
     session.sortEntries();
     waitFor([&] { return session.entries().front().absPath == listed; });
-    manager.toggleSearchOption(&filemanager::SearchOptions::showHidden);
+    manager.m_search.toggleSearchOption(&filemanager::SearchOptions::showHidden);
     TEST_CHECK(!session.showHidden() && session.searchOptions().showHidden);
     finish(manager);
     TEST_CHECK(session.entries().size() == 6);
     TEST_CHECK(find(session, hidden).absPath == hidden);
     TEST_CHECK(find(session, folder / "metadata-hidden-folder" / "metadata-child").size > 0);
-    manager.toggleSearchOption(&filemanager::SearchOptions::showHidden);
+    manager.m_search.toggleSearchOption(&filemanager::SearchOptions::showHidden);
     finish(manager);
     manager.activeTab().searchViewState.sortField = FileDialogSortField::Name;
     manager.activeTab().searchViewState.sortOrder = FileDialogSortOrder::Ascending;
@@ -502,7 +502,7 @@ class FileManagerTestAccess {
     manager.m_settings.loadListColumnWidths(browsingWidths);
     TEST_CHECK(browsingWidths[kSearchViewLocationSlot] != 234.0F);
     TEST_CHECK(manager.m_settings.loadFileView().sortField == FileDialogSortField::Name);
-    manager.closeSearch();
+    manager.m_search.closeSearch();
     TEST_CHECK(!header.searchView() && !header.gridMode());
   }
 
@@ -569,7 +569,7 @@ class FileManagerTestAccess {
     TEST_CHECK(session.entries().size() == 1);
     const auto previous = manager.m_settings.searchSettings();
     TEST_CHECK(manager.m_settings.saveSearchExclusions({root / "Needle Folder" / "Deep"}));
-    manager.refreshSearchSettings(previous);
+    manager.m_search.refreshSearchSettings(previous);
     session.submitSearch();
     finish(manager);
     TEST_CHECK(session.searchSelection().profile == profile.name && session.entries().empty());
@@ -597,7 +597,7 @@ class FileManagerTestAccess {
     tab.m_selectionAnchor = tab.m_selectedPath;
     tab.scrollState.offset = 54.0F;
 
-    manager.toggleSearch();
+    manager.m_search.toggleSearch();
     TEST_CHECK(tab.session.searchOpen() && !manager.m_workspace.activeListHeader().searchView() && tab.m_selectedPath);
     manager.activateContextMenuEntry({.id = kSearchShowHidden});
     TEST_CHECK(tab.session.searchOptions() == SearchOptions{true, false});
@@ -630,10 +630,10 @@ class FileManagerTestAccess {
     TEST_CHECK(tab.m_selectedPath == root / "needle.txt" && tab.scrollState.offset == 54.0F);
 
     query(manager, "needle");
-    manager.toggleSearch();
+    manager.m_search.toggleSearch();
     TEST_CHECK(!tab.session.searchOpen() && !tab.session.search().active());
     TEST_CHECK(tab.m_selectedPath == root / "needle.txt");
-    manager.toggleSearch();
+    manager.m_search.toggleSearch();
     query(manager, "needle");
     auto* close = static_cast<Button*>(manager.m_searchBarController.m_searchBar->children().back().get());
     manager.m_dispatcher.setFocus(close->inputArea());
@@ -779,7 +779,7 @@ class FileManagerTestAccess {
     dialog.forceCloseImmediate();
     TEST_CHECK(manager.m_runtimeState.loadDialogSize("quick_look") == ModalDialogHost::DialogSize{810, 660});
 #ifdef NYTHERA_FILES_ARCHIVES
-    manager.showCompressDialog({selected.string()}, "fixture", false);
+    manager.m_compression.show({selected.string()}, "fixture", false);
     TEST_CHECK(dialog.isOpen());
     waitFor([&] { return dialog.surface() != nullptr; });
     checkJoinedActions("Cancel", "Compress");
@@ -1182,7 +1182,7 @@ class FileManagerTestAccess {
     TEST_CHECK(search.m_filenameDependencyHint->visible());
     TEST_CHECK(search.m_filenameDependencyHint->message().text() == "fzf fuzzy search unavailable —");
     TEST_CHECK(manager.m_settings.setFzfSearchEnabled(false));
-    manager.configureSearchBackend(session);
+    manager.m_search.configureSearchBackend(session);
     search.syncUi();
 
     ui.backends = {};
@@ -1408,7 +1408,7 @@ class FileManagerTestAccess {
       click(ui.clear);
       TEST_CHECK(session.search().query() == "one" && !draft.dateFirst.year && draft.sizeFirst.empty());
     }
-    manager.closeSearch();
+    manager.m_search.closeSearch();
     TEST_CHECK(!ui.panel->visible() && !session.search().active());
   }
 
@@ -1631,7 +1631,7 @@ for path; do printf '%s\000' "$path"; done
     const auto searchingSpinner = [&] { return manager.m_tabBar.findSlot(searchingId)->searchSpinner; };
 
     const auto begin = [&](BrowserTab& tab, std::string_view name) {
-      manager.focusSearch();
+      manager.m_search.focusSearch();
       auto& draft = tab.session.searchFilters();
       draft.content = {std::string(name), ContentMode::Plain};
       manager.m_searchBarController.submitFilters();
@@ -1689,7 +1689,7 @@ for path; do printf '%s\000' "$path"; done
     TEST_CHECK(manager.activateTab(otherId));
     manager.m_tabBar.rebuildIfDirty();
     TEST_CHECK(searchingSpinner()->spinning() && !manager.m_searchBarController.m_searchSpinner->spinning());
-    manager.focusSearch();
+    manager.m_search.focusSearch();
     query(manager, "other-result");
     finish(manager);
     TEST_CHECK(manager.activeSession().entries().size() == 1);

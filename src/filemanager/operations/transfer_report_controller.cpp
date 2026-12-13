@@ -1,5 +1,9 @@
+#include "filemanager/operations/transfer_report_controller.h"
+
 #include "core/files/display_text.h"
-#include "filemanager/app/file_manager.h"
+#include "filemanager/dialogs/modal_dialog_host.h"
+#include "filemanager/navigation/navigation_controller.h"
+#include "filemanager/workspace/tab_manager.h"
 #include "ui/builders.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/label.h"
@@ -8,7 +12,7 @@
 
 #include <algorithm>
 
-void FileManager::handleTransferReportAction(
+void filemanager::TransferReportController::handleTransferReportAction(
     const FileOperationManager::Operation& operation, std::string_view action
 ) {
   const auto id = operation.id;
@@ -17,12 +21,12 @@ void FileManager::handleTransferReportAction(
       const auto& origin = *operation.adminOrigin;
       if (auto* tab = m_tabs.findTab(origin.tabId);
           tab && tab->hasActiveAdminSession() && tab->adminSession.sessionGeneration() == origin.sessionGeneration) {
-        activateTab(tab->id);
+        m_tabs.activateTab(tab->id);
         m_navigation.navigate(operation.destination);
         return;
       }
     }
-    openFolderInNewTab(operation.destination, true);
+    m_callbacks.openNewTab(operation.destination);
     return;
   }
   if (action == "retry-failed") {
@@ -30,7 +34,9 @@ void FileManager::handleTransferReportAction(
         ? filemanager::adminOperationContext(m_tabs.findTab(operation.adminOrigin->tabId))
         : std::nullopt;
     if (m_operations.retryFailed(id, std::move(admin)) == 0)
-      setStatus("Retry is unavailable. Administrator transfers require an active session in the original tab.");
+      m_callbacks.status(
+          "Retry is unavailable. Administrator transfers require an active session in the original tab."
+      );
     return;
   }
   if (action != "details")

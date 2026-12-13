@@ -794,7 +794,7 @@ private:
 
     manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher({}, 75));
     TEST_CHECK(manager.activateTab(firstId));
-    TEST_CHECK(manager.enterAdministratorMode(firstId));
+    TEST_CHECK(manager.m_adminMode.enterAdministratorMode(firstId));
     TEST_CHECK(manager.m_tabs.findTab(firstId)->adminSession.isAuthenticating());
     TEST_CHECK(manager.activateTab(normalId));
     TEST_CHECK(!manager.m_window.m_windowTitle.ends_with("[Administrator]"));
@@ -812,14 +812,14 @@ private:
     TEST_CHECK(manager.m_tabs.findTab(firstId)->session.entries().size() == oldEntryCount);
 
     const auto closingAuthId = manager.openFolderInNewTab(shared, false);
-    TEST_CHECK(manager.enterAdministratorMode(closingAuthId, other));
+    TEST_CHECK(manager.m_adminMode.enterAdministratorMode(closingAuthId, other));
     TEST_CHECK(manager.closeTab(closingAuthId));
     TEST_CHECK(manager.activeTab().id == normalId);
     TEST_CHECK(manager.m_tabs.findTab(firstId)->hasActiveAdminSession());
 
     manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher({}, 0));
     const auto secondId = manager.openFolderInNewTab(other, false);
-    TEST_CHECK(manager.enterAdministratorMode(secondId));
+    TEST_CHECK(manager.m_adminMode.enterAdministratorMode(secondId));
     pumpUntil([&] {
       const auto& second = *manager.m_tabs.findTab(secondId);
       return second.hasActiveAdminSession() && !second.session.loading();
@@ -878,7 +878,7 @@ private:
     TEST_CHECK(manager.m_window.m_windowTitle == "alpha \xE2\x80\x94 Nythera Files");
 
     // Enter Administrator Mode on Tab A.
-    TEST_CHECK(manager.enterAdministratorMode(tabA));
+    TEST_CHECK(manager.m_adminMode.enterAdministratorMode(tabA));
     pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
     scene.relayout(manager, 1120.0F, 760.0F);
 
@@ -972,7 +972,7 @@ private:
     pumpUntil([&] { return !manager.activeSession().loading(); });
     manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher());
 
-    TEST_CHECK(manager.enterAdministratorMode(manager.activeTab().id));
+    TEST_CHECK(manager.m_adminMode.enterAdministratorMode(manager.activeTab().id));
     pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
 
     auto& tab = manager.activeTab();
@@ -1169,7 +1169,7 @@ private:
 
       showParent();
       manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher());
-      TEST_CHECK(manager.enterAdministratorMode(manager.activeTab().id));
+      TEST_CHECK(manager.m_adminMode.enterAdministratorMode(manager.activeTab().id));
       pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
       grid.layout(renderer);
       clickItem(0);
@@ -1269,7 +1269,7 @@ private:
     const auto administratorId = manager.activeTab().id;
     const auto normalId = manager.openFolderInNewTab(tmp.path, false);
     manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher({.inactivityTimeoutMs = 250}));
-    TEST_CHECK(manager.enterAdministratorMode(administratorId));
+    TEST_CHECK(manager.m_adminMode.enterAdministratorMode(administratorId));
     pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
     TEST_CHECK(manager.activateTab(normalId));
     auto& origin = *manager.m_tabs.findTab(administratorId);
@@ -1303,8 +1303,8 @@ private:
     auto& pending = *manager.m_tabs.findTab(manager.openFolderInNewTab(accessible, false));
     manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher());
     pending.adminSession.setTransportLauncher(fixture.makeLauncher({}, 500));
-    TEST_CHECK(manager.enterAdministratorMode(first.id));
-    TEST_CHECK(manager.enterAdministratorMode(second.id));
+    TEST_CHECK(manager.m_adminMode.enterAdministratorMode(first.id));
+    TEST_CHECK(manager.m_adminMode.enterAdministratorMode(second.id));
     pumpUntil([&] {
       return first.hasActiveAdminSession()
           && second.hasActiveAdminSession()
@@ -1312,7 +1312,7 @@ private:
           && !second.session.loading();
     });
     TEST_CHECK(second.session.entries().size() == 1);
-    TEST_CHECK(manager.enterAdministratorMode(pending.id));
+    TEST_CHECK(manager.m_adminMode.enterAdministratorMode(pending.id));
     TEST_CHECK(pending.adminSession.isAuthenticating());
 
     const auto generation = first.adminSession.sessionGeneration();
@@ -1347,7 +1347,7 @@ private:
     const auto tools = manager.toolsMenuEntries();
     const auto* actAsAdministrator = findEntryById(tools, kActAsAdministrator);
     TEST_CHECK(actAsAdministrator && !actAsAdministrator->enabled);
-    TEST_CHECK(!manager.enterAdministratorMode(first.id));
+    TEST_CHECK(!manager.m_adminMode.enterAdministratorMode(first.id));
     auto blocked = first.adminSession.runOperation(
         {.kind = engine::Kind::CreateFolder, .destination = (accessible / "blocked").string()}, generation
     );
@@ -1382,7 +1382,7 @@ private:
     manager.applyFilesPreferences(disabled);
     TEST_CHECK(manager.m_settings.adminModeEnabled());
     TEST_CHECK(!first.hasActiveAdminSession() && !second.hasActiveAdminSession());
-    TEST_CHECK(manager.enterAdministratorMode(first.id));
+    TEST_CHECK(manager.m_adminMode.enterAdministratorMode(first.id));
     pumpUntil([&] { return first.hasActiveAdminSession() && !first.session.loading(); });
     manager.m_tabs.shutdownAll();
     for (const auto& tab : manager.m_tabs.tabs())
@@ -1404,14 +1404,15 @@ private:
     manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher());
 
     // Simulate restrictedDir being inaccessible to the unprivileged backend while accessible to the privileged helper.
-    manager.m_unprivilegedDirectoryAccessibleHook = [restrictedDir](const std::filesystem::path& candidate) {
-      if (normalizeTabPath(candidate) == normalizeTabPath(restrictedDir))
-        return std::optional<bool>(false);
-      return std::optional<bool>(std::nullopt);
-    };
+    manager.m_adminMode.m_unprivilegedDirectoryAccessibleHook =
+        [restrictedDir](const std::filesystem::path& candidate) {
+          if (normalizeTabPath(candidate) == normalizeTabPath(restrictedDir))
+            return std::optional<bool>(false);
+          return std::optional<bool>(std::nullopt);
+        };
 
     const TabId tabId = manager.activeTab().id;
-    TEST_CHECK(manager.enterAdministratorMode(tabId, restrictedDir));
+    TEST_CHECK(manager.m_adminMode.enterAdministratorMode(tabId, restrictedDir));
     pumpUntil([&] {
       return manager.activeTab().hasActiveAdminSession()
           && !manager.activeSession().loading()
@@ -1424,7 +1425,7 @@ private:
     //    - terminate the helper session
     //    - discard privileged entries
     //    - fall back to the default opening location (accessible through the normal backend).
-    manager.finishAdministratorMode(tabId, "Exited Administrator Mode.");
+    manager.m_adminMode.finishAdministratorMode(tabId, "Exited Administrator Mode.");
     TEST_CHECK(manager.activeSession().entries().empty());
     TEST_CHECK(manager.activeTab().m_selectedPaths.empty() && !manager.activeTab().freeSpaceBytes());
     TEST_CHECK(manager.activeTab().adminSession.status().helperPid == 0);
@@ -1437,7 +1438,7 @@ private:
     //    tab must recover automatically and retain accessibleDir through the normal unprivileged backend.
     manager.m_navigation.navigate(accessibleDir, true);
     pumpUntil([&] { return !manager.activeSession().loading(); });
-    TEST_CHECK(manager.enterAdministratorMode(tabId));
+    TEST_CHECK(manager.m_adminMode.enterAdministratorMode(tabId));
     pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
 
     fixture.killAllActiveHelpersUnexpectedly();

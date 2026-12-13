@@ -29,8 +29,8 @@ public:
   static auto& settings(FileManager& manager) { return manager.m_settings; }
   static auto& searchHistory(FileManager& manager) { return manager.m_searchHistory; }
   static auto& tabs(FileManager& manager) { return manager.m_tabs; }
-  static void focusSearch(FileManager& manager) { manager.focusSearch(); }
-  static void closeSearch(FileManager& manager) { manager.closeSearch(); }
+  static void focusSearch(FileManager& manager) { manager.m_search.focusSearch(); }
+  static void closeSearch(FileManager& manager) { manager.m_search.closeSearch(); }
   static void applyPreferences(FileManager& manager, const toml::table& prev) { manager.applyFilesPreferences(prev); }
 
   static void

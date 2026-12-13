@@ -54,7 +54,8 @@ namespace filemanager {
         bool reveal, const std::vector<std::filesystem::path>& paths, bool& reuseInitialTab,
         std::optional<std::size_t> index
     );
-    void openNetworkDestination(const net::discovery::FilesystemDestination& dest);
+    void
+    openNetworkDestination(const net::discovery::FilesystemDestination& dest, std::function<bool()> stillSelected = {});
     [[nodiscard]] bool canGoUp() const;
     [[nodiscard]] bool editingLocation() const { return m_editingLocation; }
     [[nodiscard]] bool editorFocused() const;

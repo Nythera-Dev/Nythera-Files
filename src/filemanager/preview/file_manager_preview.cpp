@@ -18,7 +18,7 @@ void FileManager::setThumbnailPolicy(filemanager::ThumbnailPolicy policy) {
     setStatus("Could not save the thumbnail policy");
     return;
   }
-  m_searchThumbnails.clear();
+  m_search.clearThumbnails();
   if (m_window.surface())
     m_window.surface()->requestLayout();
   if (auto* grid = m_workspace.activeGrid())

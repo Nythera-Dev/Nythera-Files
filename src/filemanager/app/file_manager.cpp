@@ -18,7 +18,6 @@
 #include "filemanager/interaction/file_interaction.h"
 #include "filemanager/menus/file_view_menu.h"
 #include "filemanager/navigation/file_breadcrumbs.h"
-#include "filemanager/network/network_device_interaction.h"
 #include "filemanager/network/network_explorer_view.h"
 #include "filemanager/operations/file_creation.h"
 #include "filemanager/operations/job_view_reporter.h"
@@ -147,8 +146,9 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
           [this](filemanager::BrowserTab& outgoing, filemanager::BrowserTab&) {
             if (m_patternDropdown)
               m_patternDropdown->closeSelectDropdown();
-            m_searchThumbnails.clear();
+            m_search.clearThumbnails();
             m_protectedFiles.clearThumbnails();
+            m_network.invalidateRequests();
             m_inlineEdit.beforeTabSwitch(outgoing);
             m_navigation.setLocationEditMode(false);
             cancelFileGesture();
@@ -251,7 +251,8 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
               closePatternSelection();
             }
             if (tab.session.search().active())
-              resetSearchSelection();
+              m_search.resetSearchSelection();
+            m_network.invalidateRequests();
             m_inlineEdit.beforeNavigate(pathChanged, tab.session.searchOpen());
             m_selection.clearLastPointerIndex();
           },
@@ -292,7 +293,7 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
             m_navigation.rebuildBreadcrumbs();
             if (!active.session.search().active())
               m_status.resetSelectionSize();
-            m_searchThumbnails.clear();
+            m_search.clearThumbnails();
             syncSearchUi();
             if (m_workspace.activeGrid() != nullptr) {
               m_workspace.activeGrid()->notifyDataChanged();
@@ -312,7 +313,7 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
             if (!tab.session.search().active())
               m_status.resetSelectionSize();
             if (!tab.session.search().active() || tab.session.entries().empty())
-              m_searchThumbnails.clear();
+              m_search.clearThumbnails();
             syncSearchUi();
             if (auto* grid = m_workspace.activeGrid()) {
               grid->notifyDataChanged();
@@ -413,23 +414,9 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
               }
             }
           },
-      .onTabAdminSessionChanged =
-          [this](filemanager::BrowserTab& tab, const filemanager::AdminSessionStatus& status) {
-            if (status.state == filemanager::AdminSessionState::Failed && tab.administratorBrowsing) {
-              // If the session was already active and failed (inactivity expiry, unexpected termination,
-              // or protocol failure), recover the tab back to unprivileged browsing.
-              finishAdministratorMode(tab.id, status.message.empty() ? "Administrator Mode ended." : status.message);
-              return;
-            }
-            m_workspace.updateSplitPaneHeaderStyles();
-            m_tabBar.markDirty();
-            if (tab.id == m_tabs.activeTabId()) {
-              m_window.updateWindowTitle();
-              m_window.updateAdminHeaderUi();
-            }
-            if (m_window.surface())
-              m_window.surface()->requestLayout();
-          },
+      .onTabAdminSessionChanged = [this](
+                                      filemanager::BrowserTab& tab, const filemanager::AdminSessionStatus& status
+                                  ) { (void)m_adminMode.onSessionStatusChanged(tab, status); },
       .onInvalidateMountCapacities =
           [this](const std::filesystem::path& path) { m_places.invalidateMountCapacitiesForPath(path); },
       .onResolvePathAsync = [this](const std::filesystem::path& path) { m_pathCache.resolveAsync(path); },
@@ -481,27 +468,13 @@ filemanager::WorkspaceController::Callbacks FileManager::makeWorkspaceCallbacks(
           },
       .network =
           filemanager::network::NetworkExplorerView::Callbacks{
-              .onDeviceSelected = [this](const std::string& id) { handleNetworkDeviceSelected(id); },
-              .onDeviceActivated = [this](const std::string& id) { handleNetworkDeviceActivated(id); },
+              .onDeviceSelected = [this](const auto& id) { m_network.handleNetworkDeviceSelected(id); },
+              .onDeviceActivated = [this](const auto& id) { m_network.handleNetworkDeviceActivated(id); },
               .onDeviceContextMenu =
-                  [this](const std::string& id, float x, float y) { openNetworkDeviceMenu(id, x, y); },
-              .onZoomChanged =
-                  [this](filemanager::network::NetworkExplorerView::ViewMode mode, float scale) {
-                    const bool isGrid = mode == filemanager::network::NetworkExplorerView::ViewMode::Grid;
-                    (isGrid ? m_networkGridZoom : m_networkListZoom) = scale;
-                    const bool saved =
-                        isGrid ? m_runtimeState.saveNetworkGridZoom(scale) : m_runtimeState.saveNetworkListZoom(scale);
-                    if (!saved)
-                      setStatus("Unable to save Network Explorer zoom");
-                    m_workspace.syncNetworkExplorerViews();
-                  },
+                  [this](const auto& id, float x, float y) { m_network.openNetworkDeviceMenu(id, x, y); },
+              .onZoomChanged = [this](auto mode, float scale) { m_network.zoomChanged(mode, scale); },
           },
-      .syncExplorer =
-          [this](filemanager::network::NetworkExplorerView& explorer) {
-            explorer.setZoomLevels(m_networkGridZoom, m_networkListZoom);
-            explorer.setSnapshot(m_networkDiscovery.snapshot(), m_networkDeviceLabels);
-            explorer.setSelectedDeviceId(m_selectedNetworkDeviceId);
-          },
+      .syncExplorer = [this](auto& explorer) { m_network.syncExplorer(explorer); },
       .hasSurface = [this] { return m_window.surface() != nullptr; },
       .requestLayout =
           [this] {
@@ -766,7 +739,7 @@ FileManager::FileManager(StartupOptions options)
                     if (m_window.surface())
                       m_window.surface()->requestLayout();
                   },
-              .activateArchiveAction = [this](int id) { return activateArchiveAction(id); },
+              .activateArchiveAction = [this](int id) { return m_archive.activateArchiveAction(id); },
               .activateSearchScopeEntry = [this](
                                               const ContextMenuControlEntry& entry
                                           ) { return m_searchBarController.activateScopeEntry(entry); },
@@ -776,10 +749,10 @@ FileManager::FileManager(StartupOptions options)
               .activateSearchHistoryEntry = [this](
                                                 const ContextMenuControlEntry& entry
                                             ) { return m_searchBarController.activateHistoryEntry(entry); },
-              .selectSearchMode = [this](filemanager::SearchMode mode) { selectSearchMode(mode); },
+              .selectSearchMode = [this](filemanager::SearchMode mode) { m_search.selectSearchMode(mode); },
               .enterAdministratorMode = [this](
                                             filemanager::TabId tabId, std::optional<std::filesystem::path> target
-                                        ) { (void)enterAdministratorMode(tabId, std::move(target)); },
+                                        ) { (void)m_adminMode.enterAdministratorMode(tabId, std::move(target)); },
               .showChecksumDialog = [this] { showChecksumDialog(); },
               .launchNewWindow = [this](const std::filesystem::path& path) { launchNewWindow(path); },
               .activateSelected = [this] { activateSelected(); },
@@ -792,8 +765,9 @@ FileManager::FileManager(StartupOptions options)
                     if (entry != entries.end() && filemanager::canBrowseArchive(tab, *entry))
                       m_navigation.navigateLocation({path, std::string{}});
                   },
-              .openArchiveMember =
-                  [this](const std::filesystem::path& member, bool withApp) { openArchiveMember(member, withApp); },
+              .openArchiveMember = [this](
+                                       const std::filesystem::path& member, bool withApp
+                                   ) { m_archive.openArchiveMember(member, withApp); },
               .pinPlace = [this](const std::filesystem::path& path) { pinPlace(path); },
               .openProperties = [this](const std::filesystem::path& path) { openProperties(path); },
               .openVolumeProperties =
@@ -831,7 +805,8 @@ FileManager::FileManager(StartupOptions options)
               .setAlwaysShowTabBar = [this](bool show) { setAlwaysShowTabBar(show); },
               .setOpenTabsInBackground = [this](bool bg) { setOpenTabsInBackground(bg); },
               .handleLocationInputAction = [this](int id) { m_navigation.handleLocationInputAction(id); },
-              .recordAdminTabUserActivity = [this](filemanager::BrowserTab& tab) { recordAdminTabUserActivity(tab); },
+              .recordAdminTabUserActivity =
+                  [this](filemanager::BrowserTab& tab) { m_adminMode.recordUserActivity(tab); },
               .changeSelection = [this](SelectionChange change) { changeSelection(change); },
               .togglePatternSelection = [this] { togglePatternSelection(); },
               .duplicateSelection = [this] { duplicateSelection(); },
@@ -848,7 +823,7 @@ FileManager::FileManager(StartupOptions options)
               .adjustViewScale = [this](float scale) { m_viewPreferences.adjustViewScale(scale); },
               .setSortField = [this](FileDialogSortField field) { m_viewPreferences.setSortField(field); },
               .toggleSortOrder = [this] { m_viewPreferences.toggleSortOrder(); },
-              .toggleSearchHidden = [this] { toggleSearchOption(&filemanager::SearchOptions::showHidden); },
+              .toggleSearchHidden = [this] { m_search.toggleSearchOption(&filemanager::SearchOptions::showHidden); },
               .persistFileViewState = [this] { m_viewPreferences.persistFileViewState(); },
               .saveFolderView = [this](bool reset) { m_viewPreferences.saveCurrentFolderView(reset); },
               .syncSortOrHiddenEntries =
@@ -987,37 +962,15 @@ FileManager::FileManager(StartupOptions options)
   m_viewPreferences.initialize();
   m_window.updateWindowTitle();
   m_settings.setSearchReloadCallback([this](const filemanager::SearchSettings& previous) {
-    refreshSearchSettings(previous);
+    m_search.refreshSearchSettings(previous);
   });
   m_operations.setConflictResolver(m_modalDialog.makeConflictResolver());
   m_operations.setArchivePasswordResolver(m_modalDialog.makeArchivePasswordResolver());
   m_operations.setAdminConflictResolver(
       m_modalDialog.makeConflictResolver(filemanager::ConflictPathAccess::ExecutorOnly)
   );
-  m_networkDeviceLabels = m_runtimeState.loadNetworkDeviceLabels();
   m_networkDiscovery.setPlacesProvider([this] { return m_places.discoverPlaces(); });
-  m_networkDiscovery.setOnSnapshotChanged([this](const net::discovery::NetworkDiscoverySnapshot& snap) {
-    m_workspace.syncNetworkExplorerViews();
-    if (!m_selectedNetworkDeviceId.empty()) {
-      std::optional<net::discovery::DiscoveredDevice> selected;
-      for (const auto& dev : snap.devices) {
-        if (dev.id == m_selectedNetworkDeviceId) {
-          selected = dev;
-          break;
-        }
-      }
-      m_preview.networkDevicePreview().setDevice(
-          std::move(selected), snap.adapters, m_enumeratingNetworkSmb, m_networkPreviewStatus
-      );
-    }
-    if (m_windowOpen && activeSession().browsingNetwork()) {
-      updateStatusBar();
-      if (m_window.surface()) {
-        m_window.surface()->requestLayout();
-        m_window.surface()->requestRedraw();
-      }
-    }
-  });
+  m_network.initialize();
   m_operations.setWastebinLockPath(m_runtimeState.wastebinLockPath());
   installInputHooks();
 }
@@ -1226,6 +1179,8 @@ FileManager::~FileManager() {
   m_workspace.resetFolderColumns();
   m_columnMetadata.reset();
   *m_alive = false;
+  m_archive.shutdown();
+  m_compression.shutdown();
   m_navigation.cancelListing();
   m_wastebinMaintenance.shutdown();
   m_networkDiscovery.shutdown();
@@ -1260,7 +1215,7 @@ FileManager::~FileManager() {
     m_window.surface()->setSceneRoot(nullptr);
   m_selection.shutdown();
   m_status.resetSelectionSize();
-  releaseSearchThumbnails();
+  m_search.releaseSearchThumbnails();
   m_preview.detach();
   TooltipManager::instance().shutdown();
   m_renderContext.cleanup();
@@ -1308,7 +1263,7 @@ int FileManager::run() {
       m_settings.verifyTransferChecksums() ? std::optional(m_settings.transferChecksumAlgorithm()) : std::nullopt
   );
   m_operations.setTransferReportAction([this](const auto& operation, auto action) {
-    handleTransferReportAction(operation, action);
+    m_reports.handleTransferReportAction(operation, action);
   });
   m_operations.setUndoRedoEnabled(m_settings.undoRedoEnabled());
   m_operations.setUndoHistoryLimit(static_cast<std::size_t>(m_settings.undoHistoryLimit()));
@@ -1405,7 +1360,7 @@ int FileManager::run() {
                 return G_SOURCE_REMOVE;
               auto* self = request->self;
               self->m_dispatcher.setSceneRoot(nullptr);
-              self->releaseSearchThumbnails();
+              self->m_search.releaseSearchThumbnails();
               self->m_preview.onSurfaceDestroyed();
               if (self->m_window.surface()) {
                 self->m_window.surface()->setSceneRoot(nullptr);
@@ -1803,7 +1758,7 @@ filemanager::SettingsWindow& FileManager::settingsWindow() {
         filemanager::SettingsWindow::Callbacks{
             .onPreferencesChanged = [this](const toml::table& previous) { applyFilesPreferences(previous); },
             .onSearchSettingsChanged =
-                [this](const filemanager::SearchSettings& previous) { refreshSearchSettings(previous); },
+                [this](const filemanager::SearchSettings& previous) { m_search.refreshSearchSettings(previous); },
             .onManageCustomSearches = [this] { m_customSearches.manageCustomSearches(); },
             .onEditCustomSearch = [this](
                                       std::optional<filemanager::CustomSearch> profile
@@ -1814,7 +1769,7 @@ filemanager::SettingsWindow& FileManager::settingsWindow() {
                 [this](const auto&) {
                   m_searchBarController.refreshContentBackends();
                   for (const auto& tab : m_tabs.tabs())
-                    configureSearchBackend(tab->session);
+                    m_search.configureSearchBackend(tab->session);
                   m_searchBarController.syncUi();
                   m_preview.syncSelectionDependencyHint();
                 },
@@ -1889,7 +1844,7 @@ void FileManager::openOptionalDependencies() {
 
 void FileManager::openProperties(const std::filesystem::path& path) {
   if (activeSession().browsingArchive()) {
-    showArchiveMemberProperties(path);
+    m_archive.showArchiveMemberProperties(path);
     return;
   }
   if (!activeTab().capabilities().canOpenProperties) {
@@ -1924,62 +1879,7 @@ void FileManager::applyFilesPreferences(const toml::table& previous) {
     setDiskLogLevel(m_settings.diskLogLevel());
     Logger("files").info("Disk logging level set to {}", logLevelName(m_settings.diskLogLevel()));
   }
-  if (changed("fzf_search") || changed("search_default_mode")) {
-    for (const auto& tab : m_tabs.tabs()) {
-      if (tab->session.searchOpen())
-        configureSearchBackend(tab->session);
-    }
-    syncSearchUi();
-  }
-  if (changed("search_default_scope") || changed("search_default_custom_scope")) {
-    const auto& searchSettings = m_settings.searchSettings();
-    const auto [selection, profile] = defaultSearchSelection();
-    for (const auto& tab : m_tabs.tabs()) {
-      if (tab->session.searchOpen() && !tab->session.search().active()) {
-        tab->session.configureSearchScope(
-            selection, profile, searchSettings.exclusions, searchSettings.standardOptions,
-            m_settings.globalSearchPolicy()
-        );
-      }
-    }
-    syncSearchUi();
-  }
-  if (changed("search_global_include_system")
-      || changed("search_global_include_internal")
-      || changed("search_global_include_removable")
-      || changed("search_global_include_network")) {
-    const auto& searchSettings = m_settings.searchSettings();
-    const auto policy = m_settings.globalSearchPolicy();
-    for (const auto& tab : m_tabs.tabs()) {
-      if (!tab->session.searchOpen())
-        continue;
-      auto selection = tab->session.searchSelection();
-      if (changed("search_global_include_system") && !selection.includeSystemExplicit)
-        selection.includeSystem = policy.includeSystem;
-      std::optional<filemanager::CustomSearch> profile;
-      if (selection.scope == filemanager::SearchScope::Custom) {
-        const auto found =
-            std::ranges::find(searchSettings.profiles, selection.profile, &filemanager::CustomSearch::name);
-        if (found != searchSettings.profiles.end())
-          profile = *found;
-      }
-      tab->session.configureSearchScope(
-          std::move(selection), std::move(profile), searchSettings.exclusions, searchSettings.standardOptions, policy
-      );
-    }
-    syncSearchUi();
-  }
-  if (changed("search_thumbnail_policy")) {
-    m_searchThumbnails.clear();
-    if (auto* grid = m_workspace.activeGrid())
-      grid->notifyDataChanged();
-    if (m_window.surface())
-      m_window.surface()->requestLayout();
-  }
-  if (changed("search_history_enabled"))
-    syncSearchUi();
-  if (changed("search_history_retention"))
-    m_searchHistory.setRetention(m_settings.searchHistoryRetention());
+  m_search.applyPreferences(previous);
   if (changed("readline_shortcuts"))
     Input::setReadlineShortcutsEnabled(m_settings.readlineShortcuts());
   if (previous["theme"] != current["theme"]
@@ -2026,25 +1926,10 @@ void FileManager::applyFilesPreferences(const toml::table& previous) {
   }
   if (changed("admin_mode_enabled") && !m_settings.adminModeEnabled()) {
     m_menus.closeAll();
-    for (const auto& tab : m_tabs.tabs()) {
-      if (tab->administratorBrowsing || tab->hasActiveAdminSession()) {
-        finishAdministratorMode(tab->id, "Administrator Mode is disabled in Settings.", /*modeDisabled=*/true);
-      } else if (tab->adminSession.cancelAuthentication()) {
-        constexpr auto message = "Administrator Mode is disabled in Settings.";
-        if (tab->active)
-          setStatus(message);
-        else
-          tab->lastStatusMessage = message;
-      }
-    }
+    m_adminMode.applySettings(false);
   }
-  if (changed("admin_inactivity_timeout_seconds")) {
-    const int timeoutSeconds = m_settings.adminInactivityTimeoutSeconds();
-    for (const auto& tab : m_tabs.tabs()) {
-      if (!tab->adminSession.hasCustomTimeoutForTesting())
-        tab->adminSession.setInactivityTimeoutMs(static_cast<std::uint32_t>(timeoutSeconds) * 1000U);
-    }
-  }
+  if (changed("admin_inactivity_timeout_seconds"))
+    m_adminMode.updateInactivityTimeout(static_cast<std::uint32_t>(m_settings.adminInactivityTimeoutSeconds()) * 1000U);
   if (m_settingsWindow)
     m_settingsWindow->onPreferencesReloaded();
   if (changed("show_menu_bar")) {
@@ -2073,7 +1958,7 @@ void FileManager::applyFilesPreferences(const toml::table& previous) {
   if (changed("preview_mode") || changed("thumbnail_policy") || changed("thumbnail_max_file_mib")) {
     m_preview.rememberMode(m_settings.previewMode());
     if (changed("thumbnail_policy") || changed("thumbnail_max_file_mib")) {
-      m_searchThumbnails.clear();
+      m_search.clearThumbnails();
       if (auto* grid = m_workspace.activeGrid())
         grid->notifyDataChanged();
     }
@@ -2218,7 +2103,7 @@ void FileManager::activatePath(const std::filesystem::path& path) {
     if (entry.isDir)
       m_navigation.navigateLocation({session.path(), entry.absPath.native()});
     else
-      openArchiveMember(entry.absPath, false);
+      m_archive.openArchiveMember(entry.absPath, false);
     return;
   }
   const bool nativeArchive = filemanager::canBrowseArchive(tab, entry);
@@ -2310,235 +2195,6 @@ void FileManager::updateSelectionSummary() {
     m_modalDialog.requestLayout();
 }
 
-bool FileManager::enterAdministratorMode(
-    filemanager::TabId tabId, std::optional<std::filesystem::path> targetDirectory
-) {
-  auto* tab = m_tabs.findTab(tabId);
-  if (tab == nullptr)
-    return false;
-  if (!m_settings.adminModeEnabled()) {
-    if (tab->active)
-      setStatus("Administrator Mode is disabled in Settings.");
-    return false;
-  }
-  if (tab->session.browsingArchive()) {
-    setStatus("Administrator Mode is unavailable inside archives");
-    return false;
-  }
-  if (tab->session.browsingTrash() || (targetDirectory && filemanager::isTrashTabPath(*targetDirectory))) {
-    if (tabId == m_tabs.activeTabId())
-      setStatus("Administrator Mode is unavailable in Wastebin");
-    return false;
-  }
-  if (tab->hasActiveAdminSession()) {
-    if (targetDirectory && !targetDirectory->empty()) {
-      tab->session.navigate(*targetDirectory, true);
-      if (tabId == m_tabs.activeTabId()) {
-        m_navigation.rebuildBreadcrumbs();
-        updateNavigationControls();
-        m_window.updateWindowTitle();
-      }
-      return true;
-    }
-    return false;
-  }
-  if (tab->adminSession.isAuthenticating()) {
-    if (tabId == m_tabs.activeTabId())
-      setStatus("Administrator authentication is already in progress for this tab");
-    return false;
-  }
-  if (!tab->adminSession.hasCustomTimeoutForTesting()) {
-    const int timeoutSeconds = m_settings.adminInactivityTimeoutSeconds();
-    tab->adminSession.setInactivityTimeoutMs(static_cast<std::uint32_t>(timeoutSeconds) * 1000U);
-  }
-  const std::weak_ptr<bool> alive = m_alive;
-  const bool started = tab->adminSession.startSessionAsync(
-      [this, alive, tabId,
-       targetDirectory = std::move(targetDirectory)](bool, const filemanager::AdminSessionStatus& status) {
-        const auto locked = alive.lock();
-        if (!locked || !*locked)
-          return;
-        const filemanager::TabId completedTabId = status.tabId != filemanager::kInvalidTabId ? status.tabId : tabId;
-        auto* currentTab = m_tabs.findTab(completedTabId);
-        if (currentTab == nullptr)
-          return;
-        if (status.state == filemanager::AdminSessionState::Active) {
-          currentTab->administratorBrowsing = true;
-          if (m_inlineEdit.renaming() && completedTabId == m_tabs.activeTabId())
-            m_inlineEdit.cancelRename();
-          if (completedTabId == m_tabs.activeTabId()) {
-            cancelFileGesture();
-            m_menus.closeAll();
-            m_menus.setContextMenuTarget(std::nullopt);
-          }
-          currentTab->cancelStatusFreeSpaceQuery();
-          currentTab->cancelSelectionInfoQuery();
-          if (targetDirectory && !targetDirectory->empty()) {
-            currentTab->session.navigate(*targetDirectory, true);
-          } else {
-            currentTab->session.enumerate(currentTab->session.path());
-          }
-          m_tabBar.markDirty();
-          if (completedTabId == m_tabs.activeTabId()) {
-            m_navigation.rebuildBreadcrumbs();
-            m_navigation.syncLocationText(currentTab->session.path());
-            updateNavigationControls();
-            m_window.updateWindowTitle();
-            m_window.updateAdminHeaderUi();
-            updateStatusBar();
-            setStatus("Administrator Mode active.");
-          } else {
-            currentTab->lastStatusMessage = "Administrator Mode active.";
-          }
-          if (m_window.surface())
-            m_window.surface()->requestLayout();
-          return;
-        }
-        if (status.state == filemanager::AdminSessionState::Inactive) {
-          // Cancelled by user or closed tab.
-          if (completedTabId == m_tabs.activeTabId())
-            setStatus("Administrator authentication cancelled.");
-          else
-            currentTab->lastStatusMessage = "Administrator authentication cancelled.";
-          return;
-        }
-        if (status.state == filemanager::AdminSessionState::Failed) {
-          const std::string msg = status.message.empty() ? "Administrator authentication failed." : status.message;
-          if (completedTabId == m_tabs.activeTabId())
-            setStatus(msg);
-          else
-            currentTab->lastStatusMessage = msg;
-        }
-      }
-  );
-  if (started && tabId == m_tabs.activeTabId())
-    setStatus("Authenticating Administrator Mode…");
-  return started;
-}
-
-void FileManager::finishAdministratorMode(
-    filemanager::TabId tabId, const std::string& statusMessage, bool modeDisabled
-) {
-  auto* tab = m_tabs.findTab(tabId);
-  if (tab == nullptr)
-    return;
-  m_protectedFiles.clearThumbnailsForTab(tabId);
-  if (m_propertiesWindow && m_propertiesWindow->usesAdministratorTab(*tab))
-    m_propertiesWindow->close(/*finishOperation=*/modeDisabled);
-  if (tabId == m_tabs.activeTabId()) {
-    if (m_preview.quickLookOpen())
-      m_modalDialog.closeDialog(0);
-    m_inlineEdit.beforeAdministratorModeEnds();
-    cancelFileGesture();
-    m_menus.closeAll();
-    m_menus.setContextMenuTarget(std::nullopt);
-    if (auto* grid = m_workspace.activeGrid())
-      grid->resetTransientStateForDataSwap();
-  }
-  tab->leaveAdministratorMode(/*modeDisabled=*/modeDisabled);
-  tab->needsRefresh = false;
-  if (modeDisabled) {
-    tab->operationResultAfterRefresh.reset();
-    tab->session.enumerate(tab->session.path());
-  }
-  m_tabBar.markDirty();
-  if (tabId == m_tabs.activeTabId()) {
-    if (auto* grid = m_workspace.activeGrid())
-      grid->notifyDataChanged();
-    m_navigation.rebuildBreadcrumbs();
-    m_navigation.syncLocationText(tab->session.path());
-    updateNavigationControls();
-    m_window.updateWindowTitle();
-    m_window.updateAdminHeaderUi();
-    updateStatusBar();
-    if (!statusMessage.empty())
-      setStatus(statusMessage);
-  } else if (!statusMessage.empty()) {
-    tab->lastStatusMessage = statusMessage;
-  }
-  if (m_window.surface())
-    m_window.surface()->requestLayout();
-  if (modeDisabled)
-    return;
-
-  struct Recovery {
-    FileManager* manager;
-    std::weak_ptr<bool> alive;
-    filemanager::TabId tabId;
-    std::uint64_t enumerationGeneration;
-    std::filesystem::path currentPath;
-    decltype(m_unprivilegedDirectoryAccessibleHook) accessHook;
-    std::string statusMessage;
-  };
-  GTask* task = g_task_new(
-      nullptr, nullptr,
-      [](GObject*, GAsyncResult* result, gpointer) {
-        auto* completed = G_TASK(result);
-        const auto& recovery = *static_cast<Recovery*>(g_task_get_task_data(completed));
-        const std::unique_ptr<std::filesystem::path> path(
-            static_cast<std::filesystem::path*>(g_task_propagate_pointer(completed, nullptr))
-        );
-        const auto alive = recovery.alive.lock();
-        if (!alive || !*alive || !path)
-          return;
-        auto& manager = *recovery.manager;
-        auto* origin = manager.m_tabs.findTab(recovery.tabId);
-        if (!origin
-            || origin->session.enumerationGeneration() != recovery.enumerationGeneration
-            || origin->hasActiveAdminSession())
-          return;
-        if (*path == origin->session.path())
-          origin->session.enumerate(*path);
-        else
-          origin->session.navigate(*path, false);
-        if (origin->active && !recovery.statusMessage.empty())
-          manager.setStatus(recovery.statusMessage);
-        else
-          origin->lastStatusMessage = recovery.statusMessage;
-      },
-      nullptr
-  );
-  g_task_set_task_data(
-      task,
-      new Recovery{
-          this, m_alive, tabId, tab->session.enumerationGeneration(), tab->session.path(),
-          m_unprivilegedDirectoryAccessibleHook, statusMessage
-      },
-      [](gpointer data) { delete static_cast<Recovery*>(data); }
-  );
-  g_task_run_in_thread(task, [](GTask* worker, gpointer, gpointer data, GCancellable*) {
-    const auto& recovery = *static_cast<Recovery*>(data);
-    const auto accessible = [&](const std::filesystem::path& path) {
-      if (path.empty() || filemanager::isTrashTabPath(path))
-        return false;
-      if (recovery.accessHook) {
-        if (const auto overridden = recovery.accessHook(path); overridden.has_value())
-          return *overridden;
-      }
-      std::error_code ec;
-      return std::filesystem::is_directory(path, ec) && ::access(path.c_str(), R_OK | X_OK) == 0;
-    };
-    auto path = recovery.currentPath;
-    if (!accessible(path)) {
-      path = defaultTabPath();
-      if (!accessible(path)) {
-        path = g_get_home_dir();
-        if (!accessible(path))
-          path = "/";
-      }
-    }
-    g_task_return_pointer(worker, new std::filesystem::path(std::move(path)), [](gpointer value) {
-      delete static_cast<std::filesystem::path*>(value);
-    });
-  });
-  g_object_unref(task);
-}
-
-void FileManager::recordAdminTabUserActivity(filemanager::BrowserTab& tab) {
-  if (tab.hasActiveAdminSession())
-    tab.adminSession.renewActivityAsync();
-}
-
 void FileManager::updateNavigationControls() {
   syncSearchUi();
   const auto& session = activeSession();
@@ -2610,7 +2266,7 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
 
     mainPane->addChild(m_window.buildToolbar(
         m_navigation, m_viewPreferences, m_menus, m_searchBarController, m_tabs.isSplit(activeTab().id),
-        [this] { toggleSearch(); }
+        [this] { m_search.toggleSearch(); }
     ));
     mainPane->addChild(m_tabBar.buildUi());
     m_searchBarController.buildSearchBar(*mainPane, toolbarGap - paneGap);
@@ -2691,8 +2347,8 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
   }
   {
     UiPhaseScope layoutPhase(UiPhase::Layout);
-    updateSearchThumbnails(renderer);
-    updateSearchFolderCounts();
+    m_search.updateSearchThumbnails(renderer);
+    m_search.updateSearchFolderCounts();
     const auto& header = m_workspace.activeListHeader();
     const std::span<const filemanager::ViewColumn> metadataColumns = (header.gridMode() || header.columnMode())
         ? std::span<const filemanager::ViewColumn>{}
@@ -3054,148 +2710,6 @@ void FileManager::activatePointerMiddleItem(std::size_t index) {
   );
 }
 
-void FileManager::openNetworkDeviceMenu(const std::string& deviceId, float x, float y) {
-  using namespace filemanager::menu_id;
-  const auto& devices = m_networkDiscovery.snapshot().devices;
-  const auto device = std::ranges::find(devices, deviceId, &net::discovery::DiscoveredDevice::id);
-  if (device == devices.end())
-    return;
-  const std::string key(filemanager::network::deviceLabelKey(*device));
-  if (key.empty())
-    return;
-
-  std::vector<ContextMenuControlEntry> entries{{.id = kRenameNetworkDevice, .label = "Rename Device…"}};
-  if (m_networkDeviceLabels.contains(key))
-    entries.push_back({.id = kClearNetworkDeviceLabel, .label = "Clear Custom Label"});
-  auto save = [this, key](std::string_view label) {
-    if (!m_runtimeState.saveNetworkDeviceLabel(key, label)) {
-      setStatus("Unable to save the network device label");
-      return;
-    }
-    m_networkDeviceLabels = m_runtimeState.loadNetworkDeviceLabels();
-    m_workspace.syncNetworkExplorerViews();
-    if (m_window.surface()) {
-      m_window.surface()->requestLayout();
-      m_window.surface()->requestRedraw();
-    }
-  };
-  m_menus.openNetworkDeviceMenu(
-      std::move(entries), x, y,
-      [this, name = std::string(filemanager::network::presentedDeviceName(*device, m_networkDeviceLabels)),
-       save](int id) {
-        if (id == kClearNetworkDeviceLabel) {
-          save({});
-        } else if (id == kRenameNetworkDevice) {
-          m_modalDialog.textPrompt(
-              "Rename Network Device",
-              "Enter a custom label for " + name + ". Leave it blank to use the discovered name.", false,
-              [save](std::optional<std::string> response) {
-                if (response)
-                  save(StringUtils::trim(*response));
-              }
-          );
-        }
-      }
-  );
-}
-
-void FileManager::handleNetworkDeviceSelected(const std::string& deviceId) {
-  m_selectedNetworkDeviceId = deviceId;
-  m_enumeratingNetworkSmb = false;
-  m_networkPreviewStatus.clear();
-
-  const auto& snap = m_networkDiscovery.snapshot();
-  std::optional<net::discovery::DiscoveredDevice> selected;
-  for (const auto& dev : snap.devices) {
-    if (dev.id == deviceId) {
-      selected = dev;
-      break;
-    }
-  }
-  m_preview.networkDevicePreview().setDevice(std::move(selected), snap.adapters, false, {});
-  m_workspace.selectNetworkDevice(deviceId);
-
-  if (m_settings.previewMode() == filemanager::PreviewMode::Hidden) {
-    m_preview.setPreviewMode(m_preview.lastVisibleMode());
-  } else if (m_window.surface()) {
-    m_window.surface()->requestLayout();
-    m_window.surface()->requestRedraw();
-  }
-}
-
-void FileManager::handleNetworkDeviceActivated(const std::string& deviceId) {
-  const auto& snap = m_networkDiscovery.snapshot();
-  for (const auto& dev : snap.devices) {
-    if (dev.id != deviceId)
-      continue;
-    switch (filemanager::network::decideDeviceActivation(dev)) {
-    case filemanager::network::DeviceActivationAction::OpenSingleDestination:
-      m_navigation.openNetworkDestination(dev.destinations.front());
-      return;
-    case filemanager::network::DeviceActivationAction::ShowMultipleDestinationsInPreview:
-    case filemanager::network::DeviceActivationAction::ShowInfrastructureInPreview:
-    case filemanager::network::DeviceActivationAction::ShowInfoInPreview:
-      handleNetworkDeviceSelected(deviceId);
-      return;
-    }
-  }
-}
-
-void FileManager::browseNetworkDeviceSmbShares(const net::discovery::DiscoveredDevice& device) {
-  std::string host;
-  if (!device.ipv4Addresses.empty()) {
-    host = device.ipv4Addresses.front();
-  } else if (!device.hostnames.empty()) {
-    host = device.hostnames.front();
-  }
-  if (host.empty())
-    return;
-
-  m_enumeratingNetworkSmb = true;
-  m_networkPreviewStatus.clear();
-  const auto& snap = m_networkDiscovery.snapshot();
-  m_preview.networkDevicePreview().setDevice(device, snap.adapters, true, {});
-
-  m_shareOpener.enumerateSmbShares(
-      "smb://" + host + "/",
-      [this,
-       deviceId = device.id](std::vector<net::discovery::FilesystemDestination> shares, const std::string& error) {
-        m_enumeratingNetworkSmb = false;
-        const auto& currentSnap = m_networkDiscovery.snapshot();
-        std::optional<net::discovery::DiscoveredDevice> target;
-        for (const auto& d : currentSnap.devices) {
-          if (d.id == deviceId) {
-            target = d;
-            break;
-          }
-        }
-        if (target.has_value() && error.empty() && !shares.empty()) {
-          for (auto& s : shares) {
-            const bool exists =
-                std::ranges::any_of(target->destinations, [&s](const auto& existing) { return existing.uri == s.uri; });
-            if (!exists) {
-              target->destinations.push_back(std::move(s));
-            }
-          }
-          m_networkPreviewStatus.clear();
-        } else if (!error.empty()) {
-          m_networkPreviewStatus = error;
-        } else if (shares.empty()) {
-          m_networkPreviewStatus = "No SMB shares advertised";
-        }
-        if (m_selectedNetworkDeviceId == deviceId) {
-          m_preview.networkDevicePreview().setDevice(
-              std::move(target), currentSnap.adapters, false, m_networkPreviewStatus
-          );
-        }
-        if (m_window.surface()) {
-          m_window.surface()->requestLayout();
-          m_window.surface()->requestRedraw();
-        }
-      }
-  );
-}
-
 filemanager::StatusBarController::Callbacks FileManager::makeStatusCallbacks() {
   return {
       .activeTab = [this] -> filemanager::BrowserTab& { return activeTab(); },
@@ -3236,14 +2750,119 @@ filemanager::PreviewController::Callbacks FileManager::makePreviewCallbacks() {
             m_menus.setContextMenuTarget(path);
             m_launcher.openApplicationChooser(path);
           },
-      .openNetworkDestination = [this](const auto& dest) { m_navigation.openNetworkDestination(dest); },
-      .browseSmbShares = [this](const auto& device) { browseNetworkDeviceSmbShares(device); },
+      .openNetworkDestination = [this](const auto& dest) { m_network.openDeviceDestination(dest); },
+      .browseSmbShares = [this](const auto& device) { m_network.browseNetworkDeviceSmbShares(device); },
       .cancelPointerCapture = [this] { m_dispatcher.cancelPointerCapture(); },
       .pointerLeave = [this] { m_dispatcher.pointerLeave(); },
       .setResizeCursor =
           [this] {
             if (m_input.pointerSerial())
               m_wayland.setCursorShape(m_input.pointerSerial(), WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE);
+          },
+  };
+}
+
+// A directory operation already includes its descendants. Search can select both at once.
+std::vector<std::string> FileManager::selectedOperationPaths() const {
+  auto paths = selectedPaths();
+  const auto& tab = activeTab();
+  if (!tab.session.search().active() || paths.size() < 2)
+    return paths;
+
+  std::unordered_set<std::string> directories;
+  for (const auto& entry : tab.session.entries()) {
+    if (entry.isDir && !entry.isSymlink && tab.isPathSelected(entry.absPath.string()))
+      directories.insert(entry.absPath.string());
+  }
+  if (!directories.empty()) {
+    std::erase_if(paths, [&directories](const std::string& path) {
+      for (auto parent = std::filesystem::path(path).parent_path(); parent != parent.root_path();
+           parent = parent.parent_path()) {
+        if (directories.contains(parent.string()))
+          return true;
+      }
+      return false;
+    });
+  }
+  return paths;
+}
+
+filemanager::AdminModeController::Callbacks FileManager::makeAdminModeCallbacks() {
+  auto syncMode = [this](filemanager::BrowserTab& tab, bool leaving) {
+    m_tabBar.markDirty();
+    if (tab.id == m_tabs.activeTabId()) {
+      if (leaving) {
+        if (auto* grid = m_workspace.activeGrid())
+          grid->notifyDataChanged();
+      }
+      m_navigation.rebuildBreadcrumbs();
+      m_navigation.syncLocationText(tab.session.path());
+      updateNavigationControls();
+      m_window.updateWindowTitle();
+      m_window.updateAdminHeaderUi();
+      updateStatusBar();
+    }
+    if (m_window.surface())
+      m_window.surface()->requestLayout();
+  };
+  return {
+      .adminModeEnabled = [this] { return m_settings.adminModeEnabled(); },
+      .inactivityTimeoutMs =
+          [this] { return static_cast<std::uint32_t>(m_settings.adminInactivityTimeoutSeconds()) * 1000U; },
+      .setStatus =
+          [this](filemanager::TabId id, std::string message) {
+            if (id == m_tabs.activeTabId())
+              setStatus(std::move(message));
+            else if (auto* tab = m_tabs.findTab(id))
+              tab->lastStatusMessage = std::move(message);
+          },
+      .defaultTabPath = [] { return defaultTabPath(); },
+      .onModeExiting =
+          [this](filemanager::BrowserTab& tab, bool modeDisabled) {
+            m_protectedFiles.clearThumbnailsForTab(tab.id);
+            if (m_propertiesWindow && m_propertiesWindow->usesAdministratorTab(tab))
+              m_propertiesWindow->close(/*finishOperation=*/modeDisabled);
+            if (tab.id == m_tabs.activeTabId()) {
+              if (m_preview.quickLookOpen())
+                m_modalDialog.closeDialog(0);
+              m_inlineEdit.beforeAdministratorModeEnds();
+              cancelFileGesture();
+              m_menus.closeAll();
+              m_menus.setContextMenuTarget(std::nullopt);
+              if (auto* grid = m_workspace.activeGrid())
+                grid->resetTransientStateForDataSwap();
+            }
+          },
+      .onModeEntering =
+          [this](filemanager::BrowserTab& tab) {
+            if (tab.id != m_tabs.activeTabId())
+              return;
+            if (m_inlineEdit.renaming())
+              m_inlineEdit.cancelRename();
+            cancelFileGesture();
+            m_menus.closeAll();
+            m_menus.setContextMenuTarget(std::nullopt);
+          },
+      .onModeEntered = [syncMode](auto& tab) { syncMode(tab, false); },
+      .onAdminNavigation =
+          [this](auto& tab) {
+            if (tab.id == m_tabs.activeTabId()) {
+              m_navigation.rebuildBreadcrumbs();
+              updateNavigationControls();
+              m_window.updateWindowTitle();
+            }
+          },
+      .onModeExited = [syncMode](auto& tab, const auto&, bool) { syncMode(tab, true); },
+      .onSessionStateChanged =
+          [this](auto& tab, const auto&) {
+            m_workspace.updateSplitPaneHeaderStyles();
+            m_tabBar.markDirty();
+            if (tab.id == m_tabs.activeTabId()) {
+              m_window.updateWindowTitle();
+              m_window.updateAdminHeaderUi();
+            }
+            if (m_window.surface())
+              m_window.surface()->requestLayout();
           },
   };
 }

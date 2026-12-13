@@ -397,7 +397,9 @@ namespace filemanager {
     m_menus.openColumnHeaderMenu(std::move(entries), x, y, highlightOnOpen);
   }
 
-  void NavigationController::openNetworkDestination(const net::discovery::FilesystemDestination& dest) {
+  void NavigationController::openNetworkDestination(
+      const net::discovery::FilesystemDestination& dest, std::function<bool()> stillSelected
+  ) {
     if (!filemanager::smbServerHost(dest.uri).empty()) {
       navigate(dest.uri);
       return;
@@ -408,13 +410,15 @@ namespace filemanager {
     const auto generation = activeSession().navigationGeneration();
     m_callbacks.openDestination(
         dest,
-        [this, alive = m_alive, request, origin,
-         generation](std::optional<std::filesystem::path> localPath, const std::string& error) {
+        [this, alive = m_alive, request, origin, generation,
+         stillSelected =
+             std::move(stillSelected)](std::optional<std::filesystem::path> localPath, const std::string& error) {
           const auto locked = alive.lock();
           if (!locked
               || !*locked
               || !m_callbacks.windowOpen()
               || request != m_destinationGeneration
+              || (stillSelected && !stillSelected())
               || origin != m_tabs.activeTabId()
               || generation != activeSession().navigationGeneration())
             return;

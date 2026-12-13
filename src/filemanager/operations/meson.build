@@ -1,5 +1,5 @@
 _nythera_files_sources += files(
-  'file_manager_transfer_report.cpp',
+  'transfer_report_controller.cpp',
   'file_operation_manager.cpp',
   'job_view_reporter.cpp',
   'operation_history.cpp',

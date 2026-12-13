@@ -925,6 +925,28 @@ public:
     TEST_CHECK(popups == 2 && !destination);
   }
 
+  static void testTransferReportActions(const std::filesystem::path& root) {
+    const auto origin = root / "report-origin";
+    const auto target = root / "report-target";
+    TEST_CHECK(std::filesystem::create_directory(origin));
+    TEST_CHECK(std::filesystem::create_directory(target));
+    FileManager manager(origin.string());
+    pumpUntil([&] { return !manager.activeSession().loading(); });
+    const auto source = manager.m_tabs.activeTabId();
+    FileOperationManager::Operation report;
+    report.destination = target.string();
+
+    // A dismissed operation must never be replayed from a stale report.
+    manager.m_reports.handleTransferReportAction(report, "retry-failed");
+    TEST_CHECK(!manager.m_operations.active());
+    TEST_CHECK(manager.m_status.m_statusMessage.starts_with("Retry is unavailable."));
+    manager.m_reports.handleTransferReportAction(report, "open-destination");
+    TEST_CHECK(manager.m_tabs.count() == 2 && manager.m_tabs.activeTabId() != source);
+    pumpUntil([&] { return !manager.activeSession().loading(); });
+    TEST_CHECK(manager.activeSession().path() == target);
+    TEST_CHECK(manager.m_tabs.findTab(source)->session.path() == origin);
+  }
+
   static void testNetworkDestinationOwnership(const std::filesystem::path& root) {
     const auto origin = root / "mount-origin";
     const auto target = root / "mount-target";
@@ -962,6 +984,45 @@ public:
     replies[3](target, {});
     TEST_CHECK(manager.activeSession().path() == target);
     pumpUntil([&] { return !manager.activeSession().loading(); });
+
+    // Delayed mounts and SMB replies must stay with the selected device and pane.
+    auto& browser = manager.m_network;
+    std::vector<filemanager::GvfsShareOpener::SharesCallback> enumerations;
+    browser.m_callbacks.enumerateShares = [&](const std::string&, auto complete) {
+      enumerations.push_back(std::move(complete));
+    };
+    net::discovery::DiscoveredDevice device;
+    device.id = "first";
+    device.hostnames = {"fixture.invalid"};
+    browser.handleNetworkDeviceSelected(device.id);
+    browser.openDeviceDestination(share);
+    browser.browseNetworkDeviceSmbShares(device);
+    device.id = "second";
+    browser.handleNetworkDeviceSelected(device.id);
+    browser.browseNetworkDeviceSmbShares(device);
+    TEST_CHECK(replies.size() == 5 && enumerations.size() == 2);
+    replies.back()(origin, {});
+    TEST_CHECK(manager.activeSession().path() == target);
+    enumerations[0]({}, "stale");
+    TEST_CHECK(browser.m_enumeratingNetworkSmb && browser.m_networkPreviewStatus.empty());
+    browser.browseNetworkDeviceSmbShares(device);
+    TEST_CHECK(enumerations.size() == 3);
+    enumerations[1]({}, "superseded");
+    TEST_CHECK(browser.m_enumeratingNetworkSmb && browser.m_networkPreviewStatus.empty());
+    enumerations[2]({}, "current");
+    TEST_CHECK(!browser.m_enumeratingNetworkSmb && browser.m_networkPreviewStatus == "current");
+    browser.browseNetworkDeviceSmbShares(device);
+    TEST_CHECK(enumerations.size() == 4);
+    navigation.navigate(other);
+    enumerations.back()({}, "after navigation");
+    TEST_CHECK(!browser.m_enumeratingNetworkSmb && browser.m_networkPreviewStatus.empty());
+    pumpUntil([&] { return !manager.activeSession().loading(); });
+    browser.browseNetworkDeviceSmbShares(device);
+    TEST_CHECK(enumerations.size() == 5);
+    manager.openFolderInNewTab(origin, true);
+    TEST_CHECK(manager.m_tabs.activateTab(sourceId));
+    enumerations.back()({}, "after tab switch");
+    TEST_CHECK(!browser.m_enumeratingNetworkSmb && browser.m_networkPreviewStatus.empty());
   }
 
   static void testNetworkStatus(const std::filesystem::path& root) {
@@ -1928,14 +1989,14 @@ public:
     auto caps = manager.activeTab().capabilities();
     TEST_CHECK(caps.canCopyItems && caps.canOpenProperties && caps.canDragSource);
     TEST_CHECK(!caps.canMutate && !caps.canAcceptDrop && !caps.canGenerateThumbnails);
-    TEST_CHECK(!manager.enterAdministratorMode(manager.activeTab().id));
+    TEST_CHECK(!manager.m_adminMode.enterAdministratorMode(manager.activeTab().id));
     manager.activatePath("project");
     TEST_CHECK(session.archiveDirectory() == std::optional<std::string>{"project"});
     TEST_CHECK(session.entries().size() == 2);
     TEST_CHECK(session.backHistory().back() == (filemanager::BrowserLocation{archiveFile, std::string{}}));
 
     std::filesystem::path temporary;
-    manager.materialiseArchiveSelection({"project/sample.txt"}, [&](const auto& operation) {
+    manager.m_archive.materialiseArchiveSelection({"project/sample.txt"}, [&](const auto& operation) {
       temporary = operation.completedEntries.front().path;
     });
     pumpUntil([&] { return !manager.m_operations.active(); });
@@ -2054,7 +2115,7 @@ public:
         manager.m_preview.m_previewPane->visible() && manager.m_settings.previewMode() == filemanager::PreviewMode::Full
     );
     TEST_CHECK(std::filesystem::exists(temporary));
-    manager.m_archiveTemporary.clear();
+    manager.m_archive.m_temporary.clear();
     TEST_CHECK(!std::filesystem::exists(temporary));
   }
 #endif
@@ -3109,6 +3170,7 @@ int main(int argc, char** argv) {
 
     if (argc == 2 && std::string_view(argv[1]) == "--network-status") {
       FileManagerTestAccess::testNetworkStatus(work);
+      FileManagerTestAccess::testTransferReportActions(work);
       FileManagerTestAccess::testNetworkDestinationOwnership(work);
       return;
     }

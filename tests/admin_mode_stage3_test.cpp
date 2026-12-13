@@ -594,7 +594,7 @@ private:
     manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher());
     const auto adminId = manager.activeTab().id;
     const auto normalId = manager.openFolderInNewTab(normal, false);
-    TEST_CHECK(manager.enterAdministratorMode(adminId));
+    TEST_CHECK(manager.m_adminMode.enterAdministratorMode(adminId));
     pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
 
     std::uint64_t device = 0;
@@ -695,7 +695,7 @@ private:
     pumpUntil([&] { return !manager.activeSession().loading(); });
     const auto adminId = manager.activeTab().id;
     const auto normalId = manager.openFolderInNewTab(normal, false);
-    TEST_CHECK(manager.enterAdministratorMode(adminId));
+    TEST_CHECK(manager.m_adminMode.enterAdministratorMode(adminId));
     pumpUntil([&] { return manager.activeTab().capabilities().canMutate; });
 
     NativeDataTransfer::ReadCallback pending;
@@ -834,7 +834,7 @@ private:
     count = operations.size();
     paste({source.string()}, false);
     pumpUntil([&] { return waitingForDecision; });
-    manager.finishAdministratorMode(adminId, "Administrator Mode ended.");
+    manager.m_adminMode.finishAdministratorMode(adminId, "Administrator Mode ended.");
     pumpUntil([&] { return operations.size() == count + 1 && operations.back().finished; });
     TEST_CHECK(operations.back().cancelled && !operations.back().outcomeUncertain);
     TEST_CHECK(!manager.activeTab().hasActiveAdminSession());
@@ -885,7 +885,7 @@ private:
       pumpUntil([&] { return !manager.activeSession().loading(); });
       const auto adminId = manager.activeTab().id;
       const auto normalId = manager.openFolderInNewTab(normal, false);
-      TEST_CHECK(manager.enterAdministratorMode(adminId));
+      TEST_CHECK(manager.m_adminMode.enterAdministratorMode(adminId));
       pumpUntil([&] {
         return manager.activeTab().hasActiveAdminSession() && manager.activeTab().capabilities().canMutate;
       });
@@ -914,7 +914,7 @@ private:
         manager.m_operations.cancel(id);
         break;
       case End::Finish:
-        manager.finishAdministratorMode(adminId, "Administrator Mode ended.");
+        manager.m_adminMode.finishAdministratorMode(adminId, "Administrator Mode ended.");
         break;
       case End::CloseTab:
         TEST_CHECK(manager.closeTab(adminId) && manager.activeTab().id == normalId);
@@ -1003,7 +1003,7 @@ private:
 
     manager.m_navigation.setLocationEditMode(false);
     manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher());
-    TEST_CHECK(manager.enterAdministratorMode(manager.activeTab().id));
+    TEST_CHECK(manager.m_adminMode.enterAdministratorMode(manager.activeTab().id));
     pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
     manager.m_navigation.setLocationEditMode(true);
     copied.clear();
@@ -1027,7 +1027,7 @@ private:
     FileManager manager(dir.string());
     pumpUntil([&] { return !manager.activeSession().loading(); });
     manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher());
-    TEST_CHECK(manager.enterAdministratorMode(manager.activeTab().id));
+    TEST_CHECK(manager.m_adminMode.enterAdministratorMode(manager.activeTab().id));
     pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
 
     // Start inline rename before simulating a helper disconnect.
@@ -1072,7 +1072,7 @@ private:
     const TabId normalTabId = manager.openFolderInNewTab(normalDir, false);
     pumpUntil([&] { return !manager.m_tabs.findTab(normalTabId)->session.loading(); });
 
-    TEST_CHECK(manager.enterAdministratorMode(adminTabId));
+    TEST_CHECK(manager.m_adminMode.enterAdministratorMode(adminTabId));
     pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
 
     // Administrator creation uses the manager and leaves the undo stack empty.
@@ -1147,7 +1147,7 @@ private:
     manager.activeTab().adminSession.setInactivityTimeoutMs(2000, true);
 
     const TabId tabId = manager.activeTab().id;
-    TEST_CHECK(manager.enterAdministratorMode(tabId));
+    TEST_CHECK(manager.m_adminMode.enterAdministratorMode(tabId));
     pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
 
     Stage3Scene scene(manager, 1120.0F, 760.0F);

@@ -1,5 +1,6 @@
 _nythera_files_sources += files(
   'checksum_dialog.cpp',
+  'compression_dialog_controller.cpp',
   'conflict_dialog_controller.cpp',
   'context_menu_dialog_controller.cpp',
   'custom_action_dialog_controller.cpp',

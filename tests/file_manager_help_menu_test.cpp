@@ -243,13 +243,13 @@ public:
       FileDialog::cancelIfPending();
       FileDialog::setPresenter(nullptr);
     });
-    TEST_CHECK(manager.activateArchiveAction(kExtractTo));
+    TEST_CHECK(manager.m_archive.activateArchiveAction(kExtractTo));
     TEST_CHECK(picker.opens == 1 && FileDialog::currentOptions().mode == FileDialogMode::SelectFolder);
     FileDialog::complete(std::nullopt);
     TEST_CHECK(manager.m_operations.operations().empty());
     const auto previousWindowState = manager.m_windowOpen;
     manager.m_windowOpen = true;
-    TEST_CHECK(manager.activateArchiveAction(kExtractTo));
+    TEST_CHECK(manager.m_archive.activateArchiveAction(kExtractTo));
     TEST_CHECK(picker.opens == 2);
     FileDialog::complete(directory);
     manager.m_windowOpen = previousWindowState;
@@ -272,7 +272,7 @@ public:
     modal.m_presentToplevelForTest = [&](ToplevelSurface&, ToplevelSurface*, auto size) {
       dialogSize = std::move(size);
     };
-    manager.showCompressDialog({zip.native(), tgz.native()}, "Archive", false);
+    manager.m_compression.show({zip.native(), tgz.native()}, "Archive", false);
     TEST_CHECK(modal.m_root != nullptr);
     modal.prepareInitialLayout();
     TEST_CHECK(dialogSize.second > 0 && dialogSize.second < modal.normalHeight());
