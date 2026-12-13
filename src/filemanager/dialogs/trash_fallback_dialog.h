@@ -1,6 +1,6 @@
 #pragma once
 
-#include "filemanager/file_operation_manager.h"
+#include "filemanager/operations/file_operation_manager.h"
 
 #include <cstdint>
 #include <functional>

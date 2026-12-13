@@ -1,4 +1,4 @@
-#include "filemanager/property_permissions.h"
+#include "filemanager/properties/property_permissions.h"
 #include "test_isolation.h"
 
 #include <fstream>

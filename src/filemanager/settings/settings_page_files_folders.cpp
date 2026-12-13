@@ -1,7 +1,7 @@
 #include "filemanager/settings/configure_view.h"
 #include "filemanager/settings/preference_rows.h"
 #include "filemanager/settings/settings_presentation.h"
-#include "filemanager/standard_toggle.h"
+#include "filemanager/ui/standard_toggle.h"
 #include "ui/controls/button.h"
 #include "ui/controls/input.h"
 #include "ui/controls/select.h"

@@ -1,5 +1,5 @@
+#include "filemanager/app/file_manager.h"
 #include "filemanager/dialogs/conflict_dialog_controller.h"
-#include "filemanager/file_manager.h"
 #include "render/scene/input_area.h"
 #include "test_isolation.h"
 #include "ui/controls/button.h"

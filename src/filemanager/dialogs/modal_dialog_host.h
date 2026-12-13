@@ -2,7 +2,7 @@
 
 #include "core/timer_manager.h"
 #include "filemanager/dialogs/dialog_corner_artwork.h"
-#include "filemanager/file_operation_manager.h"
+#include "filemanager/operations/file_operation_manager.h"
 #include "render/animation/animation_manager.h"
 #include "render/scene/input_dispatcher.h"
 #include "wayland/toplevel_surface.h"

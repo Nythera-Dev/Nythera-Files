@@ -1,6 +1,6 @@
 #include "config/application_paths.h"
-#include "filemanager/file_manager.h"
-#include "filemanager/file_transfer_payload.h"
+#include "filemanager/app/file_manager.h"
+#include "filemanager/transfer/file_transfer_payload.h"
 #include "test_isolation.h"
 #include "ui/controls/label.h"
 #include "util/file_utils.h"

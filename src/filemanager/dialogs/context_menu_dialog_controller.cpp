@@ -2,10 +2,10 @@
 
 #include "core/deferred_call.h"
 #include "cursor-shape-v1-client-protocol.h"
+#include "filemanager/config/file_manager_settings.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
-#include "filemanager/file_manager_settings.h"
-#include "filemanager/file_selection_colors.h"
-#include "filemanager/standard_toggle.h"
+#include "filemanager/interaction/file_selection_colors.h"
+#include "filemanager/ui/standard_toggle.h"
 #include "render/scene/input_area.h"
 #include "ui/builders.h"
 #include "ui/controls/label.h"

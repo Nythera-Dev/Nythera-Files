@@ -1,5 +1,5 @@
-#include "filemanager/file_search_session.h"
-#include "filemanager/search_scope.h"
+#include "filemanager/search/file_search_session.h"
+#include "filemanager/search/search_scope.h"
 #include "test_isolation.h"
 
 #include <algorithm>

@@ -1,8 +1,8 @@
 #pragma once
 
+#include "filemanager/config/file_manager_settings.h"
+#include "filemanager/config/files_runtime_state.h"
 #include "filemanager/dialogs/integration_dialog_controller.h"
-#include "filemanager/file_manager_settings.h"
-#include "filemanager/files_runtime_state.h"
 #include "filemanager/settings/settings_category.h"
 #include "filemanager/settings/settings_pages.h"
 #include "render/animation/animation_manager.h"

@@ -1,4 +1,4 @@
-#include "filemanager/startup_path.h"
+#include "filemanager/app/startup_path.h"
 #include "test_isolation.h"
 
 #include <fstream>

@@ -1,8 +1,8 @@
 #pragma once
 
-#include "filemanager/mount_prompt_helper.h"
 #include "filemanager/network/network_mount_matching.h"
-#include "filemanager/places_model.h"
+#include "filemanager/places/mount_prompt_helper.h"
+#include "filemanager/places/places_model.h"
 #include "net/discovery/types.h"
 
 #include <filesystem>

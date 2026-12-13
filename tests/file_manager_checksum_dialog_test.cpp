@@ -1,6 +1,6 @@
 #include "core/input/key_modifiers.h"
-#include "filemanager/checksum_store.h"
-#include "filemanager/file_manager.h"
+#include "filemanager/app/file_manager.h"
+#include "filemanager/checksum/checksum_store.h"
 #include "render/core/renderer.h"
 #include "render/scene/glyph_node.h"
 #include "render/scene/rect_node.h"

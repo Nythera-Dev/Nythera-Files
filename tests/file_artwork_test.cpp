@@ -1,4 +1,4 @@
-#include "filemanager/file_view_zoom.h"
+#include "filemanager/views/file_view_zoom.h"
 #include "test_isolation.h"
 #include "ui/dialogs/file_artwork.h"
 #include "ui/dialogs/file_icon.h"

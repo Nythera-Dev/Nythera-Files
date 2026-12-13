@@ -1,15 +1,16 @@
 #include "core/files/directory_scanner.h"
 #include "core/files/display_text.h"
 #include "core/input/key_modifiers.h"
-#include "filemanager/admin_helper_session.h"
-#include "filemanager/admin_protocol.h"
-#include "filemanager/admin_session_client.h"
-#include "filemanager/file_manager.h"
-#include "filemanager/file_transfer_payload.h"
-#include "filemanager/file_view_menu.h"
-#include "filemanager/tab_presentation.h"
+#include "filemanager/admin/admin_helper_session.h"
+#include "filemanager/admin/admin_protocol.h"
+#include "filemanager/admin/admin_session_client.h"
+#include "filemanager/app/file_manager.h"
+#include "filemanager/menus/file_view_menu.h"
+#include "filemanager/transfer/file_transfer_payload.h"
+#include "filemanager/workspace/tab_presentation.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
+#include "render/scene/glyph_node.h"
 #include "render/scene/input_area.h"
 #include "render/scene/rect_node.h"
 #include "test_isolation.h"
@@ -911,7 +912,7 @@ private:
     TEST_CHECK(manager.m_appBrandContainer->visible());
     TEST_CHECK(manager.m_adminHeaderSeparator->visible());
 
-    // Tab appearance: Tab A has warning-coloured directory label while active, and retains it when inactive!
+    // The shield marks Administrator Mode independently of the active tab colour.
     TEST_CHECK(manager.m_tabBar.m_slots.size() == 2);
     TEST_CHECK(manager.m_tabBar.m_slots[0].tabId == tabA && manager.m_tabBar.m_slots[0].administrator);
     TEST_CHECK(!manager.m_tabBar.m_slots[1].administrator);
@@ -925,7 +926,11 @@ private:
     TEST_CHECK(!manager.m_adminHeaderContainer->visible());
     TEST_CHECK(manager.m_windowTitle == "beta \xE2\x80\x94 Nythera Files");
     TEST_CHECK(manager.m_tabBar.m_slots[0].administrator);
-    TEST_CHECK(manager.m_tabBar.m_slots[0].label->color() == colorForRole(kAdminWarningColorRole));
+    const auto& adminSlot = manager.m_tabBar.m_slots[0];
+    TEST_CHECK(adminSlot.label->color() == rgbHex(0xFFFFFF));
+    TEST_CHECK(adminSlot.adminShield && adminSlot.adminShield->visible() && !adminSlot.adminShield->children().empty());
+    const auto* shield = dynamic_cast<const GlyphNode*>(adminSlot.adminShield->children().front().get());
+    TEST_CHECK(shield && shield->color() == colorForRole(kAdminWarningColorRole));
     TEST_CHECK(manager.m_tabs.findTab(tabA)->hasActiveAdminSession());
 
     // Switch back to Tab A and click Finish in the header -> exits Administrator Mode and restores normal appearance.

@@ -118,121 +118,9 @@ if is_glibc
   endif
 endif
 
-_nythera_files_sources = files(
-  'src/filemanager/file_manager.cpp',
-  'src/filemanager/address_bar.cpp',
-  'src/filemanager/address_bar_menu_controller.cpp',
-  'src/filemanager/address_bar_segments.cpp',
-  'src/filemanager/file_manager_address_bar.cpp',
-  'src/filemanager/directory_children.cpp',
-  'src/filemanager/file_manager_preview.cpp',
-  'src/filemanager/file_manager_archive.cpp',
-  'src/filemanager/file_manager_transfer_report.cpp',
-  'src/filemanager/file_manager_preferences.cpp',
-  'src/filemanager/window_decorations.cpp',
-  'src/filemanager/file_manager_preview_pane.cpp',
-  'src/filemanager/file_manager_quick_look.cpp',
-  'src/filemanager/file_manager_settings.cpp',
-  'src/filemanager/file_manager_split.cpp',
-  'src/filemanager/folder_columns.cpp',
-  'src/filemanager/application_shortcuts.cpp',
-  'src/filemanager/custom_actions.cpp',
-  'src/filemanager/context_menu_layout.cpp',
-  'src/filemanager/document_templates.cpp',
-  'src/filemanager/dialogs/custom_action_dialog_controller.cpp',
-  'src/filemanager/files_appearance_controller.cpp',
-  'src/filemanager/files_runtime_state.cpp',
-  'src/filemanager/wastebin_maintenance_controller.cpp',
-  'src/filemanager/configuration_notice.cpp',
-  'src/filemanager/file_list_header.cpp',
-  'src/filemanager/directory_session.cpp',
-  'src/filemanager/file_search_session.cpp',
-  'src/filemanager/search_filters.cpp',
-  'src/filemanager/search_content.cpp',
-  'src/filemanager/fzf_search.cpp',
-  'src/filemanager/file_manager_search.cpp',
-  'src/filemanager/column_metadata_controller.cpp',
-  'src/filemanager/search_bar_controller.cpp',
-  'src/filemanager/dialogs/custom_search_dialog_controller.cpp',
-  'src/filemanager/dialogs/search_date_picker.cpp',
-  'src/filemanager/file_manager_search_settings.cpp',
-  'src/filemanager/search_history_store.cpp',
-  'src/filemanager/search_thumbnails.cpp',
-  'src/filemanager/preview/thumbnail_provider.cpp',
-  'src/filemanager/preview/file_preview.cpp',
-  'src/filemanager/preview/preview_content.cpp',
-  'src/filemanager/preview/provider_process.cpp',
-  'src/filemanager/recursive_file_discovery.cpp',
-  'src/filemanager/search_scope.cpp',
-  'src/filemanager/browser_tab.cpp',
-  'src/filemanager/tab_manager.cpp',
-  'src/filemanager/tab_bar_controller.cpp',
-  'src/filemanager/drag_preview_renderer.cpp',
-  'src/filemanager/file_clipboard_controller.cpp',
-  'src/filemanager/file_launch_controller.cpp',
-  'src/filemanager/application_associations.cpp',
-  'src/filemanager/file_menu_controller.cpp',
-  'src/filemanager/file_selection_controller.cpp',
-  'src/filemanager/pattern_selection.cpp',
-  'src/filemanager/pattern_selection_bar.cpp',
-  'src/filemanager/status_selection_size.cpp',
-  'src/filemanager/file_transfer_controller.cpp',
-  'src/filemanager/path_resolution_cache.cpp',
-  'src/filemanager/path_autocomplete.cpp',
-  'src/filemanager/instance_coordinator.cpp',
-  'src/filemanager/file_manager_bus.cpp',
-  'src/filemanager/recent_activity_store.cpp',
-  'src/filemanager/places_sidebar.cpp',
-  'src/filemanager/mount_prompt_helper.cpp',
-  'src/filemanager/network/network_mount_matching.cpp',
-  'src/filemanager/network/gvfs_share_opener.cpp',
-  'src/filemanager/network/network_discovery_controller.cpp',
-  'src/filemanager/network/network_device_presentation.cpp',
-  'src/filemanager/network/network_radial_layout.cpp',
-  'src/filemanager/network/network_radial_canvas.cpp',
-  'src/filemanager/network/network_device_preview.cpp',
-  'src/filemanager/network/network_explorer_view.cpp',
-  'src/filemanager/protected_file_manager.cpp',
-  'src/filemanager/dialogs/progress_window.cpp',
-  'src/filemanager/dialogs/modal_dialog_host.cpp',
-  'src/filemanager/dialogs/conflict_dialog_controller.cpp',
-  'src/filemanager/dialogs/symlink_dialog_controller.cpp',
-  'src/filemanager/dialogs/checksum_dialog.cpp',
-  'src/filemanager/checksum_store.cpp',
-  'src/filemanager/dialogs/help_dialog.cpp',
-  'src/filemanager/file_transfer_payload.cpp',
-  'src/filemanager/properties_window.cpp',
-  'src/filemanager/settings/settings_page_advanced.cpp',
-  'src/filemanager/settings/optional_dependencies.cpp',
-  'src/filemanager/settings/diagnostic_report.cpp',
-  'src/filemanager/settings/settings_page_appearance.cpp',
-  'src/filemanager/settings/settings_page_files_folders.cpp',
-  'src/filemanager/settings/configure_view.cpp',
-  'src/filemanager/settings/settings_page_general.cpp',
-  'src/filemanager/settings/settings_page_file_picker.cpp',
-  'src/filemanager/settings/settings_page_integrations.cpp',
-  'src/filemanager/dialogs/integration_dialog_controller.cpp',
-  'src/filemanager/dialogs/context_menu_dialog_controller.cpp',
-  'src/filemanager/settings/settings_page_navigation.cpp',
-  'src/filemanager/settings/settings_page_search.cpp',
-  'src/filemanager/settings/settings_page_shortcuts.cpp',
-  'src/filemanager/settings/settings_window.cpp',
-  'src/filemanager/polkit_helper_launch.cpp',
-  'src/filemanager/admin_protocol.cpp',
-  'src/filemanager/admin_helper_session.cpp',
-  'src/filemanager/admin_session_client.cpp',
-  'src/filemanager/property_operation_client.cpp',
-  'src/filemanager/places_model.cpp',
-  'src/filemanager/mount_backends.cpp',
-  'src/filemanager/wastebin_fallback.cpp',
-  'src/filemanager/dialogs/trash_fallback_dialog.cpp',
-  'src/filemanager/file_operation_manager.cpp',
-  'src/filemanager/performance_policy.cpp',
-  'src/filemanager/job_view_reporter.cpp',
-  'src/filemanager/operation_history.cpp',
-  'src/filemanager/wastebin_operations.cpp',
-  'src/filemanager/gio_poll_source.cpp',
-)
+_nythera_files_sources = []
+_operation_engine_sources = []
+subdir('src/filemanager')
 
 about_package_version = get_option('about_package_version')
 about_version_h = custom_target('about-package-version',
@@ -282,14 +170,7 @@ file_operation_engine_deps = [
   gio_dep, dependency('threads'), checksum_dep.partial_dependency(compile_args: true, includes: true),
 ]
 file_operation_engine_lib = static_library('nythera_file_operation_engine',
-  sources: files(
-    'src/filemanager/file_operation_engine.cpp',
-    'src/filemanager/protected_file_operations.cpp',
-    'src/filemanager/checksum.cpp',
-    'src/filemanager/folder_size.cpp',
-    'src/filemanager/fs_compat.cpp',
-    'src/filemanager/property_operations.cpp',
-  ),
+  sources: _operation_engine_sources,
   dependencies: file_operation_engine_deps,
   include_directories: include_directories('src'),
   cpp_args: _nythera_cpp_args,
@@ -312,16 +193,7 @@ endforeach
 archive_files_deps = []
 if build_archives
   archive_backend_lib = static_library('nythera_archive_backend',
-    sources: files(
-      'src/filemanager/archive/archive_capabilities.cpp',
-      'src/filemanager/archive/archive_publication.cpp',
-      'src/filemanager/archive/archive_rar_input.cpp',
-      'src/filemanager/archive/archive_reader.cpp',
-      'src/filemanager/archive/archive_safety.cpp',
-      'src/filemanager/archive/archive_sevenzip.cpp',
-      'src/filemanager/archive/archive_writer.cpp',
-      'src/filemanager/archive/archive_xz_input.cpp',
-    ),
+    sources: _archive_backend_sources,
     dependencies: archive_codec_deps + [file_operation_engine_dep],
     include_directories: include_directories('src'),
     cpp_args: _nythera_cpp_args,
@@ -365,7 +237,7 @@ configure_file(input: 'data/polkit/dev.nythera.Files.modify-properties.policy.in
   output: 'dev.nythera.Files.modify-properties.policy', configuration: property_policy,
   install_dir: property_policy_dir, install_tag: 'properties-helper')
 executable('nythera-properties-helper',
-  sources: files('src/filemanager/property_helper_main.cpp', 'src/filemanager/property_operations.cpp'),
+  sources: _properties_helper_sources,
   dependencies: gio_dep, include_directories: include_directories('src'),
   install: true, install_dir: get_option('libexecdir'), install_tag: 'properties-helper')
 
@@ -381,11 +253,7 @@ configure_file(input: 'data/polkit/dev.nythera.Files.admin-session.policy.in',
   output: 'dev.nythera.Files.admin-session.policy', configuration: admin_policy,
   install_dir: property_policy_dir, install_tag: 'admin-helper')
 executable('nythera-admin-helper',
-  sources: files(
-    'src/filemanager/admin_helper_main.cpp',
-    'src/filemanager/admin_helper_session.cpp',
-    'src/filemanager/admin_protocol.cpp',
-  ),
+  sources: _admin_helper_sources,
   dependencies: [file_operation_engine_dep, checksum_dep], include_directories: include_directories('src'),
   cpp_args: _nythera_cpp_args,
   install: true, install_dir: get_option('libexecdir'), install_tag: 'admin-helper')
@@ -405,13 +273,7 @@ files_config_schema = custom_target('files_config_schema',
 files_assets += [files_config_schema]
 
 executable('nythera-file-manager',
-  sources: [foreign_header, foreign_code, files(
-    'src/filemanager/main.cpp',
-    'src/filemanager/picker/chooser_policy.cpp',
-    'src/filemanager/picker/file_filter.cpp',
-    'src/filemanager/picker/portal.cpp',
-    'src/filemanager/picker/service.cpp',
-  )],
+  sources: [foreign_header, foreign_code, _main_source, _picker_common_sources, _picker_service_source],
   dependencies: _nythera_files_dependencies + [file_operation_engine_dep] + archive_files_deps,
   include_directories: _nythera_inc,
   cpp_args: _nythera_cpp_args,
@@ -438,14 +300,9 @@ install_data('src/filemanager/picker/LICENSE.luciole', rename: 'LICENSE.luciole-
   install_dir: get_option('datadir') / 'licenses' / 'nythera-files', install_tag: 'files')
 
 if build_tests
-  picker_test_sources = files(
-    'src/filemanager/picker/chooser_policy.cpp',
-    'src/filemanager/picker/file_filter.cpp',
-    'src/filemanager/picker/portal.cpp',
-  )
   foreach picker_test : ['picker_policy', 'picker_portal']
     picker_test_exe = executable(picker_test + '_test',
-      sources: [picker_test_sources, files('tests/' + picker_test + '_test.cpp')],
+      sources: [_picker_common_sources, files('tests/' + picker_test + '_test.cpp')],
       dependencies: [gio_dep, nythera_lib_dep],
       include_directories: include_directories('src'),
     )
@@ -541,7 +398,11 @@ if build_tests
   test('directory_metadata', directory_metadata_test_exe, timeout: 10)
 
   folder_size_test_exe = executable('folder_size_test',
-    sources: files('tests/folder_size_test.cpp', 'src/filemanager/folder_size.cpp', 'src/filemanager/property_operations.cpp'),
+    sources: files(
+      'tests/folder_size_test.cpp',
+      'src/filemanager/directory/folder_size.cpp',
+      'src/filemanager/properties/property_operations.cpp',
+    ),
     dependencies: gio_dep, include_directories: include_directories('src'),
     override_options: ['b_ndebug=false'])
   test('folder_size', folder_size_test_exe, timeout: 15)
@@ -552,8 +413,12 @@ if build_tests
   test('property_metadata', property_metadata_test_exe, timeout: 10)
 
   property_operations_test_exe = executable('property_operations_test',
-    sources: files('tests/property_operations_test.cpp', 'src/filemanager/property_operations.cpp',
-      'src/filemanager/property_operation_client.cpp', 'src/filemanager/polkit_helper_launch.cpp'),
+    sources: files(
+      'tests/property_operations_test.cpp',
+      'src/filemanager/properties/property_operations.cpp',
+      'src/filemanager/properties/property_operation_client.cpp',
+      'src/filemanager/admin/polkit_helper_launch.cpp',
+    ),
     dependencies: [nythera_lib_dep, gio_dep, gio_unix_dep, polkit_gobject_dep],
     include_directories: [include_directories('src'), include_directories('.')],
     override_options: ['b_ndebug=false'],
@@ -851,7 +716,7 @@ if build_tests
   test('file_manager_wastebin', file_manager_wastebin_test_exe, timeout: 15)
 
   file_transfer_payload_test_exe = executable('file_transfer_payload_test',
-    sources: files('tests/file_transfer_payload_test.cpp', 'src/filemanager/file_transfer_payload.cpp'),
+    sources: files('tests/file_transfer_payload_test.cpp', 'src/filemanager/transfer/file_transfer_payload.cpp'),
     dependencies: gio_dep,
     include_directories: include_directories('src'),
     override_options: ['b_ndebug=false'],

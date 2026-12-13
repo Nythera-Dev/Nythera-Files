@@ -1,5 +1,5 @@
-#include "filemanager/mount_backends.h"
-#include "filemanager/places_model.h"
+#include "filemanager/places/mount_backends.h"
+#include "filemanager/places/places_model.h"
 #include "test_isolation.h"
 
 #include <algorithm>

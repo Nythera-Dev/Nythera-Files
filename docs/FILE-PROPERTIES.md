@@ -60,13 +60,13 @@ Automated tests use temporary fixtures and injected authorisation outcomes; they
 
 ## Implementation files
 
-- Folder calculation: `src/filemanager/folder_size.cpp` / `folder_size.h`, tested in `tests/folder_size_test.cpp`.
+- Folder calculation: `src/filemanager/directory/folder_size.cpp` / `folder_size.h`, tested in `tests/folder_size_test.cpp`.
 - Selectable metadata uses `Input` (`src/ui/controls/input.*` in NytheraLib), with read-only regression coverage in `tests/input_read_only_test.cpp` (in the Nythera Shell repository).
-- Window and entry points: `src/filemanager/properties_window.cpp`, `properties_window.h`, `file_manager.cpp`, `file_manager.h`; shared name validation and root label: `src/filemanager/file_interaction.h`, `file_breadcrumbs.h`.
-- Shared pinned-inode permission primitive: `src/filemanager/property_permissions.h`; item metadata helpers: `src/filemanager/property_metadata.h`.
-- Request validation, account resolution and bounded traversal: `src/filemanager/property_operations.cpp`, `property_operations.h`.
-- Unprivileged authorisation client and installed helper entry point: `src/filemanager/property_operation_client.cpp`, `property_helper_main.cpp`.
-- Existing job integration: `src/filemanager/file_operation_manager.cpp`, `file_operation_manager.h`.
+- Window and entry points: `src/filemanager/properties/properties_window.cpp`, `properties_window.h`, `file_manager.cpp`, `file_manager.h`; shared name validation and root label: `src/filemanager/interaction/file_interaction.h`, `file_breadcrumbs.h`.
+- Shared pinned-inode permission primitive: `src/filemanager/properties/property_permissions.h`; item metadata helpers: `src/filemanager/properties/property_metadata.h`.
+- Request validation, account resolution and bounded traversal: `src/filemanager/properties/property_operations.cpp`, `property_operations.h`.
+- Unprivileged authorisation client and installed helper entry point: `src/filemanager/properties/property_operation_client.cpp`, `property_helper_main.cpp`.
+- Existing job integration: `src/filemanager/operations/file_operation_manager.cpp`, `file_operation_manager.h`.
 - Build and policy: `meson.build`, `data/polkit/dev.nythera.Files.modify-properties.policy.in`.
 - Focused coverage: `tests/property_permissions_test.cpp`, `property_operations_test.cpp`, `property_metadata_test.cpp`, `file_operation_manager_test.cpp`, `file_interaction_test.cpp`.
 - Behaviour and installation record: this document (and `docs/NYTHERA-CUSTOMISATIONS.md` in the Nythera Shell repository for pre-split historical context).

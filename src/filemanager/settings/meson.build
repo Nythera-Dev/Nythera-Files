@@ -1,0 +1,15 @@
+_nythera_files_sources += files(
+  'configure_view.cpp',
+  'diagnostic_report.cpp',
+  'optional_dependencies.cpp',
+  'settings_page_advanced.cpp',
+  'settings_page_appearance.cpp',
+  'settings_page_file_picker.cpp',
+  'settings_page_files_folders.cpp',
+  'settings_page_general.cpp',
+  'settings_page_integrations.cpp',
+  'settings_page_navigation.cpp',
+  'settings_page_search.cpp',
+  'settings_page_shortcuts.cpp',
+  'settings_window.cpp',
+)

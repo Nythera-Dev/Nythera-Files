@@ -1,6 +1,6 @@
 #include "core/log_file.h"
-#include "filemanager/application_associations.h"
-#include "filemanager/checksum.h"
+#include "filemanager/checksum/checksum.h"
+#include "filemanager/integrations/application_associations.h"
 #include "filemanager/settings/diagnostic_report.h"
 #include "filemanager/settings/preference_rows.h"
 #include "filemanager/settings/settings_presentation.h"

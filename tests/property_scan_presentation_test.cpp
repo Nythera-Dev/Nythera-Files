@@ -1,4 +1,4 @@
-#include "filemanager/property_scan_presentation.h"
+#include "filemanager/properties/property_scan_presentation.h"
 
 #include <cassert>
 

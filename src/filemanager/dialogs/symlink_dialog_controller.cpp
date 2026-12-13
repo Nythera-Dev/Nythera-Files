@@ -1,6 +1,6 @@
 #include "filemanager/dialogs/symlink_dialog_controller.h"
 
-#include "filemanager/file_interaction.h"
+#include "filemanager/interaction/file_interaction.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/input.h"

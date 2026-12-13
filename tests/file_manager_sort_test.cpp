@@ -1,5 +1,5 @@
 #include "core/deferred_call.h"
-#include "filemanager/file_manager.h"
+#include "filemanager/app/file_manager.h"
 #include "render/scene/input_area.h"
 #include "test_isolation.h"
 #include "ui/controls/virtual_grid_view.h"

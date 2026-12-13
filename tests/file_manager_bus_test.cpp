@@ -1,5 +1,5 @@
 #include "core/files/resource_paths.h"
-#include "filemanager/file_manager.h"
+#include "filemanager/app/file_manager.h"
 #include "test_isolation.h"
 
 #include <chrono>

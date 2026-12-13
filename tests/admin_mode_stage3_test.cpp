@@ -2,16 +2,17 @@
 #include "core/files/display_text.h"
 #include "core/files/resource_paths.h"
 #include "core/input/key_modifiers.h"
-#include "filemanager/admin_helper_session.h"
-#include "filemanager/admin_protocol.h"
-#include "filemanager/admin_session_client.h"
+#include "filemanager/admin/admin_helper_session.h"
+#include "filemanager/admin/admin_protocol.h"
+#include "filemanager/admin/admin_session_client.h"
+#include "filemanager/app/file_manager.h"
 #include "filemanager/dialogs/conflict_dialog_controller.h"
-#include "filemanager/file_manager.h"
-#include "filemanager/file_transfer_payload.h"
-#include "filemanager/file_view_menu.h"
-#include "filemanager/tab_presentation.h"
+#include "filemanager/menus/file_view_menu.h"
+#include "filemanager/transfer/file_transfer_payload.h"
+#include "filemanager/workspace/tab_presentation.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
+#include "render/scene/glyph_node.h"
 #include "render/scene/input_area.h"
 #include "test_isolation.h"
 #include "ui/controls/box.h"
@@ -1150,14 +1151,18 @@ private:
     Stage3Scene scene(manager, 1120.0F, 760.0F);
     Input::setValidateKeyMatcher({});
 
-    // 1. Verify Stage 2 header, warning-coloured tab label, and [Administrator] title remain intact.
+    // 1. Verify the header, warning-coloured shield, active label and [Administrator] title.
     TEST_CHECK(manager.m_adminHeaderContainer != nullptr && manager.m_adminHeaderContainer->visible());
     TEST_CHECK(manager.m_adminHeaderLabel != nullptr && manager.m_adminHeaderLabel->text() == "Administrator Mode");
     TEST_CHECK(manager.m_adminFinishButton != nullptr && manager.m_adminFinishButton->visible());
     TEST_CHECK(manager.m_windowTitle == "writable \xE2\x80\x94 Nythera Files [Administrator]");
     TEST_CHECK(manager.m_tabBar.m_slots.size() == 1);
     TEST_CHECK(manager.m_tabBar.m_slots[0].administrator);
-    TEST_CHECK(manager.m_tabBar.m_slots[0].label->color() == colorForRole(kAdminWarningColorRole));
+    const auto& adminSlot = manager.m_tabBar.m_slots[0];
+    TEST_CHECK(adminSlot.label->color() == colorForRole(ColorRole::Primary));
+    TEST_CHECK(adminSlot.adminShield && adminSlot.adminShield->visible() && !adminSlot.adminShield->children().empty());
+    const auto* shield = dynamic_cast<const GlyphNode*>(adminSlot.adminShield->children().front().get());
+    TEST_CHECK(shield && shield->color() == colorForRole(kAdminWarningColorRole));
 
     // 2. Verify the shared mutations are enabled alongside the existing restricted actions.
     {

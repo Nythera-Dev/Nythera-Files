@@ -1,7 +1,7 @@
 #pragma once
 
-#include "filemanager/address_bar_menu_controller.h"
-#include "filemanager/file_manager_settings.h"
+#include "filemanager/config/file_manager_settings.h"
+#include "filemanager/navigation/address_bar_menu_controller.h"
 
 namespace filemanager::picker {
 

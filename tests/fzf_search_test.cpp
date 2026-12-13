@@ -1,6 +1,6 @@
-#include "filemanager/directory_session.h"
-#include "filemanager/file_search_session.h"
-#include "filemanager/fzf_search.h"
+#include "filemanager/directory/directory_session.h"
+#include "filemanager/search/file_search_session.h"
+#include "filemanager/search/fzf_search.h"
 #include "test_isolation.h"
 
 #include <algorithm>

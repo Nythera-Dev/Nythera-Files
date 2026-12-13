@@ -1,4 +1,4 @@
-#include "filemanager/file_transfer_payload.h"
+#include "filemanager/transfer/file_transfer_payload.h"
 #include "tests/test_check.h"
 
 #include <stdexcept>

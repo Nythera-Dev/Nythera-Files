@@ -1,6 +1,6 @@
 #pragma once
 
-#include "filemanager/places_model.h"
+#include "filemanager/places/places_model.h"
 #include "net/discovery/network_discovery_service.h"
 
 #include <functional>

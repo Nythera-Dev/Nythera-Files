@@ -1,6 +1,6 @@
 #include "config/config_service.h"
-#include "filemanager/file_manager_settings.h"
-#include "filemanager/window_decorations.h"
+#include "filemanager/config/file_manager_settings.h"
+#include "filemanager/window/window_decorations.h"
 #include "test_isolation.h"
 
 #include <filesystem>

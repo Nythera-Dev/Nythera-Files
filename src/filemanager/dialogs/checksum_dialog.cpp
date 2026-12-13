@@ -1,9 +1,9 @@
 #include "filemanager/dialogs/checksum_dialog.h"
 
 #include "core/input/key_modifiers.h"
-#include "filemanager/checksum_store.h"
+#include "filemanager/checksum/checksum_store.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
-#include "filemanager/menu_ids.h"
+#include "filemanager/menus/menu_ids.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"

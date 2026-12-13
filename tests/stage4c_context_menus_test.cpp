@@ -1,6 +1,6 @@
 #include "config/config_service.h"
 #include "core/files/resource_paths.h"
-#include "filemanager/file_manager.h"
+#include "filemanager/app/file_manager.h"
 #include "filemanager/settings/settings_category.h"
 #include "test_check.h"
 #include "test_isolation.h"

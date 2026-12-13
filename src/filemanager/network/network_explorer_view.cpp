@@ -1,12 +1,12 @@
 #include "filemanager/network/network_explorer_view.h"
 
 #include "cursor-shape-v1-client-protocol.h"
-#include "filemanager/file_selection_colors.h"
-#include "filemanager/file_sort.h"
-#include "filemanager/file_view_zoom.h"
+#include "filemanager/directory/file_sort.h"
+#include "filemanager/interaction/file_selection_colors.h"
 #include "filemanager/network/network_device_interaction.h"
 #include "filemanager/network/network_radial_canvas.h"
 #include "filemanager/network/network_radial_layout.h"
+#include "filemanager/views/file_view_zoom.h"
 
 #include <algorithm>
 #include <array>

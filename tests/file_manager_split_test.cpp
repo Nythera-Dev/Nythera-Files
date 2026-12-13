@@ -1,10 +1,10 @@
 #include "cursor-shape-v1-client-protocol.h"
-#include "filemanager/file_manager.h"
-#include "filemanager/files_runtime_state.h"
-#include "filemanager/menu_ids.h"
-#include "filemanager/split_layout.h"
-#include "filemanager/tab_manager.h"
-#include "filemanager/view_columns.h"
+#include "filemanager/app/file_manager.h"
+#include "filemanager/config/files_runtime_state.h"
+#include "filemanager/menus/menu_ids.h"
+#include "filemanager/views/view_columns.h"
+#include "filemanager/workspace/split_layout.h"
+#include "filemanager/workspace/tab_manager.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
 #include "render/scene/input_area.h"
@@ -24,15 +24,58 @@
 #include "ui/dialogs/file_icon.h"
 
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <gio/gio.h>
 #include <glib.h>
 #include <linux/input-event-codes.h>
+#include <optional>
 #include <print>
+#include <utility>
 
 class FileManagerTestAccess {
 public:
+  static void runPendingQueryPaneOwnershipTest() {
+    nythera::test::ScopedTestEnv env({.prefix = "nythera-files-pane-query"});
+    const auto& path = env.root();
+    std::function<void(std::optional<std::uint64_t>)> complete;
+    filemanager::TabManager tabs(path, {}, {});
+    const auto original = tabs.activeTabId();
+    const auto moving = tabs.openTab(path, {}, false, std::nullopt, false);
+    auto* pane = tabs.findTab(moving);
+    TEST_CHECK(pane);
+    pane->m_freeSpaceQueryHook = [&](const auto& requested, auto deliver) {
+      TEST_CHECK(requested == path);
+      complete = std::move(deliver);
+      return true;
+    };
+
+    // Both panes show the same path. A pending result follows its owner into the split.
+    pane->queryStatusFreeSpaceAsync(path);
+    TEST_CHECK(complete);
+    TEST_CHECK(tabs.moveTabToSplit(moving, original, filemanager::SplitDirection::Right));
+    TEST_CHECK(tabs.focusPane(original));
+    const auto before = tabs.activeTab().freeSpaceBytes();
+    complete(1234);
+    TEST_CHECK(tabs.findTab(moving)->freeSpaceBytes() == 1234);
+    TEST_CHECK(tabs.activeTab().freeSpaceBytes() == before);
+
+    // Reusing the same position and directory must not transfer an outstanding request.
+    complete = {};
+    tabs.findTab(moving)->queryStatusFreeSpaceAsync(path);
+    TEST_CHECK(complete);
+    TEST_CHECK(tabs.closePane(moving));
+    const auto replacement = tabs.splitPane(original, filemanager::SplitOrientation::Horizontal, false);
+    TEST_CHECK(replacement != filemanager::kInvalidTabId && replacement != moving);
+    TEST_CHECK(tabs.activeTabId() == replacement && tabs.activeTab().session.path() == path);
+    const auto replacementBefore = tabs.activeTab().freeSpaceBytes();
+    complete(5678);
+    TEST_CHECK(tabs.activeTab().freeSpaceBytes() == replacementBefore);
+    TEST_CHECK(tabs.findTab(original)->freeSpaceBytes() == before);
+  }
+
   static void runSplitIntegrationTests() {
     nythera::test::ScopedTestEnv env({.prefix = "nythera-files-split-fm"});
     const auto dirA = env.root() / "dir-a";
@@ -949,25 +992,30 @@ public:
       return found;
     };
 
+    // Ancestors and preview enumerate independently. Wait for every grid used by the resize checks.
     bool ready = false;
+    bool hasRoot = false;
     bool hasLevel1 = false;
     bool hasLevel3 = false;
     for (int attempt = 0; attempt < 200 && !ready; ++attempt) {
       manager.syncSplitLayout(renderer);
       const auto grids = collectVisibleGrids();
+      hasRoot = false;
       hasLevel1 = false;
       hasLevel3 = false;
       for (const auto* grid : grids) {
+        hasRoot |= containsEntry(*grid, "level1");
         hasLevel1 |= containsEntry(*grid, "ancestor_");
         hasLevel3 |= containsEntry(*grid, "preview_");
       }
-      ready = hasLevel1 && hasLevel3;
+      ready = hasRoot && hasLevel1 && hasLevel3;
       if (!ready) {
         while (g_main_context_iteration(nullptr, FALSE)) {
         }
         g_usleep(1000);
       }
     }
+    TEST_CHECK(hasRoot);
     TEST_CHECK(hasLevel1);
     TEST_CHECK(hasLevel3);
 
@@ -1461,6 +1509,7 @@ namespace {
 int main() {
   testSplitTreeAndTabManager();
   testSplitLayoutPersistence();
+  FileManagerTestAccess::runPendingQueryPaneOwnershipTest();
   FileManagerTestAccess::runSplitIntegrationTests();
   FileManagerTestAccess::runPaneAdapterRenderRegressionTest();
   FileManagerTestAccess::runFocusInvarianceAndHeaderRemovalTest();

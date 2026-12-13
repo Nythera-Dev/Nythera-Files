@@ -1,6 +1,6 @@
 #include "filemanager/archive/archive_backend.h"
-#include "filemanager/file_operation_manager.h"
-#include "filemanager/job_view_reporter.h"
+#include "filemanager/operations/file_operation_manager.h"
+#include "filemanager/operations/job_view_reporter.h"
 #include "test_isolation.h"
 
 #include <algorithm>

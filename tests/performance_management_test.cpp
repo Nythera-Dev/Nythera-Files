@@ -1,9 +1,9 @@
 #include "core/files/metadata/service.h"
 #include "core/files/work_scheduler.h"
-#include "filemanager/admin_helper_session.h"
-#include "filemanager/admin_session_client.h"
-#include "filemanager/file_operation_manager.h"
-#include "filemanager/performance_policy.h"
+#include "filemanager/admin/admin_helper_session.h"
+#include "filemanager/admin/admin_session_client.h"
+#include "filemanager/config/performance_policy.h"
+#include "filemanager/operations/file_operation_manager.h"
 #include "test_isolation.h"
 
 #include <algorithm>

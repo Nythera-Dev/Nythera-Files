@@ -1,6 +1,6 @@
 #include "core/text_clipboard.h"
-#include "filemanager/file_manager.h"
-#include "filemanager/properties_window.h"
+#include "filemanager/app/file_manager.h"
+#include "filemanager/properties/properties_window.h"
 #include "render/render_target.h"
 #include "render/scene/input_area.h"
 #include "test_isolation.h"

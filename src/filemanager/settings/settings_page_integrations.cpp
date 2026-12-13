@@ -1,6 +1,6 @@
-#include "filemanager/document_templates.h"
-#include "filemanager/external_tools.h"
-#include "filemanager/file_launch_controller.h"
+#include "filemanager/integrations/document_templates.h"
+#include "filemanager/integrations/external_tools.h"
+#include "filemanager/integrations/file_launch_controller.h"
 #include "filemanager/settings/preference_rows.h"
 
 namespace filemanager {

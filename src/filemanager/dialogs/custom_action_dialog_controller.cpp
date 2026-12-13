@@ -1,8 +1,8 @@
 #include "filemanager/dialogs/custom_action_dialog_controller.h"
 
+#include "filemanager/config/file_manager_settings.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
-#include "filemanager/file_manager_settings.h"
-#include "filemanager/standard_toggle.h"
+#include "filemanager/ui/standard_toggle.h"
 #include "ui/builders.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/input.h"

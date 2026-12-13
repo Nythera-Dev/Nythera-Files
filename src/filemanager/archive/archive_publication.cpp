@@ -1,6 +1,6 @@
 #include "archive_safety.h"
-#include "filemanager/file_interaction.h"
-#include "filemanager/fs_compat.h"
+#include "filemanager/interaction/file_interaction.h"
+#include "filemanager/operations/fs_compat.h"
 
 #include <algorithm>
 #include <cerrno>

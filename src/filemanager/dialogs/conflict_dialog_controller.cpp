@@ -1,7 +1,7 @@
 #include "filemanager/dialogs/conflict_dialog_controller.h"
 
 #include "core/files/display_text.h"
-#include "filemanager/file_interaction.h"
+#include "filemanager/interaction/file_interaction.h"
 #include "ui/controls/button.h"
 #include "ui/controls/checkbox.h"
 #include "ui/controls/flex.h"

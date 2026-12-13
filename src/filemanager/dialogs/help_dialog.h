@@ -1,8 +1,8 @@
 #pragma once
 
 #include "core/timer_manager.h"
-#include "filemanager/application_shortcuts.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
+#include "filemanager/interaction/application_shortcuts.h"
 #include "ui/controls/context_menu.h"
 
 #include <filesystem>

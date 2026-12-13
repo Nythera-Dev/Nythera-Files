@@ -1,7 +1,7 @@
 #pragma once
 
 #include "filemanager/dialogs/modal_dialog_host.h"
-#include "filemanager/search_filters.h"
+#include "filemanager/search/search_filters.h"
 
 #include <functional>
 #include <optional>

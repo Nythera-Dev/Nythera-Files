@@ -1,13 +1,13 @@
 #include "core/files/directory_scanner.h"
 #include "core/files/display_text.h"
 #include "core/input/key_modifiers.h"
-#include "filemanager/byte_size_format.h"
-#include "filemanager/file_manager.h"
-#include "filemanager/file_transfer_payload.h"
-#include "filemanager/file_view_items.h"
-#include "filemanager/file_view_menu.h"
+#include "filemanager/app/file_manager.h"
+#include "filemanager/menus/file_view_menu.h"
 #include "filemanager/picker/address_bar_preferences.h"
-#include "filemanager/tab_presentation.h"
+#include "filemanager/transfer/file_transfer_payload.h"
+#include "filemanager/ui/byte_size_format.h"
+#include "filemanager/views/file_view_items.h"
+#include "filemanager/workspace/tab_presentation.h"
 #include "render/animation/motion_service.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
@@ -903,12 +903,22 @@ public:
       TEST_CHECK(popups == 2 && keyboardPopup);
       controller.cancelListing();
       TEST_CHECK(cancellations == 2);
+      // A displayed menu cannot navigate a different pane at the same location.
+      ++context.tab;
+      activate(1);
+      TEST_CHECK(!destination);
+      --context.tab;
       context.location = sibling;
       activate(1);
       TEST_CHECK(!destination);
 
+      // Returning to the same context does not revive an action from a superseded menu.
+      context.location = current;
+      const auto staleActivation = activate;
       synchronous = false;
       controller.open(bar, 0, context.inputSerial);
+      staleActivation(1);
+      TEST_CHECK(!destination);
     }
     TEST_CHECK(cancellations == 3);
     reply({{"Sibling", sibling}}, true);

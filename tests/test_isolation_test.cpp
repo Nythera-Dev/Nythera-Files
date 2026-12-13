@@ -1,7 +1,7 @@
 #include "config/application_paths.h"
-#include "filemanager/file_manager.h"
-#include "filemanager/file_operation_manager.h"
-#include "filemanager/wastebin_fallback.h"
+#include "filemanager/app/file_manager.h"
+#include "filemanager/operations/file_operation_manager.h"
+#include "filemanager/wastebin/wastebin_fallback.h"
 #include "test_isolation.h"
 #include "util/file_utils.h"
 

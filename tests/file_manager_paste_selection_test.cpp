@@ -1,5 +1,5 @@
-#include "filemanager/file_manager.h"
-#include "filemanager/file_transfer_payload.h"
+#include "filemanager/app/file_manager.h"
+#include "filemanager/transfer/file_transfer_payload.h"
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"

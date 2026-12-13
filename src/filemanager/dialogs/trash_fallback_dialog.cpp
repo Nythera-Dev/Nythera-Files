@@ -2,8 +2,8 @@
 
 #include "core/files/display_text.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
-#include "filemanager/folder_size.h"
-#include "filemanager/wastebin_fallback.h"
+#include "filemanager/directory/folder_size.h"
+#include "filemanager/wastebin/wastebin_fallback.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/joined_action_row.h"

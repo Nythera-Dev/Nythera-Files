@@ -2,7 +2,7 @@
 
 #include "filemanager/settings/settings_pages.h"
 #include "filemanager/settings/settings_presentation.h"
-#include "filemanager/standard_toggle.h"
+#include "filemanager/ui/standard_toggle.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"

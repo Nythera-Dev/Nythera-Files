@@ -1,8 +1,8 @@
 #pragma once
 
 #include "core/timer_manager.h"
-#include "filemanager/admin_session_client.h"
-#include "filemanager/checksum.h"
+#include "filemanager/admin/admin_session_client.h"
+#include "filemanager/checksum/checksum.h"
 #include "ui/controls/context_menu_popup.h"
 
 #include <cstdint>

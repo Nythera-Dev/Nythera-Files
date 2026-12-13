@@ -1,6 +1,6 @@
 #include "config/config_service.h"
-#include "filemanager/file_manager_settings.h"
-#include "filemanager/files_runtime_state.h"
+#include "filemanager/config/file_manager_settings.h"
+#include "filemanager/config/files_runtime_state.h"
 #include "filemanager/settings/settings_category.h"
 #include "test_isolation.h"
 

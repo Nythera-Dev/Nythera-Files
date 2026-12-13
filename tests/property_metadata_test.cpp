@@ -1,5 +1,5 @@
-#include "filemanager/property_metadata.h"
-#include "filemanager/property_operations.h"
+#include "filemanager/properties/property_metadata.h"
+#include "filemanager/properties/property_operations.h"
 
 #include <cassert>
 

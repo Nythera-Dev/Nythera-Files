@@ -1,4 +1,4 @@
-#include "filemanager/permanent_delete_prompt.h"
+#include "filemanager/operations/permanent_delete_prompt.h"
 
 #include <cassert>
 #include <string>

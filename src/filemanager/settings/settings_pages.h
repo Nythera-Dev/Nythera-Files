@@ -1,6 +1,6 @@
 #pragma once
 
-#include "filemanager/file_manager_settings.h"
+#include "filemanager/config/file_manager_settings.h"
 #include "filemanager/settings/optional_dependencies.h"
 #include "ui/dialogs/file_dialog.h"
 

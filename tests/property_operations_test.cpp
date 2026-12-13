@@ -1,4 +1,4 @@
-#include "filemanager/property_operations.h"
+#include "filemanager/properties/property_operations.h"
 #include "test_isolation.h"
 
 #include <algorithm>

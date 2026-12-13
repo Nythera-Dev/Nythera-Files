@@ -1,10 +1,10 @@
-#include "filemanager/admin_helper_session.h"
-#include "filemanager/admin_session_client.h"
-#include "filemanager/file_operation_engine.h"
-#include "filemanager/file_operation_manager.h"
-#include "filemanager/fs_compat.h"
-#include "filemanager/job_view_reporter.h"
-#include "filemanager/wastebin_fallback.h"
+#include "filemanager/admin/admin_helper_session.h"
+#include "filemanager/admin/admin_session_client.h"
+#include "filemanager/operations/file_operation_engine.h"
+#include "filemanager/operations/file_operation_manager.h"
+#include "filemanager/operations/fs_compat.h"
+#include "filemanager/operations/job_view_reporter.h"
+#include "filemanager/wastebin/wastebin_fallback.h"
 #include "test_isolation.h"
 
 #include <algorithm>

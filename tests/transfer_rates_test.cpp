@@ -1,4 +1,4 @@
-#include "filemanager/transfer_rates.h"
+#include "filemanager/operations/transfer_rates.h"
 #include "tests/test_check.h"
 
 #include <chrono>

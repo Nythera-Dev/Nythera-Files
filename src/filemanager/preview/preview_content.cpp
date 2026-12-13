@@ -3,10 +3,10 @@
 
 #include "core/files/display_text.h"
 #include "core/log.h"
-#include "filemanager/byte_size_format.h"
-#include "filemanager/folder_size.h"
+#include "filemanager/directory/folder_size.h"
 #include "filemanager/preview/thumbnail_provider.h"
-#include "filemanager/search_thumbnails.h"
+#include "filemanager/search/search_thumbnails.h"
+#include "filemanager/ui/byte_size_format.h"
 
 #include <algorithm>
 #include <array>

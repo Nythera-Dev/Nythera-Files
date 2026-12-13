@@ -1,4 +1,4 @@
-#include "filemanager/gio_poll_source.h"
+#include "filemanager/app/gio_poll_source.h"
 #include "test_isolation.h"
 
 #include <algorithm>

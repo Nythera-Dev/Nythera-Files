@@ -1,8 +1,8 @@
 #pragma once
 
+#include "filemanager/config/file_manager_settings.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
-#include "filemanager/file_manager_settings.h"
-#include "filemanager/tab_manager.h"
+#include "filemanager/workspace/tab_manager.h"
 
 #include <filesystem>
 #include <functional>

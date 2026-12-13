@@ -1,6 +1,6 @@
 #pragma once
 
-#include "filemanager/integration_preferences.h"
+#include "filemanager/integrations/integration_preferences.h"
 
 #include <functional>
 #include <memory>

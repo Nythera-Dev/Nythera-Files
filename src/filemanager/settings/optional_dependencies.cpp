@@ -1,8 +1,8 @@
 #include "filemanager/settings/optional_dependencies.h"
 
-#include "filemanager/fzf_search.h"
 #include "filemanager/preview/thumbnail_provider.h"
-#include "filemanager/search_content.h"
+#include "filemanager/search/fzf_search.h"
+#include "filemanager/search/search_content.h"
 #include "net/discovery/avahi_discovery.h"
 #include "net/discovery/nmap_discovery.h"
 

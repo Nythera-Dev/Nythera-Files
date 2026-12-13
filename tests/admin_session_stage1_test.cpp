@@ -1,10 +1,10 @@
-#include "filemanager/admin_helper_session.h"
-#include "filemanager/admin_protocol.h"
-#include "filemanager/admin_session_client.h"
-#include "filemanager/browser_tab.h"
-#include "filemanager/folder_size.h"
-#include "filemanager/polkit_helper_launch.h"
-#include "filemanager/tab_manager.h"
+#include "filemanager/admin/admin_helper_session.h"
+#include "filemanager/admin/admin_protocol.h"
+#include "filemanager/admin/admin_session_client.h"
+#include "filemanager/admin/polkit_helper_launch.h"
+#include "filemanager/directory/folder_size.h"
+#include "filemanager/workspace/browser_tab.h"
+#include "filemanager/workspace/tab_manager.h"
 #include "test_isolation.h"
 
 #include <algorithm>

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "config/config_sources.h"
-#include "filemanager/file_manager_settings.h"
+#include "filemanager/config/file_manager_settings.h"
 
 #include <array>
 #include <cstdint>

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "filemanager/context_menu_layout.h"
 #include "filemanager/dialogs/integration_dialog_controller.h"
+#include "filemanager/menus/context_menu_layout.h"
 
 namespace filemanager {
   class ContextMenuDialogController {
