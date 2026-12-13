@@ -18,7 +18,7 @@ void FileManager::handleTransferReportAction(
       if (auto* tab = m_tabs.findTab(origin.tabId);
           tab && tab->hasActiveAdminSession() && tab->adminSession.sessionGeneration() == origin.sessionGeneration) {
         activateTab(tab->id);
-        navigate(operation.destination);
+        m_navigation.navigate(operation.destination);
         return;
       }
     }

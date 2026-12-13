@@ -960,20 +960,20 @@ private:
     pumpUntil([&] { return !manager.activeSession().loading(); });
     Flex root;
     auto location = std::make_unique<Input>();
-    manager.m_locationInput = location.get();
+    manager.m_navigation.m_locationInput = location.get();
     root.addChild(std::move(location));
     manager.m_dispatcher.setSceneRoot(&root);
     const auto detach = nythera::test::makeScopeExit([&] {
       manager.m_dispatcher.setSceneRoot(nullptr);
-      manager.m_locationInput = nullptr;
+      manager.m_navigation.m_locationInput = nullptr;
     });
     std::string copied;
-    manager.m_locationInput->setOnCopyText([&](std::string text) { copied = std::move(text); });
+    manager.m_navigation.m_locationInput->setOnCopyText([&](std::string text) { copied = std::move(text); });
     const auto copyKey = [&] {
       manager.handleWindowKeyEvent({.sym = XKB_KEY_c, .modifiers = KeyMod::Ctrl, .pressed = true});
     };
     std::function<void(std::optional<std::string>)> clipboardReply;
-    manager.m_readLocationClipboardForTesting = [&](auto reply) { clipboardReply = std::move(reply); };
+    manager.m_navigation.m_readLocationClipboardForTesting = [&](auto reply) { clipboardReply = std::move(reply); };
 
     const auto pasteKey = [&](std::uint32_t sym = XKB_KEY_v, std::uint32_t modifiers = KeyMod::Ctrl) {
       manager.handleWindowKeyEvent({.sym = sym, .modifiers = modifiers, .pressed = true});
@@ -986,35 +986,35 @@ private:
     TEST_CHECK(copied == tmp.path.string());
     pasteKey();
     deliver("/tmp/ordinary folder");
-    TEST_CHECK(manager.m_locationInput->value() == "/tmp/ordinary folder");
+    TEST_CHECK(manager.m_navigation.m_locationInput->value() == "/tmp/ordinary folder");
     TEST_CHECK(manager.m_operations.operations().empty());
 
-    manager.m_locationInput->selectRange(5, 13);
+    manager.m_navigation.m_locationInput->selectRange(5, 13);
     manager.activateContextMenuEntry({.id = 92});
     TEST_CHECK(clipboardReply);
     deliver("another");
-    TEST_CHECK(manager.m_locationInput->value() == "/tmp/another folder");
+    TEST_CHECK(manager.m_navigation.m_locationInput->value() == "/tmp/another folder");
 
     pasteKey();
-    manager.setLocationEditMode(false);
-    manager.setLocationEditMode(true);
+    manager.m_navigation.setLocationEditMode(false);
+    manager.m_navigation.setLocationEditMode(true);
     deliver("/tmp/stale");
-    TEST_CHECK(manager.m_locationInput->value() == tmp.path.string());
+    TEST_CHECK(manager.m_navigation.m_locationInput->value() == tmp.path.string());
 
-    manager.setLocationEditMode(false);
+    manager.m_navigation.setLocationEditMode(false);
     manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher());
     TEST_CHECK(manager.enterAdministratorMode(manager.activeTab().id));
     pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
-    manager.setLocationEditMode(true);
+    manager.m_navigation.setLocationEditMode(true);
     copied.clear();
     copyKey();
     TEST_CHECK(copied == tmp.path.string());
-    manager.m_locationInput->selectAll();
+    manager.m_navigation.m_locationInput->selectAll();
     manager.activateContextMenuEntry({.id = 90});
-    TEST_CHECK(manager.m_locationInput->value().empty() && copied == tmp.path.string());
+    TEST_CHECK(manager.m_navigation.m_locationInput->value().empty() && copied == tmp.path.string());
     pasteKey(XKB_KEY_Insert, KeyMod::Shift);
     deliver("/tmp/administrator folder");
-    TEST_CHECK(manager.m_locationInput->value() == "/tmp/administrator folder");
+    TEST_CHECK(manager.m_navigation.m_locationInput->value() == "/tmp/administrator folder");
     TEST_CHECK(manager.m_operations.operations().empty());
   }
 
@@ -1340,7 +1340,7 @@ private:
     TEST_CHECK(manager.m_operations.operations().size() == opsBeforeBlocked);
 
     // 7. Navigate to a read-only directory -> Create New and Rename are disabled & blocked.
-    manager.navigate(readOnlyDir);
+    manager.m_navigation.navigate(readOnlyDir);
     pumpUntil([&] { return manager.activeSession().path() == readOnlyDir && !manager.activeSession().loading(); });
     TEST_CHECK(!manager.activeTab().capabilities().canCreateBasic);
     TEST_CHECK(!manager.activeTab().capabilities().canRename);
@@ -1357,7 +1357,7 @@ private:
 
     // 8. Navigate back to writableDir, start inline rename, click Finish -> cancels inline rename and
     //    recovers unprivileged browsing cleanly.
-    manager.navigate(writableDir);
+    manager.m_navigation.navigate(writableDir);
     pumpUntil([&] { return manager.activeSession().path() == writableDir && !manager.activeSession().loading(); });
     scene.relayout(manager, 1120.0F, 760.0F);
     manager.activeTab().m_selectedPath = writableDir / "beta.txt";

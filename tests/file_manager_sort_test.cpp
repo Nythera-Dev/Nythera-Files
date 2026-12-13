@@ -192,29 +192,29 @@ public:
     const auto savedGlobalWidths = manager.m_settings.loadDirectoryView().widths.widths;
     manager.m_workspace.activeListHeader().m_preferredColumns[filemanager::ViewColumn::Size] = 217.0F;
     manager.m_workspace.activeListHeader().saveWidths();
-    TEST_CHECK(manager.directoryViewForPath(root).widths[filemanager::ViewColumn::Size] == 217.0F);
+    TEST_CHECK(manager.m_viewPreferences.directoryViewForPath(root).widths[filemanager::ViewColumn::Size] == 217.0F);
     TEST_CHECK(manager.m_settings.folderViewOverrides() == configuredFolders);
     TEST_CHECK(manager.m_tabs.findTab(sibling)->viewState.widths[filemanager::ViewColumn::Size] == 217.0F);
     TEST_CHECK(manager.m_settings.loadDirectoryView().widths.widths == savedGlobalWidths);
     VirtualGridView scaleGrid;
     manager.m_workspace.activeListHeader().attachGrid(&scaleGrid);
-    manager.setGridMode(false);
-    manager.adjustViewScale(1.2F);
-    manager.setGridMode(true);
+    manager.m_viewPreferences.setGridMode(false);
+    manager.m_viewPreferences.adjustViewScale(1.2F);
+    manager.m_viewPreferences.setGridMode(true);
     TEST_CHECK(manager.m_workspace.activeListHeader().viewScale() == 1.0F);
-    manager.adjustViewScale(1.4F);
-    manager.setGridMode(false);
+    manager.m_viewPreferences.adjustViewScale(1.4F);
+    manager.m_viewPreferences.setGridMode(false);
     TEST_CHECK(manager.m_workspace.activeListHeader().viewScale() == 1.2F);
     TEST_CHECK(manager.m_tabs.findTab(sibling)->viewState.viewScale == 1.2F);
     TEST_CHECK(manager.m_tabs.findTab(sibling)->viewState.gridScale == 1.4F);
-    manager.navigate(folder);
+    manager.m_navigation.navigate(folder);
     waitFor([&] { return !manager.activeSession().m_loading; });
     TEST_CHECK(manager.m_workspace.activeListHeader().viewScale() == 1.0F);
     TEST_CHECK(!manager.m_workspace.activeListHeader().gridMode());
-    manager.navigateBack();
+    manager.m_navigation.navigateBack();
     waitFor([&] { return !manager.activeSession().m_loading; });
     TEST_CHECK(manager.activeTab().id == originalTab && manager.m_workspace.activeListHeader().viewScale() == 1.2F);
-    manager.setGridMode(true);
+    manager.m_viewPreferences.setGridMode(true);
     TEST_CHECK(manager.m_workspace.activeListHeader().viewScale() == 1.4F);
     clickSort(manager, filemanager::menu_id::kResetFolderView);
     TEST_CHECK(!manager.m_workspace.activeListHeader().gridMode());
@@ -235,7 +235,7 @@ public:
         FileEntry{.name = second.filename(), .absPath = second, .type = "text/plain"},
     };
     const auto field = filemanager::viewSortField(filemanager::ViewColumn::Words);
-    manager.setSortField(field);
+    manager.m_viewPreferences.setSortField(field);
     if (manager.m_workspace.activeListHeader().sortOrder() == FileDialogSortOrder::Descending)
       manager.m_workspace.activeListHeader().toggleSortOrder();
     TEST_CHECK(session.entries().front().absPath == first);

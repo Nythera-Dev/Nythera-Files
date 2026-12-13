@@ -82,11 +82,11 @@ public:
       const auto inserted = manager.openNewTab();
       TEST_CHECK(manager.m_tabs.tabs()[1]->id == inserted);
       TEST_CHECK(manager.m_tabs.activeTabId() == first);
-      manager.navigate(c);
-      manager.navigate(b);
-      manager.jumpBackHistory(2);
+      manager.m_navigation.navigate(c);
+      manager.m_navigation.navigate(b);
+      manager.m_navigation.jumpBackHistory(2);
       TEST_CHECK(manager.activeSession().path() == a);
-      manager.jumpForwardHistory(1);
+      manager.m_navigation.jumpForwardHistory(1);
       TEST_CHECK(manager.activeSession().path() == c);
       TEST_CHECK(manager.m_tabs.findTab(last)->session.backHistory().empty());
 
@@ -140,13 +140,13 @@ public:
     TEST_CHECK(manager.m_recentActivity.locations().size() == 1);
     TEST_CHECK(manager.m_recentActivity.locations().front().visitCount == 1);
     manager.activeTab().administratorBrowsing = true;
-    manager.navigate(admin);
+    manager.m_navigation.navigate(admin);
     record();
     TEST_CHECK(manager.m_recentActivity.locations().size() == 1);
     TEST_CHECK(manager.m_runtimeState.loadLastVisitedLocation() == initial);
     manager.activeTab().administratorBrowsing = false;
     TEST_CHECK(manager.m_settings.setRecentActivityEnabled(false));
-    manager.navigate(fixture.home());
+    manager.m_navigation.navigate(fixture.home());
     record();
     TEST_CHECK(manager.m_recentActivity.locations().size() == 1);
     TEST_CHECK(manager.m_runtimeState.loadLastVisitedLocation() == fixture.home());

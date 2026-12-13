@@ -612,7 +612,7 @@ public:
 
       auto& tab = manager.activeTab();
       auto& session = tab.session;
-      manager.navigate(browseDir, false);
+      manager.m_navigation.navigate(browseDir, false);
       waitForPredicate([&] { return !session.m_loading && manager.currentDirectoryWritable(); });
       session.closeMonitor();
 

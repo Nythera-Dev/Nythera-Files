@@ -2,7 +2,6 @@
 #include "core/log.h"
 #include "filemanager/app/file_manager.h"
 #include "filemanager/app/startup_path.h"
-#include "filemanager/navigation/path_autocomplete.h"
 #include "ui/controls/color_picker.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/input.h"
@@ -12,20 +11,6 @@
 namespace {
   using filemanager::isExistingDirectory;
 
-  void jumpHistory(
-      filemanager::BrowserLocation current, std::vector<filemanager::BrowserLocation>& source,
-      std::vector<filemanager::BrowserLocation>& destination, std::size_t steps,
-      const std::function<void(filemanager::BrowserLocation)>& navigate
-  ) {
-    if (steps == 0 || steps > source.size())
-      return;
-    for (; steps > 0; --steps) {
-      destination.push_back(std::move(current));
-      current = std::move(source.back());
-      source.pop_back();
-    }
-    navigate(std::move(current));
-  }
 } // namespace
 
 std::filesystem::path FileManager::resolveStartupLocationPath() const {
@@ -61,7 +46,9 @@ void FileManager::restoreWindowTabs() {
         continue;
       const auto id = insertion++ == 0
           ? m_tabs.activeTabId()
-          : m_tabs.openTab(saved.paths[i], directoryViewForPath(saved.paths[i]), false, std::nullopt, false);
+          : m_tabs.openTab(
+                saved.paths[i], m_viewPreferences.directoryViewForPath(saved.paths[i]), false, std::nullopt, false
+            );
       if (insertion > 1)
         m_tabs.findTab(id)->needsRefresh = true;
       filemanager::TabId activePaneInTab = id;
@@ -203,39 +190,7 @@ void FileManager::startFileManagerBus() {
 }
 
 bool FileManager::openExternalPaths(bool reveal, const std::vector<std::filesystem::path>& paths) {
-  using std::filesystem::path;
-  std::vector<std::pair<path, std::vector<path>>> locations;
-  for (const auto& item : paths) {
-    const auto parent = reveal && item.has_relative_path() ? item.parent_path() : item;
-    auto location = std::ranges::find_if(locations, [&](const auto& group) { return group.first == parent; });
-    if (location == locations.end()) {
-      if (!isExistingDirectory(parent))
-        continue;
-      location = locations.emplace(locations.end(), parent, std::vector<path>{});
-    }
-    if (reveal && item != parent)
-      location->second.push_back(item);
-  }
-  if (locations.empty())
-    return false;
-
-  auto first = filemanager::kInvalidTabId;
-  auto index = newTabInsertIndex();
-  for (auto& [directory, items] : locations) {
-    const auto id = std::exchange(m_startupOptions.fileManagerActivation, false)
-        ? m_tabs.activeTabId()
-        : m_tabs.openTab(directory, directoryViewForPath(directory), false, index, false);
-    if (first == filemanager::kInvalidTabId)
-      first = id;
-    if (index)
-      ++*index;
-
-    auto& tab = *m_tabs.findTab(id);
-    tab.session.navigateLocation(directory, false, {}, {}, items);
-    tab.itemsToSelectAfterLoad = std::move(items);
-  }
-  (void)m_tabs.activateTab(first);
-  return true;
+  return m_navigation.openExternalPaths(reveal, paths, m_startupOptions.fileManagerActivation, newTabInsertIndex());
 }
 
 void FileManager::recordLocationVisit(filemanager::BrowserTab& tab) {
@@ -430,72 +385,4 @@ void FileManager::showPreferenceColorPicker(std::string title, Color initial, st
           .preferredWidth = 440,
       }
   );
-}
-
-void FileManager::jumpBackHistory(std::size_t steps) {
-  auto& session = activeSession();
-  jumpHistory(session.location(), session.backHistory(), session.forwardHistory(), steps, [this](auto location) {
-    navigateLocation(std::move(location), false);
-  });
-}
-
-void FileManager::jumpForwardHistory(std::size_t steps) {
-  auto& session = activeSession();
-  jumpHistory(session.location(), session.forwardHistory(), session.backHistory(), steps, [this](auto location) {
-    navigateLocation(std::move(location), false);
-  });
-}
-
-void FileManager::openHistoryMenu(bool forward, float x, float y) {
-  const auto& history = forward ? activeSession().forwardHistory() : activeSession().backHistory();
-  std::vector<ContextMenuControlEntry> entries;
-  for (std::size_t i = 1; i <= history.size(); ++i) {
-    const auto& location = history[history.size() - i];
-    const auto label = location.archiveDirectory ? location.path.string() + " / " + *location.archiveDirectory
-                                                 : location.path.string();
-    entries.push_back({.id = static_cast<int>(i), .label = label});
-  }
-  if (!entries.empty()) {
-    m_menus.showPlacesMenu(std::move(entries), x, y, false, [this, forward](int id) {
-      if (forward)
-        jumpForwardHistory(static_cast<std::size_t>(id));
-      else
-        jumpBackHistory(static_cast<std::size_t>(id));
-    });
-  }
-}
-
-void FileManager::closeLocationAutocomplete() {
-  if (std::exchange(m_showingLocationSuggestions, false) && m_menus.hasOpenPopup())
-    m_menus.closeAll();
-}
-
-bool FileManager::acceptLocationAutocompleteTab() {
-  if (!m_locationInput || !m_surface || activeTab().administratorBrowsing || activeTab().hasActiveAdminSession())
-    return false;
-  const auto input = m_locationInput->value();
-  auto result = filemanager::completeDirectoryPath(input, g_get_home_dir());
-  if (result.suggestions.empty())
-    return false;
-  if (result.suggestions.size() == 1 || result.commonPrefix.size() > input.size())
-    m_locationInput->setValue(result.commonPrefix);
-  if (result.suggestions.size() == 1)
-    return true;
-
-  float x = 0.0F, y = 0.0F;
-  Node::absolutePosition(m_locationInput, x, y);
-  std::vector<ContextMenuControlEntry> entries;
-  entries.reserve(result.suggestions.size());
-  for (std::size_t i = 0; i < result.suggestions.size(); ++i)
-    entries.push_back({.id = static_cast<int>(i), .label = result.suggestions[i]});
-  m_showingLocationSuggestions = true;
-  m_menus.showPlacesMenu(
-      std::move(entries), x, y + m_locationInput->height(), true,
-      [this, suggestions = std::move(result.suggestions)](int id) {
-        m_showingLocationSuggestions = false;
-        setLocationEditMode(true);
-        m_locationInput->setValue(suggestions.at(static_cast<std::size_t>(id)));
-      }
-  );
-  return true;
 }

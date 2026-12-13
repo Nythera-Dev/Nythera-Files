@@ -114,7 +114,7 @@ public:
       return std::string(std::istreambuf_iterator<char>(file), {});
     };
 
-    manager.navigate(root);
+    manager.m_navigation.navigate(root);
     const auto loadDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
     while (manager.activeSession().loading() && std::chrono::steady_clock::now() < loadDeadline) {
       g_main_context_iteration(nullptr, false);

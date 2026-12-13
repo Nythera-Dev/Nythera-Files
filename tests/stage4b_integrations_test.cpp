@@ -22,7 +22,7 @@ public:
   static const auto& status(const FileManager& manager) { return manager.m_statusMessage; }
   static bool creationPending(FileManager& manager) { return !manager.m_createRequests.empty(); }
   static auto& menus(FileManager& manager) { return manager.m_menus; }
-  static void browse(FileManager& manager, const std::filesystem::path& path) { manager.navigate(path); }
+  static void browse(FileManager& manager, const std::filesystem::path& path) { manager.m_navigation.navigate(path); }
   static auto contextActions(FileManager& manager) {
     std::vector<ContextMenuControlEntry> rows;
     manager.m_menus.appendCustomActions(rows, filemanager::custom_actions::Placement::Context);

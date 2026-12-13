@@ -462,7 +462,7 @@ public:
       FileManager manager(trickyDir.string());
       manager.m_statusLabel = &statusPrimary;
       manager.m_statusDetailLabel = &statusDetail;
-      manager.m_addressBar = &breadcrumbBar;
+      manager.m_navigation.m_addressBar = &breadcrumbBar;
       auto& tab = manager.activeTab();
       auto& session = tab.session;
       session.m_path = trickyDir;
@@ -482,7 +482,7 @@ public:
           .size = 5,
       };
       manager.updateStatusBar();
-      manager.rebuildBreadcrumbs();
+      manager.m_navigation.rebuildBreadcrumbs();
 
       // Status bar and symlink target are sanitized for display.
       TEST_CHECK(!statusPrimary.text().contains('\n'));
@@ -505,7 +505,7 @@ public:
 
       manager.m_statusLabel = nullptr;
       manager.m_statusDetailLabel = nullptr;
-      manager.m_addressBar = nullptr;
+      manager.m_navigation.m_addressBar = nullptr;
     }
   }
 };

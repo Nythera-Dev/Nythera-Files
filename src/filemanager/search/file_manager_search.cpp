@@ -51,11 +51,11 @@ void FileManager::focusSearch() {
   }
   if (m_renamePath)
     cancelRename();
-  if (m_editingLocation)
-    setLocationEditMode(false);
+  if (m_navigation.editingLocation())
+    m_navigation.setLocationEditMode(false);
   if (!activeSession().searchOpen()) {
     m_searchBarController.refreshContentBackends();
-    loadSearchView();
+    m_viewPreferences.loadSearchView();
     configureSearchBackend(activeSession());
     const auto& settings = m_settings.searchSettings();
     const auto [selection, profile] = defaultSearchSelection();

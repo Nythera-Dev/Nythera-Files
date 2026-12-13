@@ -925,6 +925,45 @@ public:
     TEST_CHECK(popups == 2 && !destination);
   }
 
+  static void testNetworkDestinationOwnership(const std::filesystem::path& root) {
+    const auto origin = root / "mount-origin";
+    const auto target = root / "mount-target";
+    const auto other = root / "mount-other";
+    for (const auto& dir : {origin, target, other})
+      TEST_CHECK(std::filesystem::create_directory(dir));
+    FileManager manager(origin.string());
+    pumpUntil([&] { return !manager.activeSession().loading(); });
+    auto& navigation = manager.m_navigation;
+    using Reply = filemanager::NavigationController::DestinationReply;
+    std::vector<Reply> replies;
+    navigation.m_callbacks.openDestination = [&](const auto&, Reply reply) { replies.push_back(std::move(reply)); };
+    const net::discovery::FilesystemDestination share{.uri = "smb://example.invalid/share"};
+
+    navigation.openNetworkDestination(share);
+    const auto sourceId = manager.m_tabs.activeTabId();
+    const auto otherId = manager.m_tabs.openTab(other, {}, true);
+    TEST_CHECK(otherId != sourceId && replies.size() == 1);
+    replies[0](target, {});
+    TEST_CHECK(manager.activeSession().path() == other);
+    TEST_CHECK(manager.m_tabs.activateTab(sourceId));
+    TEST_CHECK(manager.activeSession().path() == origin);
+
+    navigation.openNetworkDestination(share);
+    navigation.navigate(other);
+    TEST_CHECK(replies.size() == 2);
+    replies[1](target, {});
+    TEST_CHECK(manager.activeSession().path() == other);
+
+    navigation.openNetworkDestination(share);
+    navigation.openNetworkDestination(share);
+    TEST_CHECK(replies.size() == 4);
+    replies[2](origin, {});
+    TEST_CHECK(manager.activeSession().path() == other);
+    replies[3](target, {});
+    TEST_CHECK(manager.activeSession().path() == target);
+    pumpUntil([&] { return !manager.activeSession().loading(); });
+  }
+
   static void testNetworkStatus(const std::filesystem::path& root) {
     const auto dir = root / "network-status";
     TEST_CHECK(std::filesystem::create_directory(dir));
@@ -979,7 +1018,7 @@ public:
       manager.m_patternBar.detach();
     });
     manager.m_dispatcher.setSceneRoot(&status);
-    manager.navigate(dir);
+    manager.m_navigation.navigate(dir);
     pumpUntil([&] { return !manager.activeSession().loading(); });
     const auto check = [&](std::initializer_list<std::filesystem::path> paths) {
       Pattern::Paths expected(paths.begin(), paths.end());
@@ -1109,7 +1148,7 @@ public:
       check({alpha, folder});
     }
 
-    manager.setGridMode(true);
+    manager.m_viewPreferences.setGridMode(true);
     grid.layout();
     set("*.txt");
     check({alpha, beta});
@@ -1120,7 +1159,7 @@ public:
     TEST_CHECK(pattern.isOpen());
     check({alpha, beta});
 
-    manager.navigate(folder);
+    manager.m_navigation.navigate(folder);
     pumpUntil([&] { return !manager.activeSession().loading(); });
     TEST_CHECK(!pattern.isOpen());
     manager.activateContextMenuEntry(*action);
@@ -1128,7 +1167,7 @@ public:
     set("child");
     check({folder / "child"});
 
-    manager.navigate(dir);
+    manager.m_navigation.navigate(dir);
     pumpUntil([&] { return !manager.activeSession().loading(); });
     TEST_CHECK(!pattern.isOpen());
     TEST_CHECK(tab.selectionCount() < 2);
@@ -1233,7 +1272,7 @@ public:
       manager.editPatternSelection({std::move(text), syntax, mode});
     };
 
-    manager.navigate(dir);
+    manager.m_navigation.navigate(dir);
     waitForListing();
     TEST_CHECK(manager.m_settings.setClickActivation(ClickActivation::Double));
     open();
@@ -1245,7 +1284,7 @@ public:
     click(sub, 1100);
     TEST_CHECK(tab.session.path() == sub);
     waitForListing();
-    manager.navigateBack();
+    manager.m_navigation.navigateBack();
     waitForListing();
     TEST_CHECK(tab.session.path() == dir && !tab.patternSelection.isOpen());
     check({});
@@ -1262,7 +1301,7 @@ public:
 
     std::uint32_t clickTime = 2000;
     for (const auto syntax : {Syntax::Wildcard, Syntax::Regex}) {
-      manager.setGridMode(syntax == Syntax::Wildcard);
+      manager.m_viewPreferences.setGridMode(syntax == Syntax::Wildcard);
       harness.layout();
       const char* betaPattern = syntax == Syntax::Wildcard ? "beta.txt" : "beta";
       const char* textPattern = syntax == Syntax::Wildcard ? "*.txt" : R"(\.txt$)";
@@ -1345,19 +1384,19 @@ public:
     auto& tabManager = manager.m_tabs;
     const filemanager::TabId tabAId = tabManager.activeTabId();
 
-    manager.navigate(dirASub, true);
+    manager.m_navigation.navigate(dirASub, true);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
     harness.layout();
 
     // Customize Tab A: view mode, sorting, foldersFirst, hiddenLast, zoom, showHidden, selection, scroll offset.
-    manager.setGridMode(true);
-    manager.setSortField(FileDialogSortField::Size);
-    manager.toggleSortOrder(); // Descending
+    manager.m_viewPreferences.setGridMode(true);
+    manager.m_viewPreferences.setSortField(FileDialogSortField::Size);
+    manager.m_viewPreferences.toggleSortOrder(); // Descending
     manager.activeSession().setFoldersFirst(false);
     manager.activeSession().setHiddenLast(false);
     manager.activeSession().setShowHidden(true);
-    manager.adjustViewScale(1.25F);
-    manager.persistFileViewState();
+    manager.m_viewPreferences.adjustViewScale(1.25F);
+    manager.m_viewPreferences.persistFileViewState();
 
     TEST_CHECK(manager.activeSession().entries().size() >= 20);
     const auto chosenA = manager.activeSession().entries()[10].absPath;
@@ -1437,9 +1476,9 @@ public:
     pumpUntil([&] { return !manager.activeSession().m_loading; });
 
     // A new Home tab uses Home preferences, with its own view state and empty history.
-    manager.setGridMode(true);
-    manager.setSortField(FileDialogSortField::Modified);
-    manager.persistFileViewState();
+    manager.m_viewPreferences.setGridMode(true);
+    manager.m_viewPreferences.setSortField(FileDialogSortField::Modified);
+    manager.m_viewPreferences.persistFileViewState();
     const filemanager::TabId tab1 = manager.activeTab().id;
     const filemanager::TabId newTabId = manager.openNewTab();
     TEST_CHECK(newTabId != tab1 && newTabId != filemanager::kInvalidTabId);
@@ -1453,15 +1492,15 @@ public:
 
     // Duplicate Tab: inherits directory, view settings, and back/forward history, inserted right after source.
     TEST_CHECK(manager.activateTab(tab1));
-    manager.navigate(midDir, true);
+    manager.m_navigation.navigate(midDir, true);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
-    manager.navigate(fwdDir, true);
+    manager.m_navigation.navigate(fwdDir, true);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
     // Simulate Back once so both back and forward history are populated.
     const auto backTarget = manager.activeSession().backHistory().back();
     manager.activeSession().backHistory().pop_back();
     manager.activeSession().forwardHistory().emplace_back(manager.activeSession().path());
-    manager.navigateLocation(backTarget, false);
+    manager.m_navigation.navigateLocation(backTarget, false);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
     TEST_CHECK(manager.activeSession().path() == midDir);
     TEST_CHECK(manager.activeSession().backHistory().size() == 1);
@@ -1469,8 +1508,8 @@ public:
 
     TEST_CHECK(!manager.activeTab().viewState.gridMode);
     TEST_CHECK(manager.activeTab().viewState.sortField == FileDialogSortField::Name);
-    manager.setGridMode(true);
-    manager.setSortField(FileDialogSortField::Modified);
+    manager.m_viewPreferences.setGridMode(true);
+    manager.m_viewPreferences.setSortField(FileDialogSortField::Modified);
 
     const filemanager::TabId dupId = manager.duplicateTab(tab1);
     TEST_CHECK(dupId != filemanager::kInvalidTabId && dupId != tab1);
@@ -1510,10 +1549,10 @@ public:
       const auto id = manager.m_tabs.openTab(dir, vs, true);
       TEST_CHECK(id != filemanager::kInvalidTabId);
       pumpUntil([&] { return !manager.activeSession().m_loading; });
-      manager.navigate(sub, true);
+      manager.m_navigation.navigate(sub, true);
       pumpUntil([&] { return !manager.activeSession().m_loading; });
       manager.activeTab().viewState = vs;
-      manager.applyActiveView();
+      manager.m_viewPreferences.applyActiveView();
       closedDirs.push_back(sub);
     }
     while (manager.m_tabs.count() > 1) {
@@ -1559,19 +1598,19 @@ public:
     pumpUntil([&] { return !manager.activeSession().m_loading; });
     TEST_CHECK(manager.m_windowTitle == "Home \xE2\x80\x94 Nythera Files");
 
-    manager.navigate(downloads, true);
+    manager.m_navigation.navigate(downloads, true);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
     TEST_CHECK(manager.m_windowTitle == "Downloads \xE2\x80\x94 Nythera Files");
 
-    manager.navigateTrash();
+    manager.m_navigation.navigateTrash();
     pumpUntil([&] { return !manager.activeSession().m_loading; });
     TEST_CHECK(manager.m_windowTitle == "Wastebin \xE2\x80\x94 Nythera Files");
 
-    manager.navigate(std::filesystem::path("/"), true);
+    manager.m_navigation.navigate(std::filesystem::path("/"), true);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
     TEST_CHECK(manager.m_windowTitle == "/ \xE2\x80\x94 Nythera Files");
 
-    manager.navigate(dirty, true);
+    manager.m_navigation.navigate(dirty, true);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
     TEST_CHECK(!manager.m_windowTitle.contains('\x07'));
     TEST_CHECK(!manager.m_windowTitle.contains('\n'));
@@ -1723,9 +1762,9 @@ public:
     pumpUntil([&] { return !manager.m_tabs.findTab(tabBId)->session.m_loading; });
 
     Input locInput;
-    manager.m_locationInput = &locInput;
-    manager.setLocationEditMode(true);
-    TEST_CHECK(manager.m_editingLocation);
+    manager.m_navigation.m_locationInput = &locInput;
+    manager.m_navigation.setLocationEditMode(true);
+    TEST_CHECK(manager.m_navigation.m_editingLocation);
 
     manager.m_renamePath = dirA / "rename_me.txt";
     manager.m_pendingInlineRenamePath = dirA / "rename_me.txt";
@@ -1740,7 +1779,7 @@ public:
     harness.grid.scrollView().scrollBy(40.0F);
 
     TEST_CHECK(manager.activateTab(tabBId));
-    TEST_CHECK(!manager.m_editingLocation);
+    TEST_CHECK(!manager.m_navigation.m_editingLocation);
     TEST_CHECK(!manager.m_renamePath.has_value());
     TEST_CHECK(!manager.m_pendingInlineRenamePath.has_value());
     TEST_CHECK(!manager.m_inlineRenameTarget.has_value());
@@ -1766,7 +1805,7 @@ public:
     TEST_CHECK(manager.m_transfers.m_dragSources == std::vector<std::string>{(dirA / "rename_me.txt").native()});
     manager.cancelFileGesture();
 
-    manager.m_locationInput = nullptr;
+    manager.m_navigation.m_locationInput = nullptr;
     manager.m_tabs.shutdownAll();
   }
 
@@ -1851,13 +1890,13 @@ public:
     Flex previewHost;
     filemanager::AddressBar breadcrumbs;
     FileManager manager(here.native());
-    manager.navigate(here, false);
+    manager.m_navigation.navigate(here, false);
     pumpUntil([&] { return !manager.activeSession().loading(); });
     TEST_CHECK(manager.m_settings.setPreviewMode(filemanager::PreviewMode::Full));
     manager.attachPreviewPane(previewHost, 4.0F, colorSpecFromRole(ColorRole::Surface));
     manager.layoutPreviewPane(1000.0F, 4.0F);
     TEST_CHECK(manager.m_previewPane->visible());
-    manager.m_addressBar = &breadcrumbs;
+    manager.m_navigation.m_addressBar = &breadcrumbs;
     manager.activatePath(archiveFile);
     pumpUntil([&] { return !manager.activeSession().loading(); });
     const auto& session = manager.activeSession();
@@ -1952,7 +1991,7 @@ public:
     std::filesystem::create_directory(otherWindowFolder);
     {
       FileManager target(otherWindowFolder.native());
-      target.navigate(otherWindowFolder, false);
+      target.m_navigation.navigate(otherWindowFolder, false);
       pumpUntil([&] { return !target.activeSession().loading(); });
       target.m_transfers.m_protocolDropDestination = otherWindowFolder;
       target.m_transfers.m_dragTargetValid = true;
@@ -2004,9 +2043,9 @@ public:
     TEST_CHECK(std::filesystem::exists(drop / "sample.txt") && !std::filesystem::exists(drop / "project"));
     TEST_CHECK(session.archiveCatalogue()->entries.contains("project/sample.txt"));
     TEST_CHECK(manager.activateTab(archiveTab));
-    manager.navigateUp();
+    manager.m_navigation.navigateUp();
     TEST_CHECK(session.archiveDirectory() == std::optional<std::string>{""});
-    manager.navigateUp();
+    manager.m_navigation.navigateUp();
     pumpUntil([&] { return !session.loading(); });
     TEST_CHECK(!session.browsingArchive() && session.path() == here);
     manager.layoutPreviewPane(1000.0F, 4.0F);
@@ -2176,7 +2215,7 @@ public:
     writeFile(pendingSub / "two.txt", "2");
 
     FileManager manager(parent.string());
-    manager.navigate(parent, false);
+    manager.m_navigation.navigate(parent, false);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
     const filemanager::TabId tabAId = manager.activeTab().id;
     auto& sessionA = manager.activeTab().session;
@@ -2515,18 +2554,18 @@ public:
     // Location edit active & focused still responds to Ctrl+Tab and cancels location editing cleanly.
     auto locContainer = std::make_unique<Flex>();
     auto locInput = std::make_unique<Input>();
-    manager.m_locationInput = locInput.get();
+    manager.m_navigation.m_locationInput = locInput.get();
     locContainer->addChild(std::move(locInput));
     manager.m_dispatcher.setSceneRoot(locContainer.get());
-    manager.setLocationEditMode(true);
-    manager.m_dispatcher.setFocus(manager.m_locationInput->inputArea());
-    TEST_CHECK(manager.m_editingLocation);
+    manager.m_navigation.setLocationEditMode(true);
+    manager.m_dispatcher.setFocus(manager.m_navigation.m_locationInput->inputArea());
+    TEST_CHECK(manager.m_navigation.m_editingLocation);
 
     manager.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Tab, .modifiers = KeyMod::Ctrl, .pressed = true});
     TEST_CHECK(manager.m_tabs.activeTabId() == tabCId);
-    TEST_CHECK(!manager.m_editingLocation);
+    TEST_CHECK(!manager.m_navigation.m_editingLocation);
     manager.m_dispatcher.setSceneRoot(nullptr);
-    manager.m_locationInput = nullptr;
+    manager.m_navigation.m_locationInput = nullptr;
 
     // Ctrl+W closes tabC, Ctrl+Shift+T reopens tabC at dirB.
     manager.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_w, .modifiers = KeyMod::Ctrl, .pressed = true});
@@ -2553,7 +2592,7 @@ public:
     writeFile(regularFile, "abc");
 
     FileManager manager(dirA.string());
-    manager.navigate(dirA, false);
+    manager.m_navigation.navigate(dirA, false);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
 
     const auto findMenuEntry = [](const std::vector<ContextMenuControlEntry>& entries, int id) {
@@ -2590,7 +2629,7 @@ public:
       const bool initialGridMode = manager.m_workspace.activeListHeader().gridMode();
       auto headerBar = manager.m_workspace.activeListHeader().buildHeader();
       const auto restoreAndDetach = nythera::test::makeScopeExit([&] {
-        manager.setGridMode(initialGridMode);
+        manager.m_viewPreferences.setGridMode(initialGridMode);
         manager.m_workspace.activeListHeader().detachUi();
       });
       manager.m_workspace.activeListHeader().updateColumnHeaders();
@@ -2623,7 +2662,7 @@ public:
         return true;
       };
 
-      manager.setGridMode(false);
+      manager.m_viewPreferences.setGridMode(false);
       TEST_CHECK(!manager.m_workspace.activeListHeader().gridMode());
       TEST_CHECK(headerBar->visible());
       TEST_CHECK(headerBar->participatesInLayout());
@@ -2636,13 +2675,13 @@ public:
           && countLeafColumns(showColsDetails->submenuEntries) == filemanager::kViewColumns.size()
           && hasAllColumnGroups(showColsDetails->submenuEntries)
       );
-      manager.setGridMode(true);
+      manager.m_viewPreferences.setGridMode(true);
       TEST_CHECK(!headerBar->visible());
       TEST_CHECK(!headerBar->participatesInLayout());
       TEST_CHECK(headerBar->excludeSubtreeFromTabOrder());
       const auto viewGrid = manager.viewMenuEntries();
       TEST_CHECK(findMenuEntry(viewGrid, filemanager::menu_id::kShowColumns) == viewGrid.end());
-      manager.setGridMode(false);
+      manager.m_viewPreferences.setGridMode(false);
       TEST_CHECK(headerBar->visible());
       TEST_CHECK(headerBar->participatesInLayout());
       TEST_CHECK(!headerBar->excludeSubtreeFromTabOrder());
@@ -3066,6 +3105,7 @@ int main(int argc, char** argv) {
 
     if (argc == 2 && std::string_view(argv[1]) == "--network-status") {
       FileManagerTestAccess::testNetworkStatus(work);
+      FileManagerTestAccess::testNetworkDestinationOwnership(work);
       return;
     }
 

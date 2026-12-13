@@ -828,8 +828,8 @@ private:
     TEST_CHECK(manager.m_tabs.findTab(secondId)->adminSession.status().helperPid != firstHelper);
 
     TEST_CHECK(manager.activateTab(secondId));
-    manager.navigate(shared);
-    manager.navigate(other);
+    manager.m_navigation.navigate(shared);
+    manager.m_navigation.navigate(other);
     TEST_CHECK(manager.activeSession().loading());
     TEST_CHECK(manager.activateTab(normalId));
     TEST_CHECK(manager.activeSession().path() == shared && !manager.activeTab().hasActiveAdminSession());
@@ -838,7 +838,7 @@ private:
     TEST_CHECK(manager.activeSession().entries().size() == 1);
     TEST_CHECK(manager.activeSession().entries().front().name == "other.txt");
 
-    manager.navigate(shared);
+    manager.m_navigation.navigate(shared);
     TEST_CHECK(manager.activeSession().loading());
     TEST_CHECK(manager.closeTab(secondId));
     TEST_CHECK(manager.activateTab(normalId));
@@ -1035,7 +1035,7 @@ private:
     TEST_CHECK(!manager.m_propertiesWindow || !manager.m_propertiesWindow->isOpen());
     manager.activateContextMenuEntry(ContextMenuControlEntry{.id = 5});  // Move to Wastebin
     manager.activateContextMenuEntry(ContextMenuControlEntry{.id = 59}); // Copy Location
-    manager.navigate("trash:/");
+    manager.m_navigation.navigate("trash:/");
     TEST_CHECK(manager.activeSession().path() == dir);
     for (const auto& shortcut : {
              KeyboardEvent{.sym = XKB_KEY_c, .modifiers = KeyMod::Ctrl, .pressed = true},
@@ -1099,7 +1099,7 @@ private:
       InProcessHelperFixture fixture;
       FileManager manager(tmp.path.string());
       pumpUntil([&] { return !manager.activeSession().loading(); });
-      manager.setGridMode(gridMode);
+      manager.m_viewPreferences.setGridMode(gridMode);
 
       StubRenderer renderer;
       ActivationAdapter adapter(manager);
@@ -1138,7 +1138,7 @@ private:
         }
       };
       const auto showParent = [&] {
-        manager.navigate(tmp.path);
+        manager.m_navigation.navigate(tmp.path);
         pumpUntil([&] { return !manager.activeSession().loading(); });
         configureGrid();
         grid.layout(renderer);
@@ -1430,7 +1430,7 @@ private:
 
     // 2. Navigate back to accessibleDir, enter Administrator Mode, and simulate unexpected helper termination:
     //    tab must recover automatically and retain accessibleDir through the normal unprivileged backend.
-    manager.navigate(accessibleDir, true);
+    manager.m_navigation.navigate(accessibleDir, true);
     pumpUntil([&] { return !manager.activeSession().loading(); });
     TEST_CHECK(manager.enterAdministratorMode(tabId));
     pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });

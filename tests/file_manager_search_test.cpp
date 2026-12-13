@@ -302,7 +302,7 @@ class FileManagerTestAccess {
     waitFor([&] { return !session.loading(); });
     TEST_CHECK(session.path() == root / "Needle Folder" && !session.searchOpen());
 
-    manager.navigate(root);
+    manager.m_navigation.navigate(root);
     waitFor([&] { return !session.loading(); });
     key(manager, XKB_KEY_f, KeyMod::Ctrl);
     query(manager, "other needle");
@@ -330,7 +330,7 @@ class FileManagerTestAccess {
     waitFor([&] { return !session.loading(); });
     TEST_CHECK(session.path() == target.parent_path() && !session.searchOpen());
 
-    manager.navigate(root);
+    manager.m_navigation.navigate(root);
     waitFor([&] { return !session.loading(); });
     key(manager, XKB_KEY_f, KeyMod::Ctrl);
     query(manager, "unused needle from linked folder");
@@ -346,7 +346,7 @@ class FileManagerTestAccess {
     key(manager, XKB_KEY_Escape);
     TEST_CHECK(!session.searchOpen() && !manager.m_searchBarController.m_searchBar->visible());
 
-    manager.navigate(outside / "missing");
+    manager.m_navigation.navigate(outside / "missing");
     waitFor([&] { return !session.loading(); });
     key(manager, XKB_KEY_f, KeyMod::Ctrl);
     query(manager, "needle");
@@ -379,7 +379,7 @@ class FileManagerTestAccess {
     fs::create_symlink("missing-target", broken);
 
     auto& session = manager.activeSession();
-    manager.navigate(folder);
+    manager.m_navigation.navigate(folder);
     waitFor([&] { return !session.loading(); });
     key(manager, XKB_KEY_f, KeyMod::Ctrl);
     query(manager, "metadata");
@@ -419,12 +419,12 @@ class FileManagerTestAccess {
 
   static void testSearchView(FileManager& manager, const fs::path& root) {
     auto& session = manager.activeSession();
-    manager.navigate(root);
+    manager.m_navigation.navigate(root);
     waitFor([&] { return !session.loading(); });
     auto& header = manager.m_workspace.activeListHeader();
     using namespace filemanager;
-    manager.setGridMode(true);
-    manager.setSortField(FileDialogSortField::Modified);
+    manager.m_viewPreferences.setGridMode(true);
+    manager.m_viewPreferences.setSortField(FileDialogSortField::Modified);
     TEST_CHECK(!header.searchView() && header.gridMode());
     key(manager, XKB_KEY_f, KeyMod::Ctrl);
     TEST_CHECK(!header.searchView() && header.gridMode());
@@ -450,7 +450,7 @@ class FileManagerTestAccess {
       const auto firstFile = std::ranges::find_if(session.entries(), [](const auto& entry) { return !entry.isDir; });
       return firstFile != session.entries().end() && firstFile->absPath == root / "needle.txt";
     });
-    manager.toggleSortOrder();
+    manager.m_viewPreferences.toggleSortOrder();
     waitFor([&] { return session.entries().back().absPath == root / "needle.txt"; });
 
     const auto folder = root / "Needle Folder";
@@ -478,13 +478,13 @@ class FileManagerTestAccess {
     ViewColumns widths;
     widths[kSearchViewLocationSlot] = 234.0F;
     TEST_CHECK(manager.m_settings.saveListColumnWidths(widths, true));
-    manager.setGridMode(true);
+    manager.m_viewPreferences.setGridMode(true);
     key(manager, XKB_KEY_Escape);
     TEST_CHECK(!header.searchView() && header.gridMode());
     TEST_CHECK(header.sortField() == FileDialogSortField::Modified);
     TEST_CHECK(header.columnLabel(ViewColumn::Created) == "Created");
-    manager.setGridMode(false);
-    manager.setSortField(FileDialogSortField::Name);
+    manager.m_viewPreferences.setGridMode(false);
+    manager.m_viewPreferences.setSortField(FileDialogSortField::Name);
 
     // Reload from disk, then reopen to cover persistence and browse/search independence.
     TEST_CHECK(manager.m_settings.reload());
@@ -520,7 +520,7 @@ class FileManagerTestAccess {
     writeFile(root / "Needle Folder" / "Deep" / "scoped fixture.txt");
     using namespace filemanager;
     using namespace filemanager::menu_id;
-    manager.navigate(root);
+    manager.m_navigation.navigate(root);
     waitFor([&] { return !manager.activeSession().loading(); });
     auto& session = manager.activeSession();
     key(manager, XKB_KEY_f, KeyMod::Ctrl);
@@ -589,7 +589,7 @@ class FileManagerTestAccess {
   static void testIdleSearchAndOptionSwitches(FileManager& manager, const fs::path& root) {
     using namespace filemanager;
     using namespace filemanager::menu_id;
-    manager.navigate(root);
+    manager.m_navigation.navigate(root);
     waitFor([&] { return !manager.activeSession().loading(); });
     auto& tab = manager.activeTab();
     tab.m_selectedPath = root / "needle.txt";
@@ -1157,7 +1157,7 @@ class FileManagerTestAccess {
     TEST_CHECK(fs::create_directory(folder));
     writeFile(folder / "one.txt", "needle");
     writeFile(folder / "two.txt", "other words");
-    manager.navigate(folder);
+    manager.m_navigation.navigate(folder);
     auto& session = manager.activeSession();
     waitFor([&] { return !session.loading(); });
     key(manager, XKB_KEY_f, KeyMod::Ctrl);
@@ -1436,7 +1436,7 @@ class FileManagerTestAccess {
     g_autoptr(GSubprocess) encoder = g_subprocess_newv(args, G_SUBPROCESS_FLAGS_NONE, nullptr);
     TEST_CHECK(encoder && g_subprocess_wait_check(encoder, nullptr, nullptr));
 
-    manager.navigate(folder);
+    manager.m_navigation.navigate(folder);
     auto& session = manager.activeSession();
     waitFor([&] { return !session.loading(); });
     key(manager, XKB_KEY_f, KeyMod::Ctrl);
@@ -1474,7 +1474,7 @@ class FileManagerTestAccess {
   }
 
   static void testProgressAndCancellation(FileManager& manager, const fs::path& bulk) {
-    manager.navigate(bulk);
+    manager.m_navigation.navigate(bulk);
     auto& session = manager.activeSession();
     waitFor([&] { return !session.loading(); });
     using namespace filemanager;
@@ -1578,7 +1578,7 @@ class FileManagerTestAccess {
     key(manager, XKB_KEY_Escape);
 
     if (grouped) {
-      manager.navigate(bulk / "0");
+      manager.m_navigation.navigate(bulk / "0");
       waitFor([&] { return !session.loading(); });
       TEST_CHECK(manager.m_statusDetailLabel->text().starts_with("  |  1,001 files"));
     }
@@ -1621,7 +1621,7 @@ for path; do printf '%s\000' "$path"; done
         std::ofstream(work / (std::string(name) + ".release"));
     });
 
-    manager.navigate(folder);
+    manager.m_navigation.navigate(folder);
     auto& searching = manager.activeTab();
     waitFor([&] { return !searching.session.loading(); });
     const auto searchingId = searching.id;
@@ -1727,10 +1727,10 @@ for path; do printf '%s\000' "$path"; done
     cleanedUp(stop);
 
     const auto navigation = begin(searching, "navigation");
-    manager.navigate(other);
+    manager.m_navigation.navigate(other);
     TEST_CHECK(!searching.session.searchOpen() && !searching.session.search().active());
     cleanedUp(navigation);
-    manager.navigate(folder);
+    manager.m_navigation.navigate(folder);
     waitFor([&] { return !searching.session.loading(); });
 
     const auto closingId = manager.openFolderInNewTab(folder, true);

@@ -77,7 +77,7 @@ public:
     grid.setSize(200, 90);
     grid.bindScrollState(&tab.scrollState);
     manager.m_workspace.m_paneSlots[0].grid = &grid;
-    manager.navigate(pictures, false);
+    manager.m_navigation.navigate(pictures, false);
     manager.m_workspace.activeListHeader().m_sortOrder = FileDialogSortOrder::Ascending;
     for (const auto action : {WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY, WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE}) {
       const std::string name =
@@ -161,7 +161,7 @@ public:
     // Paths entered in the location bar (and supplied on the command line) may
     // end in a separator. GIO's actual destination paths do not retain it.
     for (const bool trailingSlash : {false, true}) {
-      manager.navigate(trailingSlash ? root / "" : root, false);
+      manager.m_navigation.navigate(trailingSlash ? root / "" : root, false);
       for (const bool move : {false, true}) {
         const std::string prefix = trailingSlash ? "slash-" : "plain-";
         const auto name = prefix + (move ? "pasted-move.txt" : "pasted-copy.txt");
@@ -211,7 +211,7 @@ public:
     TEST_CHECK(tab.m_selectedPaths == expected);
     manager.m_operations.setConflictResolver({});
     session.closeMonitor();
-    manager.navigate(root, false);
+    manager.m_navigation.navigate(root, false);
     waitForRefresh();
     session.closeMonitor();
   }
@@ -385,7 +385,7 @@ public:
     // User scrolling between the physical drop and completion cancels only
     // the reveal, even if the user subsequently returns to the old offset.
     tab.viewState.sortOrder = manager.m_workspace.activeListHeader().m_sortOrder = FileDialogSortOrder::Ascending;
-    manager.sortEntries();
+    manager.m_viewPreferences.sortEntries();
     grid.notifyDataChanged();
     grid.layout(renderer);
     const auto manualSource = incoming / "zzzz-manual-scroll.txt";
@@ -440,8 +440,8 @@ public:
     manager.m_transfers.m_dragTargetValid = true;
     manager.m_transfers.m_protocolDropDestination = root;
     auto delayedReceive = manager.m_transfers.receiveProtocolDrop(WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
-    manager.navigate(root / "other", false);
-    manager.navigate(root, false);
+    manager.m_navigation.navigate(root / "other", false);
+    manager.m_navigation.navigate(root, false);
     waitForDrop();
     const auto selectedBeforeDelayedDrop = tab.m_selectedPaths;
     finished.reset();
@@ -548,7 +548,7 @@ public:
     TEST_CHECK(grid.scrollView().scrollOffset() > 0);
 
     tab.viewState.sortOrder = manager.m_workspace.activeListHeader().m_sortOrder = FileDialogSortOrder::Descending;
-    manager.sortEntries();
+    manager.m_viewPreferences.sortEntries();
     tab.pendingPasteSelection =
         FileManager::PasteSelection{{tab.id, root, session.m_navigationGeneration}, partial.completedEntries};
     manager.applyPendingPasteSelection();
@@ -562,8 +562,8 @@ public:
     // Navigation away and back invalidates the request even at the same path.
     manager.m_clipboard.m_pasteRequests[2] = {tab.id, root, session.m_navigationGeneration};
     std::filesystem::create_directory(root / "other");
-    manager.navigate(root / "other", false);
-    manager.navigate(root, false);
+    manager.m_navigation.navigate(root / "other", false);
+    manager.m_navigation.navigate(root, false);
     timedOut = false;
     const auto navigationTimer = g_timeout_add(
         5000,
@@ -663,7 +663,7 @@ public:
       auto& session = manager.activeSession();
       manager.enumerate(dirA);
       session.queryMonitoredFile(dirA / "item-0.txt");
-      manager.navigate(dirB, false);
+      manager.m_navigation.navigate(dirB, false);
       bool timedOut = false;
       const auto timer = g_timeout_add(
           5000,
@@ -747,7 +747,7 @@ public:
 
     auto& tab = manager.activeTab();
     auto& session = tab.session;
-    manager.navigate(dstDir, false);
+    manager.m_navigation.navigate(dstDir, false);
     waitForPredicate([&] { return !session.m_loading; });
     session.closeMonitor();
     tab.m_selectedPath = dstDir / "existing.txt";

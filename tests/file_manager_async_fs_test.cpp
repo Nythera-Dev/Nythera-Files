@@ -744,7 +744,7 @@ public:
       TEST_CHECK(std::ranges::find(session.entries(), otherHidden, &FileEntry::absPath) == session.entries().end());
       TEST_CHECK(!session.showHidden());
 
-      manager.navigate(dirA);
+      manager.m_navigation.navigate(dirA);
       TEST_CHECK(waitFor([&] { return session.path() == dirA && !session.loading(); }));
       manager.goToLinkTarget(folderLink);
       TEST_CHECK(waitFor([&] { return session.path() == dirB && !session.loading(); }));

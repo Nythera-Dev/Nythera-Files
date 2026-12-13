@@ -764,7 +764,7 @@ public:
     const auto globalWidth = static_cast<int>(global.widths[ViewColumn::Size]);
     TEST_CHECK(settings.loadDirectoryView(folder).widths[ViewColumn::Size] == globalWidth);
     TEST_CHECK(settings.folderViewOverrides().empty());
-    TEST_CHECK(manager.directoryViewForPath(folder).widths[ViewColumn::Size] == 277.F);
+    TEST_CHECK(manager.m_viewPreferences.directoryViewForPath(folder).widths[ViewColumn::Size] == 277.F);
     TEST_CHECK(settings.loadDirectoryView() == global);
 
     TEST_CHECK(!widthControl(277, window));

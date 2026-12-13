@@ -96,36 +96,6 @@ namespace filemanager {
   }
 } // namespace filemanager
 
-void FileManager::navigateLocation(filemanager::BrowserLocation location, bool recordHistory) {
-  if (!location.archiveDirectory) {
-    navigate(location.path, recordHistory);
-    return;
-  }
-  if (!activeTab().hasActiveAdminSession() && !activeTab().administratorBrowsing)
-    activeSession().navigateLocation(std::move(location), recordHistory);
-}
-
-void FileManager::navigateBack() { jumpBackHistory(1); }
-
-void FileManager::navigateForward() { jumpForwardHistory(1); }
-
-void FileManager::navigateUp() {
-  const auto& session = activeSession();
-  if (session.browsingRecent() || session.browsingNetwork())
-    return;
-  if (session.browsingSmbServer()) {
-    navigate("network:/");
-  } else if (session.browsingArchive() && !session.archiveDirectory()->empty()) {
-    navigateLocation({session.path(), std::filesystem::path(*session.archiveDirectory()).parent_path().native()});
-  } else if (
-      !(session.browsingTrash() && session.path() == std::filesystem::path("trash:/"))
-      && session.path().has_parent_path()
-      && session.path().parent_path() != session.path()
-  ) {
-    navigate(session.path().parent_path());
-  }
-}
-
 void FileManager::materialiseArchiveSelection(
     std::vector<std::string> members, std::function<void(const FileOperationManager::Operation&)> ready
 ) {

@@ -13,7 +13,7 @@ class FileManagerTestAccess {
 public:
   static auto& settings(FileManager& manager) { return manager.m_settings; }
   static auto& tab(FileManager& manager) { return manager.activeTab(); }
-  static void browse(FileManager& manager, const std::filesystem::path& path) { manager.navigate(path); }
+  static void browse(FileManager& manager, const std::filesystem::path& path) { manager.m_navigation.navigate(path); }
 
   static auto itemMenu(FileManager& manager, const std::filesystem::path& path) {
     const auto& entries = manager.activeSession().entries();

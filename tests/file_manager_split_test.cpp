@@ -297,9 +297,9 @@ public:
     auto row1Texts = collectLabelTexts(*rowNode);
     TEST_CHECK(std::ranges::find(row1Texts, "alpha.txt") != row1Texts.end());
     TEST_CHECK(row1Texts.size() >= 2);
-    manager.adjustViewScale(4.0F);
+    manager.m_viewPreferences.adjustViewScale(4.0F);
     TEST_CHECK(slot0.listHeader->viewScale() == 3.0F);
-    manager.adjustViewScale(1.0F);
+    manager.m_viewPreferences.adjustViewScale(1.0F);
 
     // Switching the slot to grid mode via applyPaneViewState resets the adapter cleanly.
     tab.viewState.gridMode = true;
@@ -324,7 +324,7 @@ public:
     TEST_CHECK(!artworkFrame->visible());
 
     const auto gridArtworkSize = [&](float scale, float expectedScale) {
-      manager.adjustViewScale(scale);
+      manager.m_viewPreferences.adjustViewScale(scale);
       TEST_CHECK(slot0.listHeader->viewScale() == expectedScale);
       TEST_CHECK(tab.viewState.gridScale == expectedScale);
       slot0.grid->layout(renderer);
@@ -350,7 +350,7 @@ public:
     };
     const auto normalZoom = gridArtworkSize(1.0F, 1.0F);
     const auto maximumZoom = gridArtworkSize(4.0F, 3.0F);
-    TEST_CHECK(manager.directoryViewForPath(dirA).gridScale == 3.0F);
+    TEST_CHECK(manager.m_viewPreferences.directoryViewForPath(dirA).gridScale == 3.0F);
     TEST_CHECK(maximumZoom[0] == 3.0F * normalZoom[0]);
     TEST_CHECK(maximumZoom[1] - normalZoom[1] == maximumZoom[0] - normalZoom[0]);
     TEST_CHECK(maximumZoom[2] - normalZoom[2] == maximumZoom[0] - normalZoom[0]);
@@ -408,7 +408,7 @@ public:
     }
     TEST_CHECK(sawParent && sawChild);
     TEST_CHECK(slot0.listHeader->columnMode());
-    manager.adjustViewScale(4.0F);
+    manager.m_viewPreferences.adjustViewScale(4.0F);
     TEST_CHECK(slot0.listHeader->viewScale() == 3.0F && tab.viewState.viewScale == 3.0F);
 
     tab.clearSelection();
@@ -541,7 +541,7 @@ public:
     };
 
     // Configure distinct folder-level columns for dirA and dirB.
-    filemanager::TabViewState viewA = manager.directoryViewForPath(dirA);
+    filemanager::TabViewState viewA = manager.m_viewPreferences.directoryViewForPath(dirA);
     viewA.gridMode = false;
     viewA.columns.visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Size)] = true;
     viewA.columns.visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Modified)] = false;
@@ -550,7 +550,7 @@ public:
         manager.m_settings.loadDirectoryView()
     ));
 
-    filemanager::TabViewState viewB = manager.directoryViewForPath(dirB);
+    filemanager::TabViewState viewB = manager.m_viewPreferences.directoryViewForPath(dirB);
     viewB.gridMode = false;
     viewB.columns.visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Size)] = true;
     viewB.columns.visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Modified)] = true;
@@ -737,7 +737,7 @@ public:
     TEST_CHECK(!manager.m_tabBar.visible());
 
     // Open Documents as a second tab with custom state.
-    const auto docsId = manager.m_tabs.openTab(docsDir, manager.directoryViewForPath(docsDir), false);
+    const auto docsId = manager.m_tabs.openTab(docsDir, manager.m_viewPreferences.directoryViewForPath(docsDir), false);
     TEST_CHECK(docsId != filemanager::kInvalidTabId);
     auto* docsTab = manager.m_tabs.findTab(docsId);
     TEST_CHECK(docsTab != nullptr);
@@ -1247,16 +1247,16 @@ public:
     waitLoaded(rootDir);
 
     // Save a Grid View preference for `pictures`; leave `work` with no saved preference (global default List).
-    filemanager::TabViewState picturesPref = manager.directoryViewForPath(pictures);
+    filemanager::TabViewState picturesPref = manager.m_viewPreferences.directoryViewForPath(pictures);
     picturesPref.setMode(filemanager::BrowseViewMode::Grid);
     TEST_CHECK(manager.m_settings.saveDirectoryView(
         filemanager::FileManagerSettings::folderViewId(manager.m_settings.preferences(), pictures), picturesPref,
         manager.m_settings.loadDirectoryView()
     ));
-    TEST_CHECK(manager.hasSavedDirectoryViewMode(pictures));
-    TEST_CHECK(!manager.hasSavedDirectoryViewMode(work));
-    TEST_CHECK(manager.directoryViewForPath(pictures).mode() == filemanager::BrowseViewMode::Grid);
-    TEST_CHECK(manager.directoryViewForPath(work).mode() == filemanager::BrowseViewMode::List);
+    TEST_CHECK(manager.m_viewPreferences.hasSavedDirectoryViewMode(pictures));
+    TEST_CHECK(!manager.m_viewPreferences.hasSavedDirectoryViewMode(work));
+    TEST_CHECK(manager.m_viewPreferences.directoryViewForPath(pictures).mode() == filemanager::BrowseViewMode::Grid);
+    TEST_CHECK(manager.m_viewPreferences.directoryViewForPath(work).mode() == filemanager::BrowseViewMode::List);
 
     StubRenderer renderer;
     Flex root;
@@ -1275,14 +1275,14 @@ public:
     manager.m_workspace.syncSplitLayout(renderer);
 
     // 1. Single-click browsing into `pictures` via column selection keeps Column View and preserves saved Grid pref.
-    manager.selectColumnEntryNow(0, pictures, vacation);
+    manager.m_viewPreferences.selectColumnEntryNow(0, pictures, vacation);
     waitLoaded(pictures);
     TEST_CHECK(tab.session.path() == pictures);
     TEST_CHECK(tab.viewState.mode() == filemanager::BrowseViewMode::Column);
-    TEST_CHECK(manager.directoryViewForPath(pictures).mode() == filemanager::BrowseViewMode::Grid);
+    TEST_CHECK(manager.m_viewPreferences.directoryViewForPath(pictures).mode() == filemanager::BrowseViewMode::Grid);
 
     // 2. Return to rootDir in Column View, then double-click / explicitly open `pictures` -> uses saved Grid View.
-    manager.selectColumnEntryNow(0, rootDir, pictures);
+    manager.m_viewPreferences.selectColumnEntryNow(0, rootDir, pictures);
     waitLoaded(rootDir);
     TEST_CHECK(tab.viewState.mode() == filemanager::BrowseViewMode::Column);
     manager.activatePath(pictures);
@@ -1291,7 +1291,7 @@ public:
     TEST_CHECK(tab.viewState.mode() == filemanager::BrowseViewMode::Grid);
 
     // 3. Return to rootDir in Column View, then explicitly open `work` (no saved pref) -> stays in Column View.
-    manager.navigate(rootDir);
+    manager.m_navigation.navigate(rootDir);
     waitLoaded(rootDir);
     tab.viewState.setMode(filemanager::BrowseViewMode::Column);
     manager.m_workspace.applyPaneViewState(0);
@@ -1303,13 +1303,13 @@ public:
     // 4. List View behaviour is preserved: opening `pictures` switches to Grid, opening `work` uses List default.
     tab.viewState.setMode(filemanager::BrowseViewMode::List);
     manager.m_workspace.applyPaneViewState(0);
-    manager.navigate(rootDir);
+    manager.m_navigation.navigate(rootDir);
     waitLoaded(rootDir);
     TEST_CHECK(tab.viewState.mode() == filemanager::BrowseViewMode::List);
     manager.activatePath(pictures);
     waitLoaded(pictures);
     TEST_CHECK(tab.viewState.mode() == filemanager::BrowseViewMode::Grid);
-    manager.navigate(rootDir);
+    manager.m_navigation.navigate(rootDir);
     waitLoaded(rootDir);
     TEST_CHECK(tab.viewState.mode() == filemanager::BrowseViewMode::List);
     manager.activatePath(work);
@@ -1318,7 +1318,7 @@ public:
 
     // 5. Directory symlinks can be browsed in Column View while preserving symlink identity, and broken symlinks do
     // not open a child column.
-    manager.navigate(rootDir);
+    manager.m_navigation.navigate(rootDir);
     waitLoaded(rootDir);
     tab.viewState.setMode(filemanager::BrowseViewMode::Column);
     manager.m_workspace.applyPaneViewState(0);
@@ -1369,12 +1369,12 @@ public:
     }
     TEST_CHECK(sawSymlinkChild);
 
-    manager.selectColumnEntryNow(0, picsLink, picsLink / "symlinked_photo.txt");
+    manager.m_viewPreferences.selectColumnEntryNow(0, picsLink, picsLink / "symlinked_photo.txt");
     waitLoaded(picsLink);
     TEST_CHECK(tab.session.path() == picsLink);
     TEST_CHECK(tab.viewState.mode() == filemanager::BrowseViewMode::Column);
 
-    manager.selectColumnEntryNow(0, rootDir, brokenLink);
+    manager.m_viewPreferences.selectColumnEntryNow(0, rootDir, brokenLink);
     waitLoaded(rootDir);
     manager.m_workspace.syncSplitLayout(renderer);
     TEST_CHECK(collectVisibleGrids().size() == 1 || [&] {

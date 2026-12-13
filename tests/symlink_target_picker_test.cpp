@@ -127,7 +127,7 @@ namespace {
 class FileManagerTestAccess {
 public:
   static void waitReady(FileManager& manager, const std::filesystem::path& dir) {
-    manager.navigate(dir, false);
+    manager.m_navigation.navigate(dir, false);
     pumpUntil([&] {
       return !manager.activeSession().loading()
           && manager.activeSession().path() == dir

@@ -20,7 +20,7 @@ public:
   static auto& settings(FileManager& manager) { return manager.m_settings; }
   static auto& tab(FileManager& manager) { return manager.activeTab(); }
   static void activate(FileManager& manager, const std::filesystem::path& path) { manager.activatePath(path); }
-  static void browse(FileManager& manager, const std::filesystem::path& path) { manager.navigate(path); }
+  static void browse(FileManager& manager, const std::filesystem::path& path) { manager.m_navigation.navigate(path); }
 
   static bool launchTerminal(FileManager& manager) {
     auto& launcher = manager.m_launcher;

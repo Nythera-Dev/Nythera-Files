@@ -33,7 +33,7 @@ void FileManager::attachPreviewPane(Flex& host, float dividerWidth, const ColorS
       filemanager::network::NetworkDevicePreview::Callbacks{
           .close = [this] { setPreviewMode(filemanager::PreviewMode::Hidden); },
           .openDestination =
-              [this](const net::discovery::FilesystemDestination& dest) { openNetworkDestination(dest); },
+              [this](const net::discovery::FilesystemDestination& dest) { m_navigation.openNetworkDestination(dest); },
           .openManagementUrl =
               [this](const std::string& url) {
                 if (!net::openInBrowser(url)) {
