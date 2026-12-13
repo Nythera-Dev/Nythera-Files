@@ -534,7 +534,7 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
       .onActiveBeforeNavigate =
           [this](filemanager::BrowserTab& tab, const std::filesystem::path&, bool pathChanged) {
             if (pathChanged) {
-              closeAddressBarMenu();
+              m_addressBarMenu.close();
               closePatternSelection();
             }
             if (tab.session.search().active())
@@ -1613,7 +1613,7 @@ FileManager::~FileManager() {
     slot.folderColumns.reset();
   m_columnMetadata.reset();
   *m_alive = false;
-  cancelAddressBarListing();
+  m_addressBarMenu.cancelListing();
   m_wastebinMaintenance.shutdown();
   m_networkDiscovery.shutdown();
   m_shareOpener.shutdown();
@@ -1827,7 +1827,7 @@ int FileManager::run() {
             self->m_patternDropdown->closeSelectDropdown();
           self->m_patternBar.detach();
           self->m_statusSelectionSize.reset();
-          self->closeAddressBarMenu();
+          self->m_addressBarMenu.close();
           self->m_root.reset();
           self->m_patternDropdown.reset();
           self->syncProgressWindow();
@@ -1957,7 +1957,7 @@ int FileManager::run() {
 
   m_wayland.setPointerEventCallback([this](const PointerEvent& event) {
     if (event.type == PointerEvent::Type::Button && event.pressed)
-      cancelAddressBarListing();
+      m_addressBarMenu.cancelListing();
     if (m_launcher.handleAppPickerPointer(event))
       return;
     if (m_destinationPicker && m_destinationPicker->onPointerEvent(event))
@@ -1974,7 +1974,7 @@ int FileManager::run() {
   });
   m_wayland.setKeyboardEventCallback([this](const KeyboardEvent& event) {
     if (event.pressed && !event.repeat) {
-      cancelAddressBarListing();
+      m_addressBarMenu.cancelListing();
       m_lastInputSerial = m_wayland.lastInputSerial();
     }
     if (m_launcher.isApplicationPickerOpen() && m_launcher.handleKeyboard(event))
@@ -2656,7 +2656,7 @@ void FileManager::applyFilesPreferences(const toml::table& previous) {
   if (changed("address_bar_mode") && !m_editingLocation && m_locationInput)
     setLocationEditMode(false, true);
   if (changed("address_bar_style") && m_addressBar) {
-    closeAddressBarMenu();
+    m_addressBarMenu.close();
     m_addressBar->setStyle(m_settings.addressBarStyle());
   }
   if (changed("recent_retention"))
@@ -4189,7 +4189,7 @@ void FileManager::applyViewScale() {
 }
 
 void FileManager::setLocationEditMode(bool editing, bool preserveOutsideClickFocus) {
-  closeAddressBarMenu();
+  m_addressBarMenu.close();
   ++m_locationEditGeneration;
   m_editingLocation = editing;
   if (!editing)
@@ -4473,7 +4473,11 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     auto addressBar = std::make_unique<filemanager::AddressBar>(filemanager::AddressBar::Actions{
         .navigate = [this](const auto& target) { navigateLocation(target); },
         .edit = [this] { setLocationEditMode(true); },
-        .openMenu = [this](auto parent, auto serial) { openAddressBarMenu(parent, serial); },
+        .openMenu =
+            [this](auto parent, auto serial) {
+              if (m_addressBar)
+                m_addressBarMenu.open(*m_addressBar, parent, serial);
+            },
     });
     m_addressBar = addressBar.get();
     m_addressBar->setStyle(m_settings.addressBarStyle());

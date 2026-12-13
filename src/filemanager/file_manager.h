@@ -8,6 +8,7 @@
 #include "core/timer_manager.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/address_bar.h"
+#include "filemanager/address_bar_menu_controller.h"
 #include "filemanager/checksum.h"
 #include "filemanager/column_metadata_controller.h"
 #include "filemanager/dialogs/checksum_dialog.h"
@@ -310,9 +311,7 @@ private:
   void handleLocationInputAction(int id);
   void submitLocationInput(std::string value);
   void rebuildBreadcrumbs();
-  void openAddressBarMenu(std::optional<std::size_t> parent, std::optional<std::uint32_t> pointerSerial);
-  void cancelAddressBarListing();
-  void closeAddressBarMenu();
+  [[nodiscard]] filemanager::AddressBarMenuController::Callbacks makeAddressBarMenuCallbacks();
   void refreshSearchQuery(std::string query);
   void focusSearch();
   void toggleSearch();
@@ -868,8 +867,7 @@ private:
   int m_lastHeaderWidth = 1120;
   std::function<std::optional<bool>(const std::filesystem::path&)> m_unprivilegedDirectoryAccessibleHook;
   filemanager::AddressBar* m_addressBar = nullptr;
-  std::function<void()> m_cancelAddressBarListing;
-  std::uint64_t m_addressBarMenuGeneration = 0;
+  filemanager::AddressBarMenuController m_addressBarMenu{makeAddressBarMenuCallbacks()};
   Flex* m_sidebar = nullptr;
   Flex* m_sidebarDivider = nullptr;
   Flex* m_previewPane = nullptr;

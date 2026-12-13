@@ -562,6 +562,109 @@ public:
     TEST_CHECK(listedShare && !cancelShare && remote.location() == before);
   }
 
+  static void testAddressBarMenuController(const std::filesystem::path& root) {
+    using filemanager::AddressBarMenuController;
+    using filemanager::BrowserLocation;
+    using filemanager::DirectorySession;
+    const BrowserLocation parent{root / "parent"};
+    const BrowserLocation current{parent.path / "current"};
+    const BrowserLocation sibling{parent.path / "sibling"};
+    StubRenderer renderer;
+    filemanager::AddressBar bar;
+    bar.setCrumbs(
+        {{.label = "parent", .target = parent, .listChildren = true}, {.label = "current", .target = current}}
+    );
+    bar.arrange(renderer, {0.0F, 0.0F, 500.0F, 36.0F});
+    TEST_CHECK(bar.menuTrigger(0) != nullptr);
+
+    AddressBarMenuController::Context context{1, current, 42, true};
+    DirectorySession::ChildDirectoryResult reply;
+    std::function<void(int)> activate;
+    std::optional<BrowserLocation> destination;
+    int listings = 0;
+    int cancellations = 0;
+    int popups = 0;
+    bool synchronous = false;
+    bool keyboardPopup = false;
+    {
+      AddressBarMenuController controller({
+          .currentContext = [&] { return context; },
+          .listChildren =
+              [&](const BrowserLocation& target, DirectorySession::ChildDirectoryResult complete) {
+                TEST_CHECK(target == parent);
+                ++listings;
+                reply = std::move(complete);
+                if (synchronous)
+                  reply({{"Sibling", sibling}, {"Current", current}}, true);
+                return std::function<void()>{[&] { ++cancellations; }};
+              },
+          .showPopup =
+              [&](auto rows, const Node& trigger, std::uint32_t serial, bool keyboard, auto onActivate) {
+                TEST_CHECK(&trigger == bar.menuTrigger(0));
+                TEST_CHECK(serial == context.inputSerial);
+                TEST_CHECK(rows.size() == 2 && rows[0].label == "Current" && rows[1].label == "Sibling");
+                ++popups;
+                keyboardPopup = keyboard;
+                activate = std::move(onActivate);
+              },
+          .closePopup = [] {},
+          .navigate =
+              [&](const DirectorySession::ChildDirectory& child, bool smbShare) {
+                TEST_CHECK(!smbShare);
+                destination = child.target;
+              },
+      });
+
+      controller.open(bar, 0, context.inputSerial);
+      TEST_CHECK(listings == 1 && popups == 0 && !destination);
+      const auto firstReply = reply;
+      controller.open(bar, 0, context.inputSerial);
+      TEST_CHECK(listings == 2 && cancellations == 1);
+      firstReply({{"Sibling", sibling}}, true);
+      TEST_CHECK(popups == 0);
+      reply({{"Sibling", sibling}, {"Current", current}}, true);
+      TEST_CHECK(popups == 1 && !keyboardPopup && !destination);
+      activate(1);
+      TEST_CHECK(destination == sibling);
+
+      destination.reset();
+      const auto firstActivation = activate;
+      controller.close();
+      firstActivation(1);
+      TEST_CHECK(!destination);
+
+      controller.open(bar, 0, context.inputSerial);
+      controller.cancelListing();
+      reply({{"Sibling", sibling}}, true);
+      TEST_CHECK(cancellations == 2 && popups == 1);
+
+      controller.open(bar, 0, context.inputSerial);
+      ++context.inputSerial;
+      reply({{"Sibling", sibling}}, true);
+      TEST_CHECK(popups == 1);
+
+      controller.open(bar, 0, context.inputSerial);
+      ++context.tab;
+      reply({{"Sibling", sibling}}, true);
+      TEST_CHECK(popups == 1);
+
+      synchronous = true;
+      controller.open(bar, 0, std::nullopt);
+      TEST_CHECK(popups == 2 && keyboardPopup);
+      controller.cancelListing();
+      TEST_CHECK(cancellations == 2);
+      context.location = sibling;
+      activate(1);
+      TEST_CHECK(!destination);
+
+      synchronous = false;
+      controller.open(bar, 0, context.inputSerial);
+    }
+    TEST_CHECK(cancellations == 3);
+    reply({{"Sibling", sibling}}, true);
+    TEST_CHECK(popups == 2 && !destination);
+  }
+
   static void testNetworkStatus(const std::filesystem::path& root) {
     const auto dir = root / "network-status";
     TEST_CHECK(std::filesystem::create_directory(dir));
@@ -2703,6 +2806,7 @@ int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--address-bar") {
       FileManagerTestAccess::testFilledSelectionContrast(work);
       FileManagerTestAccess::testPrecisionAddressBar(work);
+      FileManagerTestAccess::testAddressBarMenuController(work);
       FileManagerTestAccess::testTabKeyboardShortcutsAndEditingCancellation(work);
 #ifdef NYTHERA_FILES_ARCHIVES
       FileManagerTestAccess::testArchiveNavigationAndExport(work);

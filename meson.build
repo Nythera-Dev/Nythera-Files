@@ -121,6 +121,7 @@ endif
 _nythera_files_sources = files(
   'src/filemanager/file_manager.cpp',
   'src/filemanager/address_bar.cpp',
+  'src/filemanager/address_bar_menu_controller.cpp',
   'src/filemanager/address_bar_segments.cpp',
   'src/filemanager/file_manager_address_bar.cpp',
   'src/filemanager/directory_children.cpp',
