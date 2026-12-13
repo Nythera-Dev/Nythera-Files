@@ -2050,7 +2050,7 @@ public:
     manager.m_tabs.shutdownAll();
   }
 
-  static void testTabBarThemeUpdateAndStationaryTypography(const std::filesystem::path& root) {
+  static void testTabBarThemeColors(const std::filesystem::path& root) {
     const auto dirA = root / "ui_theme_A";
     const auto dirB = root / "ui_theme_B";
     std::filesystem::create_directories(dirA);
@@ -2061,34 +2061,39 @@ public:
     pumpUntil([&] { return !manager.activeSession().m_loading; });
     manager.openFolderInNewTab(dirB, true);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
+    manager.splitActivePane(filemanager::SplitDirection::Right);
+    pumpUntil([&] { return !manager.activeSession().m_loading; });
 
     {
       TabScene scene(manager, 900.0F, 500.0F);
       Palette cyanTheme = savedPalette;
       cyanTheme.primary = Color{0.16F, 0.78F, 0.88F, 1.0F};
-      cyanTheme.onSurface = Color{0.93F, 0.96F, 0.99F, 1.0F};
-      cyanTheme.onSurfaceVariant = Color{0.62F, 0.68F, 0.74F, 1.0F};
-      cyanTheme.outlineVariant = Color{0.25F, 0.30F, 0.36F, 1.0F};
+      cyanTheme.primaryContainer = Color{0.08F, 0.38F, 0.44F, 1.0F};
+      cyanTheme.onPrimaryContainer = cyanTheme.primary;
       setPalette(cyanTheme);
       manager.m_tabBar.updateTheme();
 
       TEST_CHECK(manager.m_tabBar.m_underline != nullptr);
       TEST_CHECK(manager.m_tabBar.m_underline->visible());
-      TEST_CHECK(std::abs(manager.m_tabBar.m_underline->style().fill.r - cyanTheme.primary.r) < 0.01F);
-      TEST_CHECK(std::abs(manager.m_tabBar.m_underline->style().fill.g - cyanTheme.primary.g) < 0.01F);
-      TEST_CHECK(std::abs(manager.m_tabBar.m_underline->style().fill.b - cyanTheme.primary.b) < 0.01F);
+      TEST_CHECK(manager.m_tabBar.m_underline->style().fill == cyanTheme.primary);
 
       TEST_CHECK(manager.m_tabBar.m_slots.size() == 2);
       const auto& inactiveSlot = manager.m_tabBar.m_slots[0];
       const auto& activeSlot = manager.m_tabBar.m_slots[1];
       TEST_CHECK(!inactiveSlot.active && activeSlot.active);
-      TEST_CHECK(std::abs(activeSlot.label->color().r - cyanTheme.onSurface.r) < 0.01F);
-      TEST_CHECK(std::abs(inactiveSlot.label->color().r - cyanTheme.onSurfaceVariant.r) < 0.01F);
+      TEST_CHECK(activeSlot.label->color() == cyanTheme.primary);
+      TEST_CHECK(inactiveSlot.label->color() == rgbHex(0xFFFFFF));
+      TEST_CHECK(!activeSlot.container->hasBackgroundFill());
+      TEST_CHECK(!inactiveSlot.container->hasBackgroundFill());
 
-      const auto* activeBg = backgroundRect(activeSlot.container);
-      TEST_CHECK(activeBg != nullptr);
-      TEST_CHECK(std::abs(activeBg->style().fill.r - cyanTheme.primary.r) < 0.01F);
-      TEST_CHECK(std::abs(activeBg->style().fill.b - cyanTheme.primary.b) < 0.01F);
+      TEST_CHECK(activeSlot.paneCountBadge->visible());
+      const auto* badgeBg = backgroundRect(activeSlot.paneCountBadge);
+      TEST_CHECK(badgeBg != nullptr);
+      TEST_CHECK(
+          badgeBg->style().fill
+          == rgba(cyanTheme.primaryContainer.r, cyanTheme.primaryContainer.g, cyanTheme.primaryContainer.b, 0.78F)
+      );
+      TEST_CHECK(activeSlot.paneCountLabel->color() == rgbHex(0xFFFFFF));
 
       manager.m_dispatcher.setSceneRoot(nullptr);
       manager.m_tabBar.detachUi();
@@ -2725,7 +2730,7 @@ int main(int argc, char** argv) {
     FileManagerTestAccess::testMultiTabWindowShutdownDrainsActiveTransfer(work);
     FileManagerTestAccess::testTabBarVisibilityAndAlwaysShow(work);
     FileManagerTestAccess::testTabBarNarrowOverflowAndScrollIntoView(work);
-    FileManagerTestAccess::testTabBarThemeUpdateAndStationaryTypography(work);
+    FileManagerTestAccess::testTabBarThemeColors(work);
     FileManagerTestAccess::testTabKeyboardShortcutsAndEditingCancellation(work);
     FileManagerTestAccess::testTabMenusFolderPlacesMiddleClickAndBackgroundSetting(work);
     FileManagerTestAccess::testTabBarDragReorderAndEscapeCancel(work);
