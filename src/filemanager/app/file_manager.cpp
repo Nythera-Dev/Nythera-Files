@@ -162,210 +162,6 @@ private:
   std::function<void(std::string)> m_writeText;
 };
 
-class FileManager::Adapter final : public VirtualGridAdapter {
-public:
-  explicit Adapter(FileManager& owner, std::size_t slotIndex = 0) : m_owner(owner), m_slotIndex(slotIndex) {}
-  std::size_t itemCount() const override {
-    const auto* pane = m_owner.paneForSlot(m_slotIndex);
-    return pane ? pane->session.entries().size() : 0;
-  }
-  std::optional<bool> selectedState(std::size_t index) const override {
-    const auto* pane = m_owner.paneForSlot(m_slotIndex);
-    if (pane == nullptr || index >= pane->session.entries().size())
-      return false;
-    return pane->isPathSelected(pane->session.entries()[index].absPath.string());
-  }
-  std::unique_ptr<Node> createTile() override {
-    const auto* header = m_owner.m_paneSlots[m_slotIndex].listHeader;
-    const bool gridMode = header != nullptr ? header->gridMode() : m_owner.m_listHeader.gridMode();
-    const float viewScale = header != nullptr ? header->viewScale() : m_owner.m_listHeader.viewScale();
-    return filemanager::makeFileViewItem(gridMode, viewScale, &m_owner.m_pickerThumbnails);
-  }
-  void bindTile(Node& tile, std::size_t index, bool selected, bool hovered) override {
-    auto* pane = m_owner.paneForSlot(m_slotIndex);
-    if (pane == nullptr)
-      return;
-    auto& tab = *pane;
-    auto& session = tab.session;
-    if (index >= session.entries().size() || m_renderer == nullptr)
-      return;
-    const auto* header = m_owner.m_paneSlots[m_slotIndex].listHeader;
-    const auto& listHeader = header != nullptr ? *header : m_owner.m_listHeader;
-    auto* grid =
-        m_owner.m_paneSlots[m_slotIndex].grid != nullptr ? m_owner.m_paneSlots[m_slotIndex].grid : m_owner.m_grid;
-    const auto& entry = session.entries()[index];
-    const bool searchResult = session.search().active();
-    const auto location = searchResult ? filemanager::searchLocationText(entry.absPath) : std::string{};
-    // Search provides viewport thumbnails separately from the shared artwork lookup.
-    const bool allowThumbnails = !searchResult && tab.capabilities().canGenerateThumbnails;
-    const auto useListingArtwork = [&entry, searchResult, archive = session.browsingArchive()](FileIcon* icon) {
-      if (!searchResult && !archive)
-        return;
-      const bool broken = entry.isSymlink && entry.type == "inode/symlink";
-      std::vector<std::string> names;
-      if (!broken && !entry.isDir && !entry.type.empty()) {
-        g_autoptr(GIcon) themed = g_content_type_get_icon(entry.type.c_str());
-        if (themed && G_IS_THEMED_ICON(themed)) {
-          for (const auto* name = g_themed_icon_get_names(G_THEMED_ICON(themed)); name && *name; ++name)
-            names.emplace_back(*name);
-        }
-      }
-      names.emplace_back(entry.isDir ? "folder" : "text-x-generic");
-      icon->setThemedIconNames(std::move(names));
-      icon->setSymlinkState(entry.isSymlink, broken);
-    };
-    const bool manageThumbnail =
-        tab.hasActiveAdminSession() && m_owner.m_settings.thumbnailPolicy() != filemanager::ThumbnailPolicy::Never;
-    const auto protectedThumbnail =
-        manageThumbnail ? m_owner.m_protectedFiles.thumbnailPath(tab, entry, index) : std::nullopt;
-    const bool cut =
-        !session.browsingTrash() && tab.capabilities().canMutate && m_owner.m_clipboard.isPathCut(entry.absPath);
-    const bool gridFocused = grid != nullptr && grid->focusArea() != nullptr && grid->focusArea()->focused();
-    const bool itemFocused = tab.id == m_owner.activeTab().id
-        && m_owner.m_selection.focusVisible()
-        && gridFocused
-        && grid->selectedIndex() == index;
-    const bool isDropTarget = (m_owner.m_transfers.dropTargetPaneId() == filemanager::kInvalidTabId
-                               || m_owner.m_transfers.dropTargetPaneId() == tab.id)
-        && m_owner.m_transfers.dropIndex() == index;
-    if (listHeader.gridMode()) {
-      auto& tileNode = static_cast<FileEntryTile&>(tile);
-      tileNode.setAllowThumbnailsAndMetadata(allowThumbnails);
-      tileNode.setManageThumbnail(manageThumbnail);
-      tileNode.bind(
-          *m_renderer, entry, index, tile.width(), tile.height(), selected, hovered || isDropTarget, false, cut,
-          protectedThumbnail, itemFocused
-      );
-      if (!location.empty())
-        tileNode.setSearchLocation(location);
-      useListingArtwork(tileNode.fileIcon());
-    } else {
-      auto& row = static_cast<FileEntryRow&>(tile);
-      row.setAllowThumbnailsAndMetadata(allowThumbnails);
-      row.setManageThumbnail(manageThumbnail);
-      if (listHeader.columnMode()) {
-        filemanager::configureFolderColumnRow(row, tile.width());
-        row.bind(
-            *m_renderer, entry, index, tile.width(), selected, hovered || isDropTarget, false, std::nullopt, cut,
-            protectedThumbnail, itemFocused
-        );
-        useListingArtwork(row.fileIcon());
-        return;
-      }
-      const auto displayFormat = m_owner.m_settings.displayFormat();
-      row.setDisplayFormat(displayFormat);
-      row.setColumns(
-          filemanager::fileRowCells(
-              session, entry, listHeader.visibleColumns(), listHeader.listColumns(), displayFormat
-          )
-      );
-      row.setColumnSidePadding(listHeader.sidePadding());
-      const auto folderItems = m_owner.m_settings.showFolderItemCount() ? session.folderItemCount(entry) : std::nullopt;
-      row.bind(
-          *m_renderer, entry, index, tile.width(), selected, hovered || isDropTarget, false, folderItems, cut,
-          protectedThumbnail, itemFocused
-      );
-      if (!location.empty() && listHeader.columnLayout().visible[viewColumnIndex(filemanager::kSearchViewLocationSlot)])
-        row.setSearchLocation(location);
-      row.setColumnViewport(*m_renderer, std::max(tile.width(), listHeader.contentWidth()), listHeader.scrollOffset());
-      useListingArtwork(row.fileIcon());
-    }
-  }
-  void onActivate(std::size_t index) override {
-    if (auto* pane = m_owner.paneForSlot(m_slotIndex)) {
-      if (pane->id != m_owner.activeTab().id)
-        (void)m_owner.m_tabs.focusPane(pane->id);
-      if (index < pane->session.entries().size())
-        m_owner.activatePointerItem(index);
-    }
-  }
-  void onMiddleActivate(std::size_t index) override {
-    if (auto* pane = m_owner.paneForSlot(m_slotIndex); pane != nullptr && pane->id != m_owner.activeTab().id)
-      (void)m_owner.m_tabs.focusPane(pane->id);
-    m_owner.activatePointerMiddleItem(index);
-  }
-  std::string itemTooltip(std::size_t index) const override {
-    const auto* pane = m_owner.paneForSlot(m_slotIndex);
-    if (pane == nullptr)
-      return {};
-    const auto& session = pane->session;
-    if (index >= session.entries().size())
-      return {};
-    const auto* header = m_owner.m_paneSlots[m_slotIndex].listHeader;
-    const auto& listHeader = header != nullptr ? *header : m_owner.m_listHeader;
-    const auto& entry = session.entries()[index];
-    if (!listHeader.gridMode() && m_owner.m_hoveredFileColumn && m_renderer) {
-      const auto column = *m_owner.m_hoveredFileColumn;
-      const auto value = filemanager::fileColumnText(
-          session, entry, column, m_owner.m_settings.displayFormat(), m_owner.m_settings.showFolderItemCount()
-      );
-      const auto width = listHeader.listColumns()[column] - listHeader.columnTextInset(column);
-      if (!value.empty()
-          && filemanager::measureListColumnText(*m_renderer, column, session.search().active(), value) > width)
-        return value;
-    }
-    auto found = session.trashOriginalPaths().find(entry.absPath.string());
-    const auto description = guessFileTypeDescription(entry.absPath, entry.isDir, entry.type);
-    auto tooltip = filemanager::sanitizeFilenameForDisplay(entry.name) + "\n" + description;
-    if (session.search().active())
-      tooltip += "\n" + filemanager::searchLocationText(entry.absPath);
-    return found == session.trashOriginalPaths().end()
-        ? tooltip
-        : tooltip + "\nOriginal location: " + filemanager::sanitizeFilenameForDisplay(found->second);
-  }
-  void onSecondaryActivate(std::size_t index, float anchorX, float anchorY) override {
-    if (auto* pane = m_owner.paneForSlot(m_slotIndex); pane != nullptr && pane->id != m_owner.activeTab().id)
-      (void)m_owner.m_tabs.focusPane(pane->id);
-    m_owner.m_menus.openContextMenu(index, anchorX, anchorY);
-  }
-  void onSecondaryEmptyActivate(float anchorX, float anchorY) override {
-    if (auto* pane = m_owner.paneForSlot(m_slotIndex); pane != nullptr && pane->id != m_owner.activeTab().id)
-      (void)m_owner.m_tabs.focusPane(pane->id);
-    m_owner.m_menus.openEmptyContextMenu(anchorX, anchorY);
-  }
-  InputArea* beginInlineEdit(
-      Node& tile, const std::string& path, const std::string& name, std::function<void(const std::string&)> submit,
-      std::function<void()> cancel
-  ) override {
-    const auto* pane = m_owner.paneForSlot(m_slotIndex);
-    const auto& entries = (pane ? pane->session : m_owner.activeSession()).entries();
-    const auto found = std::ranges::find(entries, std::filesystem::path(path), &FileEntry::absPath);
-    const bool isDir = found != entries.end() && found->isDir;
-    const auto* header = m_owner.m_paneSlots[m_slotIndex].listHeader;
-    const bool gridMode = header != nullptr ? header->gridMode() : m_owner.m_listHeader.gridMode();
-    if (gridMode)
-      return static_cast<FileEntryTile&>(tile).beginInlineEdit(path, name, std::move(submit), std::move(cancel), isDir);
-    return static_cast<FileEntryRow&>(tile).beginInlineEdit(path, name, std::move(submit), std::move(cancel), isDir);
-  }
-  void endInlineEdit(Node& tile, const std::string& path) override {
-    const auto* header = m_owner.m_paneSlots[m_slotIndex].listHeader;
-    const bool gridMode = header != nullptr ? header->gridMode() : m_owner.m_listHeader.gridMode();
-    if (gridMode)
-      static_cast<FileEntryTile&>(tile).endInlineEdit(path);
-    else
-      static_cast<FileEntryRow&>(tile).endInlineEdit(path);
-  }
-  void setRenderer(Renderer* renderer) { m_renderer = renderer; }
-
-private:
-  FileManager& m_owner;
-  std::size_t m_slotIndex = 0;
-  Renderer* m_renderer = nullptr;
-};
-
-std::unique_ptr<VirtualGridAdapter> FileManager::makeAdapter(std::size_t slotIndex) {
-  return std::make_unique<Adapter>(*this, slotIndex);
-}
-
-void FileManager::setPaneAdapterRenderers(Renderer* renderer) {
-  if (m_adapter != nullptr)
-    m_adapter->setRenderer(renderer);
-  for (auto& slot : m_paneSlots) {
-    if (slot.adapter != nullptr)
-      static_cast<Adapter*>(slot.adapter.get())->setRenderer(renderer);
-  }
-}
-
 namespace {
   constexpr float kToolbarHeight = filemanager::chrome::kToolbarHeight;
   constexpr float kToolbarGlyphSize = Style::fontSizeBody * 1.25F;
@@ -431,16 +227,16 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
             m_inlineRenameTarget.reset();
             setLocationEditMode(false);
             cancelFileGesture();
-            cancelAllListHeaderGestures();
+            m_workspace.cancelAllListHeaderGestures();
             m_menus.closeContextMenu();
             m_selection.resetForTabSwitch();
-            if (m_grid != nullptr)
-              m_grid->resetTransientStateForDataSwap();
+            if (auto* grid = m_workspace.activeGrid())
+              grid->resetTransientStateForDataSwap();
           },
       .onActiveTabChanged =
           [this](filemanager::BrowserTab& active, const filemanager::TabViewState&) {
             recordLocationVisit(active);
-            syncPaneBindings();
+            m_workspace.syncPaneBindings();
             applyActiveView();
             m_patternBar.sync(active.patternSelection);
             m_statusMessage = active.lastStatusMessage;
@@ -458,22 +254,24 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
               active.session.refreshPreservingSelection(false);
             }
             if (!needsRefresh || searchView) {
-              if (m_grid != nullptr) {
-                m_grid->notifyDataChanged();
+              if (auto* grid = m_workspace.activeGrid()) {
+                grid->notifyDataChanged();
                 restoreSelection(false);
               }
               if (active.pendingPasteSelection && !active.session.loading())
                 m_clipboard.applyPendingPasteSelection(active);
               if (active.pendingRevealOnActivate) {
                 active.pendingRevealOnActivate = false;
-                if (m_grid != nullptr
+                if (m_workspace.activeGrid() != nullptr
                     && active.selectedPath()
                     && (!active.pendingDropScrollGeneration
                         || *active.pendingDropScrollGeneration == active.displayedScrollState().userScrollGeneration)) {
                   const auto entry =
                       std::ranges::find(active.session.entries(), *active.selectedPath(), &FileEntry::absPath);
                   if (entry != active.session.entries().end())
-                    m_grid->scrollToIndex(static_cast<std::size_t>(entry - active.session.entries().begin()));
+                    m_workspace.activeGrid()->scrollToIndex(
+                        static_cast<std::size_t>(entry - active.session.entries().begin())
+                    );
                 }
               }
             }
@@ -484,7 +282,7 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
             updateStatusBar();
             updateWindowTitle();
             updateAdminHeaderUi();
-            updateSplitPaneHeaderStyles();
+            m_workspace.updateSplitPaneHeaderStyles();
             m_tabBar.markDirty();
             if (m_surface)
               m_surface->requestLayout();
@@ -514,7 +312,7 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
               return false;
             if (auto* tab = m_tabs.findTab(tabId))
               return tab->displayedViewState().columns.visible[viewColumnIndex(ViewColumn::Size)];
-            return activeListHeader().columnLayout().visible[viewColumnIndex(ViewColumn::Size)];
+            return m_workspace.activeListHeader().columnLayout().visible[viewColumnIndex(ViewColumn::Size)];
           },
       .isRenaming =
           [this](filemanager::TabId tabId) { return tabId == m_tabs.activeTabId() && m_renamePath.has_value(); },
@@ -528,7 +326,9 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
       .onCancelFileGesture = [this] { cancelFileGesture(); },
       .onReorderSearchResults =
           [this] {
-            if (m_transfers.isDragPending() || m_transfers.isDraggingFiles() || (m_grid && m_grid->rubberBandActive()))
+            if (m_transfers.isDragPending()
+                || m_transfers.isDraggingFiles()
+                || (m_workspace.activeGrid() && m_workspace.activeGrid()->rubberBandActive()))
               cancelFileGesture();
           },
       .onActiveBeforeNavigate =
@@ -549,9 +349,9 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
           },
       .onActiveBeforePathChange =
           [this](filemanager::BrowserTab&, const std::filesystem::path&) {
-            if (m_grid != nullptr) {
-              m_grid->setSelectedIndex(std::nullopt, false);
-              m_grid->notifyDataChanged();
+            if (auto* grid = m_workspace.activeGrid()) {
+              grid->setSelectedIndex(std::nullopt, false);
+              grid->notifyDataChanged();
             }
           },
       .onActiveAfterNavigatePathSet =
@@ -588,12 +388,12 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
               m_statusSelectionSize.reset();
             m_searchThumbnails.clear();
             syncSearchUi();
-            if (m_grid != nullptr) {
-              m_grid->notifyDataChanged();
+            if (m_workspace.activeGrid() != nullptr) {
+              m_workspace.activeGrid()->notifyDataChanged();
               if (active.pendingScrollOffsetAfterRefresh.has_value()) {
                 const float savedOffset = *active.pendingScrollOffsetAfterRefresh;
                 active.pendingScrollOffsetAfterRefresh.reset();
-                m_grid->scrollView().requestScrollToOffset(savedOffset);
+                m_workspace.activeGrid()->scrollView().requestScrollToOffset(savedOffset);
               }
             }
             restoreSelection(chooseFirst);
@@ -608,8 +408,8 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
             if (!tab.session.search().active() || tab.session.entries().empty())
               m_searchThumbnails.clear();
             syncSearchUi();
-            if (m_grid != nullptr) {
-              m_grid->notifyDataChanged();
+            if (auto* grid = m_workspace.activeGrid()) {
+              grid->notifyDataChanged();
               restoreSelection();
             }
             updateStatusBar();
@@ -618,16 +418,16 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
           },
       .onActiveEntryChangedAt =
           [this](filemanager::BrowserTab&, std::size_t index) {
-            if (m_grid != nullptr) {
-              m_grid->notifyItemChanged(index);
+            if (auto* grid = m_workspace.activeGrid()) {
+              grid->notifyItemChanged(index);
               if (m_surface)
                 m_surface->requestLayout();
             }
           },
       .onActiveMonitorQueryCompleted =
           [this](filemanager::BrowserTab& active) {
-            if (m_columnMetadata.needsRefresh(active.session) && m_grid)
-              m_grid->notifyDataChanged();
+            if (m_columnMetadata.needsRefresh(active.session) && m_workspace.activeGrid())
+              m_workspace.activeGrid()->notifyDataChanged();
             if ((active.pendingPasteRevealPath || m_columnMetadata.needsRefresh(active.session)) && m_surface)
               m_surface->requestLayout();
           },
@@ -659,8 +459,7 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
               tab.viewState.setMode(filemanager::BrowseViewMode::Column);
             tab.applyBrowsingViewOptions();
             if (tab.id != m_tabs.activeTabId()) {
-              if (const auto* slot = findPaneSlot(tab.id))
-                applyPaneViewState(static_cast<std::size_t>(slot - m_paneSlots.data()));
+              m_workspace.applyBoundView(tab.id);
             }
           },
       .onAnyBeforePathChange =
@@ -672,7 +471,7 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
       .onAnyEnumerateStarted =
           [this](filemanager::BrowserTab& tab, const std::filesystem::path&, bool) {
             m_clipboard.onEnumerateStarted(tab);
-            updateSplitPaneHeaderStyles();
+            m_workspace.updateSplitPaneHeaderStyles();
             m_tabBar.markDirty();
             if (m_surface)
               m_surface->requestLayout();
@@ -680,14 +479,14 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
       .onAnyEntriesLoaded =
           [this](filemanager::BrowserTab& tab, bool) {
             if (tab.id != m_tabs.activeTabId()) {
-              if (auto* slot = findPaneSlot(tab.id); slot != nullptr && slot->grid != nullptr) {
-                slot->grid->notifyDataChanged();
+              if (auto* paneGrid = m_workspace.gridForPane(tab.id)) {
+                paneGrid->notifyDataChanged();
                 if (tab.pendingScrollOffsetAfterRefresh.has_value()) {
                   const float savedOffset = *tab.pendingScrollOffsetAfterRefresh;
                   tab.pendingScrollOffsetAfterRefresh.reset();
-                  slot->grid->scrollView().requestScrollToOffset(savedOffset);
+                  paneGrid->scrollView().requestScrollToOffset(savedOffset);
                 }
-                updateSplitPaneHeaderStyles();
+                m_workspace.updateSplitPaneHeaderStyles();
                 if (m_surface)
                   m_surface->requestLayout();
               }
@@ -696,8 +495,8 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
       .onAnyEntriesChanged =
           [this](filemanager::BrowserTab& tab) {
             if (tab.id != m_tabs.activeTabId()) {
-              if (auto* slot = findPaneSlot(tab.id); slot != nullptr && slot->grid != nullptr) {
-                slot->grid->notifyDataChanged();
+              if (auto* paneGrid = m_workspace.gridForPane(tab.id)) {
+                paneGrid->notifyDataChanged();
                 if (m_surface)
                   m_surface->requestLayout();
               }
@@ -706,8 +505,8 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
       .onAnyEntryChangedAt =
           [this](filemanager::BrowserTab& tab, std::size_t index) {
             if (tab.id != m_tabs.activeTabId()) {
-              if (auto* slot = findPaneSlot(tab.id); slot != nullptr && slot->grid != nullptr) {
-                slot->grid->notifyItemChanged(index);
+              if (auto* paneGrid = m_workspace.gridForPane(tab.id)) {
+                paneGrid->notifyItemChanged(index);
                 if (m_surface)
                   m_surface->requestLayout();
               }
@@ -716,8 +515,8 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
       .onAnyMonitorQueryCompleted =
           [this](filemanager::BrowserTab& tab) {
             if (tab.id != m_tabs.activeTabId()) {
-              if (auto* slot = findPaneSlot(tab.id); slot != nullptr && slot->grid != nullptr) {
-                slot->grid->notifyDataChanged();
+              if (auto* paneGrid = m_workspace.gridForPane(tab.id)) {
+                paneGrid->notifyDataChanged();
                 if (m_surface)
                   m_surface->requestLayout();
               }
@@ -731,7 +530,7 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
               finishAdministratorMode(tab.id, status.message.empty() ? "Administrator Mode ended." : status.message);
               return;
             }
-            updateSplitPaneHeaderStyles();
+            m_workspace.updateSplitPaneHeaderStyles();
             m_tabBar.markDirty();
             if (tab.id == m_tabs.activeTabId()) {
               updateWindowTitle();
@@ -769,6 +568,98 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
                 }
             );
           },
+  };
+}
+
+filemanager::WorkspaceController::Callbacks FileManager::makeWorkspaceCallbacks() {
+  return {
+      .adapter =
+          {
+              .isPathCut = [this](const auto& path) { return m_clipboard.isPathCut(path); },
+              .protectedThumbnail = [this](
+                                        auto& tab, const auto& entry, std::size_t index
+                                    ) { return m_protectedFiles.thumbnailPath(tab, entry, index); },
+              .selectionFocusVisible = [this] { return m_selection.focusVisible(); },
+              .dropTargetPaneId = [this] { return m_transfers.dropTargetPaneId(); },
+              .dropIndex = [this] { return m_transfers.dropIndex(); },
+              .hoveredColumn = [this] { return m_hoveredFileColumn; },
+              .activatePointerItem = [this](std::size_t index) { activatePointerItem(index); },
+              .activatePointerMiddleItem = [this](std::size_t index) { activatePointerMiddleItem(index); },
+              .openContextMenu = [this](std::size_t index, float x, float y) { m_menus.openContextMenu(index, x, y); },
+              .openEmptyContextMenu = [this](float x, float y) { m_menus.openEmptyContextMenu(x, y); },
+          },
+      .network =
+          filemanager::network::NetworkExplorerView::Callbacks{
+              .onDeviceSelected = [this](const std::string& id) { handleNetworkDeviceSelected(id); },
+              .onDeviceActivated = [this](const std::string& id) { handleNetworkDeviceActivated(id); },
+              .onDeviceContextMenu =
+                  [this](const std::string& id, float x, float y) { openNetworkDeviceMenu(id, x, y); },
+              .onZoomChanged =
+                  [this](filemanager::network::NetworkExplorerView::ViewMode mode, float scale) {
+                    const bool isGrid = mode == filemanager::network::NetworkExplorerView::ViewMode::Grid;
+                    (isGrid ? m_networkGridZoom : m_networkListZoom) = scale;
+                    const bool saved =
+                        isGrid ? m_runtimeState.saveNetworkGridZoom(scale) : m_runtimeState.saveNetworkListZoom(scale);
+                    if (!saved)
+                      setStatus("Unable to save Network Explorer zoom");
+                    m_workspace.syncNetworkExplorerViews();
+                  },
+          },
+      .syncExplorer =
+          [this](filemanager::network::NetworkExplorerView& explorer) {
+            explorer.setZoomLevels(m_networkGridZoom, m_networkListZoom);
+            explorer.setSnapshot(m_networkDiscovery.snapshot(), m_networkDeviceLabels);
+            explorer.setSelectedDeviceId(m_selectedNetworkDeviceId);
+          },
+      .hasSurface = [this] { return m_surface != nullptr; },
+      .requestLayout =
+          [this] {
+            if (m_surface)
+              m_surface->requestLayout();
+          },
+      .requestRedraw =
+          [this] {
+            if (m_surface)
+              m_surface->requestRedraw();
+          },
+      .pointerSerial = [this] { return m_pointerSerial; },
+      .directoryView = [this](const auto& path) { return directoryViewForPath(path); },
+      .persistView = [this](auto& tab, auto& header) { persistFileViewStateForTab(tab, header); },
+      .restoreSelection = [this] { restoreSelection(); },
+      .updateNavigation = [this] { updateNavigationControls(); },
+      .applyViewScale = [this] { applyViewScale(); },
+      .status = [this](std::string text) { setStatus(std::move(text)); },
+      .headerBlocked = [this] { return hasActiveGesture(true, false, true); },
+      .paneFocusBlocked =
+          [this] {
+            return hasActiveGesture(true, true, true) || m_menus.isContextMenuOpen() || m_modalDialog.isOpen();
+          },
+      .renaming = [this] { return m_renamePath.has_value(); },
+      .cancelRename = [this] { cancelRename(); },
+      .headerMenu =
+          [this](std::optional<filemanager::ViewColumn> column, float x, float y) {
+            using namespace filemanager::menu_id;
+            auto entries = m_menus.columnVisibilityEntries(true);
+            entries.insert(entries.begin(), {.label = "Visible Columns", .header = true});
+            entries.push_back({.separator = true});
+            entries.push_back({.label = "Column Widths", .header = true});
+            if (column) {
+              entries.push_back({
+                  .id = kFirstFitColumn + static_cast<int>(*column),
+                  .label = "Fit " + std::string(m_workspace.activeListHeader().columnLabel(*column)) + " to Contents",
+              });
+            }
+            entries.push_back({.id = kFitAllColumns, .label = "Fit All Columns to Contents"});
+            m_menus.openColumnHeaderMenu(std::move(entries), x, y);
+          },
+      .rubberBand = [this](
+                        const auto& hits, bool finished, bool cancelled
+                    ) { m_selection.handleRubberBandSelection(hits, finished, cancelled); },
+      .restoringSelection = [this] { return m_selection.isRestoringSelection(); },
+      .selectionChanged = [this](std::optional<std::size_t> index) { m_selection.handleGridSelectionChanged(index); },
+      .selectColumnEntry = [this](
+                               std::size_t slot, const auto& directory, const auto& entry
+                           ) { selectColumnEntry(slot, directory, entry); },
   };
 }
 
@@ -875,8 +766,8 @@ FileManager::FileManager(StartupOptions options)
                 originTab->selectSingle(operation.destination, false);
                 if (originTab->id == m_tabs.activeTabId())
                   m_pendingInlineRenamePath = operation.destination;
-                else if (auto* slot = findPaneSlot(originTab->id); slot != nullptr && slot->grid != nullptr)
-                  slot->grid->notifyDataChanged();
+                else if (auto* paneGrid = m_workspace.gridForPane(originTab->id))
+                  paneGrid->notifyDataChanged();
               }
             }
           }
@@ -982,11 +873,13 @@ FileManager::FileManager(StartupOptions options)
         }
         syncProgressWindow();
       }),
-      m_adapter(std::make_unique<Adapter>(*this)),
       m_tabs(initialWindowLocation(), directoryViewForPath(initialWindowLocation()), makeTabManagerCallbacks()),
+      m_workspace(
+          m_tabs, m_settings, m_wayland, m_dispatcher, m_menuAnimations, m_pickerThumbnails, makeWorkspaceCallbacks()
+      ),
       m_menus(
-          m_wayland, m_renderContext, m_menuAnimations, m_dispatcher, m_settings, m_operations, m_tabs, m_listHeader,
-          m_places, m_checksumDialog, m_helpDialog, m_protectedFiles, m_launcher, m_clipboard, m_transfer,
+          m_wayland, m_renderContext, m_menuAnimations, m_dispatcher, m_settings, m_operations, m_tabs, m_places,
+          m_checksumDialog, m_helpDialog, m_protectedFiles, m_launcher, m_clipboard, m_transfer,
           {
               .mainSurface = [this] { return m_surface.get(); },
               .lastInputSerial = [this] { return m_lastInputSerial; },
@@ -1097,21 +990,23 @@ FileManager::FileManager(StartupOptions options)
               .saveFolderView = [this](bool reset) { saveCurrentFolderView(reset); },
               .syncSortOrHiddenEntries =
                   [this] {
-                    if (m_grid) {
-                      m_grid->notifyDataChanged();
+                    if (auto* grid = m_workspace.activeGrid()) {
+                      grid->notifyDataChanged();
                       restoreSelection();
                     }
                   },
-              .activeListHeader = [this] -> filemanager::FileListHeaderController& { return activeListHeader(); },
-              .splitPane = [this](filemanager::SplitDirection dir) { splitActivePane(dir); },
+              .activeListHeader = [this] -> filemanager::FileListHeaderController& {
+                return m_workspace.activeListHeader();
+              },
+              .splitPane = [this](filemanager::SplitDirection dir) { m_workspace.splitActivePane(dir); },
               .openLocationInSplit = [this](
                                          const filemanager::BrowserLocation& location, filemanager::SplitDirection dir
-                                     ) { openLocationInSplit(location, dir); },
+                                     ) { m_workspace.openLocationInSplit(location, dir); },
               .moveTabToSplit = [this](
                                     filemanager::TabId sourceTabId, filemanager::SplitDirection dir
-                                ) { moveTabToActiveSplit(sourceTabId, dir); },
-              .closeSplitPane = [this] { closeSplitPane(activeTab().id); },
-              .focusNextPane = [this] { focusNextSplitPane(); },
+                                ) { m_workspace.moveTabToActiveSplit(sourceTabId, dir); },
+              .closeSplitPane = [this] { m_workspace.closeSplitPane(activeTab().id); },
+              .focusNextPane = [this] { m_workspace.focusNextSplitPane(); },
               .refreshNetwork =
                   [this] {
                     if (m_networkDiscovery.refresh())
@@ -1152,7 +1047,7 @@ FileManager::FileManager(StartupOptions options)
           {
               .mainSurface = [this] { return m_surface.get(); },
               .sceneRoot = [this] { return m_root.get(); },
-              .grid = [this] { return m_grid; },
+              .grid = [this] { return m_workspace.activeGrid(); },
               .isWindowOpen = [this] { return m_windowOpen; },
               .isQuitting = [this] { return m_quitting; },
               .isRenaming = [this] { return m_renamePath.has_value(); },
@@ -1169,12 +1064,8 @@ FileManager::FileManager(StartupOptions options)
               .onUpdateNavigationControls = [this] { updateNavigationControls(); },
               .onStatus = [this](std::string text) { setStatus(std::move(text)); },
               .fileDropTabAt = [this](float x, float y) { return m_tabBar.fileDropTabAt(x, y); },
-              .paneAt = [this](float x, float y) { return paneAt(x, y); },
-              .gridForPane = [this](filemanager::TabId paneId) -> VirtualGridView* {
-                if (auto* slot = findPaneSlot(paneId))
-                  return slot->grid;
-                return paneId == m_tabs.activeTabId() ? m_grid : nullptr;
-              },
+              .paneAt = [this](float x, float y) { return m_workspace.paneAt(x, y); },
+              .gridForPane = [this](filemanager::TabId paneId) { return m_workspace.gridForPane(paneId); },
           }
       ) {
   if (const auto stateDir = m_runtimeState.stateDir(); !stateDir.empty()) {
@@ -1190,8 +1081,8 @@ FileManager::FileManager(StartupOptions options)
   m_menus.loadInitialPreference();
   m_alwaysShowTabBar = m_settings.alwaysShowTabBar();
   m_openTabsInBackground = m_settings.openTabsInBackground();
-  m_listHeader.loadInitialState();
-  m_listHeader.applyTabViewState(activeTab().viewState);
+  m_workspace.activeListHeader().loadInitialState();
+  m_workspace.activeListHeader().applyTabViewState(activeTab().viewState);
   updateWindowTitle();
   m_settings.setSearchReloadCallback([this](const filemanager::SearchSettings& previous) {
     refreshSearchSettings(previous);
@@ -1204,7 +1095,7 @@ FileManager::FileManager(StartupOptions options)
   m_networkDeviceLabels = m_runtimeState.loadNetworkDeviceLabels();
   m_networkDiscovery.setPlacesProvider([this] { return m_places.discoverPlaces(); });
   m_networkDiscovery.setOnSnapshotChanged([this](const net::discovery::NetworkDiscoverySnapshot& snap) {
-    syncNetworkExplorerViews();
+    m_workspace.syncNetworkExplorerViews();
     if (!m_selectedNetworkDeviceId.empty()) {
       std::optional<net::discovery::DiscoveredDevice> selected;
       for (const auto& dev : snap.devices) {
@@ -1230,25 +1121,21 @@ FileManager::FileManager(StartupOptions options)
 }
 
 bool FileManager::hasActiveGesture(bool includeStatusResize, bool includeListHeader, bool includeTabBar) const {
-  const bool anyListHeaderGesture = includeListHeader && std::ranges::any_of(m_paneSlots, [](const PaneSlot& slot) {
-                                      return slot.listHeader != nullptr && slot.listHeader->gestureActive();
-                                    });
   return m_transfers.isDragPending()
       || m_transfers.isDraggingFiles()
       || m_transfer.dragging()
       || m_places.gestureActive()
-      || anyListHeaderGesture
-      || (includeListHeader && m_listHeader.gestureActive())
+      || (includeListHeader && m_workspace.headerGestureActive())
       || (includeTabBar && m_tabBar.gestureActive())
-      || m_activeSplitResize.has_value()
+      || m_workspace.resizing()
       || m_resizingSidebar
       || m_previewResize.has_value()
       || (includeStatusResize && m_resizingStatus)
-      || (m_grid && m_grid->rubberBandActive());
+      || (m_workspace.activeGrid() && m_workspace.activeGrid()->rubberBandActive());
 }
 
 bool FileManager::canChangeSelection() const {
-  return m_grid && !activeSession().loading() && !m_renamePath && !hasActiveGesture();
+  return m_workspace.activeGrid() && !activeSession().loading() && !m_renamePath && !hasActiveGesture();
 }
 
 void FileManager::duplicateSelection() {
@@ -1424,7 +1311,7 @@ void FileManager::beginRenamePath(const std::filesystem::path& path) {
     setStatus(!currentDirectoryWritable() ? "This directory is read-only" : "This action is currently unavailable");
     return;
   }
-  if (!m_grid || !m_surface || m_inlineRenameTarget.has_value())
+  if (!m_workspace.activeGrid() || !m_surface || m_inlineRenameTarget.has_value())
     return;
   const bool isAdminTab = tab.hasActiveAdminSession();
   if (isAdminTab && m_operations.administratorOperationActive(tabId)) {
@@ -1452,12 +1339,12 @@ void FileManager::beginRenamePath(const std::filesystem::path& path) {
   const auto index = static_cast<std::size_t>(found - session.entries().begin());
   m_wayland.stopKeyRepeat();
   m_selection.clearTypeahead();
-  m_grid->setSelectedIndex(index, false);
-  m_grid->scrollToIndex(index);
-  activeListHeader().revealColumn(ViewColumn::Name);
+  m_workspace.activeGrid()->setSelectedIndex(index, false);
+  m_workspace.activeGrid()->scrollToIndex(index);
+  m_workspace.activeListHeader().revealColumn(ViewColumn::Name);
   m_renamePath = path;
   const auto stablePath = path.string();
-  InputArea* editor = m_grid->beginInlineEdit(
+  InputArea* editor = m_workspace.activeGrid()->beginInlineEdit(
       index, stablePath, path.filename().string(),
       [this, path, tabId, isAdminTab, adminSessionGen, navGen, entryHasIdentity, entryIsDirectory, entryDevice,
        entryInode](const std::string& newName) {
@@ -1536,12 +1423,12 @@ void FileManager::beginRenamePath(const std::filesystem::path& path) {
 void FileManager::cancelRename() {
   m_wayland.stopKeyRepeat();
   m_selection.clearTypeahead();
-  if (m_renamePath && m_grid)
-    m_grid->endInlineEdit(m_renamePath->string());
+  if (m_renamePath && m_workspace.activeGrid())
+    m_workspace.activeGrid()->endInlineEdit(m_renamePath->string());
   m_renamePath.reset();
   m_inlineEditArea = nullptr;
-  if (m_grid)
-    m_dispatcher.setFocus(m_grid->focusArea());
+  if (auto* grid = m_workspace.activeGrid())
+    m_dispatcher.setFocus(grid->focusArea());
   if (m_surface)
     m_surface->requestLayout();
   auto& session = activeSession();
@@ -1609,8 +1496,7 @@ void FileManager::uninstallInputHooks() {
 }
 
 FileManager::~FileManager() {
-  for (auto& slot : m_paneSlots)
-    slot.folderColumns.reset();
+  m_workspace.resetFolderColumns();
   m_columnMetadata.reset();
   *m_alive = false;
   m_addressBarMenu.cancelListing();
@@ -1670,8 +1556,8 @@ int FileManager::run() {
         Input::setReadlineShortcutsEnabled(m_settings.readlineShortcuts());
         m_appearance.applyThemeAndAppearance();
         IconResolver::invalidateThemeContent();
-        if (m_grid)
-          m_grid->notifyDataChanged();
+        if (auto* grid = m_workspace.activeGrid())
+          grid->notifyDataChanged();
         m_places.markDirty(false);
         m_tabBar.updateTheme();
         updateAdminHeaderUi();
@@ -1741,7 +1627,7 @@ int FileManager::run() {
             && (!activeModalDialog().hoverTooltipsEnabled() || activeModalDialog().pointerCaptured()))
         || (m_destinationPicker && m_destinationPicker->isOpen())
         || (!m_modalDialog.isOpen() && m_dispatcher.pointerCaptured())
-        || (m_grid && m_grid->rubberBandActive());
+        || (m_workspace.activeGrid() && m_workspace.activeGrid()->rubberBandActive());
   });
   m_dispatcher.setHoverChangeCallback([this](InputArea*, InputArea* next) {
     if (m_surface && !activeModalDialog().hoverTooltipsEnabled())
@@ -1750,17 +1636,17 @@ int FileManager::run() {
       );
   });
   m_dispatcher.setFocusChangeCallback([this](InputArea* previous, InputArea* next) {
-    InputArea* gridArea = m_grid ? m_grid->focusArea() : nullptr;
+    InputArea* gridArea = m_workspace.activeGrid() ? m_workspace.activeGrid()->focusArea() : nullptr;
     if (next != nullptr && next != gridArea) {
       if (auto* scroll = findEnclosingScrollView(next))
         scrollNodeIntoScrollView(*scroll, nullptr, *next, Style::spaceSm);
     }
-    if (m_grid != nullptr && (previous == gridArea || next == gridArea)) {
+    if (m_workspace.activeGrid() != nullptr && (previous == gridArea || next == gridArea)) {
       if (next == gridArea && m_wayland.lastInputSource() == WaylandSeat::InputSource::Keyboard)
         m_selection.setFocusVisible(true);
       else if (next != gridArea)
         m_selection.setFocusVisible(false);
-      m_grid->notifyDataChanged();
+      m_workspace.activeGrid()->notifyDataChanged();
       if (m_surface)
         m_surface->requestRedraw();
     }
@@ -1817,8 +1703,7 @@ int FileManager::run() {
             self->m_surface->setSceneRoot(nullptr);
             self->m_surface.reset();
           }
-          self->detachSplitWorkspace();
-          self->m_listHeader.detachUi();
+          self->m_workspace.detachSplitWorkspace();
           self->m_places.detachUi();
           self->m_menus.detachUi();
           self->m_tabBar.detachUi();
@@ -1845,7 +1730,6 @@ int FileManager::run() {
           self->m_adminHeaderShield = nullptr;
           self->m_adminHeaderLabel = nullptr;
           self->m_adminFinishButton = nullptr;
-          self->m_grid = nullptr;
           self->m_splitButton = nullptr;
           self->m_fileControlsReveal = nullptr;
           self->m_viewButtons.fill(nullptr);
@@ -2618,8 +2502,8 @@ void FileManager::applyFilesPreferences(const toml::table& previous) {
   }
   if (changed("search_thumbnail_policy")) {
     m_searchThumbnails.clear();
-    if (m_grid)
-      m_grid->notifyDataChanged();
+    if (auto* grid = m_workspace.activeGrid())
+      grid->notifyDataChanged();
     if (m_surface)
       m_surface->requestLayout();
   }
@@ -2643,8 +2527,8 @@ void FileManager::applyFilesPreferences(const toml::table& previous) {
     m_modalDialog.updateTheme();
     if (m_settingsWindow)
       m_settingsWindow->updateTheme();
-    if (m_grid)
-      m_grid->notifyDataChanged();
+    if (auto* grid = m_workspace.activeGrid())
+      grid->notifyDataChanged();
     if (m_root)
       m_root->setFill(colorSpecFromRole(
           ColorRole::SurfaceContainerLow,
@@ -2713,8 +2597,8 @@ void FileManager::applyFilesPreferences(const toml::table& previous) {
     m_columnMetadata.reset();
     for (const auto& tab : m_tabs.tabs())
       tab->session.clearColumnMetadata();
-    if (m_grid)
-      m_grid->notifyDataChanged();
+    if (auto* grid = m_workspace.activeGrid())
+      grid->notifyDataChanged();
     if (m_surface)
       m_surface->requestLayout();
   }
@@ -2728,8 +2612,8 @@ void FileManager::applyFilesPreferences(const toml::table& previous) {
       m_lastVisiblePreviewMode = mode;
     if (changed("thumbnail_policy") || changed("thumbnail_max_file_mib")) {
       m_searchThumbnails.clear();
-      if (m_grid)
-        m_grid->notifyDataChanged();
+      if (auto* grid = m_workspace.activeGrid())
+        grid->notifyDataChanged();
     }
     if (m_surface)
       m_surface->requestLayout();
@@ -2756,8 +2640,8 @@ void FileManager::applyFilesPreferences(const toml::table& previous) {
     }
     if (changed("date_format"))
       syncRelativeTimeRefreshTimer();
-    if (m_grid)
-      m_grid->notifyDataChanged();
+    if (auto* grid = m_workspace.activeGrid())
+      grid->notifyDataChanged();
     updateStatusBar();
     if (changed("size_format"))
       m_places.markDirty(true);
@@ -2789,8 +2673,8 @@ void FileManager::syncRelativeTimeRefreshTimer() {
   m_relativeTimeRefreshTimer.startRepeating(std::chrono::seconds(30), [this] {
     if (!m_windowOpen || m_quitting)
       return;
-    if (m_grid && !activeListHeader().gridMode())
-      m_grid->notifyDataChanged();
+    if (m_workspace.activeGrid() && !m_workspace.activeListHeader().gridMode())
+      m_workspace.activeGrid()->notifyDataChanged();
     if (m_propertiesWindow && m_propertiesWindow->isOpen())
       m_propertiesWindow->refreshDisplayFormatting();
     if (m_surface)
@@ -2935,27 +2819,22 @@ void FileManager::applyFileViewPreferences(const toml::table& previous, bool res
     } else {
       if (searching && searchSortChanged)
         tab->session.sortEntries();
-      if (auto* slot = findPaneSlot(tab->id)) {
-        const auto slotIdx = static_cast<std::size_t>(slot - m_paneSlots.data());
+      if (auto* paneGrid = m_workspace.gridForPane(tab->id)) {
         if (searching ? (searchBefore != searchState) : (before != state))
-          applyPaneViewState(slotIdx);
+          m_workspace.applyBoundView(tab->id);
         if (visibilityChanged) {
           tab->needsRefresh = false;
           tab->session.refreshPreservingSelection(false);
         } else if (sortingChanged || (searching && searchSortChanged)) {
           tab->needsRefresh = false;
           tab->session.sortEntries(true);
-          if (slot->grid != nullptr)
-            slot->grid->notifyDataChanged();
+          paneGrid->notifyDataChanged();
         }
       }
     }
   }
   if (searchColumns && activeSession().search().active()) {
-    for (const auto& slot : m_paneSlots) {
-      if (slot.listHeader != nullptr)
-        slot.listHeader->reloadColumnPreferences();
-    }
+    m_workspace.reloadColumnPreferences();
   }
   if (updateActiveView)
     applyActiveView();
@@ -2963,8 +2842,8 @@ void FileManager::applyFileViewPreferences(const toml::table& previous, bool res
     activeSession().refreshPreservingSelection();
   } else if (activeSortingChanged) {
     activeSession().sortEntries(true);
-    if (m_grid) {
-      m_grid->notifyDataChanged();
+    if (auto* grid = m_workspace.activeGrid()) {
+      grid->notifyDataChanged();
       restoreSelection(false);
     }
   }
@@ -2972,15 +2851,7 @@ void FileManager::applyFileViewPreferences(const toml::table& previous, bool res
     updateNavigationControls();
 }
 
-void FileManager::cancelAllListHeaderGestures() {
-  m_listHeader.cancelGesture();
-  for (const auto& slot : m_paneSlots) {
-    if (slot.listHeader != nullptr)
-      slot.listHeader->cancelGesture();
-  }
-}
-
-void FileManager::persistFileViewState() { persistFileViewStateForTab(activeTab(), activeListHeader()); }
+void FileManager::persistFileViewState() { persistFileViewStateForTab(activeTab(), m_workspace.activeListHeader()); }
 
 void FileManager::persistFileViewStateForTab(
     filemanager::BrowserTab& tab, filemanager::FileListHeaderController& header
@@ -3031,18 +2902,16 @@ void FileManager::persistFileViewStateForTab(
         || before.foldersFirst != other->viewState.foldersFirst
         || before.hiddenLast != other->viewState.hiddenLast;
     other->needsRefresh |= visibilityChanged || sortingChanged;
-    if (auto* slot = findPaneSlot(other->id)) {
-      const auto slotIdx = static_cast<std::size_t>(slot - m_paneSlots.data());
+    if (auto* paneGrid = m_workspace.gridForPane(other->id)) {
       if (before != other->viewState)
-        applyPaneViewState(slotIdx);
+        m_workspace.applyBoundView(other->id);
       if (visibilityChanged && !other->session.search().active()) {
         other->needsRefresh = false;
         other->session.refreshPreservingSelection(false);
       } else if (sortingChanged && !other->session.search().active()) {
         other->needsRefresh = false;
         other->session.sortEntries(true);
-        if (slot->grid != nullptr)
-          slot->grid->notifyDataChanged();
+        paneGrid->notifyDataChanged();
       }
     }
   }
@@ -3095,10 +2964,10 @@ void FileManager::launchNewWindow(const std::filesystem::path& path) {
 }
 
 void FileManager::activateSelected() {
-  if (m_grid == nullptr)
+  if (m_workspace.activeGrid() == nullptr)
     return;
   const auto& entries = activeSession().entries();
-  const auto selected = m_grid->selectedIndex();
+  const auto selected = m_workspace.activeGrid()->selectedIndex();
   if (!selected || *selected >= entries.size())
     return;
   activatePath(entries[*selected].absPath);
@@ -3204,7 +3073,7 @@ void FileManager::togglePatternSelection() {
     closePatternSelection();
     return;
   }
-  if (!tab.canSelectByPattern() || !m_grid || m_renamePath || hasActiveGesture())
+  if (!tab.canSelectByPattern() || !m_workspace.activeGrid() || m_renamePath || hasActiveGesture())
     return;
   if (m_editingLocation)
     setLocationEditMode(false);
@@ -3219,8 +3088,8 @@ void FileManager::closePatternSelection() {
   pattern.close();
   if (m_patternDropdown)
     m_patternDropdown->closeSelectDropdown();
-  if (m_grid && m_patternBar.ownsFocus(m_dispatcher.focusedArea()))
-    m_dispatcher.setFocus(m_grid->focusArea());
+  if (m_workspace.activeGrid() && m_patternBar.ownsFocus(m_dispatcher.focusedArea()))
+    m_dispatcher.setFocus(m_workspace.activeGrid()->focusArea());
   m_patternBar.sync(pattern);
 }
 
@@ -3239,8 +3108,8 @@ void FileManager::refreshPatternSelection() {
     return;
   tab.applyPatternSelection();
   restoreSelection();
-  if (m_grid)
-    m_grid->notifyDataChanged();
+  if (auto* grid = m_workspace.activeGrid())
+    grid->notifyDataChanged();
   updateSelectionSummary();
   if (m_surface)
     m_surface->requestLayout();
@@ -3938,8 +3807,8 @@ void FileManager::finishAdministratorMode(
     cancelFileGesture();
     m_menus.closeAll();
     m_menus.setContextMenuTarget(std::nullopt);
-    if (m_grid)
-      m_grid->resetTransientStateForDataSwap();
+    if (auto* grid = m_workspace.activeGrid())
+      grid->resetTransientStateForDataSwap();
   }
   tab->leaveAdministratorMode(/*modeDisabled=*/modeDisabled);
   tab->needsRefresh = false;
@@ -3949,8 +3818,8 @@ void FileManager::finishAdministratorMode(
   }
   m_tabBar.markDirty();
   if (tabId == m_tabs.activeTabId()) {
-    if (m_grid)
-      m_grid->notifyDataChanged();
+    if (auto* grid = m_workspace.activeGrid())
+      grid->notifyDataChanged();
     rebuildBreadcrumbs();
     if (m_locationInput != nullptr)
       m_locationInput->setValue(filemanager::fileLocationText(tab->session.path()));
@@ -4081,7 +3950,7 @@ void FileManager::setGridMode(bool gridMode) {
 void FileManager::setViewMode(filemanager::BrowseViewMode mode) {
   if (activeSession().search().active() && mode == filemanager::BrowseViewMode::Column)
     return;
-  activeListHeader().setViewMode(mode);
+  m_workspace.activeListHeader().setViewMode(mode);
   syncViewSelector();
 }
 
@@ -4091,7 +3960,7 @@ void FileManager::syncViewSelector() {
   for (std::size_t i = 0; i < modes.size(); ++i) {
     if (auto* button = m_viewButtons[i]) {
       button->setEnabled(modes[i] != BrowseViewMode::Column || !activeSession().search().active());
-      button->setSelected(activeListHeader().mode() == modes[i]);
+      button->setSelected(m_workspace.activeListHeader().mode() == modes[i]);
     }
   }
 }
@@ -4099,7 +3968,7 @@ void FileManager::syncViewSelector() {
 void FileManager::selectColumnEntryNow(
     std::size_t slot, const std::filesystem::path& directory, const std::filesystem::path& entry
 ) {
-  auto* target = paneForSlot(slot);
+  auto* target = m_workspace.paneForSlot(slot);
   if (target == nullptr || !target->displayedViewState().columnMode)
     return;
   if (target->id != activeTab().id)
@@ -4110,14 +3979,14 @@ void FileManager::selectColumnEntryNow(
   activeTab().selectSingle(entry);
   activeTab().selectionPathToReveal = entry;
   restoreSelection(false);
-  if (m_grid != nullptr)
-    m_dispatcher.setFocus(m_grid->focusArea());
+  if (auto* grid = m_workspace.activeGrid())
+    m_dispatcher.setFocus(grid->focusArea());
 }
 
 void FileManager::selectColumnEntry(
     std::size_t slot, const std::filesystem::path& directory, const std::filesystem::path& entry
 ) {
-  const auto* pane = paneForSlot(slot);
+  const auto* pane = m_workspace.paneForSlot(slot);
   if (pane == nullptr)
     return;
   // A column can be removed as a result of this click. Leave pointer dispatch
@@ -4126,14 +3995,14 @@ void FileManager::selectColumnEntry(
     const auto locked = alive.lock();
     if (!locked || !*locked || !m_windowOpen)
       return;
-    auto* target = paneForSlot(slot);
+    auto* target = m_workspace.paneForSlot(slot);
     if (target == nullptr || target->id != id || !target->displayedViewState().columnMode)
       return;
     selectColumnEntryNow(slot, directory, entry);
   });
 }
 
-void FileManager::adjustViewScale(float value) { activeListHeader().adjustViewScale(value); }
+void FileManager::adjustViewScale(float value) { m_workspace.activeListHeader().adjustViewScale(value); }
 
 void FileManager::loadSearchView() {
   auto& tab = activeTab();
@@ -4145,7 +4014,7 @@ void FileManager::applyActiveView() {
   auto& tab = activeTab();
   const auto& state = tab.displayedViewState();
   const bool search = tab.session.search().active();
-  auto& header = activeListHeader();
+  auto& header = m_workspace.activeListHeader();
   const bool geometryChanged =
       header.mode() != state.mode() || header.viewScale() != state.scale() || header.searchView() != search;
   if (search)
@@ -4153,10 +4022,10 @@ void FileManager::applyActiveView() {
   else
     tab.applyBrowsingViewOptions();
   header.applyTabViewState(state, search);
-  syncPaneNetworkMode(activePaneSlotIndex());
+  m_workspace.syncActiveNetworkMode();
   syncViewSelector();
-  if (m_grid) {
-    m_grid->bindScrollState(&tab.displayedScrollState());
+  if (auto* grid = m_workspace.activeGrid()) {
+    grid->bindScrollState(&tab.displayedScrollState());
     if (geometryChanged)
       applyViewScale();
   }
@@ -4165,18 +4034,10 @@ void FileManager::applyActiveView() {
 }
 
 void FileManager::applyViewScale() {
-  if (!m_grid)
+  if (!m_workspace.activeGrid())
     return;
   cancelFileGesture();
-  auto& header = activeListHeader();
-  const auto metrics = filemanager::view_zoom::metrics(header.viewScale());
-  auto* adapter = m_paneSlots[activePaneSlotIndex()].adapter.get();
-  m_grid->setAdapter(nullptr);
-  m_grid->setAdapter(adapter != nullptr ? adapter : m_adapter.get());
-  m_grid->setColumns(header.gridMode() ? 0 : 1);
-  m_grid->setMinCellWidth(metrics.gridCellWidth);
-  m_grid->setCellHeight(header.gridMode() ? metrics.gridHeight(header.searchView()) : metrics.listRowHeight);
-  m_grid->setRowGap(header.gridMode() ? 3.0F : 1.0F);
+  m_workspace.resetActiveGridGeometry();
   restoreSelection();
   if (m_surface)
     m_surface->requestLayout();
@@ -4200,11 +4061,11 @@ void FileManager::setLocationEditMode(bool editing, bool preserveOutsideClickFoc
     m_dispatcher.setFocus(m_locationInput->inputArea());
     m_locationInput->selectAll();
   } else if (
-      (m_grid != nullptr)
+      (m_workspace.activeGrid() != nullptr)
       && (!preserveOutsideClickFocus
           || m_dispatcher.focusedArea() == (m_locationInput ? m_locationInput->inputArea() : nullptr))
   )
-    m_dispatcher.setFocus(m_grid->focusArea());
+    m_dispatcher.setFocus(m_workspace.activeGrid()->focusArea());
 
   if (m_surface != nullptr)
     m_surface->requestLayout();
@@ -4262,11 +4123,11 @@ void FileManager::pasteLocationFromClipboard() {
     m_transfer.readTextSelection(std::move(onText));
 }
 
-void FileManager::setSortField(FileDialogSortField field) { activeListHeader().setSortField(field); }
+void FileManager::setSortField(FileDialogSortField field) { m_workspace.activeListHeader().setSortField(field); }
 
-void FileManager::toggleSortOrder() { activeListHeader().toggleSortOrder(); }
+void FileManager::toggleSortOrder() { m_workspace.activeListHeader().toggleSortOrder(); }
 
-void FileManager::syncSortControls() { activeListHeader().syncSortControls(); }
+void FileManager::syncSortControls() { m_workspace.activeListHeader().syncSortControls(); }
 
 std::unique_ptr<Flex> FileManager::buildStatusRow(float fontSize) {
   auto statusRow = std::make_unique<Flex>();
@@ -4374,9 +4235,9 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
   }
   Renderer& renderer = m_surface->renderTarget().renderer();
   if (m_pickerThumbnails.uploadPending(renderer.textureManager())) {
-    notifyPaneGrids(PaneGridScope::Administrator);
+    m_workspace.notifyPaneGrids(filemanager::WorkspaceController::PaneGridScope::Administrator);
   }
-  setPaneAdapterRenderers(&renderer);
+  m_workspace.setPaneAdapterRenderers(&renderer);
   if (!m_root) {
     m_root = std::make_unique<Flex>();
     m_root->setDirection(FlexDirection::Vertical);
@@ -4558,7 +4419,7 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     fileViewRow->setAlign(FlexAlign::Stretch);
     fileViewRow->setGap(kPaneGap);
     fileViewRow->setFlexGrow(1.0F);
-    buildSplitWorkspace(*fileViewRow);
+    m_workspace.buildSplitWorkspace(*fileViewRow);
     attachPreviewPane(
         *fileViewRow, kSidebarDividerWidth, colorSpecFromRole(ColorRole::Surface, filemanager::chrome::kPreviewOpacity)
     );
@@ -4602,7 +4463,7 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     m_root->setPopupContext(m_patternDropdown.get());
     addWindowResizeAreas(*m_root);
     m_dispatcher.setSceneRoot(m_root.get());
-    m_dispatcher.setFocus(m_grid->focusArea());
+    m_dispatcher.setFocus(m_workspace.activeGrid()->focusArea());
     m_root->setAnimationManager(&m_menuAnimations);
     m_surface->setSceneRoot(m_root.get());
     rebuildBreadcrumbs();
@@ -4610,7 +4471,7 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     setLocationEditMode(false);
     needsLayout = true;
   }
-  setPaneAdapterRenderers(&renderer);
+  m_workspace.setPaneAdapterRenderers(&renderer);
   if (m_tabBar.rebuildIfDirty())
     needsLayout = true;
   if (m_transfers.applyDragScroll())
@@ -4673,7 +4534,7 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     refreshLabel.setTranslate(m_refreshButton->width() * 0.5F - inkCenter, 0.0F);
     layoutWindowDragAreas(renderer, m_root->width(), m_root->height());
     m_tabBar.syncLayout(renderer);
-    syncSplitLayout(renderer);
+    m_workspace.syncSplitLayout(renderer);
     finishPendingTransferReveal(renderer);
     syncTooltipHover();
   }
@@ -4681,11 +4542,11 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     UiPhaseScope layoutPhase(UiPhase::Layout);
     updateSearchThumbnails(renderer);
     updateSearchFolderCounts();
-    const auto& header = activeListHeader();
+    const auto& header = m_workspace.activeListHeader();
     const std::span<const filemanager::ViewColumn> metadataColumns = (header.gridMode() || header.columnMode())
         ? std::span<const filemanager::ViewColumn>{}
         : std::span<const filemanager::ViewColumn>(header.visibleColumns());
-    m_columnMetadata.update(m_grid, metadataColumns, header.sortOrder());
+    m_columnMetadata.update(m_workspace.activeGrid(), metadataColumns, header.sortOrder());
     renderPreviewPane(renderer);
   }
   if (m_transfers.refreshDropTargetAfterScroll() && (m_transfers.isDraggingFiles() || m_transfers.hasDragPreview())) {
@@ -4799,7 +4660,7 @@ void FileManager::closeDialog(int response) { m_modalDialog.closeDialog(response
 
 void FileManager::syncTooltipHover() {
   m_dispatcher.syncPointerHover();
-  const auto column = m_filePointerX ? activeListHeader().columnAt(*m_filePointerX) : std::nullopt;
+  const auto column = m_filePointerX ? m_workspace.activeListHeader().columnAt(*m_filePointerX) : std::nullopt;
   if (column != m_hoveredFileColumn) {
     m_hoveredFileColumn = column;
     if (m_dispatcher.hoveredArea())
@@ -4928,51 +4789,11 @@ void FileManager::dispatchPointer(const PointerEvent& event) {
     return;
   if (m_tabBar.handlePointer(event, x, y))
     return;
-  if (handleSplitPointer(event, x, y))
+  if (m_workspace.handleSplitPointer(event, x, y))
     return;
   const bool browsingNetwork = activeTab().session.browsingNetwork();
-  for (const auto& slot : m_paneSlots) {
-    auto* explorer = slot.networkExplorer;
-    if (!explorer || !explorer->visible() || !slot.container || !slot.container->visible())
-      continue;
-    const bool overDivider = explorer->overListDivider(x, y);
-    if (explorer->handlePointer(event, (m_keyboardModifiers & KeyMod::Ctrl) != 0, m_dispatcher)) {
-      if (overDivider && m_pointerSerial)
-        m_wayland.setCursorShape(m_pointerSerial, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE);
-      return;
-    }
-  }
-  for (const auto& slot : m_paneSlots) {
-    if (slot.paneId != filemanager::kInvalidTabId
-        && slot.listHeaderNode != nullptr
-        && slot.listHeaderNode->visible()
-        && slot.listHeader != nullptr
-        && slot.listHeader->handlePointer(event, x, y))
-      return;
-  }
-  if (event.type == PointerEvent::Type::Axis
-      && (event.axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL
-          || (event.axis == WL_POINTER_AXIS_VERTICAL_SCROLL && (m_keyboardModifiers & KeyMod::Shift)))) {
-    const InputArea::PointerData scroll{
-        .axis = event.axis,
-        .axisSource = event.axisSource,
-        .axisValue = event.axisValue,
-        .axisDiscrete = event.axisDiscrete,
-        .axisValue120 = event.axisValue120,
-        .axisLines = event.axisLines,
-    };
-    for (const auto& slot : m_paneSlots) {
-      if (slot.paneId == filemanager::kInvalidTabId
-          || slot.grid == nullptr
-          || slot.listHeader == nullptr
-          || slot.listingRow == nullptr
-          || !slot.listingRow->visible())
-        continue;
-      if ((slot.grid->containsScenePoint(x, y) || slot.listHeader->headerAt(x, y))
-          && slot.listHeader->scrollHorizontally(scroll.scrollDelta(32.0F)))
-        return;
-    }
-  }
+  if (m_workspace.handlePanePointer(event, x, y, m_keyboardModifiers))
+    return;
   if (m_statusDivider && m_statusStrip) {
     float dx = 0.0F, dy = 0.0F;
     Node::absolutePosition(m_statusDivider, dx, dy);
@@ -5048,17 +4869,20 @@ void FileManager::dispatchPointer(const PointerEvent& event) {
       && !m_transfers.isDragPending()
       && !m_transfers.isDraggingFiles()
       && !m_places.isReordering()
-      && m_grid
+      && m_workspace.activeGrid()
       && !m_renamePath) {
     float gx = 0, gy = 0;
-    Node::absolutePosition(m_grid, gx, gy);
-    if (x >= gx && x < gx + m_grid->width() && y >= gy && y < gy + m_grid->height()) {
+    Node::absolutePosition(m_workspace.activeGrid(), gx, gy);
+    if (x >= gx
+        && x < gx + m_workspace.activeGrid()->width()
+        && y >= gy
+        && y < gy + m_workspace.activeGrid()->height()) {
       const double delta = event.axisValue120 != 0 ? event.axisValue120
           : event.axisDiscrete != 0                ? event.axisDiscrete
                                                    : event.axisValue;
       if (delta != 0 && event.axis == 0) {
         adjustViewScale(
-            activeListHeader().viewScale()
+            m_workspace.activeListHeader().viewScale()
             + (delta < 0 ? filemanager::view_zoom::kStep : -filemanager::view_zoom::kStep)
         );
       }
@@ -5067,7 +4891,7 @@ void FileManager::dispatchPointer(const PointerEvent& event) {
   }
   if (m_places.handleActiveReorderPointer(event, x, y, m_pointerSerial))
     return;
-  if ((!isPointOverSplitCloseButton(x, y) || m_transfers.isDraggingFiles() || m_transfers.isDragPending())
+  if ((!m_workspace.isPointOverSplitCloseButton(x, y) || m_transfers.isDraggingFiles() || m_transfers.isDragPending())
       && m_transfers.handleFileDragPointer(event, x, y))
     return;
   if (!m_resizingSidebar && handlePreviewDivider(event, x, y))
@@ -5131,8 +4955,8 @@ void FileManager::dispatchPointer(const PointerEvent& event) {
     return;
   if ((event.type == PointerEvent::Type::Button && event.pressed) && m_selection.focusVisible()) {
     m_selection.setFocusVisible(false);
-    if (m_grid)
-      m_grid->notifyDataChanged();
+    if (auto* grid = m_workspace.activeGrid())
+      grid->notifyDataChanged();
   }
 
   if (m_places.tryBeginReorderPress(event, x, y))
@@ -5140,14 +4964,14 @@ void FileManager::dispatchPointer(const PointerEvent& event) {
   if (event.type == PointerEvent::Type::Button
       && event.button == BTN_LEFT
       && event.pressed
-      && !isPointOverSplitCloseButton(x, y)
+      && !m_workspace.isPointOverSplitCloseButton(x, y)
       && m_selection.handleDragPressSelection(x, y, event.serial))
     return;
   if (!browsingNetwork
       && event.type == PointerEvent::Type::Button
       && event.button == BTN_LEFT
       && event.pressed
-      && !isPointOverSplitCloseButton(x, y)
+      && !m_workspace.isPointOverSplitCloseButton(x, y)
       && m_selection.tryBeginRubberBand(x, y))
     return;
   switch (event.type) {
@@ -5167,11 +4991,18 @@ void FileManager::dispatchPointer(const PointerEvent& event) {
       m_dispatcher.pointerButton(x, y, event.button, event.pressed, event.serial, event.time, false);
       // The virtual canvas only covers populated rows. The remainder of the
       // grid viewport still belongs to the directory background.
-      if (!browsingNetwork && event.button == BTN_RIGHT && event.pressed && m_grid && !m_menus.isContextMenuOpen()) {
+      if (!browsingNetwork
+          && event.button == BTN_RIGHT
+          && event.pressed
+          && m_workspace.activeGrid()
+          && !m_menus.isContextMenuOpen()) {
         float gridX = 0.0F;
         float gridY = 0.0F;
-        Node::absolutePosition(m_grid, gridX, gridY);
-        if (x >= gridX && x < gridX + m_grid->width() && y >= gridY && y < gridY + m_grid->height())
+        Node::absolutePosition(m_workspace.activeGrid(), gridX, gridY);
+        if (x >= gridX
+            && x < gridX + m_workspace.activeGrid()->width()
+            && y >= gridY
+            && y < gridY + m_workspace.activeGrid()->height())
           m_menus.openEmptyContextMenu(x, y);
       }
     }
@@ -5220,20 +5051,20 @@ void FileManager::openFocusedContextMenu() {
       }
     }
   }
-  if (m_grid == nullptr)
+  if (m_workspace.activeGrid() == nullptr)
     return;
   m_selection.setFocusVisible(true);
-  m_dispatcher.setFocus(m_grid->focusArea());
+  m_dispatcher.setFocus(m_workspace.activeGrid()->focusArea());
   float gx = 0.0F;
   float gy = 0.0F;
-  Node::absolutePosition(m_grid, gx, gy);
-  const float defaultX = gx + m_grid->width() * 0.5F;
-  const float defaultY = gy + m_grid->height() * 0.5F;
-  const auto selected = m_grid->selectedIndex();
+  Node::absolutePosition(m_workspace.activeGrid(), gx, gy);
+  const float defaultX = gx + m_workspace.activeGrid()->width() * 0.5F;
+  const float defaultY = gy + m_workspace.activeGrid()->height() * 0.5F;
+  const auto selected = m_workspace.activeGrid()->selectedIndex();
   if (selected.has_value() && *selected < activeSession().entries().size()) {
     float ax = defaultX;
     float ay = defaultY;
-    (void)m_grid->absoluteAnchorForIndex(*selected, ax, ay);
+    (void)m_workspace.activeGrid()->absoluteAnchorForIndex(*selected, ax, ay);
     m_menus.openContextMenu(*selected, ax, ay, true);
   } else {
     m_menus.openEmptyContextMenu(defaultX, defaultY, true);
@@ -5293,7 +5124,8 @@ void FileManager::handleWindowKeyEvent(const KeyboardEvent& event) {
   const auto* shortcut = resolve(m_settings.shortcutActions(), m_settings.shortcutOverrides(), chord);
   const bool inSearch = m_searchBarController.ownsFocusedInput(focused);
   const bool inText = focused && focused->textInputClient();
-  const bool gridIsFocused = focused == nullptr || (m_grid != nullptr && focused == m_grid->focusArea());
+  const bool gridIsFocused =
+      focused == nullptr || (m_workspace.activeGrid() != nullptr && focused == m_workspace.activeGrid()->focusArea());
 
   if ((shortcut
        && shortcut->command == Cancel
@@ -5337,9 +5169,9 @@ void FileManager::handleWindowKeyEvent(const KeyboardEvent& event) {
     }
     if (hasActiveGesture()) {
       m_selection.cancelRubberBand();
-      if (activeListHeader().gestureActive()) {
+      if (m_workspace.activeListHeader().gestureActive()) {
         m_dispatcher.cancelPointerCapture();
-        cancelAllListHeaderGestures();
+        m_workspace.cancelAllListHeaderGestures();
       }
       if (m_tabBar.gestureActive()) {
         m_dispatcher.cancelPointerCapture();
@@ -5461,9 +5293,9 @@ void FileManager::handleWindowKeyEvent(const KeyboardEvent& event) {
   if (KeybindMatcher::matches(KeybindAction::TabNext, event.sym, event.modifiers)
       || KeybindMatcher::matches(KeybindAction::TabPrevious, event.sym, event.modifiers)) {
     m_dispatcher.keyEvent(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit, event.repeat);
-    if (m_grid != nullptr && m_dispatcher.focusedArea() == m_grid->focusArea()) {
+    if (m_workspace.activeGrid() != nullptr && m_dispatcher.focusedArea() == m_workspace.activeGrid()->focusArea()) {
       m_selection.setFocusVisible(true);
-      m_grid->notifyDataChanged();
+      m_workspace.activeGrid()->notifyDataChanged();
       if (m_surface)
         m_surface->requestRedraw();
     }
@@ -5477,7 +5309,7 @@ void FileManager::handleWindowKeyEvent(const KeyboardEvent& event) {
     return;
   }
 
-  if (m_grid == nullptr)
+  if (m_workspace.activeGrid() == nullptr)
     return;
 
   if ((mods & (KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super)) == 0U && event.utf32 > 0x20U && event.utf32 != 0x7FU) {
@@ -5500,7 +5332,7 @@ bool FileManager::dispatchApplicationShortcut(
       || command == SelectSpace
       || command == AddSelectionRange
       || isSelectionMovement(command);
-  if (gridAction && (!gridFocused || !m_grid))
+  if (gridAction && (!gridFocused || !m_workspace.activeGrid()))
     return false;
   if (event.repeat && !shortcut.repeat)
     return true;
@@ -5738,20 +5570,6 @@ void FileManager::activatePointerMiddleItem(std::size_t index) {
   );
 }
 
-void FileManager::syncNetworkExplorerViews() {
-  const auto& snap = m_networkDiscovery.snapshot();
-  for (const auto& slot : m_paneSlots) {
-    if (slot.networkExplorer == nullptr)
-      continue;
-    const auto* pane = m_tabs.findTab(slot.paneId);
-    if (pane != nullptr && pane->session.browsingNetwork()) {
-      slot.networkExplorer->setZoomLevels(m_networkGridZoom, m_networkListZoom);
-      slot.networkExplorer->setSnapshot(snap, m_networkDeviceLabels);
-      slot.networkExplorer->setSelectedDeviceId(m_selectedNetworkDeviceId);
-    }
-  }
-}
-
 void FileManager::syncPreviewPaneMode() {
   const bool isNetwork = activeSession().browsingNetwork();
   if (m_filePreviewRoot != nullptr) {
@@ -5783,7 +5601,7 @@ void FileManager::openNetworkDeviceMenu(const std::string& deviceId, float x, fl
       return;
     }
     m_networkDeviceLabels = m_runtimeState.loadNetworkDeviceLabels();
-    syncNetworkExplorerViews();
+    m_workspace.syncNetworkExplorerViews();
     if (m_surface) {
       m_surface->requestLayout();
       m_surface->requestRedraw();
@@ -5823,14 +5641,7 @@ void FileManager::handleNetworkDeviceSelected(const std::string& deviceId) {
     }
   }
   m_networkDevicePreview.setDevice(std::move(selected), snap.adapters, false, {});
-  for (const auto& slot : m_paneSlots) {
-    if (slot.networkExplorer == nullptr)
-      continue;
-    const auto* pane = m_tabs.findTab(slot.paneId);
-    if (pane != nullptr && pane->session.browsingNetwork()) {
-      slot.networkExplorer->setSelectedDeviceId(deviceId);
-    }
-  }
+  m_workspace.selectNetworkDevice(deviceId);
 
   if (m_settings.previewMode() == filemanager::PreviewMode::Hidden) {
     setPreviewMode(m_lastVisiblePreviewMode);

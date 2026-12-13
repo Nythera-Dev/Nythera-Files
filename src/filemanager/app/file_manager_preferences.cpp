@@ -111,7 +111,7 @@ void FileManager::restoreWindowTabs() {
     if (auto* selectedTab = m_tabs.findTab(selected))
       selectedTab->needsRefresh = false;
     (void)m_tabs.activateTab(selected);
-    syncPaneBindings();
+    m_workspace.syncPaneBindings();
   }
 }
 

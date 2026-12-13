@@ -21,8 +21,8 @@ const FileEntry* FileManager::selectedPreviewEntry() {
   if (!selected.is_absolute())
     return nullptr;
   const auto& entries = tab.session.entries();
-  if (m_grid) {
-    const auto index = m_grid->selectedIndex();
+  if (m_workspace.activeGrid()) {
+    const auto index = m_workspace.activeGrid()->selectedIndex();
     if (index && *index < entries.size() && entries[*index].absPath == selected)
       return &entries[*index];
   }
@@ -128,8 +128,8 @@ void FileManager::setThumbnailPolicy(filemanager::ThumbnailPolicy policy) {
   m_searchThumbnails.clear();
   if (m_surface)
     m_surface->requestLayout();
-  if (m_grid)
-    m_grid->notifyDataChanged();
+  if (auto* grid = m_workspace.activeGrid())
+    grid->notifyDataChanged();
 }
 
 void FileManager::inspectThumbnailCache(bool clear) {

@@ -289,14 +289,14 @@ public:
     explicit GridHarness(FileManager& owner, float width = 800.0F, float height = 400.0F)
         : adapter(owner), manager(owner) {
       grid.setAdapter(&adapter);
-      grid.setColumns(manager.m_listHeader.gridMode() ? 0 : 1);
+      grid.setColumns(manager.m_workspace.activeListHeader().gridMode() ? 0 : 1);
       grid.setMinCellWidth(160.0F);
       grid.setCellHeight(30.0F);
       grid.bindScrollState(&manager.activeTab().scrollState);
       grid.setSize(width, height);
       grid.layout(renderer);
-      manager.m_grid = &grid;
-      manager.m_listHeader.attachGrid(&grid);
+      manager.m_workspace.m_paneSlots[0].grid = &grid;
+      manager.m_workspace.activeListHeader().attachGrid(&grid);
       attached = true;
     }
     void layout() {
@@ -306,8 +306,8 @@ public:
     void detach() {
       if (!attached)
         return;
-      manager.m_listHeader.attachGrid(nullptr);
-      manager.m_grid = nullptr;
+      manager.m_workspace.activeListHeader().attachGrid(nullptr);
+      manager.m_workspace.m_paneSlots[0].grid = nullptr;
       grid.bindScrollState(nullptr);
       grid.setAdapter(nullptr);
       attached = false;
@@ -1370,9 +1370,11 @@ public:
     const float savedScrollA = manager.activeTab().scrollState.offset;
 
     // An unsaved column change belongs to this tab.
-    manager.m_listHeader.columnLayout().visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Type)] = true;
-    manager.m_listHeader.m_preferredColumns[filemanager::ViewColumn::Size] = 148.0F;
-    manager.m_listHeader.persistColumnLayout();
+    manager.m_workspace.activeListHeader()
+        .columnLayout()
+        .visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Type)] = true;
+    manager.m_workspace.activeListHeader().m_preferredColumns[filemanager::ViewColumn::Size] = 148.0F;
+    manager.m_workspace.activeListHeader().persistColumnLayout();
 
     // Open Tab B directly via TabManager with default TabViewState so its view settings differ from Tab A.
     const filemanager::TabId tabBId = tabManager.openTab(dirB, filemanager::TabViewState{}, true);
@@ -1387,17 +1389,17 @@ public:
     TEST_CHECK(manager.activeSession().forwardHistory().empty());
     TEST_CHECK(!manager.activeTab().m_selectedPath.has_value());
     TEST_CHECK(manager.activeTab().scrollState.offset == 0.0F);
-    TEST_CHECK(!manager.m_listHeader.gridMode());
-    TEST_CHECK(manager.m_listHeader.sortField() == FileDialogSortField::Name);
-    TEST_CHECK(manager.m_listHeader.sortOrder() == FileDialogSortOrder::Ascending);
+    TEST_CHECK(!manager.m_workspace.activeListHeader().gridMode());
+    TEST_CHECK(manager.m_workspace.activeListHeader().sortField() == FileDialogSortField::Name);
+    TEST_CHECK(manager.m_workspace.activeListHeader().sortOrder() == FileDialogSortOrder::Ascending);
     TEST_CHECK(manager.activeSession().foldersFirst());
     TEST_CHECK(manager.activeSession().hiddenLast());
     TEST_CHECK(!manager.activeSession().showHidden());
-    TEST_CHECK(manager.m_listHeader.viewScale() == 1.0F);
-    TEST_CHECK(
-        !manager.m_listHeader.columnLayout().visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Type)]
-    );
-    TEST_CHECK(manager.m_listHeader.preferredColumns()[filemanager::ViewColumn::Size] == 96.0F);
+    TEST_CHECK(manager.m_workspace.activeListHeader().viewScale() == 1.0F);
+    TEST_CHECK(!manager.m_workspace.activeListHeader()
+                    .columnLayout()
+                    .visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Type)]);
+    TEST_CHECK(manager.m_workspace.activeListHeader().preferredColumns()[filemanager::ViewColumn::Size] == 96.0F);
 
     // Switch back to Tab A and verify all per-tab state is restored intact.
     TEST_CHECK(manager.activateTab(tabAId));
@@ -1405,17 +1407,17 @@ public:
     TEST_CHECK(manager.activeSession().path() == dirASub);
     TEST_CHECK(manager.activeSession().backHistory().size() == 1);
     TEST_CHECK(manager.activeSession().backHistory().front() == dirA);
-    TEST_CHECK(manager.m_listHeader.gridMode());
-    TEST_CHECK(manager.m_listHeader.sortField() == FileDialogSortField::Size);
-    TEST_CHECK(manager.m_listHeader.sortOrder() == FileDialogSortOrder::Descending);
+    TEST_CHECK(manager.m_workspace.activeListHeader().gridMode());
+    TEST_CHECK(manager.m_workspace.activeListHeader().sortField() == FileDialogSortField::Size);
+    TEST_CHECK(manager.m_workspace.activeListHeader().sortOrder() == FileDialogSortOrder::Descending);
     TEST_CHECK(!manager.activeSession().foldersFirst());
     TEST_CHECK(!manager.activeSession().hiddenLast());
     TEST_CHECK(manager.activeSession().showHidden());
-    TEST_CHECK(manager.m_listHeader.viewScale() == 1.25F);
-    TEST_CHECK(
-        manager.m_listHeader.columnLayout().visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Type)]
-    );
-    TEST_CHECK(manager.m_listHeader.preferredColumns()[filemanager::ViewColumn::Size] == 148.0F);
+    TEST_CHECK(manager.m_workspace.activeListHeader().viewScale() == 1.25F);
+    TEST_CHECK(manager.m_workspace.activeListHeader()
+                   .columnLayout()
+                   .visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Type)]);
+    TEST_CHECK(manager.m_workspace.activeListHeader().preferredColumns()[filemanager::ViewColumn::Size] == 148.0F);
     TEST_CHECK(manager.activeTab().m_selectedPath == chosenA);
     TEST_CHECK(manager.activeTab().scrollState.offset == savedScrollA);
 
@@ -2179,7 +2181,9 @@ public:
     const filemanager::TabId tabAId = manager.activeTab().id;
     auto& sessionA = manager.activeTab().session;
 
-    manager.m_listHeader.columnLayout().visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Size)] = true;
+    manager.m_workspace.activeListHeader()
+        .columnLayout()
+        .visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Size)] = true;
     const auto findDirEntry = [&](const std::filesystem::path& p) -> FileEntry {
       const auto it = std::ranges::find(sessionA.entries(), p, &FileEntry::absPath);
       TEST_CHECK(it != sessionA.entries().end());
@@ -2424,7 +2428,7 @@ public:
     pumpUntil([&] { return !manager.activeSession().m_loading; });
     manager.openFolderInNewTab(dirB, true);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
-    manager.splitActivePane(filemanager::SplitDirection::Right);
+    manager.m_workspace.splitActivePane(filemanager::SplitDirection::Right);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
 
     {
@@ -2583,13 +2587,13 @@ public:
     // Show Columns appears in details/list view and is hidden entirely in grid view,
     // and the column header bar hides in grid view and restores in details/column view.
     {
-      const bool initialGridMode = manager.m_listHeader.gridMode();
-      auto headerBar = manager.m_listHeader.buildHeader();
+      const bool initialGridMode = manager.m_workspace.activeListHeader().gridMode();
+      auto headerBar = manager.m_workspace.activeListHeader().buildHeader();
       const auto restoreAndDetach = nythera::test::makeScopeExit([&] {
         manager.setGridMode(initialGridMode);
-        manager.m_listHeader.detachUi();
+        manager.m_workspace.activeListHeader().detachUi();
       });
-      manager.m_listHeader.updateColumnHeaders();
+      manager.m_workspace.activeListHeader().updateColumnHeaders();
       TEST_CHECK(headerBar->visible() == !initialGridMode);
       TEST_CHECK(headerBar->participatesInLayout() == !initialGridMode);
       TEST_CHECK(headerBar->excludeSubtreeFromTabOrder() == initialGridMode);
@@ -2620,7 +2624,7 @@ public:
       };
 
       manager.setGridMode(false);
-      TEST_CHECK(!manager.m_listHeader.gridMode());
+      TEST_CHECK(!manager.m_workspace.activeListHeader().gridMode());
       TEST_CHECK(headerBar->visible());
       TEST_CHECK(headerBar->participatesInLayout());
       TEST_CHECK(!headerBar->excludeSubtreeFromTabOrder());
@@ -2653,7 +2657,9 @@ public:
 
       // Tab switching updates header bar visibility to match each tab's view mode.
       const auto gridTab = manager.m_tabs.openTab(
-          subFolder, filemanager::TabViewState{.gridMode = true, .viewScale = manager.m_listHeader.viewScale()}, false
+          subFolder,
+          filemanager::TabViewState{.gridMode = true, .viewScale = manager.m_workspace.activeListHeader().viewScale()},
+          false
       );
       TEST_CHECK(gridTab != filemanager::kInvalidTabId);
       const filemanager::TabId baseTabId = manager.activeTab().id;
@@ -2914,25 +2920,25 @@ public:
     mainPane->setAlign(FlexAlign::Stretch);
     mainPane->setFlexGrow(1.0F);
     mainPane->addChild(manager.m_tabBar.buildUi());
-    manager.buildSplitWorkspace(*mainPane);
+    manager.m_workspace.buildSplitWorkspace(*mainPane);
     root->addChild(std::move(mainPane));
 
     const auto cleanup = nythera::test::makeScopeExit([&] {
       manager.m_dispatcher.setSceneRoot(nullptr);
-      manager.detachSplitWorkspace();
+      manager.m_workspace.detachSplitWorkspace();
       manager.m_places.detachUi();
       manager.m_tabBar.detachUi();
       manager.m_tabs.shutdownAll();
     });
 
-    manager.setPaneAdapterRenderers(&renderer);
+    manager.m_workspace.setPaneAdapterRenderers(&renderer);
     manager.m_dispatcher.setSceneRoot(root.get());
     auto relayout = [&] {
       (void)manager.m_tabBar.rebuildIfDirty();
       root->setSize(1000.0F, 600.0F);
       root->layout(renderer);
       manager.m_tabBar.syncLayout(renderer);
-      manager.syncSplitLayout(renderer);
+      manager.m_workspace.syncSplitLayout(renderer);
     };
     relayout();
 
@@ -2943,7 +2949,7 @@ public:
         return;
       if (manager.m_tabBar.handlePointer(event, x, y))
         return;
-      if (manager.handleSplitPointer(event, x, y))
+      if (manager.m_workspace.handleSplitPointer(event, x, y))
         return;
       if (manager.m_places.handleActiveReorderPointer(event, x, y, 1))
         return;
@@ -2999,7 +3005,7 @@ public:
 
     // Step 2: Click a file in active tabA.
     float gx = 0.0F, gy = 0.0F;
-    Node::absolutePosition(manager.m_grid, gx, gy);
+    Node::absolutePosition(manager.m_workspace.activeGrid(), gx, gy);
     clickAt(gx + 40.0F, gy + 16.0F, serial, time);
     relayout();
 

@@ -421,7 +421,7 @@ class FileManagerTestAccess {
     auto& session = manager.activeSession();
     manager.navigate(root);
     waitFor([&] { return !session.loading(); });
-    auto& header = manager.m_listHeader;
+    auto& header = manager.m_workspace.activeListHeader();
     using namespace filemanager;
     manager.setGridMode(true);
     manager.setSortField(FileDialogSortField::Modified);
@@ -598,10 +598,10 @@ class FileManagerTestAccess {
     tab.scrollState.offset = 54.0F;
 
     manager.toggleSearch();
-    TEST_CHECK(tab.session.searchOpen() && !manager.m_listHeader.searchView() && tab.m_selectedPath);
+    TEST_CHECK(tab.session.searchOpen() && !manager.m_workspace.activeListHeader().searchView() && tab.m_selectedPath);
     manager.activateContextMenuEntry({.id = kSearchShowHidden});
     TEST_CHECK(tab.session.searchOptions() == SearchOptions{true, false});
-    TEST_CHECK(!manager.m_listHeader.searchView() && !tab.session.showHidden() && tab.m_selectedPath);
+    TEST_CHECK(!manager.m_workspace.activeListHeader().searchView() && !tab.session.showHidden() && tab.m_selectedPath);
     const CustomSearch profile{"Link policy", {root}, {}, false, {false, true}};
     TEST_CHECK(manager.m_settings.editCustomSearch(std::nullopt, profile));
     manager.activateContextMenuEntry({.id = kUseCustomSearch, .label = profile.name});
@@ -614,7 +614,7 @@ class FileManagerTestAccess {
 
     query(manager, "needle");
     finish(manager);
-    TEST_CHECK(manager.m_listHeader.searchView() && !tab.m_selectedPath);
+    TEST_CHECK(manager.m_workspace.activeListHeader().searchView() && !tab.m_selectedPath);
     manager.activateContextMenuEntry({.id = kSearchFollowLinks});
     TEST_CHECK(tab.session.search().status() == Status::Searching && tab.session.entries().empty());
     TEST_CHECK(tab.session.search().query() == "needle" && tab.session.searchOptions() == SearchOptions{true, true});
@@ -626,7 +626,7 @@ class FileManagerTestAccess {
     finish(manager);
     TEST_CHECK(tab.session.search().status() == Status::Finished);
     query(manager, "");
-    TEST_CHECK(!manager.m_listHeader.searchView() && tab.session.searchOpen());
+    TEST_CHECK(!manager.m_workspace.activeListHeader().searchView() && tab.session.searchOpen());
     TEST_CHECK(tab.m_selectedPath == root / "needle.txt" && tab.scrollState.offset == 54.0F);
 
     query(manager, "needle");
@@ -692,7 +692,7 @@ class FileManagerTestAccess {
   static void testQuickLook(FileManager& manager, const fs::path& selected) {
     using namespace filemanager;
     VirtualGridView grid;
-    manager.m_grid = &grid;
+    manager.m_workspace.m_paneSlots[0].grid = &grid;
     manager.m_surface = std::make_unique<ToplevelSurface>(manager.m_wayland);
     auto& tab = manager.activeTab();
     // Ctrl+Space can leave the keyboard cursor on an unselected item.
@@ -708,7 +708,7 @@ class FileManagerTestAccess {
       dialog.m_presentToplevelForTest = {};
       dialog.m_initialLayoutRendererForTest = nullptr;
       manager.m_surface.reset();
-      manager.m_grid = nullptr;
+      manager.m_workspace.m_paneSlots[0].grid = nullptr;
       tab.m_selectedPath.reset();
       tab.m_selectedPaths.clear();
     });
@@ -1013,7 +1013,7 @@ class FileManagerTestAccess {
     using namespace filemanager;
     TestRenderer renderer;
     UiPhaseScope phase(UiPhase::Layout);
-    auto& header = manager.m_listHeader;
+    auto& header = manager.m_workspace.activeListHeader();
     auto* scene = header.m_header;
     auto scrollbar = header.buildHorizontalScrollbar();
     const ViewColumns initial{{200, 104, 170, 144, 152, 152}};
@@ -1498,9 +1498,9 @@ class FileManagerTestAccess {
     query(manager, "fixture");
     session.submitSearch();
     waitFor([&] { return !session.entries().empty(); });
-    manager.m_listHeader.m_header->setSize(320.0F, 36.0F);
-    manager.m_listHeader.applyColumnWidths();
-    TEST_CHECK(manager.m_listHeader.listColumns().widths == manuallySized.widths);
+    manager.m_workspace.activeListHeader().m_header->setSize(320.0F, 36.0F);
+    manager.m_workspace.activeListHeader().applyColumnWidths();
+    TEST_CHECK(manager.m_workspace.activeListHeader().listColumns().widths == manuallySized.widths);
     TEST_CHECK(session.search().status() == Status::Searching);
     TEST_CHECK(manager.m_searchBarController.m_searchSpinner->spinning());
     TEST_CHECK(manager.m_searchBarController.m_searchStatus->text() != "Searching… 0 found");
@@ -1668,7 +1668,9 @@ for path; do printf '%s\000' "$path"; done
     const auto firstBatch = searching.session.entries().front().absPath;
 
     const auto clickHeader = [&](ViewColumn column) {
-      manager.m_dispatcher.setFocus(manager.m_listHeader.m_headers[viewColumnIndex(column)]->inputArea());
+      manager.m_dispatcher.setFocus(
+          manager.m_workspace.activeListHeader().m_headers[viewColumnIndex(column)]->inputArea()
+      );
       manager.m_dispatcher.keyEvent(XKB_KEY_Return, 0, 0, true);
     };
     clickHeader(ViewColumn::Name);
@@ -1800,7 +1802,7 @@ public:
     manager.m_searchBarController.m_searchButton = &searchButton;
     manager.m_searchBarController.buildSearchBar(scene, Style::spaceSm - scene.gap());
     scene.addChild(manager.buildStatusRow(12.0F));
-    scene.addChild(manager.m_listHeader.buildHeader());
+    scene.addChild(manager.m_workspace.activeListHeader().buildHeader());
     scene.addChild(manager.m_tabBar.buildUi());
     manager.m_dispatcher.setSceneRoot(&scene);
     auto detach = nythera::test::makeScopeExit([&] {

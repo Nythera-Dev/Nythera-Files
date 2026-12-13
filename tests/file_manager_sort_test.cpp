@@ -98,8 +98,8 @@ public:
     b.hasAccessed = true;
     b.type = "image/png";
     auto grid = std::make_unique<VirtualGridView>();
-    m.m_grid = grid.get();
-    const auto detachGrid = nythera::test::makeScopeExit([&] { m.m_grid = nullptr; });
+    m.m_workspace.m_paneSlots[0].grid = grid.get();
+    const auto detachGrid = nythera::test::makeScopeExit([&] { m.m_workspace.m_paneSlots[0].grid = nullptr; });
     auto& tab = m.activeTab();
     auto& session = tab.session;
     session.m_foldersFirst = session.m_hiddenLast = false;
@@ -111,11 +111,14 @@ public:
       clickSort(m, 58);
       clickSort(m, id);
       TEST_CHECK(session.m_entries.front().name == first);
-      TEST_CHECK(m.m_grid->selectedIndex() && session.m_entries[*m.m_grid->selectedIndex()].absPath == a.absPath);
+      TEST_CHECK(
+          m.m_workspace.activeGrid()->selectedIndex()
+          && session.m_entries[*m.m_workspace.activeGrid()->selectedIndex()].absPath == a.absPath
+      );
       TEST_CHECK(tab.m_selectedPaths.contains(a.absPath.string()));
       clickSort(m, 62);
       TEST_CHECK(session.m_entries.back().name == first);
-      TEST_CHECK(m.m_listHeader.m_sortOrder == FileDialogSortOrder::Descending);
+      TEST_CHECK(m.m_workspace.activeListHeader().m_sortOrder == FileDialogSortOrder::Descending);
     }
     FileEntry folder{.name = "folder", .absPath = root / "folder", .isDir = true};
     FileEntry hidden{.name = ".hidden", .absPath = root / ".hidden", .size = 2};
@@ -129,7 +132,10 @@ public:
     session.m_entries = {a, b};
     clickSort(m, 54);
     clickSort(m, 58);
-    TEST_CHECK(m.m_listHeader.m_sortField == FileDialogSortField::Size && session.m_entries.front().name == "b");
+    TEST_CHECK(
+        m.m_workspace.activeListHeader().m_sortField == FileDialogSortField::Size
+        && session.m_entries.front().name == "b"
+    );
     std::ofstream(root / "a", std::ios::trunc); // A real isolated metadata change.
     session.queryMonitoredFile(root / "a");
     waitFor([&] { return session.m_entries.front().name == "a" && session.m_entries.front().size == 0; });
@@ -137,10 +143,13 @@ public:
     waitFor([&] { return !session.m_loading; });
     TEST_CHECK(session.m_entries.size() == 2 && session.m_entries.front().name == "a");
     TEST_CHECK(
-        m.m_listHeader.m_sortField == FileDialogSortField::Size
-        && m.m_listHeader.m_sortOrder == FileDialogSortOrder::Ascending
+        m.m_workspace.activeListHeader().m_sortField == FileDialogSortField::Size
+        && m.m_workspace.activeListHeader().m_sortOrder == FileDialogSortOrder::Ascending
     );
-    TEST_CHECK(m.m_grid->selectedIndex() && session.m_entries[*m.m_grid->selectedIndex()].absPath == a.absPath);
+    TEST_CHECK(
+        m.m_workspace.activeGrid()->selectedIndex()
+        && session.m_entries[*m.m_workspace.activeGrid()->selectedIndex()].absPath == a.absPath
+    );
     TEST_CHECK(m.m_settings.loadDirectoryView().sortField == FileDialogSortField::Name);
     TEST_CHECK(m.m_settings.folderViewOverrides().empty());
     clickSort(m, filemanager::menu_id::kSaveFolderView);
@@ -167,8 +176,8 @@ public:
     std::ofstream(configFile) << "[files]\nsort_field = 2\nsort_descending = true\n"
                                  "always_show_tab_bar = true\nopen_tabs_in_background = true\n";
     TEST_CHECK(manager.m_settings.reload());
-    TEST_CHECK(manager.m_listHeader.sortField() == static_cast<FileDialogSortField>(2));
-    TEST_CHECK(manager.m_listHeader.sortOrder() == FileDialogSortOrder::Descending);
+    TEST_CHECK(manager.m_workspace.activeListHeader().sortField() == static_cast<FileDialogSortField>(2));
+    TEST_CHECK(manager.m_workspace.activeListHeader().sortOrder() == FileDialogSortOrder::Descending);
     TEST_CHECK(manager.activeTab().viewState.sortField == static_cast<FileDialogSortField>(2));
     TEST_CHECK(manager.m_alwaysShowTabBar && manager.m_openTabsInBackground);
   }
@@ -181,38 +190,38 @@ public:
     TEST_CHECK(manager.m_settings.autoSaveFolderView());
     const auto configuredFolders = manager.m_settings.folderViewOverrides();
     const auto savedGlobalWidths = manager.m_settings.loadDirectoryView().widths.widths;
-    manager.m_listHeader.m_preferredColumns[filemanager::ViewColumn::Size] = 217.0F;
-    manager.m_listHeader.saveWidths();
+    manager.m_workspace.activeListHeader().m_preferredColumns[filemanager::ViewColumn::Size] = 217.0F;
+    manager.m_workspace.activeListHeader().saveWidths();
     TEST_CHECK(manager.directoryViewForPath(root).widths[filemanager::ViewColumn::Size] == 217.0F);
     TEST_CHECK(manager.m_settings.folderViewOverrides() == configuredFolders);
     TEST_CHECK(manager.m_tabs.findTab(sibling)->viewState.widths[filemanager::ViewColumn::Size] == 217.0F);
     TEST_CHECK(manager.m_settings.loadDirectoryView().widths.widths == savedGlobalWidths);
     VirtualGridView scaleGrid;
-    manager.m_listHeader.attachGrid(&scaleGrid);
+    manager.m_workspace.activeListHeader().attachGrid(&scaleGrid);
     manager.setGridMode(false);
     manager.adjustViewScale(1.2F);
     manager.setGridMode(true);
-    TEST_CHECK(manager.m_listHeader.viewScale() == 1.0F);
+    TEST_CHECK(manager.m_workspace.activeListHeader().viewScale() == 1.0F);
     manager.adjustViewScale(1.4F);
     manager.setGridMode(false);
-    TEST_CHECK(manager.m_listHeader.viewScale() == 1.2F);
+    TEST_CHECK(manager.m_workspace.activeListHeader().viewScale() == 1.2F);
     TEST_CHECK(manager.m_tabs.findTab(sibling)->viewState.viewScale == 1.2F);
     TEST_CHECK(manager.m_tabs.findTab(sibling)->viewState.gridScale == 1.4F);
     manager.navigate(folder);
     waitFor([&] { return !manager.activeSession().m_loading; });
-    TEST_CHECK(manager.m_listHeader.viewScale() == 1.0F);
-    TEST_CHECK(!manager.m_listHeader.gridMode());
+    TEST_CHECK(manager.m_workspace.activeListHeader().viewScale() == 1.0F);
+    TEST_CHECK(!manager.m_workspace.activeListHeader().gridMode());
     manager.navigateBack();
     waitFor([&] { return !manager.activeSession().m_loading; });
-    TEST_CHECK(manager.activeTab().id == originalTab && manager.m_listHeader.viewScale() == 1.2F);
+    TEST_CHECK(manager.activeTab().id == originalTab && manager.m_workspace.activeListHeader().viewScale() == 1.2F);
     manager.setGridMode(true);
-    TEST_CHECK(manager.m_listHeader.viewScale() == 1.4F);
+    TEST_CHECK(manager.m_workspace.activeListHeader().viewScale() == 1.4F);
     clickSort(manager, filemanager::menu_id::kResetFolderView);
-    TEST_CHECK(!manager.m_listHeader.gridMode());
-    TEST_CHECK(manager.m_listHeader.viewScale() == 1.0F);
+    TEST_CHECK(!manager.m_workspace.activeListHeader().gridMode());
+    TEST_CHECK(manager.m_workspace.activeListHeader().viewScale() == 1.0F);
     TEST_CHECK(manager.m_settings.folderViewOverrides().empty());
     TEST_CHECK(manager.m_tabs.findTab(sibling)->viewState == filemanager::TabViewState{});
-    manager.m_listHeader.attachGrid(nullptr);
+    manager.m_workspace.activeListHeader().attachGrid(nullptr);
   }
   static void verifyMetadataSort(FileManager& manager, const std::filesystem::path& root) {
     using namespace std::chrono_literals;
@@ -227,8 +236,8 @@ public:
     };
     const auto field = filemanager::viewSortField(filemanager::ViewColumn::Words);
     manager.setSortField(field);
-    if (manager.m_listHeader.sortOrder() == FileDialogSortOrder::Descending)
-      manager.m_listHeader.toggleSortOrder();
+    if (manager.m_workspace.activeListHeader().sortOrder() == FileDialogSortOrder::Descending)
+      manager.m_workspace.activeListHeader().toggleSortOrder();
     TEST_CHECK(session.entries().front().absPath == first);
     manager.m_columnMetadata.m_plan = filemanager::ColumnMetadataController::Plan{
         .tab = manager.m_tabs.activeTabId(),
@@ -256,8 +265,8 @@ public:
 
   static void verifyRestored(const FileManager& m) {
     TEST_CHECK(
-        m.m_listHeader.m_sortField == FileDialogSortField::Size
-        && m.m_listHeader.m_sortOrder == FileDialogSortOrder::Ascending
+        m.m_workspace.activeListHeader().m_sortField == FileDialogSortField::Size
+        && m.m_workspace.activeListHeader().m_sortOrder == FileDialogSortOrder::Ascending
     );
     TEST_CHECK(!m.activeSession().m_foldersFirst && !m.activeSession().m_hiddenLast);
   }

@@ -1113,7 +1113,7 @@ private:
         grid.setSize(480.0F, 320.0F);
       };
       configureGrid();
-      manager.m_grid = &grid;
+      manager.m_workspace.m_paneSlots[0].grid = &grid;
       manager.m_dispatcher.setSceneRoot(&grid);
       // Use the real Files pointer routing with a disconnected surface.
       manager.m_surface = std::make_unique<ToplevelSurface>(manager.m_wayland);
@@ -1193,7 +1193,7 @@ private:
       TEST_CHECK(manager.activeSession().path() == tmp.path);
 
       manager.m_dispatcher.setSceneRoot(nullptr);
-      manager.m_grid = nullptr;
+      manager.m_workspace.m_paneSlots[0].grid = nullptr;
     }
   }
 

@@ -214,7 +214,7 @@ public:
     grid->setColumns(3);
     grid->layout(renderer);
     TEST_CHECK(grid->layoutColumnCount() == 3);
-    manager.m_grid = view;
+    manager.m_workspace.m_paneSlots[0].grid = view;
     manager.m_root = std::make_unique<Flex>();
     manager.m_root->setFrameSize(240.0F, 68.0F);
     manager.m_root->addChild(std::move(grid));
@@ -282,7 +282,7 @@ public:
     TEST_CHECK(selectedName() == "Gamma.txt");
 
     manager.m_dispatcher.setSceneRoot(nullptr);
-    manager.m_grid = nullptr;
+    manager.m_workspace.m_paneSlots[0].grid = nullptr;
     manager.m_root.reset();
     const bool hidden = session.showHidden();
     key(XKB_KEY_h, KeyMod::Ctrl, true);

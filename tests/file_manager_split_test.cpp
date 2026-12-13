@@ -85,7 +85,7 @@ public:
 
     FileManager manager(FileManager::StartupOptions{.explicitPath = dirA});
     const auto pane1 = manager.m_tabs.activeTabId();
-    manager.splitActivePane(filemanager::SplitDirection::Right);
+    manager.m_workspace.splitActivePane(filemanager::SplitDirection::Right);
     const auto pane2 = manager.m_tabs.activeTabId();
     TEST_CHECK(pane2 != pane1);
     TEST_CHECK(manager.m_tabs.count() == 1);
@@ -129,7 +129,7 @@ public:
     // Closing a pane releases its BrowserTab resources.
     std::weak_ptr<bool> closedAlive = manager.m_tabs.findTab(pane1)->alive;
     TEST_CHECK(!closedAlive.expired());
-    manager.closeSplitPane(pane1);
+    manager.m_workspace.closeSplitPane(pane1);
     TEST_CHECK(manager.m_tabs.findTab(pane1) == nullptr);
     TEST_CHECK(closedAlive.expired());
     TEST_CHECK(manager.m_tabs.totalPaneCount() == 1);
@@ -258,14 +258,14 @@ public:
     StubRenderer renderer;
     Flex root;
     root.setAlign(FlexAlign::Stretch);
-    manager.buildSplitWorkspace(root);
-    const auto detach = nythera::test::makeScopeExit([&] { manager.detachSplitWorkspace(); });
-    manager.setPaneAdapterRenderers(&renderer);
+    manager.m_workspace.buildSplitWorkspace(root);
+    const auto detach = nythera::test::makeScopeExit([&] { manager.m_workspace.detachSplitWorkspace(); });
+    manager.m_workspace.setPaneAdapterRenderers(&renderer);
     root.setSize(960.0F, 640.0F);
     root.layout(renderer);
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
 
-    auto& slot0 = manager.m_paneSlots[0];
+    auto& slot0 = manager.m_workspace.m_paneSlots[0];
     TEST_CHECK(slot0.adapter != nullptr);
     TEST_CHECK(slot0.adapter->itemCount() == 2);
 
@@ -303,7 +303,7 @@ public:
 
     // Switching the slot to grid mode via applyPaneViewState resets the adapter cleanly.
     tab.viewState.gridMode = true;
-    manager.applyPaneViewState(0);
+    manager.m_workspace.applyPaneViewState(0);
     auto tileNode = slot0.adapter->createTile();
     auto* tile = dynamic_cast<FileEntryTile*>(tileNode.get());
     TEST_CHECK(tile != nullptr);
@@ -359,8 +359,8 @@ public:
 
     tab.viewState.setMode(filemanager::BrowseViewMode::Column);
     tab.selectSingle(subFolder);
-    manager.applyPaneViewState(0);
-    manager.m_splitContainer->setSize(root.width(), root.height());
+    manager.m_workspace.applyPaneViewState(0);
+    manager.m_workspace.m_splitContainer->setSize(root.width(), root.height());
     const auto listingGrids = [&] {
       std::vector<const VirtualGridView*> result;
       const auto visit = [&](auto& self, const Node& node) -> void {
@@ -390,7 +390,7 @@ public:
     bool sawParent = false;
     bool sawChild = false;
     for (int attempt = 0; attempt < 200 && !(sawParent && sawChild); ++attempt) {
-      manager.syncSplitLayout(renderer);
+      manager.m_workspace.syncSplitLayout(renderer);
       for (const auto* grid : listingGrids()) {
         if (grid == slot0.grid)
           continue;
@@ -412,7 +412,7 @@ public:
     TEST_CHECK(slot0.listHeader->viewScale() == 3.0F && tab.viewState.viewScale == 3.0F);
 
     tab.clearSelection();
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
     const auto grids = listingGrids();
     TEST_CHECK(std::ranges::none_of(grids, [&](const auto* grid) { return containsEntry(*grid, "NestedFolder"); }));
   }
@@ -424,37 +424,40 @@ public:
 
     FileManager manager(FileManager::StartupOptions{.explicitPath = dirA});
     const auto pane1 = manager.m_tabs.activeTabId();
-    manager.splitActivePane(filemanager::SplitDirection::Right);
+    manager.m_workspace.splitActivePane(filemanager::SplitDirection::Right);
     const auto pane2 = manager.m_tabs.activeTabId();
     TEST_CHECK(pane2 != pane1);
 
     StubRenderer renderer;
     Flex root;
+    Flex rebuiltRoot;
     root.setAlign(FlexAlign::Stretch);
-    manager.buildSplitWorkspace(root);
-    const auto detach = nythera::test::makeScopeExit([&] { manager.detachSplitWorkspace(); });
-    manager.setPaneAdapterRenderers(&renderer);
+    manager.m_workspace.buildSplitWorkspace(root);
+    const auto detach = nythera::test::makeScopeExit([&] { manager.m_workspace.detachSplitWorkspace(); });
+    manager.m_workspace.setPaneAdapterRenderers(&renderer);
     root.setSize(960.0F, 640.0F);
     root.layout(renderer);
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
 
-    auto& slot0 = manager.m_paneSlots[0];
-    auto& slot1 = manager.m_paneSlots[1];
+    auto& slot0 = manager.m_workspace.m_paneSlots[0];
+    auto& slot1 = manager.m_workspace.m_paneSlots[1];
     TEST_CHECK(slot0.container != nullptr && slot1.container != nullptr);
     TEST_CHECK(slot0.grid != nullptr && slot1.grid != nullptr);
     TEST_CHECK(slot0.activeBar != nullptr && !slot0.activeBar->participatesInLayout());
     TEST_CHECK(slot1.activeBar != nullptr && !slot1.activeBar->participatesInLayout());
     TEST_CHECK(slot0.adminBadge != nullptr && !slot0.adminBadge->participatesInLayout());
     TEST_CHECK(slot1.adminBadge != nullptr && !slot1.adminBadge->participatesInLayout());
+    TEST_CHECK(manager.m_workspace.activeGrid() == slot1.grid);
+    TEST_CHECK(&manager.m_workspace.activeListHeader() == slot1.listHeader.get());
     TEST_CHECK(!slot0.activeBar->visible());
     TEST_CHECK(slot1.activeBar->visible());
 
     // Administrator thumbnails must leave both ordinary panes alone. Shared changes reach both.
     slot0.grid->clearDirty();
     slot1.grid->clearDirty();
-    manager.notifyPaneGrids(FileManager::PaneGridScope::Administrator);
+    manager.m_workspace.notifyPaneGrids(filemanager::WorkspaceController::PaneGridScope::Administrator);
     TEST_CHECK(!slot0.grid->layoutDirty() && !slot1.grid->layoutDirty());
-    manager.notifyPaneGrids(FileManager::PaneGridScope::Bound);
+    manager.m_workspace.notifyPaneGrids(filemanager::WorkspaceController::PaneGridScope::Bound);
     TEST_CHECK(slot0.grid->layoutDirty() && slot1.grid->layoutDirty());
 
     const LayoutRect p0Rect{
@@ -466,14 +469,16 @@ public:
     const LayoutRect g0Rect{slot0.grid->x(), slot0.grid->y(), slot0.grid->width(), slot0.grid->height()};
     const LayoutRect g1Rect{slot1.grid->x(), slot1.grid->y(), slot1.grid->width(), slot1.grid->height()};
     const LayoutRect divRect{
-        manager.m_splitDividers[0].area->x(), manager.m_splitDividers[0].area->y(),
-        manager.m_splitDividers[0].area->width(), manager.m_splitDividers[0].area->height()
+        manager.m_workspace.m_splitDividers[0].area->x(), manager.m_workspace.m_splitDividers[0].area->y(),
+        manager.m_workspace.m_splitDividers[0].area->width(), manager.m_workspace.m_splitDividers[0].area->height()
     };
 
     // Switching focus to pane1 and back must not alter any pane or divider dimensions.
     TEST_CHECK(manager.m_tabs.focusPane(pane1));
     root.layout(renderer);
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
+    TEST_CHECK(manager.m_workspace.activeGrid() == slot0.grid);
+    TEST_CHECK(&manager.m_workspace.activeListHeader() == slot0.listHeader.get());
     TEST_CHECK(slot0.activeBar->visible() && !slot1.activeBar->visible());
     TEST_CHECK(std::abs(slot0.container->x() - p0Rect.x) < 0.001F);
     TEST_CHECK(std::abs(slot0.container->y() - p0Rect.y) < 0.001F);
@@ -485,14 +490,33 @@ public:
     TEST_CHECK(std::abs(slot0.grid->height() - g0Rect.height) < 0.001F);
     TEST_CHECK(std::abs(slot1.grid->y() - g1Rect.y) < 0.001F);
     TEST_CHECK(std::abs(slot1.grid->height() - g1Rect.height) < 0.001F);
-    TEST_CHECK(std::abs(manager.m_splitDividers[0].area->x() - divRect.x) < 0.001F);
+    TEST_CHECK(std::abs(manager.m_workspace.m_splitDividers[0].area->x() - divRect.x) < 0.001F);
 
     TEST_CHECK(manager.m_tabs.focusPane(pane2));
     root.layout(renderer);
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
+    TEST_CHECK(manager.m_workspace.activeGrid() == slot1.grid);
+    TEST_CHECK(&manager.m_workspace.activeListHeader() == slot1.listHeader.get());
     TEST_CHECK(!slot0.activeBar->visible() && slot1.activeBar->visible());
     TEST_CHECK(std::abs(slot0.grid->height() - g0Rect.height) < 0.001F);
     TEST_CHECK(std::abs(slot1.grid->height() - g1Rect.height) < 0.001F);
+
+    // Rebuilding the scene must keep the logical focus and bind both panes to their new grids.
+    manager.m_workspace.detachSplitWorkspace();
+    TEST_CHECK(manager.m_workspace.activeGrid() == nullptr);
+    TEST_CHECK(manager.m_workspace.gridForPane(pane1) == nullptr);
+    TEST_CHECK(manager.m_workspace.gridForPane(pane2) == nullptr);
+    rebuiltRoot.setAlign(FlexAlign::Stretch);
+    manager.m_workspace.buildSplitWorkspace(rebuiltRoot);
+    manager.m_workspace.setPaneAdapterRenderers(&renderer);
+    rebuiltRoot.setSize(960.0F, 640.0F);
+    rebuiltRoot.layout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
+    TEST_CHECK(manager.m_tabs.activeTabId() == pane2);
+    TEST_CHECK(slot0.grid && slot0.grid == manager.m_workspace.gridForPane(pane1));
+    TEST_CHECK(slot1.grid && slot1.grid == manager.m_workspace.gridForPane(pane2));
+    TEST_CHECK(manager.m_workspace.activeGrid() == slot1.grid);
+    TEST_CHECK(&manager.m_workspace.activeListHeader() == slot1.listHeader.get());
   }
 
   static void runFolderColumnsAndNarrowPaneTest() {
@@ -540,7 +564,7 @@ public:
     manager.m_tabs.findTab(pane1)->session.navigateLocation(dirA, false);
     waitLoaded(*manager.m_tabs.findTab(pane1));
 
-    manager.splitActivePane(filemanager::SplitDirection::Right);
+    manager.m_workspace.splitActivePane(filemanager::SplitDirection::Right);
     const auto pane2 = manager.m_tabs.activeTabId();
     manager.m_tabs.findTab(pane2)->session.navigateLocation(dirB, false);
     waitLoaded(*manager.m_tabs.findTab(pane2));
@@ -548,15 +572,15 @@ public:
     StubRenderer renderer;
     Flex root;
     root.setAlign(FlexAlign::Stretch);
-    manager.buildSplitWorkspace(root);
-    const auto detach = nythera::test::makeScopeExit([&] { manager.detachSplitWorkspace(); });
-    manager.setPaneAdapterRenderers(&renderer);
+    manager.m_workspace.buildSplitWorkspace(root);
+    const auto detach = nythera::test::makeScopeExit([&] { manager.m_workspace.detachSplitWorkspace(); });
+    manager.m_workspace.setPaneAdapterRenderers(&renderer);
     root.setSize(960.0F, 640.0F);
     root.layout(renderer);
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
 
-    auto& slot0 = manager.m_paneSlots[0];
-    auto& slot1 = manager.m_paneSlots[1];
+    auto& slot0 = manager.m_workspace.m_paneSlots[0];
+    auto& slot1 = manager.m_workspace.m_paneSlots[1];
     TEST_CHECK(slot0.listHeader->visibleColumns().size() == 2); // Name, Size
     TEST_CHECK(slot1.listHeader->visibleColumns().size() == 4); // Name, Size, Modified, Type
 
@@ -566,7 +590,7 @@ public:
     manager.m_tabs.findTab(pane2)->session.navigateLocation(dirB, false);
     waitLoaded(*manager.m_tabs.findTab(pane2));
     root.layout(renderer);
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
     TEST_CHECK(slot1.listHeader->visibleColumns().size() == 4);
 
     // Same folder (using remembered folder view) in both panes -> changing a column in pane1 updates pane2 as well.
@@ -580,14 +604,14 @@ public:
              + static_cast<int>(filemanager::viewColumnIndex(filemanager::ViewColumn::Type))}
     );
     root.layout(renderer);
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
     TEST_CHECK(std::ranges::contains(slot0.listHeader->visibleColumns(), filemanager::ViewColumn::Type));
     TEST_CHECK(std::ranges::contains(slot1.listHeader->visibleColumns(), filemanager::ViewColumn::Type));
 
     // Narrow pane preserves all configured columns and enables horizontal scrolling.
     root.setSize(440.0F, 480.0F);
     root.layout(renderer);
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
     TEST_CHECK(std::ranges::contains(slot0.listHeader->visibleColumns(), filemanager::ViewColumn::Type));
     TEST_CHECK(slot0.listHeader->contentWidth() > slot0.listHeader->m_viewportWidth);
 
@@ -602,12 +626,12 @@ public:
     pane1View.columns.visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Modified)] = true;
     pane1View.columns.visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Type)] = true;
     manager.m_tabs.findTab(pane2)->viewState = pane1View;
-    manager.applyPaneViewState(0);
-    manager.applyPaneViewState(1);
+    manager.m_workspace.applyPaneViewState(0);
+    manager.m_workspace.applyPaneViewState(1);
 
     root.setSize(1200.0F, 640.0F);
     root.layout(renderer);
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
     for (const auto* slotPtr : {&slot0, &slot1}) {
       const float vpW = slotPtr->listHeader->m_viewportWidth;
       TEST_CHECK(vpW > 400.0F && vpW < 650.0F);
@@ -625,9 +649,9 @@ public:
     }
 
     // Closing back to 1 pane restores the full saved Name width (727px).
-    manager.closeSplitPane(pane2);
+    manager.m_workspace.closeSplitPane(pane2);
     root.layout(renderer);
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
     TEST_CHECK(std::abs(slot0.listHeader->listColumns()[filemanager::ViewColumn::Name] - 727.0F) < 0.01F);
   }
 
@@ -759,16 +783,16 @@ public:
     TEST_CHECK(manager.m_tabBar.m_slots[0].paneCountLabel->text() == "2");
 
     // Split up to 3 and 4 panes -> badge updates to "3" and "4", then hides when closed back to 1.
-    manager.splitActivePane(filemanager::SplitDirection::Down);
+    manager.m_workspace.splitActivePane(filemanager::SplitDirection::Down);
     (void)manager.m_tabBar.rebuildIfDirty();
     TEST_CHECK(manager.m_tabBar.m_slots[0].paneCountLabel->text() == "3");
-    manager.splitActivePane(filemanager::SplitDirection::Up);
+    manager.m_workspace.splitActivePane(filemanager::SplitDirection::Up);
     (void)manager.m_tabBar.rebuildIfDirty();
     TEST_CHECK(manager.m_tabBar.m_slots[0].paneCountLabel->text() == "4");
 
-    manager.closeSplitPane(manager.activeTab().id);
-    manager.closeSplitPane(manager.activeTab().id);
-    manager.closeSplitPane(manager.activeTab().id);
+    manager.m_workspace.closeSplitPane(manager.activeTab().id);
+    manager.m_workspace.closeSplitPane(manager.activeTab().id);
+    manager.m_workspace.closeSplitPane(manager.activeTab().id);
     (void)manager.m_tabBar.rebuildIfDirty();
     TEST_CHECK(!manager.m_tabBar.m_slots[0].paneCountBadge->visible());
   }
@@ -784,41 +808,41 @@ public:
     StubRenderer renderer;
     Flex root;
     root.setAlign(FlexAlign::Stretch);
-    manager.buildSplitWorkspace(root);
-    const auto detach = nythera::test::makeScopeExit([&] { manager.detachSplitWorkspace(); });
-    manager.setPaneAdapterRenderers(&renderer);
+    manager.m_workspace.buildSplitWorkspace(root);
+    const auto detach = nythera::test::makeScopeExit([&] { manager.m_workspace.detachSplitWorkspace(); });
+    manager.m_workspace.setPaneAdapterRenderers(&renderer);
     root.setSize(960.0F, 640.0F);
     root.layout(renderer);
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
 
-    auto& slot0 = manager.m_paneSlots[0];
-    auto& slot1 = manager.m_paneSlots[1];
+    auto& slot0 = manager.m_workspace.m_paneSlots[0];
+    auto& slot1 = manager.m_workspace.m_paneSlots[1];
     TEST_CHECK(slot0.closeButton != nullptr);
     TEST_CHECK(!slot0.closeButton->participatesInLayout());
     TEST_CHECK(slot0.closeButton->label() != nullptr && slot0.closeButton->label()->text() == "\xC3\x97");
 
     // Single pane: hovering must never reveal the close button.
     PointerEvent motion{.type = PointerEvent::Type::Motion};
-    (void)manager.handleSplitPointer(motion, 100.0F, 100.0F);
+    (void)manager.m_workspace.handleSplitPointer(motion, 100.0F, 100.0F);
     TEST_CHECK(!slot0.closeButton->visible());
     TEST_CHECK(!slot0.closeButton->hitTestVisible());
     TEST_CHECK(std::abs(slot0.closeButton->opacity()) < 0.001F);
 
     // Split into 2 panes (pane2 is focused).
-    manager.splitActivePane(filemanager::SplitDirection::Right);
+    manager.m_workspace.splitActivePane(filemanager::SplitDirection::Right);
     const auto pane2 = manager.m_tabs.activeTabId();
     TEST_CHECK(pane2 != pane1);
     root.layout(renderer);
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
     TEST_CHECK(!slot0.closeButton->visible());
     TEST_CHECK(!slot1.closeButton->visible());
 
     // Hover over pane1 (slot0) -> only slot0 close button reveals; focus remains on pane2.
     const float p0x = slot0.container->x() + 40.0F;
     const float p0y = slot0.container->y() + 40.0F;
-    (void)manager.handleSplitPointer(motion, p0x, p0y);
+    (void)manager.m_workspace.handleSplitPointer(motion, p0x, p0y);
     root.layout(renderer);
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
     TEST_CHECK(slot0.closeButton->visible());
     TEST_CHECK(slot0.closeButton->hitTestVisible());
     TEST_CHECK(std::abs(slot0.closeButton->opacity() - 1.0F) < 0.001F);
@@ -829,9 +853,9 @@ public:
     // and delivering the click through InputDispatcher must close pane1 via closeButton->onClick.
     const float closeCenterX = slot0.closeButton->x() + slot0.closeButton->width() * 0.5F;
     const float closeCenterY = slot0.closeButton->y() + slot0.closeButton->height() * 0.5F;
-    TEST_CHECK(manager.isPointOverSplitCloseButton(closeCenterX, closeCenterY));
+    TEST_CHECK(manager.m_workspace.isPointOverSplitCloseButton(closeCenterX, closeCenterY));
     PointerEvent press{.type = PointerEvent::Type::Button, .button = BTN_LEFT, .pressed = true};
-    (void)manager.handleSplitPointer(press, closeCenterX, closeCenterY);
+    (void)manager.m_workspace.handleSplitPointer(press, closeCenterX, closeCenterY);
     TEST_CHECK(manager.activeTab().id == pane2);
 
     InputDispatcher clickDispatcher;
@@ -843,57 +867,57 @@ public:
     TEST_CHECK(manager.activeTab().id == pane2);
 
     // Re-split for remaining hover tests.
-    manager.splitActivePane(filemanager::SplitDirection::Right);
+    manager.m_workspace.splitActivePane(filemanager::SplitDirection::Right);
     root.layout(renderer);
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
 
     // Move pointer to pane2 (slot1) -> slot0 hides, slot1 reveals; focus unchanged.
     const float p1x = slot1.container->x() + 40.0F;
     const float p1y = slot1.container->y() + 40.0F;
-    (void)manager.handleSplitPointer(motion, p1x, p1y);
+    (void)manager.m_workspace.handleSplitPointer(motion, p1x, p1y);
     root.layout(renderer);
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
     TEST_CHECK(!slot0.closeButton->visible());
     TEST_CHECK(slot1.closeButton->visible());
 
     // Move pointer over divider -> all close buttons hide.
-    const auto& div0 = manager.m_splitDividers[0];
+    const auto& div0 = manager.m_workspace.m_splitDividers[0];
     const float divX = div0.area->x() + div0.area->width() * 0.5F;
     const float divY = div0.area->y() + div0.area->height() * 0.5F;
-    (void)manager.handleSplitPointer(motion, divX, divY);
+    (void)manager.m_workspace.handleSplitPointer(motion, divX, divY);
     TEST_CHECK(!slot0.closeButton->visible());
     TEST_CHECK(!slot1.closeButton->visible());
 
     // Re-hover slot1, then PointerEvent::Type::Leave -> hides all close buttons.
-    (void)manager.handleSplitPointer(motion, p1x, p1y);
+    (void)manager.m_workspace.handleSplitPointer(motion, p1x, p1y);
     TEST_CHECK(slot1.closeButton->visible());
     PointerEvent leave{.type = PointerEvent::Type::Leave};
-    (void)manager.handleSplitPointer(leave, 0.0F, 0.0F);
+    (void)manager.m_workspace.handleSplitPointer(leave, 0.0F, 0.0F);
     TEST_CHECK(!slot0.closeButton->visible());
     TEST_CHECK(!slot1.closeButton->visible());
 
     // Close button sits in top-right corner with room to the left for the admin shield in split mode.
-    (void)manager.handleSplitPointer(motion, p1x, p1y);
+    (void)manager.m_workspace.handleSplitPointer(motion, p1x, p1y);
     root.layout(renderer);
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
     TEST_CHECK(slot1.closeButton->visible());
     TEST_CHECK(slot1.closeButton->width() == 22.0F && slot1.closeButton->height() == 22.0F);
     TEST_CHECK(slot1.closeButton->x() >= 26.0F);
 
     // Split up to 4 panes and verify closing via closeSplitPane hides buttons when down to 1.
-    manager.splitActivePane(filemanager::SplitDirection::Down);
-    manager.splitActivePane(filemanager::SplitDirection::Left);
+    manager.m_workspace.splitActivePane(filemanager::SplitDirection::Down);
+    manager.m_workspace.splitActivePane(filemanager::SplitDirection::Left);
     TEST_CHECK(manager.m_tabs.totalPaneCount() == 4);
     root.layout(renderer);
-    manager.syncSplitLayout(renderer);
-    const auto paneToClose = manager.m_paneSlots[2].paneId;
-    manager.closeSplitPane(paneToClose);
+    manager.m_workspace.syncSplitLayout(renderer);
+    const auto paneToClose = manager.m_workspace.m_paneSlots[2].paneId;
+    manager.m_workspace.closeSplitPane(paneToClose);
     TEST_CHECK(manager.m_tabs.totalPaneCount() == 3);
-    manager.closeSplitPane(manager.activeTab().id);
-    manager.closeSplitPane(manager.activeTab().id);
+    manager.m_workspace.closeSplitPane(manager.activeTab().id);
+    manager.m_workspace.closeSplitPane(manager.activeTab().id);
     TEST_CHECK(manager.m_tabs.totalPaneCount() == 1);
     root.layout(renderer);
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
     TEST_CHECK(!slot0.closeButton->visible());
     TEST_CHECK(!slot1.closeButton->visible());
   }
@@ -933,19 +957,19 @@ public:
     StubRenderer renderer;
     Flex root;
     root.setAlign(FlexAlign::Stretch);
-    manager.buildSplitWorkspace(root);
-    const auto detach = nythera::test::makeScopeExit([&] { manager.detachSplitWorkspace(); });
-    manager.setPaneAdapterRenderers(&renderer);
+    manager.m_workspace.buildSplitWorkspace(root);
+    const auto detach = nythera::test::makeScopeExit([&] { manager.m_workspace.detachSplitWorkspace(); });
+    manager.m_workspace.setPaneAdapterRenderers(&renderer);
     root.setSize(1280.0F, 640.0F);
     root.layout(renderer);
-    manager.m_splitContainer->setSize(root.width(), root.height());
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.m_splitContainer->setSize(root.width(), root.height());
+    manager.m_workspace.syncSplitLayout(renderer);
 
     tab.viewState.setMode(filemanager::BrowseViewMode::Column);
     tab.selectSingle(level3);
-    manager.applyPaneViewState(0);
+    manager.m_workspace.applyPaneViewState(0);
 
-    auto& slot0 = manager.m_paneSlots[0];
+    auto& slot0 = manager.m_workspace.m_paneSlots[0];
     const auto collectVisibleGrids = [&] {
       std::vector<const VirtualGridView*> result;
       const auto visit = [&](auto& self, const Node& node) -> void {
@@ -1006,7 +1030,7 @@ public:
     bool hasLevel1 = false;
     bool hasLevel3 = false;
     for (int attempt = 0; attempt < 200 && !ready; ++attempt) {
-      manager.syncSplitLayout(renderer);
+      manager.m_workspace.syncSplitLayout(renderer);
       const auto grids = collectVisibleGrids();
       hasRoot = false;
       hasLevel1 = false;
@@ -1035,7 +1059,7 @@ public:
     dispatcher.setSceneRoot(&root);
     auto syncAndLayout = [&] {
       root.layout(renderer);
-      manager.syncSplitLayout(renderer);
+      manager.m_workspace.syncSplitLayout(renderer);
     };
     std::uint32_t serial = 1;
     std::uint32_t timeMs = 100;
@@ -1172,7 +1196,7 @@ public:
     tab.session.navigateLocation(level1, false);
     waitLoaded();
     tab.viewState.setMode(filemanager::BrowseViewMode::Column);
-    manager.applyPaneViewState(0);
+    manager.m_workspace.applyPaneViewState(0);
     syncAndLayout();
     syncAndLayout();
     TEST_CHECK(tab.session.path() == level1);
@@ -1184,7 +1208,7 @@ public:
 
     // 5. Switching away from Column View hides all column resize dividers.
     tab.viewState.setMode(filemanager::BrowseViewMode::List);
-    manager.applyPaneViewState(0);
+    manager.m_workspace.applyPaneViewState(0);
     syncAndLayout();
     TEST_CHECK(collectResizeDividers().empty());
   }
@@ -1237,18 +1261,18 @@ public:
     StubRenderer renderer;
     Flex root;
     root.setAlign(FlexAlign::Stretch);
-    manager.buildSplitWorkspace(root);
-    const auto detach = nythera::test::makeScopeExit([&] { manager.detachSplitWorkspace(); });
-    manager.setPaneAdapterRenderers(&renderer);
+    manager.m_workspace.buildSplitWorkspace(root);
+    const auto detach = nythera::test::makeScopeExit([&] { manager.m_workspace.detachSplitWorkspace(); });
+    manager.m_workspace.setPaneAdapterRenderers(&renderer);
     root.setSize(1280.0F, 640.0F);
     root.layout(renderer);
-    manager.m_splitContainer->setSize(root.width(), root.height());
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.m_splitContainer->setSize(root.width(), root.height());
+    manager.m_workspace.syncSplitLayout(renderer);
 
     // Enter Column View in rootDir.
     tab.viewState.setMode(filemanager::BrowseViewMode::Column);
-    manager.applyPaneViewState(0);
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.applyPaneViewState(0);
+    manager.m_workspace.syncSplitLayout(renderer);
 
     // 1. Single-click browsing into `pictures` via column selection keeps Column View and preserves saved Grid pref.
     manager.selectColumnEntryNow(0, pictures, vacation);
@@ -1270,7 +1294,7 @@ public:
     manager.navigate(rootDir);
     waitLoaded(rootDir);
     tab.viewState.setMode(filemanager::BrowseViewMode::Column);
-    manager.applyPaneViewState(0);
+    manager.m_workspace.applyPaneViewState(0);
     manager.activatePath(work);
     waitLoaded(work);
     TEST_CHECK(tab.session.path() == work);
@@ -1278,7 +1302,7 @@ public:
 
     // 4. List View behaviour is preserved: opening `pictures` switches to Grid, opening `work` uses List default.
     tab.viewState.setMode(filemanager::BrowseViewMode::List);
-    manager.applyPaneViewState(0);
+    manager.m_workspace.applyPaneViewState(0);
     manager.navigate(rootDir);
     waitLoaded(rootDir);
     TEST_CHECK(tab.viewState.mode() == filemanager::BrowseViewMode::List);
@@ -1297,7 +1321,7 @@ public:
     manager.navigate(rootDir);
     waitLoaded(rootDir);
     tab.viewState.setMode(filemanager::BrowseViewMode::Column);
-    manager.applyPaneViewState(0);
+    manager.m_workspace.applyPaneViewState(0);
     const auto rootEntries = tab.session.entries();
     const auto linkIt = std::ranges::find(rootEntries, picsLink, &FileEntry::absPath);
     TEST_CHECK(linkIt != rootEntries.end() && linkIt->isDir && linkIt->isSymlink);
@@ -1313,7 +1337,7 @@ public:
         for (const auto& child : node.children())
           self(self, *child);
       };
-      visit(visit, *manager.m_paneSlots[0].container);
+      visit(visit, *manager.m_workspace.m_paneSlots[0].container);
       return result;
     };
     const auto containsEntry = [](const VirtualGridView& grid, std::string_view prefix) {
@@ -1332,9 +1356,9 @@ public:
     };
     bool sawSymlinkChild = false;
     for (int attempt = 0; attempt < 200 && !sawSymlinkChild; ++attempt) {
-      manager.syncSplitLayout(renderer);
+      manager.m_workspace.syncSplitLayout(renderer);
       for (const auto* grid : collectVisibleGrids()) {
-        if (grid != manager.m_paneSlots[0].grid && containsEntry(*grid, "symlinked_photo"))
+        if (grid != manager.m_workspace.m_paneSlots[0].grid && containsEntry(*grid, "symlinked_photo"))
           sawSymlinkChild = true;
       }
       if (!sawSymlinkChild) {
@@ -1352,13 +1376,13 @@ public:
 
     manager.selectColumnEntryNow(0, rootDir, brokenLink);
     waitLoaded(rootDir);
-    manager.syncSplitLayout(renderer);
+    manager.m_workspace.syncSplitLayout(renderer);
     TEST_CHECK(collectVisibleGrids().size() == 1 || [&] {
       // Only ancestor grids + active grid should be visible; no child preview grid for brokenLink.
       const auto grids = collectVisibleGrids();
       float activeX = 0.0F;
       float activeY = 0.0F;
-      Node::absolutePosition(manager.m_paneSlots[0].grid, activeX, activeY);
+      Node::absolutePosition(manager.m_workspace.m_paneSlots[0].grid, activeX, activeY);
       return std::ranges::none_of(grids, [&](const VirtualGridView* grid) {
         float gx = 0.0F;
         float gy = 0.0F;

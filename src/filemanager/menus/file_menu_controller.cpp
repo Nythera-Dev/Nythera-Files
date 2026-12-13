@@ -67,12 +67,12 @@ namespace filemanager {
   FileMenuController::FileMenuController(
       WaylandConnection& wayland, RenderContext& renderContext, AnimationManager& menuAnimations,
       InputDispatcher& dispatcher, FileManagerSettings& settings, FileOperationManager& operations, TabManager& tabs,
-      FileListHeaderController& listHeader, PlacesSidebarController& places, ChecksumDialogController& checksumDialog,
-      HelpDialogController& helpDialog, ProtectedFileManager& protectedFiles, FileLaunchController& launcher,
-      FileClipboardController& clipboard, NativeDataTransfer& transfer, Callbacks callbacks
+      PlacesSidebarController& places, ChecksumDialogController& checksumDialog, HelpDialogController& helpDialog,
+      ProtectedFileManager& protectedFiles, FileLaunchController& launcher, FileClipboardController& clipboard,
+      NativeDataTransfer& transfer, Callbacks callbacks
   )
       : m_wayland(wayland), m_renderContext(renderContext), m_menuAnimations(menuAnimations), m_dispatcher(dispatcher),
-        m_settings(settings), m_operations(operations), m_tabs(tabs), m_listHeader(listHeader), m_places(places),
+        m_settings(settings), m_operations(operations), m_tabs(tabs), m_places(places),
         m_checksumDialog(checksumDialog), m_helpDialog(helpDialog), m_protectedFiles(protectedFiles),
         m_launcher(launcher), m_clipboard(clipboard), m_transfer(transfer), m_callbacks(std::move(callbacks)) {}
 

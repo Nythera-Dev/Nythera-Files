@@ -104,13 +104,12 @@ namespace filemanager {
 
   SearchBarController::SearchBarController(
       WaylandConnection& wayland, AnimationManager& animations, InputDispatcher& dispatcher,
-      FileManagerSettings& settings, SearchHistoryStore& searchHistory, TabManager& tabs,
-      FileListHeaderController& listHeader, FileMenuController& menus, ModalDialogHost& modalDialog,
-      CustomSearchDialogController& customSearches, Callbacks callbacks
+      FileManagerSettings& settings, SearchHistoryStore& searchHistory, TabManager& tabs, FileMenuController& menus,
+      ModalDialogHost& modalDialog, CustomSearchDialogController& customSearches, Callbacks callbacks
   )
       : m_wayland(wayland), m_animations(animations), m_dispatcher(dispatcher), m_settings(settings),
-        m_searchHistory(searchHistory), m_tabs(tabs), m_listHeader(listHeader), m_menus(menus),
-        m_modalDialog(modalDialog), m_customSearches(customSearches), m_callbacks(std::move(callbacks)) {}
+        m_searchHistory(searchHistory), m_tabs(tabs), m_menus(menus), m_modalDialog(modalDialog),
+        m_customSearches(customSearches), m_callbacks(std::move(callbacks)) {}
 
   void SearchBarController::detachUi() {
     m_searchBar = nullptr;

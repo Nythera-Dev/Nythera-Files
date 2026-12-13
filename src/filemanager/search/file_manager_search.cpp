@@ -103,8 +103,8 @@ void FileManager::resetSearchSelection() {
   auto& tab = activeTab();
   tab.clearSelection();
   tab.cancelSelectionInfoQuery();
-  if (m_grid && tab.session.search().active())
-    m_grid->scrollView().requestScrollToOffset(0.0F);
+  if (m_workspace.activeGrid() && tab.session.search().active())
+    m_workspace.activeGrid()->scrollView().requestScrollToOffset(0.0F);
 }
 
 void FileManager::configureSearchBackend(filemanager::DirectorySession& session) {
@@ -228,14 +228,14 @@ std::vector<std::string> FileManager::selectedOperationPaths() const {
 
 void FileManager::updateSearchFolderCounts() {
   auto& session = activeSession();
-  if (!m_grid || !session.search().active())
+  if (!m_workspace.activeGrid() || !session.search().active())
     return;
   std::unordered_map<std::string, std::size_t> visible;
-  const auto& header = activeListHeader();
+  const auto& header = m_workspace.activeListHeader();
   if (!header.gridMode()
       && header.columnLayout().visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Size)]) {
     const auto& entries = session.entries();
-    m_grid->visitVisibleTiles([&](Node&, std::size_t index) {
+    m_workspace.activeGrid()->visitVisibleTiles([&](Node&, std::size_t index) {
       if (index < entries.size() && entries[index].isDir)
         visible.emplace(entries[index].absPath.string(), index);
     });
@@ -244,23 +244,25 @@ void FileManager::updateSearchFolderCounts() {
 }
 
 void FileManager::updateSearchThumbnails(Renderer& renderer) {
-  if (!m_grid || activeTab().hasActiveAdminSession() || !activeTab().capabilities().canGenerateThumbnails) {
+  if (!m_workspace.activeGrid()
+      || activeTab().hasActiveAdminSession()
+      || !activeTab().capabilities().canGenerateThumbnails) {
     m_searchThumbnails.clear();
     m_searchThumbnails.releaseRetired();
     return;
   }
 
   const auto& entries = activeSession().entries();
-  const bool gridMode = activeListHeader().gridMode();
+  const bool gridMode = m_workspace.activeListHeader().gridMode();
   std::vector<std::string> eligiblePaths;
-  m_grid->visitVisibleTiles([&](Node&, std::size_t index) {
+  m_workspace.activeGrid()->visitVisibleTiles([&](Node&, std::size_t index) {
     if (index < entries.size() && filemanager::SearchThumbnails::eligible(entries[index]))
       eligiblePaths.push_back(entries[index].absPath.string());
   });
   m_searchThumbnails.updateVisible(
       eligiblePaths, gridMode ? ThumbnailService::kDefaultTargetPx : 64, m_settings.searchThumbnailPolicy()
   );
-  m_grid->visitVisibleTiles([&](Node& tile, std::size_t index) {
+  m_workspace.activeGrid()->visitVisibleTiles([&](Node& tile, std::size_t index) {
     const auto handle =
         index < entries.size() ? m_searchThumbnails.peek(entries[index].absPath.string()) : TextureHandle{};
     if (gridMode)

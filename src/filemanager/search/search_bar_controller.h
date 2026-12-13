@@ -54,9 +54,8 @@ namespace filemanager {
 
     SearchBarController(
         WaylandConnection& wayland, AnimationManager& animations, InputDispatcher& dispatcher,
-        FileManagerSettings& settings, SearchHistoryStore& searchHistory, TabManager& tabs,
-        FileListHeaderController& listHeader, FileMenuController& menus, ModalDialogHost& modalDialog,
-        CustomSearchDialogController& customSearches, Callbacks callbacks
+        FileManagerSettings& settings, SearchHistoryStore& searchHistory, TabManager& tabs, FileMenuController& menus,
+        ModalDialogHost& modalDialog, CustomSearchDialogController& customSearches, Callbacks callbacks
     );
 
     void buildSearchBar(Flex& pane, float extraTopSpacing);
@@ -129,10 +128,7 @@ namespace filemanager {
     FileManagerSettings& m_settings;
     SearchHistoryStore& m_searchHistory;
     TabManager& m_tabs;
-    [[nodiscard]] FileListHeaderController& listHeader() const noexcept {
-      return m_callbacks.activeListHeader ? m_callbacks.activeListHeader() : m_listHeader;
-    }
-    FileListHeaderController& m_listHeader;
+    [[nodiscard]] FileListHeaderController& listHeader() const noexcept { return m_callbacks.activeListHeader(); }
     FileMenuController& m_menus;
     ModalDialogHost& m_modalDialog;
     CustomSearchDialogController& m_customSearches;

@@ -13,7 +13,7 @@ bool FileManager::openQuickLook() {
   if (activeSession().browsingArchive())
     return false;
   const auto* entry = selectedPreviewEntry();
-  if (!m_surface || !m_grid || m_modalDialog.isOpen() || !entry)
+  if (!m_surface || !m_workspace.activeGrid() || m_modalDialog.isOpen() || !entry)
     return false;
   using filemanager::ModalDialogHost;
   const auto layoutPreview = [this](Renderer& renderer, float dialogHeight, bool initialLayout) {
@@ -81,14 +81,17 @@ bool FileManager::openQuickLook() {
                 if (const auto* selected = selectedPreviewEntry()) {
                   const auto& entries = activeSession().entries();
                   const auto current = selected - entries.data();
-                  const auto stride =
-                      vertical ? static_cast<std::ptrdiff_t>(std::max<std::size_t>(1, m_grid->layoutColumnCount())) : 1;
+                  const auto stride = vertical
+                      ? static_cast<std::ptrdiff_t>(
+                            std::max<std::size_t>(1, m_workspace.activeGrid()->layoutColumnCount())
+                        )
+                      : 1;
                   const bool previous = KeySymbol::isLeft(event.sym) || KeySymbol::isUp(event.sym);
                   const auto next = std::clamp(
                       current + (previous ? -stride : stride), std::ptrdiff_t{0},
                       static_cast<std::ptrdiff_t>(entries.size() - 1)
                   );
-                  m_grid->setSelectedIndex(static_cast<std::size_t>(next), true);
+                  m_workspace.activeGrid()->setSelectedIndex(static_cast<std::size_t>(next), true);
                   m_modalDialog.requestLayout();
                 }
                 return true;

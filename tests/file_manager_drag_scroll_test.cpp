@@ -307,7 +307,7 @@ class FileManagerTestAccess {
 
       manager.m_places.m_scroll = placesScroll;
       manager.m_sidebar = sidebar;
-      manager.m_grid = grid;
+      manager.m_workspace.m_paneSlots[0].grid = grid;
       manager.m_dispatcher.setSceneRoot(&root);
       if (!manager.m_surface)
         manager.m_surface = std::make_unique<ToplevelSurface>(manager.m_wayland);
@@ -324,7 +324,7 @@ class FileManagerTestAccess {
         grid->bindScrollState(nullptr);
         grid->setAdapter(nullptr);
       }
-      manager.m_grid = nullptr;
+      manager.m_workspace.m_paneSlots[0].grid = nullptr;
       manager.m_sidebar = nullptr;
       manager.m_places.m_placeRows.clear();
       manager.m_places.m_scroll = nullptr;
@@ -502,7 +502,7 @@ public:
     const auto cleanup = nythera::test::makeScopeExit([&] { scene.detach(manager); });
 
     auto* wlSurface = manager.m_surface->wlSurface();
-    const float initialScale = manager.m_listHeader.viewScale();
+    const float initialScale = manager.m_workspace.activeListHeader().viewScale();
 
     // 1. External protocol drag + Ctrl+wheel over file grid scrolls instead of zooming.
     constexpr auto kCopyMove = WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY | WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
@@ -523,7 +523,7 @@ public:
     });
     scene.root.layout(scene.renderer);
     TEST_CHECK(scene.grid->scrollView().scrollOffset() > gridBefore);
-    TEST_CHECK(std::abs(manager.m_listHeader.viewScale() - initialScale) < 0.0001F);
+    TEST_CHECK(std::abs(manager.m_workspace.activeListHeader().viewScale() - initialScale) < 0.0001F);
 
     // External protocol drag moving to Places sidebar immediately re-targets wheel events to Places.
     manager.m_transfers.updateProtocolDrag(wlSurface, 90.0F, 60.0F, kCopyMove);
@@ -596,7 +596,7 @@ public:
       });
       scene.root.layout(scene.renderer);
     }
-    TEST_CHECK(std::abs(manager.m_listHeader.viewScale() - initialScale) < 0.0001F);
+    TEST_CHECK(std::abs(manager.m_workspace.activeListHeader().viewScale() - initialScale) < 0.0001F);
     TEST_CHECK(std::abs(scene.grid->scrollView().scrollOffset() - expectedOffset) < 0.0001F);
     TEST_CHECK(manager.m_transfers.dropIndex() == expectedDropIndex);
     manager.m_keyboardModifiers = 0;

@@ -132,9 +132,9 @@ namespace filemanager {
     FileMenuController(
         WaylandConnection& wayland, RenderContext& renderContext, AnimationManager& menuAnimations,
         InputDispatcher& dispatcher, FileManagerSettings& settings, FileOperationManager& operations, TabManager& tabs,
-        FileListHeaderController& listHeader, PlacesSidebarController& places, ChecksumDialogController& checksumDialog,
-        HelpDialogController& helpDialog, ProtectedFileManager& protectedFiles, FileLaunchController& launcher,
-        FileClipboardController& clipboard, NativeDataTransfer& transfer, Callbacks callbacks
+        PlacesSidebarController& places, ChecksumDialogController& checksumDialog, HelpDialogController& helpDialog,
+        ProtectedFileManager& protectedFiles, FileLaunchController& launcher, FileClipboardController& clipboard,
+        NativeDataTransfer& transfer, Callbacks callbacks
     );
     ~FileMenuController();
 
@@ -233,10 +233,7 @@ namespace filemanager {
     FileManagerSettings& m_settings;
     FileOperationManager& m_operations;
     TabManager& m_tabs;
-    [[nodiscard]] FileListHeaderController& listHeader() const noexcept {
-      return m_callbacks.activeListHeader ? m_callbacks.activeListHeader() : m_listHeader;
-    }
-    FileListHeaderController& m_listHeader;
+    [[nodiscard]] FileListHeaderController& listHeader() const noexcept { return m_callbacks.activeListHeader(); }
     PlacesSidebarController& m_places;
     ChecksumDialogController& m_checksumDialog;
     HelpDialogController& m_helpDialog;

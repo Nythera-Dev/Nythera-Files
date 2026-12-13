@@ -76,9 +76,9 @@ public:
     grid.setRowGap(0);
     grid.setSize(200, 90);
     grid.bindScrollState(&tab.scrollState);
-    manager.m_grid = &grid;
+    manager.m_workspace.m_paneSlots[0].grid = &grid;
     manager.navigate(pictures, false);
-    manager.m_listHeader.m_sortOrder = FileDialogSortOrder::Ascending;
+    manager.m_workspace.activeListHeader().m_sortOrder = FileDialogSortOrder::Ascending;
     for (const auto action : {WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY, WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE}) {
       const std::string name =
           action == WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY ? "2026-11-17 22-10-26.mp4" : "zz-symlink-move.mp4";
@@ -132,7 +132,7 @@ public:
     manager.applyPendingPasteSelection();
     TEST_CHECK(tab.m_selectedPaths.empty());
     grid.bindScrollState(nullptr);
-    manager.m_grid = nullptr;
+    manager.m_workspace.m_paneSlots[0].grid = nullptr;
     grid.setAdapter(nullptr);
   }
 
@@ -234,7 +234,7 @@ public:
     grid.setSize(200, 90);
     grid.bindScrollState(&tab.scrollState);
     grid.layout(renderer);
-    manager.m_grid = &grid;
+    manager.m_workspace.m_paneSlots[0].grid = &grid;
     TEST_CHECK(grid.indexAtSurface(10, 15) == 0);
     TEST_CHECK(!manager.dropDestination(10, 15)); // Preserve internal file-row rejection.
     TEST_CHECK(manager.dropDestination(10, 15, true) == root);
@@ -260,7 +260,7 @@ public:
     TEST_CHECK(!manager.dropDestination(310, 15, true));
     manager.m_places.m_placeRows.clear();
     manager.m_places.m_scroll = nullptr;
-    manager.m_grid = nullptr;
+    manager.m_workspace.m_paneSlots[0].grid = nullptr;
     grid.setAdapter(nullptr);
 
     // Destination is the accepted target at drop time, not later hover state.
@@ -304,8 +304,8 @@ public:
     grid.setRowGap(0);
     grid.setSize(200, 90);
     grid.layout(renderer);
-    manager.m_grid = &grid;
-    tab.viewState.sortOrder = manager.m_listHeader.m_sortOrder = FileDialogSortOrder::Ascending;
+    manager.m_workspace.m_paneSlots[0].grid = &grid;
+    tab.viewState.sortOrder = manager.m_workspace.activeListHeader().m_sortOrder = FileDialogSortOrder::Ascending;
     const auto waitForDrop = [&] {
       bool timeout = false;
       const auto timeoutId = g_timeout_add(
@@ -324,9 +324,9 @@ public:
       session.closeMonitor();
     };
     for (const auto action : {WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY, WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE}) {
-      tab.viewState.sortOrder = manager.m_listHeader.m_sortOrder = action == WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY
-          ? FileDialogSortOrder::Ascending
-          : FileDialogSortOrder::Descending;
+      tab.viewState.sortOrder = manager.m_workspace.activeListHeader().m_sortOrder =
+          action == WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY ? FileDialogSortOrder::Ascending
+                                                           : FileDialogSortOrder::Descending;
       grid.scrollView().setScrollOffset(
           action == WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY ? 0.0F : grid.scrollView().maxScrollOffset()
       );
@@ -347,7 +347,10 @@ public:
       TEST_CHECK(tab.m_selectedPaths.size() == 2);
       TEST_CHECK(
           tab.m_selectedPath
-          == root / (prefix + (manager.m_listHeader.m_sortOrder == FileDialogSortOrder::Ascending ? "a.txt" : "b.txt"))
+          == root
+              / (prefix
+                 + (manager.m_workspace.activeListHeader().m_sortOrder == FileDialogSortOrder::Ascending ? "a.txt"
+                                                                                                         : "b.txt"))
       );
       TEST_CHECK(manager.m_clipboard.m_pasteRequests.empty());
       // A frame while a follow-up enumeration is pending must not consume the
@@ -381,7 +384,7 @@ public:
 
     // User scrolling between the physical drop and completion cancels only
     // the reveal, even if the user subsequently returns to the old offset.
-    tab.viewState.sortOrder = manager.m_listHeader.m_sortOrder = FileDialogSortOrder::Ascending;
+    tab.viewState.sortOrder = manager.m_workspace.activeListHeader().m_sortOrder = FileDialogSortOrder::Ascending;
     manager.sortEntries();
     grid.notifyDataChanged();
     grid.layout(renderer);
@@ -467,7 +470,7 @@ public:
     TEST_CHECK(manager.m_operations.operations().size() == after);
     TEST_CHECK(std::filesystem::exists(root / "cancelled.txt"));
     grid.bindScrollState(nullptr);
-    manager.m_grid = nullptr;
+    manager.m_workspace.m_paneSlots[0].grid = nullptr;
     grid.setAdapter(nullptr);
   }
 
@@ -490,8 +493,8 @@ public:
     auto& tab = manager.activeTab();
     auto& session = tab.session;
     session.m_path = root;
-    tab.viewState.sortField = manager.m_listHeader.m_sortField = FileDialogSortField::Name;
-    tab.viewState.sortOrder = manager.m_listHeader.m_sortOrder = FileDialogSortOrder::Ascending;
+    tab.viewState.sortField = manager.m_workspace.activeListHeader().m_sortField = FileDialogSortField::Name;
+    tab.viewState.sortOrder = manager.m_workspace.activeListHeader().m_sortOrder = FileDialogSortOrder::Ascending;
     manager.m_clipboard.m_pasteRequests[1] = {tab.id, root, session.m_navigationGeneration};
     FileOperationManager::Operation partial{.id = 1};
     partial.finished = true;
@@ -534,7 +537,7 @@ public:
     grid.setSize(200, 90);
     grid.bindScrollState(&tab.scrollState);
     grid.layout(renderer);
-    manager.m_grid = &grid;
+    manager.m_workspace.m_paneSlots[0].grid = &grid;
     tab.pendingPasteSelection =
         FileManager::PasteSelection{{tab.id, root, session.m_navigationGeneration}, partial.completedEntries};
     manager.applyPendingPasteSelection();
@@ -544,7 +547,7 @@ public:
     TEST_CHECK(grid.selectedIndex() == static_cast<std::size_t>(selected - session.m_entries.begin()));
     TEST_CHECK(grid.scrollView().scrollOffset() > 0);
 
-    tab.viewState.sortOrder = manager.m_listHeader.m_sortOrder = FileDialogSortOrder::Descending;
+    tab.viewState.sortOrder = manager.m_workspace.activeListHeader().m_sortOrder = FileDialogSortOrder::Descending;
     manager.sortEntries();
     tab.pendingPasteSelection =
         FileManager::PasteSelection{{tab.id, root, session.m_navigationGeneration}, partial.completedEntries};
@@ -553,7 +556,7 @@ public:
     const auto descending = std::ranges::find(session.m_entries, second, &FileEntry::absPath);
     TEST_CHECK(grid.selectedIndex() == static_cast<std::size_t>(descending - session.m_entries.begin()));
     grid.bindScrollState(nullptr);
-    manager.m_grid = nullptr;
+    manager.m_workspace.m_paneSlots[0].grid = nullptr;
     grid.setAdapter(nullptr);
 
     // Navigation away and back invalidates the request even at the same path.

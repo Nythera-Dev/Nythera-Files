@@ -555,11 +555,11 @@ public:
     manager.m_menus.syncResponsiveMenuBar(1120);
     TEST_CHECK(manager.m_menus.m_appMenuItems->visible());
 
-    TEST_CHECK(!manager.m_listHeader.gridMode());
+    TEST_CHECK(!manager.m_workspace.activeListHeader().gridMode());
     manager.activateContextMenuEntry({.id = filemanager::menu_id::kGridView});
-    TEST_CHECK(manager.m_listHeader.gridMode());
+    TEST_CHECK(manager.m_workspace.activeListHeader().gridMode());
     manager.activateContextMenuEntry({.id = filemanager::menu_id::kListView});
-    TEST_CHECK(!manager.m_listHeader.gridMode());
+    TEST_CHECK(!manager.m_workspace.activeListHeader().gridMode());
 
     manager.m_menus.detachUi();
 

@@ -57,10 +57,10 @@
 #include "filemanager/wastebin/wastebin_maintenance_controller.h"
 #include "filemanager/window/files_appearance_controller.h"
 #include "filemanager/window/window_decorations.h"
-#include "filemanager/workspace/pane_hit.h"
 #include "filemanager/workspace/split_layout.h"
 #include "filemanager/workspace/tab_bar_controller.h"
 #include "filemanager/workspace/tab_manager.h"
+#include "filemanager/workspace/workspace_controller.h"
 #include "net/http_client.h"
 #include "render/animation/animation_manager.h"
 #include "render/core/thumbnail_service.h"
@@ -131,7 +131,6 @@ private:
   void installInputHooks();
   void uninstallInputHooks();
   void activateContextMenuEntry(const ContextMenuControlEntry& entry) { m_menus.activateEntry(entry); }
-  class Adapter;
   [[nodiscard]] filemanager::BrowserTab& activeTab() noexcept { return m_tabs.activeTab(); }
   [[nodiscard]] const filemanager::BrowserTab& activeTab() const noexcept { return m_tabs.activeTab(); }
   [[nodiscard]] filemanager::DirectorySession& activeSession() noexcept { return activeTab().session; }
@@ -202,7 +201,6 @@ private:
   void sortEntries() { activeSession().sortEntries(); }
   void persistFileViewState();
   void persistFileViewStateForTab(filemanager::BrowserTab& tab, filemanager::FileListHeaderController& header);
-  void cancelAllListHeaderGestures();
   void saveCurrentFolderView(bool reset);
   void applyFileViewPreferences(const toml::table& previous, bool resetActiveFolder = false);
   [[nodiscard]] filemanager::TabViewState directoryViewForPath(const std::filesystem::path& path) const;
@@ -365,7 +363,6 @@ private:
   void layoutPreviewPane(float available, float dividerSpace);
   void renderPreviewPane(Renderer& renderer);
   [[nodiscard]] bool handlePreviewDivider(const PointerEvent& event, float x, float y);
-  void syncNetworkExplorerViews();
   void openNetworkDeviceMenu(const std::string& deviceId, float x, float y);
   void syncPreviewPaneMode();
   void handleNetworkDeviceSelected(const std::string& deviceId);
@@ -589,12 +586,6 @@ private:
       },
   };
   InputDispatcher m_dispatcher;
-  filemanager::FileListHeaderController m_listHeader{
-      m_settings,
-      m_wayland,
-      m_dispatcher,
-      makeListHeaderCallbacks(0),
-  };
   filemanager::PathResolutionCache m_pathCache;
   filemanager::PlacesSidebarController m_places{
       m_settings,
@@ -688,12 +679,12 @@ private:
       m_settings,
       {
           .activeTab = [this] -> filemanager::BrowserTab& { return activeTab(); },
-          .sortField = [this] { return activeListHeader().sortField(); },
+          .sortField = [this] { return m_workspace.activeListHeader().sortField(); },
           .canReorder = [this] { return !hasActiveGesture() && !m_renamePath; },
           .rowsChanged =
               [this](bool reordered) {
-                if (m_grid) {
-                  m_grid->notifyDataChanged();
+                if (auto* grid = m_workspace.activeGrid()) {
+                  grid->notifyDataChanged();
                   if (reordered)
                     restoreSelection(false);
                 }
@@ -724,88 +715,8 @@ private:
               },
       },
   };
-  struct PaneSlot {
-    filemanager::TabId paneId = filemanager::kInvalidTabId;
-    Flex* container = nullptr;
-    Flex* activeBar = nullptr;
-    Flex* adminBadge = nullptr;
-    Glyph* adminShield = nullptr;
-    Button* closeButton = nullptr;
-    float closeButtonOpacity = 0.0F;
-    bool closeButtonTargetVisible = false;
-    AnimationManager::Id closeButtonAnimId = 0;
-    std::unique_ptr<filemanager::FileListHeaderController> ownedListHeader;
-    filemanager::FileListHeaderController* listHeader = nullptr;
-    Node* listHeaderNode = nullptr;
-    Node* listHeaderSeparator = nullptr;
-    Flex* listingRow = nullptr;
-    Node* horizontalScrollbar = nullptr;
-    VirtualGridView* grid = nullptr;
-    std::unique_ptr<VirtualGridAdapter> adapter;
-    std::unique_ptr<filemanager::FolderColumns> folderColumns;
-    filemanager::network::NetworkExplorerView* networkExplorer = nullptr;
-  };
-
-  struct SplitDividerSlot {
-    filemanager::SplitNode* node = nullptr;
-    InputArea* area = nullptr;
-    Box* line = nullptr;
-    LayoutRect bounds{};
-  };
-
-  struct ActiveSplitResize {
-    std::size_t dividerIndex = 0;
-    filemanager::SplitNode* node = nullptr;
-    LayoutRect bounds{};
-  };
-
-  struct SplitDividerClick {
-    std::size_t dividerIndex = 0;
-    std::uint32_t timeMs = 0;
-    float x = 0.0F;
-    float y = 0.0F;
-  };
-
-  enum class PaneGridScope : std::uint8_t { Bound, Administrator };
-  void notifyPaneGrids(PaneGridScope scope);
-  [[nodiscard]] std::unique_ptr<VirtualGridAdapter> makeAdapter(std::size_t slotIndex);
-  void setPaneAdapterRenderers(Renderer* renderer);
-  [[nodiscard]] filemanager::FileListHeaderController::Callbacks makeListHeaderCallbacks(std::size_t slotIndex);
-  [[nodiscard]] std::unique_ptr<filemanager::FileListHeaderController>
-  makeAuxListHeaderController(std::size_t slotIndex);
-  void buildSplitWorkspace(Flex& fileViewRow);
-  void detachSplitWorkspace();
-  void syncPaneBindings();
-  void syncPaneNetworkMode(std::size_t slotIndex);
-  void syncSplitLayout(Renderer& renderer);
-  void updateSplitPaneHeaderStyles();
-  void updateSplitPaneHover(filemanager::TabId hoveredPaneId);
-  void setPaneCloseButtonVisible(std::size_t slotIndex, bool show, bool animate);
-  [[nodiscard]] bool isPointOverSplitCloseButton(float x, float y) const;
-  void applyPaneViewState(std::size_t slotIndex);
-  bool handleSplitPointer(const PointerEvent& event, float x, float y);
-  [[nodiscard]] filemanager::PaneHit paneAt(float x, float y) const;
-  [[nodiscard]] std::size_t activePaneSlotIndex() const noexcept;
-  [[nodiscard]] filemanager::FileListHeaderController& activeListHeader() noexcept;
-  [[nodiscard]] const filemanager::FileListHeaderController& activeListHeader() const noexcept;
-  [[nodiscard]] PaneSlot* findPaneSlot(filemanager::TabId paneId) noexcept;
-  [[nodiscard]] const PaneSlot* findPaneSlot(filemanager::TabId paneId) const noexcept;
-  [[nodiscard]] filemanager::BrowserTab* paneForSlot(std::size_t slotIndex) const noexcept;
-  void splitActivePane(filemanager::SplitDirection direction);
-  void openLocationInSplit(const filemanager::BrowserLocation& location, filemanager::SplitDirection direction);
-  void moveTabToActiveSplit(filemanager::TabId sourceTabId, filemanager::SplitDirection direction);
-  void closeSplitPane(filemanager::TabId paneId);
-  void focusNextSplitPane();
-
-  Flex* m_splitContainer = nullptr;
-  std::array<PaneSlot, filemanager::kMaxPanesPerTab> m_paneSlots{};
-  std::array<SplitDividerSlot, filemanager::kMaxPanesPerTab - 1> m_splitDividers{};
-  std::optional<ActiveSplitResize> m_activeSplitResize;
-  std::optional<SplitDividerClick> m_lastSplitDividerClick;
-  std::size_t m_activePaneSlot = 0;
-  filemanager::TabId m_hoveredSplitPaneId = filemanager::kInvalidTabId;
+  [[nodiscard]] filemanager::WorkspaceController::Callbacks makeWorkspaceCallbacks();
   filemanager::TabId m_preserveColumnModeTabId = filemanager::kInvalidTabId;
-  std::uint64_t m_splitLayoutRevision = 0;
 
   std::unique_ptr<Flex> m_root;
   filemanager::DesktopDecorationPolicy m_desktopDecorationPolicy = filemanager::DesktopDecorationPolicy::Frameless;
@@ -855,7 +766,6 @@ private:
   float m_sidebarDragOffset = 0.0F;
   float m_sidebarDragWidth = 0.0F;
   std::uint32_t m_pointerSerial = 0;
-  VirtualGridView* m_grid = nullptr;
   Input* m_locationInput = nullptr;
   Label* m_statusLabel = nullptr;
   Label* m_statusDetailLabel = nullptr;
@@ -885,17 +795,17 @@ private:
   ActionReveal* m_fileControlsReveal = nullptr;
   Button* m_splitButton = nullptr;
   std::array<Button*, 3> m_viewButtons{};
-  std::unique_ptr<Adapter> m_adapter;
   filemanager::TabManager m_tabs;
+  filemanager::WorkspaceController m_workspace;
   filemanager::ProtectedFileManager m_protectedFiles{
       m_tabs,
       {
-          .grid = [this] { return m_grid; },
+          .grid = [this] { return m_workspace.activeGrid(); },
           .onStatus = [this](std::string text) { setStatus(std::move(text)); },
           .onThumbnailReady =
               [this] {
-                notifyPaneGrids(PaneGridScope::Bound);
-                if (m_grid != nullptr)
+                m_workspace.notifyPaneGrids(filemanager::WorkspaceController::PaneGridScope::Bound);
+                if (m_workspace.activeGrid() != nullptr)
                   restoreSelection();
               },
       },
@@ -904,7 +814,7 @@ private:
       m_tabs,
       m_dispatcher,
       {
-          .grid = [this] { return m_grid; },
+          .grid = [this] { return m_workspace.activeGrid(); },
           .mainSurface = [this] { return m_surface.get(); },
           .canChangeSelection = [this] { return canChangeSelection(); },
           .keyboardModifiers = [this] { return m_keyboardModifiers; },
@@ -950,7 +860,7 @@ private:
       m_pathCache,
       {
           .mainSurface = [this] { return m_surface.get(); },
-          .grid = [this] { return m_grid; },
+          .grid = [this] { return m_workspace.activeGrid(); },
           .isWindowOpen = [this] { return m_windowOpen; },
           .isQuitting = [this] { return m_quitting; },
           .selectedPathsOrdered = [this] { return selectedOperationPaths(); },
@@ -961,7 +871,7 @@ private:
           .onUpdateSelectionSummary = [this] { updateSelectionSummary(); },
           .onCutStateChanged =
               [this] {
-                notifyPaneGrids(PaneGridScope::Bound);
+                m_workspace.notifyPaneGrids(filemanager::WorkspaceController::PaneGridScope::Bound);
                 if (m_surface)
                   m_surface->requestRedraw();
               },
@@ -981,13 +891,14 @@ private:
       m_settings,
       m_searchHistory,
       m_tabs,
-      m_listHeader,
       m_menus,
       m_modalDialog,
       m_customSearches,
       {
           .mainSurface = [this] { return m_surface.get(); },
-          .gridFocusArea = [this] -> InputArea* { return m_grid ? m_grid->focusArea() : nullptr; },
+          .gridFocusArea = [this] -> InputArea* {
+            return m_workspace.activeGrid() ? m_workspace.activeGrid()->focusArea() : nullptr;
+          },
           .isWindowOpen = [this] { return m_windowOpen; },
           .applyActiveView = [this] { applyActiveView(); },
           .refreshSearchQuery = [this](std::string query) { refreshSearchQuery(std::move(query)); },
@@ -998,7 +909,9 @@ private:
           .toggleSearchOption = [this](bool filemanager::SearchOptions::* option) { toggleSearchOption(option); },
           .formatCount = [](std::size_t count) { return formatCount(count); },
           .openOptionalDependencies = [this] { openOptionalDependencies(); },
-          .activeListHeader = [this] -> filemanager::FileListHeaderController& { return activeListHeader(); },
+          .activeListHeader = [this] -> filemanager::FileListHeaderController& {
+            return m_workspace.activeListHeader();
+          },
       },
   };
   filemanager::TabBarController m_tabBar;

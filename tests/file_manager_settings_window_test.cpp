@@ -709,7 +709,7 @@ public:
     auto& settings = manager.m_settings;
     TEST_CHECK(settings.setAutoSaveFolderView(false));
     const auto global = settings.loadDirectoryView();
-    auto& header = manager.m_listHeader;
+    auto& header = manager.m_workspace.activeListHeader();
     auto headerNode = header.buildHeader();
     const auto detach = nythera::test::makeScopeExit([&] { header.detachUi(); });
     headerNode->setSize(640.F, filemanager::kFileListHeaderHeight);

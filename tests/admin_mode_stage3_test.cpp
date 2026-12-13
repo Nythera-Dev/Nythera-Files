@@ -392,8 +392,8 @@ public:
       row.setAllowThumbnailsAndMetadata(tab.capabilities().canGenerateThumbnails);
       row.setColumns(
           filemanager::fileRowCells(
-              session, session.entries()[index], manager.m_listHeader.visibleColumns(),
-              manager.m_listHeader.listColumns()
+              session, session.entries()[index], manager.m_workspace.activeListHeader().visibleColumns(),
+              manager.m_workspace.activeListHeader().listColumns()
           )
       );
       row.bind(renderer, session.entries()[index], index, tile.width(), selected, hovered, false);
@@ -454,7 +454,7 @@ public:
           tab.m_selectionAnchor.reset();
         }
       });
-      manager.m_grid = grid;
+      manager.m_workspace.m_paneSlots[0].grid = grid;
       manager.m_surface = std::make_unique<ToplevelSurface>(manager.m_wayland);
       root->addChild(std::move(ownedGrid));
       manager.m_dispatcher.setSceneRoot(root.get());
@@ -1047,7 +1047,7 @@ private:
     TEST_CHECK(!manager.m_operations.active());
 
     manager.m_dispatcher.setSceneRoot(nullptr);
-    manager.m_grid = nullptr;
+    manager.m_workspace.m_paneSlots[0].grid = nullptr;
     manager.m_tabs.shutdownAll();
     for (const auto& t : manager.m_tabs.tabs())
       t->adminSession.waitForSettled();
@@ -1371,7 +1371,7 @@ private:
     TEST_CHECK(manager.m_windowTitle == "writable \xE2\x80\x94 Nythera Files");
 
     manager.m_dispatcher.setSceneRoot(nullptr);
-    manager.m_grid = nullptr;
+    manager.m_workspace.m_paneSlots[0].grid = nullptr;
     manager.m_tabs.shutdownAll();
     for (const auto& t : manager.m_tabs.tabs())
       t->adminSession.waitForSettled();
