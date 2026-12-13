@@ -4,11 +4,31 @@
 #include "filemanager/file_breadcrumbs.h"
 #include "filemanager/file_sort.h"
 #include "ui/controls/button.h"
+#include "ui/controls/context_menu_popup.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace filemanager {
+
+  ContextMenuPopupRequest addressBarMenuRequest(
+      std::vector<ContextMenuControlEntry> entries, const Node& trigger, std::uint32_t serial, float surfaceWidth
+  ) {
+    float left{}, top{}, right{}, bottom{};
+    Node::transformedBounds(&trigger, left, top, right, bottom);
+    return {
+        .entries = std::move(entries),
+        .maxMenuWidth = surfaceWidth,
+        .maxVisible = 12,
+        .anchor =
+            {static_cast<std::int32_t>(std::lround(left)), static_cast<std::int32_t>(std::lround(top)),
+             static_cast<std::int32_t>(std::lround(right - left)),
+             static_cast<std::int32_t>(std::lround(bottom - top))},
+        .inputSerial = serial,
+        .fitAvailableHeight = true,
+    };
+  }
 
   struct AddressBarMenuController::Request {
     std::function<void()> cancel;

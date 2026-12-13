@@ -2,6 +2,7 @@
 
 #include "config/config_service.h"
 #include "core/files/display_text.h"
+#include "filemanager/address_bar_menu_controller.h"
 #include "filemanager/file_archive_actions.h"
 #include "filemanager/file_interaction.h"
 #include "filemanager/file_sort.h"
@@ -1456,19 +1457,9 @@ namespace filemanager {
     const auto* surface = m_callbacks.mainSurface ? m_callbacks.mainSurface() : nullptr;
     if (!surface)
       return;
-    float left{}, top{}, right{}, bottom{};
-    Node::transformedBounds(&trigger, left, top, right, bottom);
     openMainContextMenu(
-        {.entries = std::move(entries),
-         .maxMenuWidth = static_cast<float>(surface->width()),
-         .maxVisible = 12,
-         .anchor =
-             {static_cast<std::int32_t>(std::lround(left)), static_cast<std::int32_t>(std::lround(top)),
-              static_cast<std::int32_t>(std::lround(right - left)),
-              static_cast<std::int32_t>(std::lround(bottom - top))},
-         .inputSerial = serial,
-         .fitAvailableHeight = true},
-        keyboard, true, false
+        addressBarMenuRequest(std::move(entries), trigger, serial, static_cast<float>(surface->width())), keyboard,
+        true, false
     );
     m_addressBarMenuOpen = isContextMenuOpen();
     if (m_addressBarMenuOpen)

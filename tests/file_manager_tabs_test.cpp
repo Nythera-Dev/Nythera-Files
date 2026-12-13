@@ -6,6 +6,7 @@
 #include "filemanager/file_transfer_payload.h"
 #include "filemanager/file_view_items.h"
 #include "filemanager/file_view_menu.h"
+#include "filemanager/picker/address_bar_preferences.h"
 #include "filemanager/tab_presentation.h"
 #include "render/animation/motion_service.h"
 #include "render/core/renderer.h"
@@ -378,6 +379,64 @@ public:
     bar.setStyle(filemanager::AddressBarStyle::Precision);
     bar.arrange(renderer, {0.0F, 0.0F, 250.0F, 36.0F});
     TEST_CHECK(name->color() == red.primary);
+  }
+
+  static void testPickerAddressBarPreferences(const std::filesystem::path& root) {
+    using namespace filemanager;
+    const auto configDir = root / "picker-settings";
+    std::filesystem::create_directory(configDir);
+    ConfigService inherited(ConfigService::SettingsAccess::InheritanceOnly);
+    FileManagerSettings filesSettings(inherited, configDir);
+    FileManagerSettings pickerSettings(inherited, configDir);
+    AddressBar bar;
+    unsigned closedMenus = 0;
+    AddressBarMenuController menu({.closePopup = [&] { ++closedMenus; }});
+    bool editing = false;
+    const auto sync = [&] { picker::syncAddressBarPreferences(bar, menu, pickerSettings, editing); };
+    pickerSettings.setReloadCallback([&](const auto&) { sync(); });
+    sync();
+    TEST_CHECK(bar.style() == AddressBarStyle::Precision && !bar.showingPath());
+    TEST_CHECK(closedMenus == 0);
+
+    // Dispatch the picker monitor as the service loop would after the separate Files settings write.
+    const auto awaitPreference = [&](auto updated) {
+      const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+      while (!updated() && std::chrono::steady_clock::now() < deadline) {
+        std::vector<pollfd> fds;
+        const auto start = pickerSettings.addPollFds(fds);
+        TEST_CHECK(fds.size() == 1);
+        const int ready = ::poll(fds.data(), fds.size(), 50);
+        TEST_CHECK(ready >= 0);
+        if (ready > 0)
+          pickerSettings.dispatch(fds, start);
+      }
+      TEST_CHECK(updated());
+    };
+
+    TEST_CHECK(filesSettings.setAddressBarStyle(AddressBarStyle::ChevronSegments));
+    awaitPreference([&] { return bar.style() == AddressBarStyle::ChevronSegments; });
+    TEST_CHECK(!bar.showingPath() && closedMenus == 1);
+
+    editing = true;
+    sync();
+    bar.editor().setValue("/unfinished path");
+    TEST_CHECK(bar.showingPath() && closedMenus == 2);
+    TEST_CHECK(filesSettings.setAddressBarStyle(AddressBarStyle::Pathline));
+    awaitPreference([&] { return bar.style() == AddressBarStyle::Pathline; });
+    TEST_CHECK(bar.showingPath() && bar.editor().value() == "/unfinished path");
+
+    TEST_CHECK(filesSettings.setAddressBarMode(AddressBarMode::FullPath));
+    awaitPreference([&] { return pickerSettings.addressBarMode() == AddressBarMode::FullPath; });
+    editing = false;
+    sync();
+    TEST_CHECK(bar.showingPath() && closedMenus == 3);
+    TEST_CHECK(filesSettings.setAddressBarMode(AddressBarMode::Breadcrumbs));
+    awaitPreference([&] { return !bar.showingPath(); });
+    TEST_CHECK(bar.style() == AddressBarStyle::Pathline && closedMenus == 4);
+
+    TEST_CHECK(filesSettings.setAddressBarStyle(AddressBarStyle::Precision));
+    awaitPreference([&] { return bar.style() == AddressBarStyle::Precision; });
+    TEST_CHECK(!bar.showingPath() && closedMenus == 5);
   }
 
   static void testPrecisionAddressBar(const std::filesystem::path& root) {
@@ -3003,6 +3062,11 @@ int main(int argc, char** argv) {
 #ifdef NYTHERA_FILES_ARCHIVES
       FileManagerTestAccess::testArchiveNavigationAndExport(work);
 #endif
+      return;
+    }
+
+    if (argc == 2 && std::string_view(argv[1]) == "--picker-address-bar") {
+      FileManagerTestAccess::testPickerAddressBarPreferences(work);
       return;
     }
 

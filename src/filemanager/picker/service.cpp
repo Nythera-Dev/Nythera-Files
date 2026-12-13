@@ -12,7 +12,6 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/browser_tab.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
-#include "filemanager/file_breadcrumbs.h"
 #include "filemanager/file_interaction.h"
 #include "filemanager/file_list_columns.h"
 #include "filemanager/file_list_header.h"
@@ -23,6 +22,7 @@
 #include "filemanager/files_window_chrome.h"
 #include "filemanager/folder_columns.h"
 #include "filemanager/gio_poll_source.h"
+#include "filemanager/picker/address_bar_preferences.h"
 #include "filemanager/picker/chooser_policy.h"
 #include "filemanager/places_model.h"
 #include "filemanager/preview/file_preview.h"
@@ -37,6 +37,7 @@
 #include "render/scene/input_dispatcher.h"
 #include "theme/theme_service.h"
 #include "ui/builders.h"
+#include "ui/controls/context_menu_popup.h"
 #include "ui/controls/joined_action_row.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/select_dropdown_popup.h"
@@ -176,11 +177,17 @@ namespace filemanager::picker {
       bool ownsKeyboard(wl_surface* focused) const {
         return focused == surface()
             || m_previewDialog.ownsSurface(focused)
+            || m_addressBarPopup.ownsSurface(focused)
             || (m_dropdown.isSelectDropdownOpen() && focused == m_dropdown.wlSurface());
       }
       bool closed() const { return m_closed && m_sync == nullptr; }
       bool pointer(const PointerEvent& event);
       void keyboard(const KeyboardEvent& event);
+      void newInput(std::uint32_t serial) {
+        m_addressBarMenu.cancelListing();
+        m_addressBarInputSerial = serial;
+      }
+      void reloadAddressBarSettings();
       void refreshPlaces() {
         m_placesDirty = true;
         m_surface.requestLayout();
@@ -194,6 +201,7 @@ namespace filemanager::picker {
 
     private:
       DirectorySession::Callbacks directoryCallbacks();
+      AddressBarMenuController::Callbacks addressBarMenuCallbacks();
       void build();
       std::unique_ptr<Flex> buildAppBar();
       void addWindowResizeAreas(Flex& root);
@@ -254,6 +262,8 @@ namespace filemanager::picker {
       ToplevelSurface m_surface;
       InputDispatcher m_input;
       SelectDropdownPopup m_dropdown;
+      ContextMenuPopup m_addressBarPopup;
+      AddressBarMenuController m_addressBarMenu;
       FileListHeaderController m_listHeader;
       FilePreview m_preview;
       ModalDialogHost m_previewDialog;
@@ -266,14 +276,13 @@ namespace filemanager::picker {
       std::array<InputArea*, chrome::kWindowResizeHandles.size()> m_windowResizeAreas{};
       Flex* m_places = nullptr;
       std::vector<std::pair<Button*, fs::path>> m_placeButtons;
-      Flex* m_crumbs = nullptr;
+      AddressBar* m_addressBar = nullptr;
       Separator* m_headerDivider = nullptr;
       Flex* m_searchBar = nullptr;
       Flex* m_newFolderBar = nullptr;
       Flex* m_previewDivider = nullptr;
       Flex* m_previewNode = nullptr;
       VirtualGridView* m_grid = nullptr;
-      Input* m_location = nullptr;
       Input* m_search = nullptr;
       Input* m_name = nullptr;
       Input* m_newFolder = nullptr;
@@ -297,6 +306,7 @@ namespace filemanager::picker {
       std::uint32_t m_lastClickTime = 0;
       std::uint32_t m_modifiers = 0;
       std::uint32_t m_pointerSerial = 0;
+      std::uint32_t m_addressBarInputSerial = 0;
       zxdg_imported_v2* m_parent = nullptr;
       ToplevelSurface::ModalManager m_modalManager;
       ToplevelSurface::ModalHint m_modal;
@@ -320,7 +330,8 @@ namespace filemanager::picker {
         : m_env(env), m_request(std::move(request)), m_call(std::move(call)),
           m_preferences(env.settings.pickerPreferences()),
           m_tab(1, fs::path(g_get_home_dir()), initialView(m_preferences), directoryCallbacks(), {}),
-          m_surface(env.wayland), m_dropdown(env.wayland, env.render),
+          m_surface(env.wayland), m_dropdown(env.wayland, env.render), m_addressBarPopup(env.wayland, env.render),
+          m_addressBarMenu(addressBarMenuCallbacks()),
           m_listHeader(
               env.settings, env.wayland, m_input,
               FileListHeaderController::Callbacks{
@@ -429,6 +440,7 @@ namespace filemanager::picker {
       m_call->setCloseCallback({});
       m_call->setReplyBarrier({});
       m_alive.reset();
+      m_addressBarMenu.close();
       m_tab.shutdown();
       m_previewDialog.forceCloseImmediate();
       m_quickLook.detach();
@@ -448,6 +460,7 @@ namespace filemanager::picker {
     }
 
     void PickerWindow::endModal(std::function<void(bool)> ready) {
+      m_addressBarMenu.close();
       if (!m_modal) {
         ready(true);
         return;
@@ -471,6 +484,42 @@ namespace filemanager::picker {
     void PickerWindow::stop() {
       m_call->cancel();
       m_closed = true;
+    }
+
+    AddressBarMenuController::Callbacks PickerWindow::addressBarMenuCallbacks() {
+      using Context = AddressBarMenuController::Context;
+      return {
+          .currentContext = [this] -> std::optional<Context> {
+            if (m_closed || m_crumbsDirty)
+              return std::nullopt;
+            return Context{
+                m_tab.id, m_tab.session.location(), m_addressBarInputSerial,
+                !m_dropdown.isSelectDropdownOpen() && !m_previewDialog.isOpen()
+            };
+          },
+          .listChildren = [this](
+                              const auto& parent, auto complete
+                          ) { return m_tab.session.listChildDirectories(parent, std::move(complete)); },
+          .showPopup =
+              [this](auto rows, const Node& trigger, auto serial, bool keyboard, auto activate) {
+                m_input.pointerLeave();
+                TooltipManager::instance().forceDestroy();
+                m_addressBarPopup.setHighlightOnOpen(keyboard);
+                m_addressBarPopup.setOnActivate([activate = std::move(activate)](const auto& entry) {
+                  activate(entry.id);
+                });
+                auto request =
+                    addressBarMenuRequest(std::move(rows), trigger, serial, static_cast<float>(m_surface.width()));
+                request.parent = {
+                    .xdgSurface = m_surface.xdgSurface(),
+                    .output = m_env.wayland.outputForSurface(surface()),
+                    .wlSurface = surface(),
+                };
+                m_addressBarPopup.open(std::move(request));
+              },
+          .closePopup = [this] { m_addressBarPopup.close(); },
+          .navigate = [this](const auto& child, bool) { navigate(child.target.path); },
+      };
     }
 
     DirectorySession::Callbacks PickerWindow::directoryCallbacks() {
@@ -615,34 +664,25 @@ namespace filemanager::picker {
       for (Button* button : {m_backButton, m_forwardButton, m_upButton})
         button->useForegroundHover();
 
-      auto locationBar = std::make_unique<Flex>();
-      chrome::styleLocationBar(*locationBar);
-      auto location = std::make_unique<Input>();
-      m_location = location.get();
-      m_location->setPlaceholder("Enter a folder path");
-      m_location->setFlexGrow(1.0F);
-      const bool fullPath = m_env.settings.addressBarMode() == AddressBarMode::FullPath;
-      showNode(*m_location, fullPath);
-      m_location->setOnFocusGain([this] { m_editingLocation = true; });
-      m_location->setOnSubmit([this](const std::string& value) {
+      auto addressBar = std::make_unique<AddressBar>(AddressBar::Actions{
+          .navigate = [this](const BrowserLocation& target) { navigate(target.path); },
+          .edit = [this] { setLocationEditMode(true); },
+          .openMenu = [this](auto parent, auto serial) { m_addressBarMenu.open(*m_addressBar, parent, serial); },
+      });
+      m_addressBar = addressBar.get();
+      auto& editor = addressBar->editor();
+      editor.setPlaceholder("Enter a folder path");
+      editor.setOnFocusGain([this] { m_editingLocation = true; });
+      editor.setOnSubmit([this](const std::string& value) {
         navigate(fs::path(expandHomePath(value, g_get_home_dir())));
         setLocationEditMode(false);
       });
-      m_location->setOnFocusLoss([this] {
+      editor.setOnFocusLoss([this] {
         if (m_editingLocation)
           setLocationEditMode(false);
       });
-      locationBar->addChild(std::move(location));
-      auto crumbs = std::make_unique<Flex>();
-      m_crumbs = crumbs.get();
-      crumbs->setAlign(FlexAlign::Center);
-      crumbs->setGap(1.0F);
-      crumbs->setFlexGrow(1.0F);
-      crumbs->setClipChildren(true);
-      crumbs->setMinHeight(chrome::kToolbarHeight);
-      showNode(*m_crumbs, !fullPath);
-      locationBar->addChild(std::move(crumbs));
-      navigation->addChild(std::move(locationBar));
+      syncAddressBarPreferences(*addressBar, m_addressBarMenu, m_env.settings, m_editingLocation);
+      navigation->addChild(std::move(addressBar));
 
       navigation->addChild(chrome::buildSegmentedViewSelector(m_viewButtons, [this](BrowseViewMode mode) {
         setView(mode);
@@ -1077,43 +1117,9 @@ namespace filemanager::picker {
 
     void PickerWindow::updateCrumbs() {
       m_crumbsDirty = false;
-      while (!m_crumbs->children().empty())
-        m_crumbs->removeChild(m_crumbs->children().back().get());
-      const auto& path = m_tab.session.path();
-      if (!m_editingLocation && m_location)
-        m_location->setValue(sanitizeFilenameForDisplay(path.string()));
-
-      const auto crumbs = fileBreadcrumbs(path);
-      const auto visible = crumbs | std::views::drop(crumbs.size() > 5 ? crumbs.size() - 5 : 0);
-      const auto count = static_cast<std::size_t>(std::ranges::distance(visible));
-      std::size_t index = 0;
-      for (const auto& crumb : visible) {
-        if (!m_crumbs->children().empty()) {
-          auto sep = std::make_unique<Label>();
-          sep->setText("›");
-          sep->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
-          sep->setFontSize(Style::fontSizeCaption);
-          m_crumbs->addChild(std::move(sep));
-        }
-        const bool last = ++index == count;
-        auto btn = makeToolbarButton(sanitizeFilenameForDisplay(crumb.label), "", "", [this, target = crumb.path] {
-          navigate(target);
-        });
-        btn->setFocusHighlightEnabled(false);
-        btn->useForegroundHover();
-        chrome::useSubtleSelection(*btn);
-        if (last && btn->label())
-          btn->label()->setFontWeight(FontWeight::SemiBold);
-        m_crumbs->addChild(std::move(btn));
-      }
-      auto emptyField = std::make_unique<Button>();
-      emptyField->setVariant(ButtonVariant::Ghost);
-      emptyField->setFocusHighlightEnabled(false);
-      emptyField->setTabStop(false);
-      emptyField->setControlHeight(chrome::kToolbarHeight);
-      emptyField->setFlexGrow(1.0F);
-      emptyField->setOnClick([this] { setLocationEditMode(true); });
-      m_crumbs->addChild(std::move(emptyField));
+      if (!m_editingLocation)
+        m_addressBar->editor().setValue(sanitizeFilenameForDisplay(m_tab.session.path().string()));
+      m_addressBar->setCrumbs(addressBarCrumbs(m_tab.session));
     }
 
     void PickerWindow::updateNavigationControls() {
@@ -1127,20 +1133,27 @@ namespace filemanager::picker {
 
     void PickerWindow::setLocationEditMode(bool editing) {
       m_editingLocation = editing;
-      const bool showPath = editing || m_env.settings.addressBarMode() == AddressBarMode::FullPath;
-      if (m_location) {
-        showNode(*m_location, showPath);
-        if (editing) {
-          m_location->setValue(sanitizeFilenameForDisplay(m_tab.session.path().string()));
-          m_input.setFocus(m_location->inputArea());
-          m_location->selectRange(0, m_location->value().size());
-        }
+      syncAddressBarPreferences(*m_addressBar, m_addressBarMenu, m_env.settings, editing);
+      if (editing) {
+        auto& editor = m_addressBar->editor();
+        editor.setValue(sanitizeFilenameForDisplay(m_tab.session.path().string()));
+        m_input.setFocus(editor.inputArea());
+        editor.selectRange(0, editor.value().size());
       }
-      if (m_crumbs)
-        showNode(*m_crumbs, !showPath);
       if (!editing && m_grid)
         m_input.setFocus(m_grid->focusArea());
       m_surface.requestLayout();
+    }
+
+    void PickerWindow::reloadAddressBarSettings() {
+      if (m_closed)
+        return;
+      const bool wasShowingPath = m_addressBar->showingPath();
+      if (syncAddressBarPreferences(*m_addressBar, m_addressBarMenu, m_env.settings, m_editingLocation)) {
+        if (!wasShowingPath && m_addressBar->showingPath())
+          m_addressBar->editor().setValue(sanitizeFilenameForDisplay(m_tab.session.path().string()));
+        m_surface.requestLayout();
+      }
     }
 
     void PickerWindow::toggleSearchBar(std::optional<bool> show) {
@@ -1269,6 +1282,7 @@ namespace filemanager::picker {
       const auto* file = previewEntry();
       if (!file || m_previewDialog.isOpen())
         return;
+      m_addressBarMenu.close();
       const auto layout = [this](Renderer& renderer) {
         const auto* selected = previewEntry();
         m_quickLook.select(
@@ -1334,6 +1348,7 @@ namespace filemanager::picker {
         showError("Enter an absolute folder path.");
         return;
       }
+      m_addressBarMenu.close();
       m_confirm.reset();
       m_tab.clearSelection();
       m_grid->setSelectedIndex(std::nullopt, false);
@@ -1730,6 +1745,14 @@ namespace filemanager::picker {
         m_previewDialog.handlePointer(event);
         return true;
       }
+      if (m_addressBarPopup.isOpen() && (m_addressBarPopup.ownsSurface(event.surface) || event.surface == surface())) {
+        if (m_addressBarPopup.onPointerEvent(event))
+          return true;
+        if (event.type == PointerEvent::Type::Button && event.pressed) {
+          m_addressBarMenu.close();
+          return true;
+        }
+      }
       if (m_dropdown.isSelectDropdownOpen()
           && (event.surface == m_dropdown.wlSurface() || event.surface == surface())
           && m_dropdown.onPointerEvent(event))
@@ -1776,6 +1799,10 @@ namespace filemanager::picker {
         return;
       if (m_previewDialog.ownsSurface(m_env.wayland.lastKeyboardSurface())) {
         m_previewDialog.handleKeyboard(event);
+        return;
+      }
+      if (m_addressBarPopup.isOpen()) {
+        m_addressBarPopup.onKeyboardEvent(event);
         return;
       }
       if (m_dropdown.isSelectDropdownOpen()) {
@@ -1898,17 +1925,29 @@ namespace filemanager::picker {
       for (auto& window : windows)
         window->refreshPlaces();
     });
+    env.settings.setReloadCallback([&](const auto&) {
+      for (auto& window : windows)
+        window->reloadAddressBarSettings();
+    });
     auto thumbnailUpdates = env.thumbnails.subscribePendingUpload([&] {
       for (auto& window : windows)
         window->redraw();
     });
     env.wayland.setPointerEventCallback([&](const PointerEvent& event) {
+      if (event.type == PointerEvent::Type::Button && event.pressed) {
+        for (auto& window : windows)
+          window->newInput(event.serial);
+      }
       for (auto& window : windows) {
         if (window->pointer(event))
           break;
       }
     });
     env.wayland.setKeyboardEventCallback([&](const KeyboardEvent& event) {
+      if (event.pressed && !event.repeat) {
+        for (auto& window : windows)
+          window->newInput(env.wayland.lastInputSerial());
+      }
       for (auto& window : windows) {
         if (window->ownsKeyboard(env.wayland.lastKeyboardSurface())) {
           window->keyboard(event);
@@ -1943,6 +1982,7 @@ namespace filemanager::picker {
           env.wayland.setPointerEventCallback({});
           env.wayland.setKeyboardEventCallback({});
           env.places.setChangedCallback({});
+          env.settings.setReloadCallback({});
           windows.clear();
         },
         [&] {

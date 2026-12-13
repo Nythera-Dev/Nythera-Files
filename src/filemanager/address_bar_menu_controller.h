@@ -7,8 +7,13 @@
 #include <memory>
 
 class Node;
+struct ContextMenuPopupRequest;
 
 namespace filemanager {
+
+  [[nodiscard]] ContextMenuPopupRequest addressBarMenuRequest(
+      std::vector<ContextMenuControlEntry> entries, const Node& trigger, std::uint32_t serial, float surfaceWidth
+  );
 
   class AddressBarMenuController {
   public:

@@ -931,6 +931,7 @@ if build_tests
   )
   test('file_manager_tabs', file_manager_tabs_test_exe, timeout: 20)
   test('precision_address_bar', file_manager_tabs_test_exe, args: ['--address-bar'], timeout: 15)
+  test('picker_address_bar', file_manager_tabs_test_exe, args: ['--picker-address-bar'], timeout: 10)
   test('network_status', file_manager_tabs_test_exe, args: ['--network-status'], timeout: 10)
 
   file_manager_split_test_exe = executable('file_manager_split_test',

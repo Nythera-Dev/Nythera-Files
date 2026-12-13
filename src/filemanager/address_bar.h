@@ -43,6 +43,8 @@ namespace filemanager {
     explicit AddressBar(Actions actions = {});
 
     [[nodiscard]] Input& editor() const { return *m_editor; }
+    [[nodiscard]] bool showingPath() const { return m_showPath; }
+    [[nodiscard]] AddressBarStyle style() const { return m_style; }
     void showPath(bool visible);
     void setStyle(AddressBarStyle style);
     void setCrumbs(std::vector<AddressBarCrumb> crumbs);
