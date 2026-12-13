@@ -1,11 +1,17 @@
 {
-  "last_documented_sha": "e1730720e3f460f7fac6961be93c2861e66b82d5",
-  "last_documented_pkgver": "0.3.0-2",
+  "last_documented_sha": "aab09d480784c38a99ac982249a7f0921c2f27a0",
+  "last_documented_pkgver": "0.4.0-1",
   "skipped_pkgvers": [
     "0.1.0.r90.g9613ca43ba88",
     "0.1.2.r129.g0e12e1acc226"
   ],
   "entries": [
+    {
+      "pkgver": "0.4.0-1",
+      "date": "2026-12-13",
+      "sha": "aab09d480784c38a99ac982249a7f0921c2f27a0",
+      "path": "2026/0.4.0-1.md"
+    },
     {
       "pkgver": "0.3.0-2",
       "date": "2026-12-12",
