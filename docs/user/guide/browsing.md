@@ -6,7 +6,29 @@ The sidebar provides personal locations, recent and frequent folders, Wastebin, 
 
 ## Paths and history
 
-The address bar displays breadcrumbs by default. Select a breadcrumb to move to that folder; press `Ctrl+L` to edit the full path. `Alt+Left` and `Alt+Right` move through directory history, while `Backspace` or `Alt+Up` opens the parent folder. The forward and back buttons also provide a history menu.
+The address bar displays breadcrumbs by default. Click a breadcrumb to go to that directory. When a chevron is available, click it to list folders inside the directory immediately to its left. If the path does not fit, open the ellipsis menu to reach hidden ancestors.
+
+Click unused space in the address bar or press `Ctrl+L` to edit the path. Press `Tab` to complete a folder name, `Enter` to open the entered path, or `Escape` to cancel. To keep the full path visible, choose **Full path** under **Settings → Navigation → Address bar**.
+
+`Alt+Left` and `Alt+Right` move through directory history, while `Backspace` or `Alt+Up` opens the parent folder. The forward and back buttons also provide a history menu.
+
+### Address bar styles
+
+Choose a preset under **Settings → Navigation → Address bar style**. Each preset uses the same navigation and path editor.
+
+![Precision address bar with boxed breadcrumbs and the current folder in crimson](../../assets/images/nythera-files-address-bar-precision.png)
+
+**Precision** is the default. It shows a boxed breadcrumb row with a filesystem root icon, chevrons and a Primary accent on the current directory name.
+
+![Chevron Segments address bar with separate chevron-shaped breadcrumbs](../../assets/images/nythera-files-address-bar-chevron-segments.png)
+
+**Chevron Segments** gives each directory its own shape, with a small gap between segments. The current directory has a tinted background. Hover over an ancestor segment or focus its menu control to reveal the menu chevron when available.
+
+![Pathline address bar with round directory markers below the breadcrumbs](../../assets/images/nythera-files-address-bar-pathline.png)
+
+**Pathline** places round markers on a thin rail underneath the breadcrumbs. Click a marker or its label to reach the same directory. The current directory's marker and label use the Primary accent.
+
+With animations enabled, Chevron Segments and Pathline reveal the added breadcrumbs when you go deeper, and retract the removed breadcrumbs when you return to an ancestor. Switching to another directory branch updates the path immediately.
 
 ## Tabs and panes
 
