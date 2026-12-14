@@ -1,13 +1,40 @@
 #pragma once
 
 #include "filemanager/dialogs/modal_dialog_host.h"
+#include "filemanager/transfer/file_clipboard_controller.h"
+
+#include <memory>
+
+class FileDialogPopup;
+class FileOperationManager;
 
 namespace filemanager {
+  class PlacesSidebarController;
+  class TabManager;
+
   class SymlinkDialogController {
   public:
     using SymlinkField = ModalDialogHost::SymlinkField;
     using SymlinkError = ModalDialogHost::SymlinkError;
+    struct Handlers {
+      std::function<std::optional<SymlinkError>(const std::string&, const std::string&)> onSubmit;
+      std::function<void(const std::string&)> onBrowseTarget;
+      std::function<void()> onDismiss;
+    };
+    struct Context {
+      TabManager& tabs;
+      PlacesSidebarController& places;
+      FileOperationManager& operations;
+      FileClipboardController& clipboard;
+      ModalDialogHost& modalDialog;
+      std::unique_ptr<FileDialogPopup>& destinationPicker;
+      std::weak_ptr<bool> alive;
+      std::function<bool()> currentDirectoryWritable;
+    };
+
     explicit SymlinkDialogController(ModalDialogHost& host) : m_host(host) {}
+    [[nodiscard]] static Handlers makeHandlers(const Context& context);
+    static void showForActiveTab(const Context& context);
     void show(
         std::function<std::optional<SymlinkError>(const std::string&, const std::string&)> onSubmit,
         std::function<void(const std::string&)> onBrowseTarget, std::function<void()> onDismiss

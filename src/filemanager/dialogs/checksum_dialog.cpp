@@ -1,9 +1,13 @@
 #include "filemanager/dialogs/checksum_dialog.h"
 
 #include "core/input/key_modifiers.h"
+#include "filemanager/admin/protected_file_operations.h"
 #include "filemanager/checksum/checksum_store.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
+#include "filemanager/interaction/file_interaction.h"
 #include "filemanager/menus/menu_ids.h"
+#include "filemanager/operations/file_operation_engine.h"
+#include "filemanager/workspace/browser_tab.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
@@ -103,6 +107,52 @@ namespace filemanager {
 
   ContextMenuControlEntry ChecksumDialogController::menuEntry(bool enabled) {
     return {.id = menu_id::kChecksum, .label = "Checksum…", .enabled = enabled};
+  }
+
+  std::optional<std::filesystem::path> ChecksumDialogController::eligibleTarget(const BrowserTab& tab) {
+    if (!tab.capabilities().canChecksum
+        || !tab.selectedPath()
+        || !tab.isPathSelected(tab.selectedPath()->string())
+        || tab.selectionCount() != 1
+        || tab.session.loading()
+        || tab.session.browsingTrash())
+      return std::nullopt;
+    if (tab.hasActiveAdminSession() && !userCanReadPath(*tab.selectedPath())) {
+      const auto entry = std::ranges::find(tab.session.entries(), *tab.selectedPath(), &FileEntry::absPath);
+      if (entry != tab.session.entries().end()
+          && !entry->isDir
+          && !entry->isSymlink
+          && !entry->type.starts_with("inode/"))
+        return tab.selectedPath();
+      return std::nullopt;
+    }
+    return checksum::eligibleSelection(*tab.selectedPath(), 1, true) ? tab.selectedPath() : std::nullopt;
+  }
+
+  void ChecksumDialogController::showForTab(
+      BrowserTab& tab, std::function<BrowserTab*(std::uint64_t)> findTab, const std::function<void()>& closeTransientUi
+  ) {
+    const auto target = eligibleTarget(tab);
+    if (!target)
+      return;
+    ProtectedChecksum protectedChecksum;
+    if (tab.hasActiveAdminSession() && !userCanReadPath(*target)) {
+      protectedChecksum = [findTab = std::move(findTab), id = tab.id, generation = tab.adminSession.sessionGeneration(),
+                           path = *target](auto algorithm) -> std::optional<AdminSessionClient::OperationTransport> {
+        auto* origin = findTab ? findTab(id) : nullptr;
+        if (!origin || !origin->hasActiveAdminSession() || origin->adminSession.sessionGeneration() != generation)
+          return std::nullopt;
+        return origin->adminSession.runOperation(
+            {.kind = file_operation_engine::Kind::ProtectedChecksum,
+             .destination = path.string(),
+             .contentRevision = std::to_string(static_cast<unsigned>(algorithm))},
+            generation
+        );
+      };
+    }
+    if (closeTransientUi)
+      closeTransientUi();
+    show(*target, std::move(protectedChecksum));
   }
 
   void ChecksumDialogController::show(const std::filesystem::path& target, ProtectedChecksum protectedChecksum) {

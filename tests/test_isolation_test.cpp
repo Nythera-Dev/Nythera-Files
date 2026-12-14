@@ -55,11 +55,11 @@ public:
 
     FileManager manager(env.work().string());
     bool resolved = false;
-    manager.m_pathCache.m_resolveHook = [&](const std::filesystem::path&, const auto& done) {
+    manager.m_pathCache.setResolveHook([&](const std::filesystem::path&, const auto& done) {
       done(FileManager::PlacePathResolution{.exists = true, .isDirectory = true, .canonicalPath = pinnedDir});
       resolved = true;
       return true;
-    };
+    });
     manager.m_places.savePlace(pinnedDir);
     TEST_CHECK(resolved);
     TEST_CHECK(manager.m_places.m_savedPlaces.size() == 1);

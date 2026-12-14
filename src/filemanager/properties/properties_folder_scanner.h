@@ -11,8 +11,6 @@
 #include <memory>
 #include <vector>
 
-class FileManagerTestAccess;
-
 namespace filemanager {
   class BrowserTab;
 
@@ -44,8 +42,6 @@ namespace filemanager {
     [[nodiscard]] const FolderSizeResult& result() const noexcept { return m_folderResult; }
 
   private:
-    friend class ::FileManagerTestAccess;
-
     void scanAdministratorSelectionItem(
         std::size_t index, std::shared_ptr<FolderSizeResult> total,
         const std::vector<std::filesystem::path>& selectionPaths, std::vector<SelectionPermissionItem>& permissionItems,

@@ -33,6 +33,9 @@ namespace filemanager {
       std::function<void(std::string)> copyText;
       std::function<void(const net::discovery::FilesystemDestination&, DestinationReply)> openDestination;
       std::function<TabViewState(const std::filesystem::path&)> directoryView;
+      std::function<void(const std::filesystem::path&)> launchNewWindow;
+      std::function<TabId(const std::filesystem::path&, bool)> openFolderInNewTab;
+      std::function<std::optional<std::size_t>()> newTabInsertIndex;
     };
     NavigationController(
         TabManager& tabs, WorkspaceController& workspace, FileManagerSettings& settings, FileMenuController& menus,
@@ -56,6 +59,7 @@ namespace filemanager {
     );
     void
     openNetworkDestination(const net::discovery::FilesystemDestination& dest, std::function<bool()> stillSelected = {});
+    void openFolderWithMiddleClick(BrowserLocation target);
     [[nodiscard]] bool canGoUp() const;
     [[nodiscard]] bool editingLocation() const { return m_editingLocation; }
     [[nodiscard]] bool editorFocused() const;

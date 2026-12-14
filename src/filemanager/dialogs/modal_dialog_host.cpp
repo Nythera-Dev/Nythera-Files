@@ -12,6 +12,7 @@
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
 #include "ui/controls/button.h"
+#include "ui/controls/color_picker.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/image.h"
 #include "ui/controls/input.h"
@@ -1124,6 +1125,37 @@ namespace filemanager {
         }
       }
     }
+  }
+
+  void ModalDialogHost::showColorPickerDialog(
+      std::string title, Color initial, std::function<void(Color)> apply, ToplevelSurface* parent
+  ) {
+    if (parent && !parent->isRunning())
+      return;
+    const auto color = std::make_shared<Color>(initial);
+    showDialog(
+        std::move(title), {}, {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Apply", 1, DialogChoiceStyle::Primary}},
+        [color, apply = std::move(apply)](int result) {
+          if (result == 1 && apply)
+            apply(*color);
+        },
+        parent,
+        CustomContent{
+            .buildFields =
+                [color](Flex& root, float) {
+                  auto picker = std::make_unique<ColorPicker>();
+                  picker->setFillWidth();
+                  picker->setAlphaEnabled(true);
+                  picker->setColor(*color);
+                  picker->setOnColorChanged([color](const Color& next) { *color = next; });
+                  root.addChild(std::move(picker));
+                },
+            .useMeasuredMinHeight = true,
+            .selectDropdowns = true,
+            .rememberSize = false,
+            .preferredWidth = 440,
+        }
+    );
   }
 
 } // namespace filemanager

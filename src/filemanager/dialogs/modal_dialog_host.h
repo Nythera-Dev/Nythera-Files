@@ -134,6 +134,9 @@ namespace filemanager {
     void textPrompt(
         std::string title, std::string message, bool password, std::function<void(std::optional<std::string>)> response
     );
+    void showColorPickerDialog(
+        std::string title, Color initial, std::function<void(Color)> apply, ToplevelSurface* parent = nullptr
+    );
     enum class SymlinkField : std::uint8_t { None, Name, Target };
     struct SymlinkError {
       std::string message;

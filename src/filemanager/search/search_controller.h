@@ -12,7 +12,6 @@
 #include <string>
 #include <utility>
 
-class FileManagerTestAccess;
 class Node;
 class Renderer;
 class ThumbnailService;
@@ -59,8 +58,6 @@ namespace filemanager {
     void clearThumbnails() { m_searchThumbnails.clear(); }
 
   private:
-    friend class ::FileManagerTestAccess;
-
     FileManagerSettings& m_settings;
     SearchHistoryStore& m_searchHistory;
     TabManager& m_tabs;

@@ -642,7 +642,6 @@ namespace filemanager {
                 || m_services.menus.isContextMenuOpen()))) {
       if (event.repeat)
         return;
-      m_callbacks.cancelQuitConfirmation();
       m_services.selection.clearTypeahead();
       if (m_services.menus.isContextMenuOpen()) {
         m_services.menus.closeContextMenu();

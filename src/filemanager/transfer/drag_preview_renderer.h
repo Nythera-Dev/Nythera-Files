@@ -11,7 +11,6 @@
 #include <string>
 
 class FileIcon;
-class FileManagerTestAccess;
 class Flex;
 class Label;
 class Renderer;
@@ -57,8 +56,6 @@ namespace filemanager {
     [[nodiscard]] bool hasPreview() const noexcept { return m_dragPreview != nullptr; }
 
   private:
-    friend class ::FileManagerTestAccess;
-
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
     std::unique_ptr<RenderTarget> m_nativePreviewTarget;
     wl_surface* m_nativePreviewSurface = nullptr;

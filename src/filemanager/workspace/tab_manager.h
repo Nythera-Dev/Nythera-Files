@@ -13,8 +13,6 @@
 #include <string>
 #include <vector>
 
-class FileManagerTestAccess;
-
 namespace filemanager {
 
   struct ClosedPaneSnapshot {
@@ -145,8 +143,6 @@ namespace filemanager {
     [[nodiscard]] const std::vector<std::unique_ptr<BrowserTab>>& tabs() const noexcept { return m_tabs; }
 
   private:
-    friend class ::FileManagerTestAccess;
-
     [[nodiscard]] DirectorySession::Callbacks makeSessionCallbacks(TabId tabId);
     [[nodiscard]] std::unique_ptr<BrowserTab> createPane(
         TabId id, const std::filesystem::path& path, const TabViewState& viewState,

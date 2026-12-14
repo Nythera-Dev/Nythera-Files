@@ -391,4 +391,70 @@ namespace filemanager {
     m_dependencies.syncProgressWindow();
   }
 
+  void SessionController::launchNewWindow(const std::filesystem::path& path) {
+    std::error_code pathError;
+    const auto executable = std::filesystem::read_symlink("/proc/self/exe", pathError);
+    if (pathError) {
+      if (m_dependencies.setStatus)
+        m_dependencies.setStatus("Could not locate the Files executable");
+      return;
+    }
+    const std::string executableText = executable.string();
+    const std::string pathText = path.string();
+    gchar* argv[] = {
+        const_cast<gchar*>(executableText.c_str()), const_cast<gchar*>("--new-window"),
+        const_cast<gchar*>(pathText.c_str()), nullptr
+    };
+    GError* spawnError = nullptr;
+    const bool launched =
+        g_spawn_async(nullptr, argv, nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, &spawnError);
+    if (!launched) {
+      if (m_dependencies.setStatus) {
+        m_dependencies.setStatus(
+            spawnError ? std::string("Could not open new window: ") + spawnError->message : "Could not open new window"
+        );
+      }
+    }
+    g_clear_error(&spawnError);
+  }
+
+  void SessionController::requestQuit(ToplevelSurface* parent) {
+    const auto pendingClipboard =
+        m_dependencies.pendingClipboardReads ? m_dependencies.pendingClipboardReads() : std::size_t{0};
+    if (!m_dependencies.operations.active()) {
+      m_dependencies.quitting = true;
+      if (m_dependencies.window.surface() && m_dependencies.windowOpen)
+        performWindowClose();
+      if (pendingClipboard == 0)
+        m_dependencies.running = false;
+      return;
+    }
+    const auto activeCount = std::ranges::count_if(m_dependencies.operations.operations(), [](const auto& operation) {
+      return !operation.finished;
+    });
+    m_dependencies.modalDialog.showDialog(
+        "Quit Nythera Files?",
+        "Quitting will stop "
+            + std::to_string(activeCount)
+            + (activeCount == 1 ? " active file operation. Incomplete staged copies will be removed."
+                                : " active file operations. Incomplete staged copies will be removed."),
+        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Quit", 1, DialogChoiceStyle::Destructive}},
+        [this](int choice) {
+          if (choice != 1)
+            return;
+          for (const auto& operation : m_dependencies.operations.operations())
+            if (!operation.finished)
+              m_dependencies.operations.cancel(operation.id);
+          m_dependencies.quitting = true;
+          if (m_dependencies.window.surface() && m_dependencies.windowOpen)
+            performWindowClose();
+          const auto clipboardReads =
+              m_dependencies.pendingClipboardReads ? m_dependencies.pendingClipboardReads() : std::size_t{0};
+          if (!m_dependencies.operations.active() && clipboardReads == 0)
+            m_dependencies.running = false;
+        },
+        parent
+    );
+  }
+
 } // namespace filemanager

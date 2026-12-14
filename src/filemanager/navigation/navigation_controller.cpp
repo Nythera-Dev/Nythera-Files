@@ -542,4 +542,25 @@ namespace filemanager {
         && (!session.browsingTrash() || session.path() != std::filesystem::path("trash:/"));
   }
 
+  void NavigationController::openFolderWithMiddleClick(BrowserLocation target) {
+    const auto action = m_settings.middleClickFolder();
+    if (action == MiddleClickFolderAction::None)
+      return;
+    if (action == MiddleClickFolderAction::NewWindow) {
+      if (!target.archiveDirectory
+          && !activeTab().administratorBrowsing
+          && !activeTab().hasActiveAdminSession()
+          && m_callbacks.launchNewWindow)
+        m_callbacks.launchNewWindow(target.path);
+      return;
+    }
+    const bool activate = action == MiddleClickFolderAction::ForegroundTab;
+    if (target.archiveDirectory) {
+      const auto insertIndex = m_callbacks.newTabInsertIndex ? m_callbacks.newTabInsertIndex() : std::nullopt;
+      (void)m_tabs.openTab(std::move(target), m_settings.loadDirectoryView(), activate, insertIndex);
+    } else if (m_callbacks.openFolderInNewTab) {
+      (void)m_callbacks.openFolderInNewTab(target.path, activate);
+    }
+  }
+
 } // namespace filemanager

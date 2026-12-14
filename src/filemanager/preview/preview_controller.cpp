@@ -9,8 +9,10 @@
 #include "filemanager/dialogs/modal_dialog_host.h"
 #include "filemanager/interaction/file_interaction.h"
 #include "filemanager/network/network_discovery_controller.h"
+#include "filemanager/preview/thumbnail_provider.h"
 #include "filemanager/search/search_content.h"
 #include "filemanager/settings/optional_dependencies.h"
+#include "filemanager/settings/settings_async.h"
 #include "filemanager/window/files_window_chrome.h"
 #include "filemanager/workspace/tab_manager.h"
 #include "filemanager/workspace/workspace_controller.h"
@@ -26,6 +28,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <linux/input-event-codes.h>
 
 namespace filemanager {
@@ -431,6 +434,97 @@ namespace filemanager {
     m_quickLookContent = nullptr;
     m_previewResize.reset();
     m_quickLookOpen = false;
+  }
+
+  void PreviewController::applyThumbnailLimits() {
+    constexpr std::size_t mib = 1024 * 1024;
+    m_thumbnails.setSourceFileLimit(static_cast<std::size_t>(m_settings.thumbnailMaxFileMiB()) * mib);
+    m_thumbnails.setFreedesktopCacheBudget(static_cast<std::size_t>(m_settings.thumbnailCacheMiB()) * mib);
+  }
+
+  void PreviewController::setThumbnailPolicy(ThumbnailPolicy policy) {
+    if (!m_settings.setThumbnailPolicy(policy)) {
+      if (m_callbacks.setStatus)
+        m_callbacks.setStatus("Could not save the thumbnail policy");
+      return;
+    }
+    if (m_callbacks.clearSearchThumbnails)
+      m_callbacks.clearSearchThumbnails();
+    if (m_callbacks.requestLayout)
+      m_callbacks.requestLayout();
+    if (auto* grid = m_workspace.activeGrid())
+      grid->notifyDataChanged();
+  }
+
+  void PreviewController::inspectThumbnailCache(bool clear) {
+    const auto run = [this, clear] {
+      manageCache(FilesCache::Thumbnails, clear, [this](auto message) {
+        if (m_callbacks.setStatus)
+          m_callbacks.setStatus(std::move(message));
+      });
+    };
+    if (clear) {
+      m_modalDialog.showDialog(
+          "Clear Thumbnail Cache", "Remove thumbnails saved by Nythera Files from the shared cache?",
+          {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Clear", 1}},
+          [run](int response) {
+            if (response == 1)
+              run();
+          },
+          m_callbacks.surface ? m_callbacks.surface() : nullptr
+      );
+    } else {
+      run();
+    }
+  }
+
+  void PreviewController::manageCache(FilesCache cache, bool clear, std::function<void(std::string)> onResult) {
+    using enum FilesCache;
+    const auto size = [](std::uintmax_t bytes) {
+      g_autofree char* text = g_format_size_full(bytes, G_FORMAT_SIZE_IEC_UNITS);
+      return std::string(text);
+    };
+    switch (cache) {
+    case Thumbnails:
+      m_thumbnails.requestFreedesktopCacheDetails(clear, [clear, reply = std::move(onResult), size](auto info) {
+        const auto result = std::format(
+            "{} Files thumbnails · {} owned · {} shared", info.owned.thumbnails, size(info.owned.bytes),
+            size(info.shared.bytes)
+        );
+        reply(
+            (info.failures ? (clear ? "Clear incomplete. " : "Usage incomplete. ")
+                 : clear   ? "Cleared. "
+                           : "")
+            + result
+        );
+      });
+      break;
+    case Metadata:
+      if (m_callbacks.requestMetadataCacheInfo) {
+        m_callbacks.requestMetadataCacheInfo(
+            clear, [clear, reply = std::move(onResult), size](std::uintmax_t bytes, bool complete) mutable {
+              postSettingsResult([clear, reply = std::move(reply), size, bytes, complete] {
+                const auto* const prefix = !complete ? (clear ? "Clear incomplete. " : "Usage incomplete. ")
+                    : clear                          ? "Cleared. "
+                                                     : "";
+                reply(prefix + size(bytes) + " on disk");
+              });
+            }
+        );
+      }
+      break;
+    case Extraction:
+      runSettingsWork(
+          [clear] { return inspectExtractionCache(clear); },
+          [clear, reply = std::move(onResult), size](const auto& info) {
+            const auto prefix = info.error.empty() ? (clear ? "Cleared. " : "") : info.error + ". ";
+            reply(prefix + size(info.bytes) + " on disk");
+          }
+      );
+      break;
+    case Count:
+      break;
+    }
   }
 
 } // namespace filemanager

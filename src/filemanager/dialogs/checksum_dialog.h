@@ -25,6 +25,7 @@ class WaylandConnection;
 
 namespace filemanager {
 
+  class BrowserTab;
   class ModalDialogHost;
 
   class ChecksumDialogController {
@@ -41,8 +42,13 @@ namespace filemanager {
     ~ChecksumDialogController();
 
     [[nodiscard]] static ContextMenuControlEntry menuEntry(bool enabled);
+    [[nodiscard]] static std::optional<std::filesystem::path> eligibleTarget(const BrowserTab& tab);
     using ProtectedChecksum = std::function<std::optional<AdminSessionClient::OperationTransport>(checksum::Algorithm)>;
     void show(const std::filesystem::path& target, ProtectedChecksum protectedChecksum = {});
+    void showForTab(
+        BrowserTab& tab, std::function<BrowserTab*(std::uint64_t)> findTab,
+        const std::function<void()>& closeTransientUi
+    );
     void dismiss();
     [[nodiscard]] bool isOpen() const noexcept { return m_dialog != nullptr; }
 

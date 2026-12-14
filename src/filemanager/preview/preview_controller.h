@@ -2,6 +2,8 @@
 
 #include "filemanager/network/network_device_preview.h"
 #include "filemanager/preview/file_preview.h"
+#include "filemanager/preview/preview_options.h"
+#include "filemanager/settings/settings_pages.h"
 #include "ui/controls/flex.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -12,7 +14,6 @@
 #include <string>
 #include <string_view>
 
-class FileManagerTestAccess;
 class Renderer;
 class ToplevelSurface;
 class RenderContext;
@@ -42,6 +43,9 @@ namespace filemanager {
       std::function<void()> cancelPointerCapture;
       std::function<void()> pointerLeave;
       std::function<void()> setResizeCursor;
+      std::function<void()> clearSearchThumbnails;
+      std::function<void(bool clear, std::function<void(std::uintmax_t bytes, bool complete)>)>
+          requestMetadataCacheInfo;
     };
 
     PreviewController(
@@ -71,6 +75,7 @@ namespace filemanager {
     [[nodiscard]] bool quickLookOpen() const noexcept { return m_quickLookOpen; }
     [[nodiscard]] bool resizing() const noexcept { return m_previewResize.has_value(); }
     [[nodiscard]] bool paneVisible() const noexcept { return m_previewPane && m_previewPane->visible(); }
+    [[nodiscard]] bool dividerVisible() const noexcept { return m_previewDivider && m_previewDivider->visible(); }
     [[nodiscard]] PreviewMode lastVisibleMode() const noexcept { return m_lastVisiblePreviewMode; }
     [[nodiscard]] network::NetworkDevicePreview& networkDevicePreview() noexcept { return m_networkDevicePreview; }
     void rememberMode(PreviewMode mode) noexcept {
@@ -78,13 +83,16 @@ namespace filemanager {
         m_lastVisiblePreviewMode = mode;
     }
     void cancelResize() noexcept { m_previewResize.reset(); }
+    void beginResizeForTesting(float width) noexcept { m_previewResize = width; }
     void subscribeToThumbnails(std::function<void()> updateProperties);
+    void applyThumbnailLimits();
+    void setThumbnailPolicy(ThumbnailPolicy policy);
+    void inspectThumbnailCache(bool clear);
+    void manageCache(FilesCache cache, bool clear, std::function<void(std::string)> onResult);
     void detach();
     void onSurfaceDestroyed();
 
   private:
-    friend class ::FileManagerTestAccess;
-
     FileManagerSettings& m_settings;
     FilesRuntimeState& m_runtimeState;
     TabManager& m_tabs;

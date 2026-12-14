@@ -10,8 +10,6 @@
 #include <optional>
 #include <string>
 
-class FileManagerTestAccess;
-
 namespace filemanager {
 
   class BrowserTab;
@@ -54,8 +52,6 @@ namespace filemanager {
     void setUnprivilegedDirectoryAccessibleHook(std::function<std::optional<bool>(const std::filesystem::path&)> hook);
 
   private:
-    friend class ::FileManagerTestAccess;
-
     void recoverUnprivilegedLocation(TabId tabId, const std::string& statusMessage);
     void setStatus(TabId tabId, std::string message);
 

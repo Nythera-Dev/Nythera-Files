@@ -10,7 +10,6 @@
 #include <string>
 
 class ConfigService;
-class FileManagerTestAccess;
 class RenderContext;
 class WaylandConnection;
 struct KeyboardEvent;
@@ -56,8 +55,6 @@ namespace filemanager {
     [[nodiscard]] const ModalDialogHost& childHost() const noexcept { return m_customSearchChild; }
 
   private:
-    friend class ::FileManagerTestAccess;
-
     ConfigService& m_configService;
     FileManagerSettings& m_settings;
     ModalDialogHost& m_modalDialog;

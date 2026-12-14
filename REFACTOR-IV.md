@@ -1276,6 +1276,30 @@ These can be implemented and accepted as independently reviewable stages.
 
 **Exit criterion:** Measurable ownership improvement with existing behaviour, appearance and runtime contracts preserved.
 
+### Phase 10 — Remaining architectural improvements
+
+**Risk:** Medium
+
+- Review `FileManager`'s remaining members, methods and responsibilities. Transfer feature-specific ownership to the appropriate subsystems.
+- Resolve the remaining `FileManager` implementations in `file_manager_preferences.cpp` and `file_manager_preview.cpp`.
+- Reduce `FileManager` header dependencies and compile-time coupling through appropriate forward declarations, ownership boundaries and narrow interfaces.
+- Reduce `FileManagerTestAccess` friendship declarations by testing behaviour directly through the owning components. Justify any remaining declarations.
+- Work towards the original architectural targets without artificial file splitting or sacrificing cohesion.
+
+**Exit criterion:** `FileManager` resides in a single focused application unit under `app/` with reduced header fan-out, dead state removed, and unnecessary test friendships eliminated.
+
+### Phase 11 — Final verification and architectural guardrails
+
+**Risk:** Low implementation risk, documentation and review required
+
+- Repeat the architectural assessment against the original baseline and objectives.
+- Strengthen `AGENTS.md` to make subsystem ownership and narrow controller dependencies mandatory. Exceptions to `FileManager` ownership rules require maintainer approval.
+- Apply ownership rules to both new features and extensions to existing features.
+- Establish expectations for header dependencies, subsystem-level testing and architectural review.
+- Extend `ARCHITECTURE.md` with principal component ownership, dependency direction and testing boundaries.
+
+**Exit criterion:** Final architectural metrics, documentation, and mandatory guardrails are verified and accepted.
+
 ---
 
 ## 18. Dependency and regression risk order

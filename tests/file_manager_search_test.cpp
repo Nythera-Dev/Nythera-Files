@@ -7,6 +7,7 @@
 #include "filemanager/search/custom_search_editor_state.h"
 #include "filemanager/search/search_dropdown.h"
 #include "filemanager/settings/inline_settings_hint.h"
+#include "filemanager/settings/settings_window.h"
 #include "filemanager/views/file_list_columns.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
@@ -292,7 +293,7 @@ class FileManagerTestAccess {
     TEST_CHECK(manager.m_status.m_statusLabel->text() == "2 folders");
     manager.activeTab().m_selectedPaths = {folder.string(), (folder / "needle.txt").string()};
     TEST_CHECK(manager.selectedPaths().size() == 2);
-    TEST_CHECK(manager.selectedOperationPaths() == std::vector<std::string>{folder.string()});
+    TEST_CHECK(manager.m_selection.selectedOperationPaths() == std::vector<std::string>{folder.string()});
 
     query(manager, "needle folder");
     key(manager, XKB_KEY_Return);
@@ -790,7 +791,7 @@ class FileManagerTestAccess {
   static void testProfileDialogs(FileManager& manager, const fs::path& folder) {
     using namespace filemanager;
     auto& parent = manager.m_modalDialog;
-    auto& editor = manager.m_customSearches.m_customSearchChild;
+    auto& editor = manager.m_customSearches.childHost();
     ToplevelSurface* presentedParent = nullptr;
     ModalDialogHost::DialogSize presentedDimensions;
     parent.m_presentToplevelForTest = [&](auto&, auto*, auto size) { presentedDimensions = size; };

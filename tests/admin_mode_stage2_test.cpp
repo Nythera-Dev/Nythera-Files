@@ -6,6 +6,7 @@
 #include "filemanager/admin/admin_session_client.h"
 #include "filemanager/app/file_manager.h"
 #include "filemanager/menus/file_view_menu.h"
+#include "filemanager/properties/properties_window.h"
 #include "filemanager/transfer/file_transfer_payload.h"
 #include "filemanager/workspace/tab_presentation.h"
 #include "render/core/renderer.h"
@@ -1028,7 +1029,7 @@ private:
     const auto toolsMenu = manager.toolsMenuEntries();
     const auto* checksum = findEntryById(toolsMenu, kChecksum);
     TEST_CHECK(checksum != nullptr && checksum->enabled && checksum->label == "Checksum…");
-    TEST_CHECK(manager.checksumTarget() == regFile);
+    TEST_CHECK(filemanager::ChecksumDialogController::eligibleTarget(manager.activeTab()) == regFile);
 
     // Paste with no clipboard offer must leave the directory unchanged.
     const std::size_t opsBefore = manager.m_operations.operations().size();
@@ -1175,10 +1176,10 @@ private:
       clickItem(0);
       TEST_CHECK(manager.activeSession().path() == tmp.path);
       TEST_CHECK(!manager.m_transfers.isDragPending() && !manager.m_transfers.isDraggingFiles());
-      manager.m_input.m_keyboardModifiers = KeyMod::Ctrl;
+      manager.m_input.setKeyboardModifiers(KeyMod::Ctrl);
       clickItem(0);
       TEST_CHECK(manager.activeSession().path() == tmp.path);
-      manager.m_input.m_keyboardModifiers = 0;
+      manager.m_input.setKeyboardModifiers(0);
       clickItem(0);
       TEST_CHECK(manager.activeSession().path() == tmp.path);
       clickItem(0);
@@ -1404,12 +1405,11 @@ private:
     manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher());
 
     // Simulate restrictedDir being inaccessible to the unprivileged backend while accessible to the privileged helper.
-    manager.m_adminMode.m_unprivilegedDirectoryAccessibleHook =
-        [restrictedDir](const std::filesystem::path& candidate) {
-          if (normalizeTabPath(candidate) == normalizeTabPath(restrictedDir))
-            return std::optional<bool>(false);
-          return std::optional<bool>(std::nullopt);
-        };
+    manager.m_adminMode.setUnprivilegedDirectoryAccessibleHook([restrictedDir](const std::filesystem::path& candidate) {
+      if (normalizeTabPath(candidate) == normalizeTabPath(restrictedDir))
+        return std::optional<bool>(false);
+      return std::optional<bool>(std::nullopt);
+    });
 
     const TabId tabId = manager.activeTab().id;
     TEST_CHECK(manager.m_adminMode.enterAdministratorMode(tabId, restrictedDir));

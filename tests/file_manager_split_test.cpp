@@ -2,6 +2,7 @@
 #include "filemanager/app/file_manager.h"
 #include "filemanager/config/files_runtime_state.h"
 #include "filemanager/menus/menu_ids.h"
+#include "filemanager/views/file_list_columns.h"
 #include "filemanager/views/view_columns.h"
 #include "filemanager/workspace/split_layout.h"
 #include "filemanager/workspace/tab_manager.h"

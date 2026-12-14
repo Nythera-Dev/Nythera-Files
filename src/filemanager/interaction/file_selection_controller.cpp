@@ -558,4 +558,39 @@ namespace filemanager {
     return true;
   }
 
+  // A directory operation already includes its descendants. Search can select both at once.
+  std::vector<std::string> FileSelectionController::selectedOperationPaths() const {
+    const auto& tab = m_tabs.activeTab();
+    std::vector<std::string> paths;
+    for (const auto& entry : tab.session.entries()) {
+      const auto path = entry.absPath.string();
+      if (tab.isPathSelected(path))
+        paths.push_back(path);
+    }
+    if (!tab.session.search().active() || paths.size() < 2)
+      return paths;
+
+    std::unordered_set<std::string> directories;
+    for (const auto& entry : tab.session.entries()) {
+      if (entry.isDir && !entry.isSymlink && tab.isPathSelected(entry.absPath.string()))
+        directories.insert(entry.absPath.string());
+    }
+    if (directories.empty())
+      return paths;
+
+    const auto hasSelectedAncestor = [&](const std::string& path) {
+      std::filesystem::path current(path);
+      for (;;) {
+        const auto parent = current.parent_path();
+        if (parent.empty() || parent == current)
+          return false;
+        if (directories.contains(parent.string()))
+          return true;
+        current = parent;
+      }
+    };
+    std::erase_if(paths, hasSelectedAncestor);
+    return paths;
+  }
+
 } // namespace filemanager

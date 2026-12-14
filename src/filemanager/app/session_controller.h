@@ -13,6 +13,7 @@
 #include <vector>
 
 class FileOperationManager;
+class ToplevelSurface;
 class WaylandConnection;
 
 namespace filemanager {
@@ -42,13 +43,16 @@ namespace filemanager {
       ModalDialogHost& modalDialog;
       FileOperationManager& operations;
       const bool& windowOpen;
-      const bool& quitting;
+      bool& quitting;
+      bool& running;
       std::weak_ptr<bool> alive;
       std::optional<std::filesystem::path> explicitPath;
       bool fileManagerActivation = false;
       std::function<TabId(const std::filesystem::path&, bool)> openFolderInNewTab;
       std::function<bool(TabId)> closeTab;
       std::function<void()> syncProgressWindow;
+      std::function<std::size_t()> pendingClipboardReads;
+      std::function<void(std::string)> setStatus;
     };
 
     explicit SessionController(Dependencies dependencies) : m_dependencies(std::move(dependencies)) {}
@@ -72,6 +76,8 @@ namespace filemanager {
     void saveWindowSessionState();
     [[nodiscard]] bool handleWindowCloseRequest();
     void performWindowClose();
+    void launchNewWindow(const std::filesystem::path& path);
+    void requestQuit(ToplevelSurface* parent = nullptr);
 
   private:
     void startInstanceCoordinator();

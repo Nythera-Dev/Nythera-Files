@@ -1,17 +1,123 @@
 #include "filemanager/dialogs/symlink_dialog_controller.h"
 
+#include "filemanager/admin/protected_file_operations.h"
 #include "filemanager/interaction/file_interaction.h"
+#include "filemanager/operations/file_operation_manager.h"
+#include "filemanager/places/places_sidebar.h"
+#include "filemanager/workspace/tab_manager.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
 #include "ui/controls/scroll_view.h"
+#include "ui/dialogs/file_dialog_popup.h"
 #include "ui/palette.h"
 
+#include <glib.h>
 #include <utility>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace filemanager {
+  SymlinkDialogController::Handlers SymlinkDialogController::makeHandlers(const Context& context) {
+    const auto& tab = context.tabs.activeTab();
+    const PasteRequest request{tab.id, tab.session.path(), tab.session.navigationGeneration()};
+    const bool admin = tab.administratorBrowsing;
+    const auto generation = tab.adminSession.sessionGeneration();
+    const auto dialogAlive = std::make_shared<bool>(true);
+    const auto pickerOwned = std::make_shared<bool>(false);
+    return {
+        .onSubmit = [context, request, admin,
+                     generation](const std::string& name, const std::string& target) -> std::optional<SymlinkError> {
+          if (context.places.hasActiveDeviceOperations() || context.operations.replaying())
+            return SymlinkError{"Wait for the current operation to finish.", SymlinkField::None};
+          auto* currentTab = context.tabs.findTab(request.tabId);
+          if (currentTab == nullptr
+              || request.tabId != context.tabs.activeTabId()
+              || request.navigation != currentTab->session.navigationGeneration()
+              || currentTab->administratorBrowsing != admin
+              || (admin && currentTab->adminSession.sessionGeneration() != generation)
+              || currentTab->session.browsingTrash()
+              || !currentTab->capabilities().canCreate)
+            return SymlinkError{
+                "The displayed folder changed. Reopen the dialog in the destination folder.", SymlinkField::None
+            };
+          if (name.empty())
+            return SymlinkError{"Enter a symlink name.", SymlinkField::Name};
+          if (const auto reason = invalidFileNameReason(name); !reason.empty())
+            return SymlinkError{std::string(reason), SymlinkField::Name};
+          if (target.empty() || target.contains('\0'))
+            return SymlinkError{"Enter a target path.", SymlinkField::Target};
+          const auto destination = request.destination / name;
+          if (!admin) {
+            std::error_code error;
+            const auto status = std::filesystem::symlink_status(destination, error);
+            if (std::filesystem::exists(status))
+              return SymlinkError{"An item with that name already exists.", SymlinkField::Name};
+            if (error && error != std::errc::no_such_file_or_directory)
+              return SymlinkError{error.message(), SymlinkField::Name};
+          }
+          if (request.destination == currentTab->session.path() && !currentTab->session.currentDirectoryWritable())
+            return SymlinkError{"The destination folder does not support file creation.", SymlinkField::None};
+          const auto id = context.operations.createSymlink(
+              expandHomePath(target, g_get_home_dir()), destination.string(), false,
+              adminOperationContext(admin ? currentTab : nullptr)
+          );
+          if (id == 0)
+            return SymlinkError{"The symlink operation could not be started.", SymlinkField::None};
+          context.clipboard.registerPasteRequest(id, request);
+          return std::nullopt;
+        },
+        .onBrowseTarget =
+            [context, dialogAlive, pickerOwned, baseDirectory = request.destination](const std::string& currentTarget) {
+              if (!*dialogAlive || context.modalDialog.closeQueued())
+                return;
+              FileDialogOptions options{
+                  .mode = FileDialogMode::SelectFileOrFolder,
+                  .startDirectory =
+                      resolveSymlinkTargetPickerStartDirectory(currentTarget, baseDirectory, g_get_home_dir()),
+                  .title = "Choose Symlink Target",
+              };
+              *pickerOwned = true;
+              if (!FileDialog::open(
+                      std::move(options),
+                      [context, dialogAlive, pickerOwned](std::optional<std::filesystem::path> path) {
+                        *pickerOwned = false;
+                        const auto locked = context.alive.lock();
+                        if (!locked || !*locked || !*dialogAlive || context.modalDialog.closeQueued() || !path)
+                          return;
+                        context.modalDialog.setSymlinkTargetPath(path->string());
+                      }
+                  )) {
+                *pickerOwned = false;
+                context.modalDialog.showSymlinkTargetError("Could not open the target picker.");
+              }
+            },
+        .onDismiss =
+            [context, dialogAlive, pickerOwned] {
+              *dialogAlive = false;
+              if (*pickerOwned) {
+                *pickerOwned = false;
+                if (context.destinationPicker && context.destinationPicker->isOpen())
+                  context.destinationPicker->closeFileDialogWithoutResult();
+                FileDialog::cancelIfPending();
+              }
+            },
+    };
+  }
+
+  void SymlinkDialogController::showForActiveTab(const Context& context) {
+    const auto& tab = context.tabs.activeTab();
+    if (!tab.capabilities().canCreate
+        || context.modalDialog.isOpen()
+        || tab.session.browsingTrash()
+        || (context.currentDirectoryWritable && !context.currentDirectoryWritable()))
+      return;
+    auto handlers = makeHandlers(context);
+    context.modalDialog.showSymlinkDialog(
+        std::move(handlers.onSubmit), std::move(handlers.onBrowseTarget), std::move(handlers.onDismiss)
+    );
+  }
+
   void SymlinkDialogController::show(
       std::function<std::optional<SymlinkError>(const std::string&, const std::string&)> onSubmit,
       std::function<void(const std::string&)> onBrowseTarget, std::function<void()> onDismiss

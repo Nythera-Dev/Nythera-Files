@@ -1,4 +1,5 @@
 #include "filemanager/app/file_manager.h"
+#include "filemanager/properties/properties_window.h"
 #include "test_isolation.h"
 #include "ui/controls/button.h"
 

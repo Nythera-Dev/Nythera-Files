@@ -9,7 +9,6 @@
 #include <string>
 #include <vector>
 
-class FileManagerTestAccess;
 class ToplevelSurface;
 
 namespace filemanager {
@@ -34,8 +33,6 @@ namespace filemanager {
     void shutdown() noexcept;
 
   private:
-    friend class ::FileManagerTestAccess;
-
     ModalDialogHost& m_modalDialog;
     TabManager& m_tabs;
     FileOperationManager& m_operations;

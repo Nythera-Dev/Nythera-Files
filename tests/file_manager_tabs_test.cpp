@@ -1313,12 +1313,12 @@ public:
     };
     const auto click = [&](const std::filesystem::path& path, std::uint32_t time, std::uint32_t mods = 0) {
       const auto index = indexOf(path);
-      manager.m_input.m_keyboardModifiers = mods;
+      manager.m_input.setKeyboardModifiers(mods);
       // A plain press on a selected item preserves the selection until release.
       if (!tab.isPathSelected(path.string()) || mods != 0)
         manager.m_selection.handleGridSelectionChanged(index);
       manager.m_selection.handleUnmovedDragClick(index, time);
-      manager.m_input.m_keyboardModifiers = 0;
+      manager.m_input.setKeyboardModifiers(0);
       manager.restoreSelection();
     };
 
@@ -1957,7 +1957,7 @@ public:
     TEST_CHECK(manager.m_settings.setPreviewMode(filemanager::PreviewMode::Full));
     manager.m_preview.attachPreviewPane(previewHost, 4.0F, colorSpecFromRole(ColorRole::Surface));
     manager.m_preview.layoutPreviewPane(1000.0F, 4.0F);
-    TEST_CHECK(manager.m_preview.m_previewPane->visible());
+    TEST_CHECK(manager.m_preview.paneVisible());
     manager.m_navigation.m_addressBar = &breadcrumbs;
     manager.activatePath(archiveFile);
     pumpUntil([&] { return !manager.activeSession().loading(); });
@@ -1982,7 +1982,7 @@ public:
       return button && button->label() && button->label()->text() == "project.tar" && button->glyph();
     }));
     manager.m_preview.layoutPreviewPane(1000.0F, 4.0F);
-    TEST_CHECK(!manager.m_preview.m_previewPane->visible() && !manager.m_preview.m_previewDivider->visible());
+    TEST_CHECK(!manager.m_preview.paneVisible() && !manager.m_preview.dividerVisible());
     TEST_CHECK(!manager.m_preview.openQuickLook());
     manager.m_preview.togglePreviewPane();
     TEST_CHECK(manager.m_settings.previewMode() == filemanager::PreviewMode::Full);
@@ -2088,7 +2088,7 @@ public:
     pumpUntil([&] { return !manager.m_tabs.findTab(dropTab)->session.loading(); });
     manager.m_transfers.m_callbacks.fileDropTabAt = [dropTab](float, float) { return dropTab; };
     manager.activeTab().m_selectedPaths = {"project/sample.txt"};
-    manager.m_input.m_keyboardModifiers = KeyMod::Shift;
+    manager.m_input.setKeyboardModifiers(KeyMod::Shift);
     manager.m_transfers.beginFileDragPress(0, 0.0F, 0.0F, 1);
     TEST_CHECK(
         manager.m_transfers.handleFileDragPointer(PointerEvent{.type = PointerEvent::Type::Motion}, 10.0F, 10.0F)
@@ -2111,11 +2111,9 @@ public:
     pumpUntil([&] { return !session.loading(); });
     TEST_CHECK(!session.browsingArchive() && session.path() == here);
     manager.m_preview.layoutPreviewPane(1000.0F, 4.0F);
-    TEST_CHECK(
-        manager.m_preview.m_previewPane->visible() && manager.m_settings.previewMode() == filemanager::PreviewMode::Full
-    );
+    TEST_CHECK(manager.m_preview.paneVisible() && manager.m_settings.previewMode() == filemanager::PreviewMode::Full);
     TEST_CHECK(std::filesystem::exists(temporary));
-    manager.m_archive.m_temporary.clear();
+    manager.m_archive.clearTemporaryFiles();
     TEST_CHECK(!std::filesystem::exists(temporary));
   }
 #endif

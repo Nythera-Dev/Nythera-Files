@@ -8,7 +8,9 @@
 #include "filemanager/app/file_manager.h"
 #include "filemanager/dialogs/conflict_dialog_controller.h"
 #include "filemanager/menus/file_view_menu.h"
+#include "filemanager/properties/properties_window.h"
 #include "filemanager/transfer/file_transfer_payload.h"
+#include "filemanager/views/file_list_columns.h"
 #include "filemanager/workspace/tab_presentation.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
@@ -440,7 +442,7 @@ public:
       grid->setAdapter(adapter.get());
       grid->bindScrollState(&manager.activeTab().scrollState);
       grid->setOnSelectionChanged([&manager](std::optional<std::size_t> index) {
-        if (manager.m_selection.m_restoringSelection)
+        if (manager.m_selection.isRestoringSelection())
           return;
         auto& tab = manager.activeTab();
         const auto& entries = tab.session.entries();

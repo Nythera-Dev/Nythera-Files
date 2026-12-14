@@ -509,7 +509,7 @@ public:
     manager.m_transfers.updateProtocolDrag(wlSurface, 260.0F, 60.0F, kCopyMove);
     TEST_CHECK(manager.m_transfers.isProtocolDragInside());
     const float gridBefore = scene.grid->scrollView().scrollOffset();
-    manager.m_input.m_keyboardModifiers = KeyMod::Ctrl;
+    manager.m_input.setKeyboardModifiers(KeyMod::Ctrl);
     manager.m_input.handlePointer({
         .type = PointerEvent::Type::Axis,
         .surface = wlSurface,
@@ -541,7 +541,7 @@ public:
     });
     scene.root.layout(scene.renderer);
     TEST_CHECK(scene.placesScroll->scrollOffset() > placesBefore);
-    manager.m_input.m_keyboardModifiers = 0;
+    manager.m_input.setKeyboardModifiers(0);
     manager.cancelFileGesture();
 
     // 2. Local fallback internal drag: press on item 0, drag past threshold, Ctrl+wheel scrolls & updates dropIndex.
@@ -581,7 +581,7 @@ public:
     TEST_CHECK(!manager.m_transfer.dragging());
 
     // Scroll down via Ctrl+wheel during local drag and check the drop target under the pointer.
-    manager.m_input.m_keyboardModifiers = KeyMod::Ctrl;
+    manager.m_input.setKeyboardModifiers(KeyMod::Ctrl);
     for (int i = 0; i < wheelNotches; ++i) {
       manager.m_input.handlePointer({
           .type = PointerEvent::Type::Axis,
@@ -599,7 +599,7 @@ public:
     TEST_CHECK(std::abs(manager.m_workspace.activeListHeader().viewScale() - initialScale) < 0.0001F);
     TEST_CHECK(std::abs(scene.grid->scrollView().scrollOffset() - expectedOffset) < 0.0001F);
     TEST_CHECK(manager.m_transfers.dropIndex() == expectedDropIndex);
-    manager.m_input.m_keyboardModifiers = 0;
+    manager.m_input.setKeyboardModifiers(0);
 
     // Local drag edge autoscroll near bottom edge also works.
     manager.m_input.handlePointer({

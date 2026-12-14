@@ -279,10 +279,10 @@ public:
       attachStatusLabels(manager, primary, detail);
 
       std::vector<std::pair<std::filesystem::path, std::function<void(FileManager::PlacePathResolution)>>> placePending;
-      manager.m_pathCache.m_resolveHook = [&](const std::filesystem::path& p, auto done) {
+      manager.m_pathCache.setResolveHook([&](const std::filesystem::path& p, auto done) {
         placePending.emplace_back(p, std::move(done));
         return true;
-      };
+      });
 
       // Unavailable folder is rejected asynchronously without blocking.
       manager.m_places.savePlace(missingDir);
@@ -341,10 +341,10 @@ public:
       std::function<void(FileManager::PlacePathResolution)> latePlace;
       {
         auto transient = std::make_unique<FileManager>(dirA.string());
-        transient->m_pathCache.m_resolveHook = [&](const std::filesystem::path&, auto done) {
+        transient->m_pathCache.setResolveHook([&](const std::filesystem::path&, auto done) {
           latePlace = std::move(done);
           return true;
-        };
+        });
         transient->m_places.savePlace(slowDir);
       }
       TEST_CHECK(latePlace);
@@ -524,10 +524,10 @@ public:
           },
       };
       std::vector<std::pair<std::filesystem::path, std::function<void(FileManager::PlacePathResolution)>>> pendingCmp;
-      delayed.m_pathCache.m_resolveHook = [&](const std::filesystem::path& p, auto done) {
+      delayed.m_pathCache.setResolveHook([&](const std::filesystem::path& p, auto done) {
         pendingCmp.emplace_back(p, std::move(done));
         return true;
-      };
+      });
 
       const std::uint64_t opId = 42;
       delayed.m_clipboard.m_pasteRequests[opId] = {
@@ -558,7 +558,7 @@ public:
 
       // Navigation while comparison is pending must discard stale paste selection.
       pendingCmp.clear();
-      delayed.m_pathCache.m_cache.clear();
+      delayed.m_pathCache.clear();
       delayedTab.m_selectedPaths.clear();
       const std::uint64_t opId2 = 43;
       delayed.m_clipboard.m_pasteRequests[opId2] = {
@@ -578,7 +578,7 @@ public:
 
       // A deferred paste still needs the destination when it takes ownership of the pending selection.
       pendingCmp.clear();
-      delayed.m_pathCache.m_cache.clear();
+      delayed.m_pathCache.clear();
       delayedTab.pendingPasteSelection = FileManager::PasteSelection{
           .request = {delayedTab.id, realTarget, delayedSession.m_navigationGeneration, std::nullopt},
           .entries = op.completedEntries,
@@ -595,10 +595,10 @@ public:
         auto transient = std::make_unique<FileManager>(linkTarget.string());
         transient->m_windowOpen = true;
         transient->activeSession().m_path = linkTarget;
-        transient->m_pathCache.m_resolveHook = [&](const std::filesystem::path&, auto done) {
+        transient->m_pathCache.setResolveHook([&](const std::filesystem::path&, auto done) {
           lateCmp.push_back(std::move(done));
           return true;
-        };
+        });
         transient->m_pathCache.compareDirectoriesAsync(linkTarget, realTarget, [](bool) {});
         TEST_CHECK(lateCmp.size() == 2);
       }

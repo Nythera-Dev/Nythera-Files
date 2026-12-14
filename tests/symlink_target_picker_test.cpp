@@ -139,7 +139,16 @@ public:
 
   static void openHeadlessSymlinkDialog(FileManager& manager, StubRenderer& renderer) {
     auto& dialog = manager.m_modalDialog;
-    auto handlers = manager.makeSymlinkDialogHandlers();
+    auto handlers = filemanager::SymlinkDialogController::makeHandlers({
+        .tabs = manager.m_tabs,
+        .places = manager.m_places,
+        .operations = manager.m_operations,
+        .clipboard = manager.m_clipboard,
+        .modalDialog = manager.m_modalDialog,
+        .destinationPicker = manager.m_destinationPicker,
+        .alive = manager.m_alive,
+        .currentDirectoryWritable = [&manager] { return manager.currentDirectoryWritable(); },
+    });
     dialog.m_presentToplevelForTest = [](auto&, auto*, auto) {};
     dialog.showSymlinkDialog(
         std::move(handlers.onSubmit), std::move(handlers.onBrowseTarget), std::move(handlers.onDismiss)
@@ -229,7 +238,16 @@ public:
     waitReady(manager, work);
 
     // Disconnected Wayland call exits safely without opening the picker.
-    manager.showSymlinkDialog();
+    filemanager::SymlinkDialogController::showForActiveTab({
+        .tabs = manager.m_tabs,
+        .places = manager.m_places,
+        .operations = manager.m_operations,
+        .clipboard = manager.m_clipboard,
+        .modalDialog = manager.m_modalDialog,
+        .destinationPicker = manager.m_destinationPicker,
+        .alive = manager.m_alive,
+        .currentDirectoryWritable = [&manager] { return manager.currentDirectoryWritable(); },
+    });
     TEST_CHECK(!manager.m_modalDialog.isOpen());
     TEST_CHECK(presenter.openCalls == 0);
 

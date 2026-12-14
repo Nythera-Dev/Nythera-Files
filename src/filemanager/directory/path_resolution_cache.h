@@ -10,8 +10,6 @@
 #include <unordered_map>
 #include <unordered_set>
 
-class FileManagerTestAccess;
-
 namespace filemanager {
 
   struct PlacePathResolution {
@@ -49,10 +47,9 @@ namespace filemanager {
     setResolveHook(std::function<bool(const std::filesystem::path&, std::function<void(PlacePathResolution)>)> hook) {
       m_resolveHook = std::move(hook);
     }
+    void clear() { m_cache.clear(); }
 
   private:
-    friend class ::FileManagerTestAccess;
-
     std::unordered_map<std::string, PlacePathResolution> m_cache;
     std::unordered_set<std::string> m_pending;
     GCancellable* m_cancellable = nullptr;

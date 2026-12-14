@@ -126,7 +126,7 @@ public:
     TEST_CHECK(manager.m_settings.setConfirmCloseActiveOperations(false));
     TEST_CHECK(manager.m_session.handleWindowCloseRequest());
     TEST_CHECK(manager.m_operations.active());
-    manager.requestQuit(nullptr);
+    manager.m_session.requestQuit(nullptr);
     TEST_CHECK(manager.m_modalDialog.m_title == "Quit Nythera Files?");
     manager.m_modalDialog.forceCloseImmediate();
     while (manager.m_operations.active())
