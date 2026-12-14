@@ -166,7 +166,9 @@ namespace {
                 );
               } else if (std::string_view(method) == "GetAll") {
                 auto* props = unitProperties();
-                g_dbus_method_invocation_return_value(invocation, g_variant_new("(@a{sv})", props));
+                auto* reply = g_variant_new("(@a{sv})", props);
+                g_variant_unref(props);
+                g_dbus_method_invocation_return_value(invocation, reply);
               } else if (
                   std::string_view(method) == "Subscribe"
                   || std::string_view(method) == "Unsubscribe"

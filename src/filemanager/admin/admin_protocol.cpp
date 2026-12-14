@@ -411,7 +411,8 @@ namespace filemanager {
         break;
       }
       if (value) {
-        g_autoptr(GVariant) owned = g_variant_ref_sink(value);
+        // g_icon_serialize returns an owned reference, while g_variant_new_* floats.
+        g_autoptr(GVariant) owned = g_variant_take_ref(value);
         g_variant_builder_add(&attributes, "{sv}", *name, owned);
       }
     }

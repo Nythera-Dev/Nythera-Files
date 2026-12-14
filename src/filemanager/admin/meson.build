@@ -1,10 +1,10 @@
-_nythera_files_sources += files(
+_polkit_helper_launch_source = files('polkit_helper_launch.cpp')
+_nythera_files_sources += _polkit_helper_launch_source + files(
   'admin_mode_controller.cpp',
   'admin_operation_executor.cpp',
   'admin_helper_session.cpp',
   'admin_protocol.cpp',
   'admin_session_client.cpp',
-  'polkit_helper_launch.cpp',
   'protected_file_manager.cpp',
 )
 

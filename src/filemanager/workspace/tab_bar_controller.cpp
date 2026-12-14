@@ -160,6 +160,9 @@ namespace filemanager {
   void TabBarController::detachUi() {
     m_animations.cancel(m_underlineAnimation);
     m_underlineAnimation = 0;
+    // The owning scene may already have destroyed the widget tree before asking
+    // the controller to detach. cancelGesture() must not touch that stale node.
+    m_dropIndicator = nullptr;
     cancelGesture();
     m_slots.clear();
     m_container = nullptr;
@@ -169,7 +172,6 @@ namespace filemanager {
     m_newTabButton = nullptr;
     m_bottomSeparator = nullptr;
     m_underline = nullptr;
-    m_dropIndicator = nullptr;
     m_hasUnderlineGeometry = false;
     m_renderedUnderlineTabId = kInvalidTabId;
     m_lastActiveTabId = kInvalidTabId;

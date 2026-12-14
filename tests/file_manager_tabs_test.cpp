@@ -2268,7 +2268,13 @@ public:
     });
     cancelledDrag = {};
     pumpUntil([&] { return !manager.m_operations.active(); });
-    TEST_CHECK(!cancelledDirectory.empty() && !std::filesystem::exists(cancelledDirectory));
+    TEST_CHECK(!cancelledDirectory.empty());
+    // The worker may still hold the last export reference after posting completion.
+    const auto cleanupDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (std::filesystem::exists(cancelledDirectory)
+           && std::chrono::steady_clock::now() < cleanupDeadline)
+      pumpMs(5);
+    TEST_CHECK(!std::filesystem::exists(cancelledDirectory));
 
     const auto drop = here / "drop";
     std::filesystem::create_directory(drop);

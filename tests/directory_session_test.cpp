@@ -37,11 +37,10 @@ namespace {
     return it == session.entries().end() ? nullptr : &*it;
   }
 
-  // Minimal 1x1 PNG header + IHDR + IEND so GIO content-type sniffing identifies image/png.
-  constexpr std::string_view kPngHeader(
-      "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00",
-      33
-  );
+  // PNG signature and 1x1 IHDR data so GIO content-type sniffing identifies image/png.
+  using namespace std::string_view_literals;
+  constexpr auto kPngHeader =
+      "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00"sv;
 
   void testLocalRetainsContentSniffing(const fs::path& dir) {
     bool loaded = false;

@@ -41,8 +41,8 @@ namespace {
   using namespace std::chrono_literals;
   using Status = filemanager::FileSearchSession::Status;
 
-  template <typename Predicate> void waitFor(Predicate ready) {
-    const auto deadline = std::chrono::steady_clock::now() + 8s;
+  template <typename Predicate> void waitFor(Predicate ready, std::chrono::seconds timeout = 8s) {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
     while (!ready() && std::chrono::steady_clock::now() < deadline) {
       if (!g_main_context_iteration(nullptr, false))
         std::this_thread::sleep_for(1ms);
@@ -1749,7 +1749,8 @@ class FileManagerTestAccess {
     const auto initialCount = session.entries().size();
     waitFor([&] { return session.entries().size() > initialCount; });
     checkMatches();
-    finish(manager);
+    // Instrumented builds process all 12,000 matches and update the live selection.
+    waitFor([&] { return session.search().status() != Status::Searching; }, 45s);
     TEST_CHECK(session.entries().size() == 12000 && tab.selectionCount() == 3111);
     checkMatches();
     TEST_CHECK(session.search().query() == "fixture");

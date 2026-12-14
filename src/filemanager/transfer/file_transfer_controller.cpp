@@ -361,11 +361,11 @@ namespace filemanager {
                     adminGeneration,
                     onComplete = std::move(onComplete)](DropValidation result) {
       const auto locked = alive.lock();
+      if (!locked || !*locked)
+        return;
       const bool quitting = m_callbacks.isQuitting && m_callbacks.isQuitting();
       const auto* tab = m_tabs.findTab(tabId);
-      if (!locked
-          || !*locked
-          || quitting
+      if (quitting
           || m_dropValidationGeneration != generation
           || tab == nullptr
           || tabId != m_tabs.activeTabId()
@@ -534,10 +534,10 @@ namespace filemanager {
             DropValidation result
         ) {
           const auto locked = alive.lock();
+          if (!locked || !*locked)
+            return;
           const auto* tab = m_tabs.findTab(tabId);
-          if (!locked
-              || !*locked
-              || tab == nullptr
+          if (tab == nullptr
               || tabId != m_tabs.activeTabId()
               || tab->session.navigationGeneration() != navigation
               || m_dragSessionGeneration != dragSession)
@@ -604,10 +604,10 @@ namespace filemanager {
               if (m_protocolDragInside && m_transfer.dragging() && !m_transfer.dragDropped()) {
                 DeferredCall::callLater([this, alive, tabId, navigation, dragSession] {
                   const auto stillAlive = alive.lock();
+                  if (!stillAlive || !*stillAlive)
+                    return;
                   const auto* currentTab = m_tabs.findTab(tabId);
-                  if (!stillAlive
-                      || !*stillAlive
-                      || currentTab == nullptr
+                  if (currentTab == nullptr
                       || tabId != m_tabs.activeTabId()
                       || currentTab->session.navigationGeneration() != navigation
                       || m_dragSessionGeneration != dragSession
@@ -830,12 +830,14 @@ namespace filemanager {
                NativeDataTransfer::FinishDrop finish
            ) {
       const auto locked = alive.lock();
+      if (!locked || !*locked) {
+        finish(false);
+        return;
+      }
       const bool windowOpen = m_callbacks.isWindowOpen && m_callbacks.isWindowOpen();
       const bool quitting = m_callbacks.isQuitting && m_callbacks.isQuitting();
       auto* currentTab = m_tabs.findTab(tabId);
-      if (!locked
-          || !*locked
-          || !windowOpen
+      if (!windowOpen
           || quitting
           || currentTab == nullptr
           || tabId != m_tabs.activeTabId()
@@ -959,12 +961,14 @@ namespace filemanager {
                   DropValidation validated
               ) {
                 const auto stillAlive = alive.lock();
+                if (!stillAlive || !*stillAlive) {
+                  finishGuard->complete(false);
+                  return;
+                }
                 const bool stillOpen = m_callbacks.isWindowOpen && m_callbacks.isWindowOpen();
                 const bool stillQuitting = m_callbacks.isQuitting && m_callbacks.isQuitting();
                 auto* tab = m_tabs.findTab(tabId);
-                if (!stillAlive
-                    || !*stillAlive
-                    || !stillOpen
+                if (!stillOpen
                     || stillQuitting
                     || tab == nullptr
                     || tabId != m_tabs.activeTabId()
@@ -1592,12 +1596,12 @@ namespace filemanager {
                   DropValidation validated
               ) {
                 const auto locked = alive.lock();
+                if (!locked || !*locked)
+                  return;
                 const bool quitting = m_callbacks.isQuitting && m_callbacks.isQuitting();
                 const bool windowOpen = m_callbacks.isWindowOpen && m_callbacks.isWindowOpen();
                 auto* tab = m_tabs.findTab(tabId);
-                if (!locked
-                    || !*locked
-                    || quitting
+                if (quitting
                     || !windowOpen
                     || tab == nullptr
                     || tabId != m_tabs.activeTabId()

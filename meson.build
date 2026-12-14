@@ -272,7 +272,7 @@ files_config_schema = custom_target('files_config_schema',
 )
 files_assets += [files_config_schema]
 
-executable('nythera-file-manager',
+files_app = executable('nythera-file-manager',
   sources: [foreign_header, foreign_code, _main_source, _picker_common_sources, _picker_service_source],
   dependencies: _nythera_files_dependencies + [file_operation_engine_dep] + archive_files_deps,
   include_directories: _nythera_inc,
@@ -300,13 +300,19 @@ install_data('src/filemanager/picker/LICENSE.luciole', rename: 'LICENSE.luciole-
   install_dir: get_option('datadir') / 'licenses' / 'nythera-files', install_tag: 'files')
 
 if build_tests
+  # Use production objects without making focused tests link the whole application.
+  # Privileged helpers retain their separate sources, flags and dependency sets.
+  picker_objects = files_app.extract_objects(_picker_common_sources)
+  property_objects = file_operation_engine_lib.extract_objects(_property_operations_source)
   foreach picker_test : ['picker_policy', 'picker_portal']
     picker_test_exe = executable(picker_test + '_test',
-      sources: [_picker_common_sources, files('tests/' + picker_test + '_test.cpp')],
+      sources: files('tests/' + picker_test + '_test.cpp'),
+      objects: picker_objects,
       dependencies: [gio_dep, nythera_lib_dep],
       include_directories: include_directories('src'),
+      override_options: ['b_ndebug=false'],
     )
-    test(picker_test, picker_test_exe, timeout: 20)
+    test(picker_test, picker_test_exe, suite: 'picker', timeout: 20)
   endforeach
   if build_archives
     archive_test_syscall_suffix = is_glibc ? '64' : ''
@@ -320,7 +326,7 @@ if build_tests
         '-Wl,--wrap=fstatvfs' + archive_test_syscall_suffix,
       ],
       override_options: ['b_ndebug=false'])
-    test('archive_backend', archive_backend_test_exe, timeout: 90)
+    test('archive_backend', archive_backend_test_exe, timeout: 90, suite: 'archive')
   endif
 
   dbus_run_session = find_program('dbus-run-session', required: false)
@@ -330,21 +336,21 @@ if build_tests
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('file_inline_rename', file_inline_rename_test_exe)
+  test('file_inline_rename', file_inline_rename_test_exe, suite: 'directory')
 
   file_manager_keyboard_audit_test_exe = executable('file_manager_keyboard_audit_test',
     sources: files('tests/file_manager_keyboard_audit_test.cpp'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('file_manager_keyboard_audit', file_manager_keyboard_audit_test_exe)
+  test('file_manager_keyboard_audit', file_manager_keyboard_audit_test_exe, suite: 'ui')
 
   file_preview_test_exe = executable('file_preview_test',
     sources: files('tests/file_preview_test.cpp'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('file_preview', file_preview_test_exe, timeout: 20)
+  test('file_preview', file_preview_test_exe, timeout: 20, suite: 'preview')
 
   file_manager_search_test_exe = executable('file_manager_search_test',
     sources: files('tests/file_manager_search_test.cpp'),
@@ -352,78 +358,77 @@ if build_tests
     link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
-  test('file_manager_search', file_manager_search_test_exe, timeout: 30)
+  test('file_manager_search', file_manager_search_test_exe, timeout: sanitize ? 90 : 30, suite: 'search')
 
   file_manager_search_filters_test_exe = executable('file_manager_search_filters_test',
     sources: files('tests/file_manager_search_filters_test.cpp'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('file_manager_search_filters', file_manager_search_filters_test_exe, timeout: 30)
+  test('file_manager_search_filters', file_manager_search_filters_test_exe, timeout: 30, suite: 'search')
 
   search_scope_test_exe = executable('search_scope_test',
     sources: files('tests/search_scope_test.cpp'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('search_scope', search_scope_test_exe, timeout: 20)
+  test('search_scope', search_scope_test_exe, timeout: 20, suite: 'search')
 
   fzf_search_test_exe = executable('fzf_search_test',
     sources: files('tests/fzf_search_test.cpp'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('fzf_search', fzf_search_test_exe, timeout: 20)
+  test('fzf_search', fzf_search_test_exe, timeout: 20, suite: 'search')
 
   file_sort_test_exe = executable('file_sort_test',
     sources: files('tests/file_sort_test.cpp'), dependencies: [nythera_lib_dep, gio_dep],
     include_directories: include_directories('src'), override_options: ['b_ndebug=false'])
-  test('file_sort', file_sort_test_exe, timeout: 10)
+  test('file_sort', file_sort_test_exe, timeout: 10, suite: 'directory')
 
   checksum_test_exe = executable('checksum_test',
     sources: files('tests/checksum_test.cpp'),
     dependencies: [file_operation_engine_dep, checksum_dep], include_directories: include_directories('src'),
     override_options: ['b_ndebug=false'])
-  test('checksum', checksum_test_exe, timeout: 15)
+  test('checksum', checksum_test_exe, timeout: 15, suite: 'operations')
 
   transfer_verification_test_exe = executable('transfer_verification_test',
     sources: files('tests/transfer_verification_test.cpp'),
     dependencies: [file_operation_engine_dep, checksum_dep], include_directories: include_directories('src'),
     override_options: ['b_ndebug=false'])
-  test('transfer_verification', transfer_verification_test_exe, timeout: 15)
+  test('transfer_verification', transfer_verification_test_exe, timeout: 15, suite: 'operations')
 
   directory_metadata_test_exe = executable('directory_metadata_test',
     sources: files('tests/directory_metadata_test.cpp'), dependencies: [nythera_lib_dep, gio_dep],
     include_directories: include_directories('src'), override_options: ['b_ndebug=false'])
-  test('directory_metadata', directory_metadata_test_exe, timeout: 10)
+  test('directory_metadata', directory_metadata_test_exe, timeout: 10, suite: 'directory')
 
   folder_size_test_exe = executable('folder_size_test',
-    sources: files(
-      'tests/folder_size_test.cpp',
-      'src/filemanager/directory/folder_size.cpp',
-      'src/filemanager/properties/property_operations.cpp',
-    ),
+    sources: files('tests/folder_size_test.cpp'),
+    objects: [
+      file_operation_engine_lib.extract_objects(_folder_size_source),
+      property_objects,
+    ],
     dependencies: gio_dep, include_directories: include_directories('src'),
     override_options: ['b_ndebug=false'])
-  test('folder_size', folder_size_test_exe, timeout: 15)
+  test('folder_size', folder_size_test_exe, timeout: 15, suite: 'properties')
 
   property_metadata_test_exe = executable('property_metadata_test',
     sources: files('tests/property_metadata_test.cpp'), dependencies: gio_dep,
     include_directories: include_directories('src'), override_options: ['b_ndebug=false'])
-  test('property_metadata', property_metadata_test_exe, timeout: 10)
+  test('property_metadata', property_metadata_test_exe, timeout: 10, suite: 'properties')
 
   property_operations_test_exe = executable('property_operations_test',
-    sources: files(
-      'tests/property_operations_test.cpp',
-      'src/filemanager/properties/property_operations.cpp',
-      'src/filemanager/properties/property_operation_client.cpp',
-      'src/filemanager/admin/polkit_helper_launch.cpp',
-    ),
+    sources: files('tests/property_operations_test.cpp'),
+    objects: [
+      property_objects,
+      nythera_files_lib.extract_objects(_property_operation_client_source + _polkit_helper_launch_source),
+    ],
     dependencies: [nythera_lib_dep, gio_dep, gio_unix_dep, polkit_gobject_dep],
     include_directories: [include_directories('src'), include_directories('.')],
     override_options: ['b_ndebug=false'],
   )
-  test('property_operations', property_operations_test_exe, timeout: 15)
+  test('property_operations', property_operations_test_exe, timeout: 15, suite: 'properties')
 
   property_permissions_test_exe = executable('property_permissions_test',
     sources: files('tests/property_permissions_test.cpp'),
@@ -431,14 +436,14 @@ if build_tests
     include_directories: include_directories('src'),
     override_options: ['b_ndebug=false'],
   )
-  test('property_permissions', property_permissions_test_exe, timeout: 10)
+  test('property_permissions', property_permissions_test_exe, timeout: 10, suite: 'properties')
 
   file_interaction_test_exe = executable('file_interaction_test',
     sources: files('tests/file_interaction_test.cpp'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('file_interaction', file_interaction_test_exe, timeout: 10)
+  test('file_interaction', file_interaction_test_exe, timeout: 10, suite: 'ui')
 
   if dbus_run_session.found()
     file_manager_bus_test_exe = executable('file_manager_bus_test',
@@ -450,7 +455,7 @@ if build_tests
       args: ['--', file_manager_bus_test_exe],
       env: {'NYTHERA_TEST_PRIVATE_DBUS': '1'},
       timeout: 15,
-    )
+      suite: 'integration')
     configuration_notice_test_exe = executable('configuration_notice_test',
       sources: files('tests/configuration_notice_test.cpp'), dependencies: nythera_files_test_dep,
       override_options: ['b_ndebug=false'],
@@ -459,7 +464,7 @@ if build_tests
       args: ['--', configuration_notice_test_exe],
       env: {'NYTHERA_TEST_PRIVATE_DBUS': '1'},
       timeout: 15,
-    )
+      suite: 'settings')
   endif
 
   file_manager_settings_test_exe = executable('file_manager_settings_test',
@@ -467,19 +472,19 @@ if build_tests
     link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
-  test('file_manager_settings', file_manager_settings_test_exe, timeout: 10)
+  test('file_manager_settings', file_manager_settings_test_exe, timeout: 10, suite: 'settings')
   window_decorations_test_exe = executable('window_decorations_test',
     sources: files('tests/window_decorations_test.cpp'), dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('window_decorations', window_decorations_test_exe, timeout: 10)
+  test('window_decorations', window_decorations_test_exe, timeout: 10, suite: 'ui')
 
   folder_view_preferences_test_exe = executable('folder_view_preferences_test',
     sources: files('tests/folder_view_preferences_test.cpp'), dependencies: nythera_files_test_dep,
     link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
-  test('folder_view_preferences', folder_view_preferences_test_exe, timeout: 10)
+  test('folder_view_preferences', folder_view_preferences_test_exe, timeout: 10, suite: 'settings')
 
   file_manager_settings_window_test_exe = executable('file_manager_settings_window_test',
     sources: files('tests/file_manager_settings_window_test.cpp'), dependencies: nythera_files_test_dep,
@@ -487,113 +492,109 @@ if build_tests
     link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
-  test('file_manager_settings_window', file_manager_settings_window_test_exe, timeout: 15)
-  test('stage6c_cache_settings', file_manager_settings_window_test_exe, args: ['--caches'], timeout: 15)
-  test('stage6c_optional_dependencies', file_manager_settings_window_test_exe, args: ['--dependencies'], timeout: 15)
-  test('stage6d_logging_and_diagnostics', file_manager_settings_window_test_exe, args: ['--logging'], timeout: 15)
+  test('file_manager_settings_window', file_manager_settings_window_test_exe, timeout: sanitize ? 60 : 15, suite: 'settings')
+  test('stage6c_cache_settings', file_manager_settings_window_test_exe, args: ['--caches'], timeout: 15, suite: 'settings')
+  test('stage6c_optional_dependencies', file_manager_settings_window_test_exe, args: ['--dependencies'], timeout: 15, suite: 'settings')
+  test('stage6d_logging_and_diagnostics', file_manager_settings_window_test_exe, args: ['--logging'], timeout: 15, suite: 'settings')
 
   stage2_settings_behaviour_test_exe = executable('stage2_settings_behaviour_test',
     sources: files('tests/stage2_settings_behaviour_test.cpp'), dependencies: nythera_files_test_dep,
     link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
-  test('stage2_settings_behaviour', stage2_settings_behaviour_test_exe, timeout: 20)
+  test('stage2_settings_behaviour', stage2_settings_behaviour_test_exe, timeout: 20, suite: 'settings')
 
   stage3b_settings_behaviour_test_exe = executable('stage3b_settings_behaviour_test',
     sources: files('tests/stage3b_settings_behaviour_test.cpp'), dependencies: nythera_files_test_dep,
     link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
-  test('stage3b_settings_behaviour', stage3b_settings_behaviour_test_exe, timeout: 20)
+  test('stage3b_settings_behaviour', stage3b_settings_behaviour_test_exe, timeout: 20, suite: 'settings')
 
   stage3c_settings_behaviour_test_exe = executable('stage3c_settings_behaviour_test',
     sources: files('tests/stage3c_settings_behaviour_test.cpp'), dependencies: nythera_files_test_dep,
     link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
-  test('stage3c_settings_behaviour', stage3c_settings_behaviour_test_exe, timeout: 20)
+  test('stage3c_settings_behaviour', stage3c_settings_behaviour_test_exe, timeout: 20, suite: 'settings')
 
   stage4a_integrations_test_exe = executable('stage4a_integrations_test',
     sources: files('tests/stage4a_integrations_test.cpp'), dependencies: nythera_files_test_dep,
     link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
-  test('stage4a_integrations', stage4a_integrations_test_exe, timeout: 25)
+  test('stage4a_integrations', stage4a_integrations_test_exe, timeout: 25, suite: 'integration')
 
   stage4b_integrations_test_exe = executable('stage4b_integrations_test',
     sources: files('tests/stage4b_integrations_test.cpp'), dependencies: nythera_files_test_dep,
     link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
-  test('stage4b_integrations', stage4b_integrations_test_exe, timeout: 30)
+  test('stage4b_integrations', stage4b_integrations_test_exe, timeout: 30, suite: 'integration')
 
   stage4c_context_menus_test_exe = executable('stage4c_context_menus_test',
     sources: files('tests/stage4c_context_menus_test.cpp'), dependencies: nythera_files_test_dep,
     link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
-  test('stage4c_context_menus', stage4c_context_menus_test_exe, timeout: 25)
+  test('stage4c_context_menus', stage4c_context_menus_test_exe, timeout: 25, suite: 'ui')
 
   file_manager_sort_test_exe = executable('file_manager_sort_test',
     sources: files('tests/file_manager_sort_test.cpp'), dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'])
-  test('file_manager_sort', file_manager_sort_test_exe, timeout: 15)
+  test('file_manager_sort', file_manager_sort_test_exe, timeout: 15, suite: 'directory')
 
   properties_extended_metadata_test_exe = executable('properties_extended_metadata_test',
     sources: files('tests/properties_extended_metadata_test.cpp'), dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'])
-  test('properties_extended_metadata', properties_extended_metadata_test_exe, timeout: 10)
+  test('properties_extended_metadata', properties_extended_metadata_test_exe, timeout: 10, suite: 'properties')
 
   property_scan_presentation_test_exe = executable('property_scan_presentation_test',
     sources: files('tests/property_scan_presentation_test.cpp'),
     dependencies: gio_dep, include_directories: include_directories('src'), override_options: ['b_ndebug=false'])
-  test('property_scan_presentation', property_scan_presentation_test_exe, timeout: 10)
+  test('property_scan_presentation', property_scan_presentation_test_exe, timeout: 10, suite: 'properties')
 
   file_columns_test_exe = executable('file_columns_test',
     sources: files('tests/file_columns_test.cpp'),
     dependencies: nythera_lib_dep,
     include_directories: include_directories('src'), override_options: ['b_ndebug=false'])
-  test('file_columns', file_columns_test_exe, timeout: 10)
+  test('file_columns', file_columns_test_exe, timeout: 10, suite: 'ui')
 
   file_artwork_test_exe = executable('file_artwork_test',
     sources: files('tests/file_artwork_test.cpp'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('file_artwork', file_artwork_test_exe, timeout: 10)
+  test('file_artwork', file_artwork_test_exe, timeout: 10, suite: 'ui')
 
   places_model_test_exe = executable('places_model_test',
     sources: files('tests/places_model_test.cpp'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('places_model', places_model_test_exe, timeout: 30)
+  test('places_model', places_model_test_exe, timeout: 30, suite: 'navigation')
 
   network_plumbing_test_exe = executable('network_plumbing_test',
     sources: files('tests/network_plumbing_test.cpp'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('network_plumbing', network_plumbing_test_exe, timeout: 30)
+  test('network_plumbing', network_plumbing_test_exe, timeout: 30, suite: 'network')
 
   network_explorer_test_exe = executable('network_explorer_test',
-    sources: files(
-      'tests/network_explorer_test.cpp',
-      'src/filemanager/network/network_device_presentation.cpp',
-      'src/filemanager/network/network_radial_layout.cpp',
-    ),
+    sources: files('tests/network_explorer_test.cpp'),
     include_directories: include_directories('src'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('network_explorer', network_explorer_test_exe, timeout: 30)
+  test('network_explorer', network_explorer_test_exe, timeout: 30, suite: 'network')
 
   mount_backends_test_exe = executable('mount_backends_test',
     sources: files('tests/mount_backends_test.cpp'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('mount_backends', mount_backends_test_exe, timeout: 30)
+  test('mount_backends', mount_backends_test_exe, timeout: 30, suite: 'network')
 
   performance_management_test_exe = executable('performance_management_test',
     sources: files('tests/performance_management_test.cpp'),
@@ -608,7 +609,7 @@ if build_tests
       'NYTHERA_TEST_FORBID_PRODUCTION_WASTEBIN': '1',
     },
     timeout: 30,
-  )
+    suite: 'operations')
 
   directory_session_test_exe = executable('directory_session_test',
     sources: files('tests/directory_session_test.cpp'),
@@ -623,7 +624,7 @@ if build_tests
       'NYTHERA_TEST_FORBID_PRODUCTION_WASTEBIN': '1',
     },
     timeout: 30,
-  )
+    suite: 'directory')
 
   file_operation_manager_test_exe = executable('file_operation_manager_test',
     sources: files('tests/file_operation_manager_test.cpp'),
@@ -640,7 +641,7 @@ if build_tests
       ],
       depends: file_operation_manager_test_exe,
       timeout: 60,
-    )
+      suite: 'operations')
   else
     test('file_operation_manager', file_operation_manager_test_exe,
       env: {
@@ -650,7 +651,7 @@ if build_tests
         'NYTHERA_TEST_FORBID_PRODUCTION_WASTEBIN': '1',
       },
       timeout: 60,
-    )
+      suite: 'operations')
   endif
 
   destination_free_space_test_exe = executable('destination_free_space_test',
@@ -663,7 +664,7 @@ if build_tests
       args: ['--', destination_free_space_test_exe.full_path()],
       depends: destination_free_space_test_exe,
       timeout: 60,
-    )
+      suite: 'operations')
   else
     test('destination_free_space', destination_free_space_test_exe,
       env: {
@@ -673,7 +674,7 @@ if build_tests
         'NYTHERA_TEST_FORBID_PRODUCTION_WASTEBIN': '1',
       },
       timeout: 60,
-    )
+      suite: 'operations')
   endif
 
   file_transfer_pause_test_exe = executable('file_transfer_pause_test',
@@ -687,7 +688,7 @@ if build_tests
       args: ['--', file_transfer_pause_test_exe.full_path()],
       depends: file_transfer_pause_test_exe,
       timeout: 30,
-    )
+      suite: 'transfer')
   else
     test('file_transfer_pause', file_transfer_pause_test_exe,
       env: {
@@ -697,7 +698,7 @@ if build_tests
         'NYTHERA_TEST_FORBID_PRODUCTION_WASTEBIN': '1',
       },
       timeout: 30,
-    )
+      suite: 'transfer')
   endif
 
   file_wastebin_operation_test_exe = executable('file_wastebin_operation_test',
@@ -710,7 +711,7 @@ if build_tests
       args: ['--', file_wastebin_operation_test_exe.full_path()],
       depends: file_wastebin_operation_test_exe,
       timeout: 30,
-    )
+      suite: 'wastebin')
   else
     test('file_wastebin_operation', file_wastebin_operation_test_exe,
       env: {
@@ -720,7 +721,7 @@ if build_tests
         'NYTHERA_TEST_FORBID_PRODUCTION_WASTEBIN': '1',
       },
       timeout: 30,
-    )
+      suite: 'wastebin')
   endif
 
   file_manager_wastebin_test_exe = executable('file_manager_wastebin_test',
@@ -728,71 +729,72 @@ if build_tests
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('file_manager_wastebin', file_manager_wastebin_test_exe, timeout: 15)
+  test('file_manager_wastebin', file_manager_wastebin_test_exe, timeout: 15, suite: 'wastebin')
 
   file_transfer_payload_test_exe = executable('file_transfer_payload_test',
-    sources: files('tests/file_transfer_payload_test.cpp', 'src/filemanager/transfer/file_transfer_payload.cpp'),
+    sources: files('tests/file_transfer_payload_test.cpp'),
+    objects: nythera_files_lib.extract_objects(_file_transfer_payload_source),
     dependencies: gio_dep,
     include_directories: include_directories('src'),
     override_options: ['b_ndebug=false'],
   )
-  test('file_transfer_payload', file_transfer_payload_test_exe, timeout: 10)
+  test('file_transfer_payload', file_transfer_payload_test_exe, timeout: 10, suite: 'transfer')
 
   transfer_rates_test_exe = executable('transfer_rates_test',
     sources: files('tests/transfer_rates_test.cpp'),
     include_directories: include_directories('src'),
     override_options: ['b_ndebug=false'],
   )
-  test('transfer_rates', transfer_rates_test_exe, timeout: 10)
+  test('transfer_rates', transfer_rates_test_exe, timeout: 10, suite: 'transfer')
 
   file_manager_startup_test_exe = executable('file_manager_startup_test',
     sources: files('tests/file_manager_startup_test.cpp'),
     dependencies: gio_dep, include_directories: include_directories('src'),
     override_options: ['b_ndebug=false'],
   )
-  test('file_manager_startup', file_manager_startup_test_exe, timeout: 10)
+  test('file_manager_startup', file_manager_startup_test_exe, timeout: 10, suite: 'application')
 
   file_manager_paste_selection_test_exe = executable('file_manager_paste_selection_test',
     sources: files('tests/file_manager_paste_selection_test.cpp'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('file_manager_paste_selection', file_manager_paste_selection_test_exe, timeout: 15)
+  test('file_manager_paste_selection', file_manager_paste_selection_test_exe, timeout: 15, suite: 'operations')
 
   file_manager_drag_scroll_test_exe = executable('file_manager_drag_scroll_test',
     sources: files('tests/file_manager_drag_scroll_test.cpp'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('file_manager_drag_scroll', file_manager_drag_scroll_test_exe, timeout: 15)
+  test('file_manager_drag_scroll', file_manager_drag_scroll_test_exe, timeout: 15, suite: 'ui')
 
   file_manager_async_fs_test_exe = executable('file_manager_async_fs_test',
     sources: files('tests/file_manager_async_fs_test.cpp'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('file_manager_async_fs', file_manager_async_fs_test_exe, timeout: 15)
+  test('file_manager_async_fs', file_manager_async_fs_test_exe, timeout: 15, suite: 'directory')
 
   file_manager_conflict_dialog_test_exe = executable('file_manager_conflict_dialog_test',
     sources: files('tests/file_manager_conflict_dialog_test.cpp'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('file_manager_conflict_dialog', file_manager_conflict_dialog_test_exe, timeout: 15)
+  test('file_manager_conflict_dialog', file_manager_conflict_dialog_test_exe, timeout: 15, suite: 'operations')
 
   file_manager_checksum_dialog_test_exe = executable('file_manager_checksum_dialog_test',
     sources: files('tests/file_manager_checksum_dialog_test.cpp'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('file_manager_checksum_dialog', file_manager_checksum_dialog_test_exe, timeout: 15)
+  test('file_manager_checksum_dialog', file_manager_checksum_dialog_test_exe, timeout: 15, suite: 'properties')
 
   symlink_target_picker_test_exe = executable('symlink_target_picker_test',
     sources: files('tests/symlink_target_picker_test.cpp'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('symlink_target_picker', symlink_target_picker_test_exe, timeout: 15)
+  test('symlink_target_picker', symlink_target_picker_test_exe, timeout: 15, suite: 'navigation')
 
   file_manager_help_menu_test_exe = executable('file_manager_help_menu_test',
     sources: files('tests/file_manager_help_menu_test.cpp'),
@@ -801,7 +803,7 @@ if build_tests
     link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
-  test('file_manager_help_menu', file_manager_help_menu_test_exe, timeout: 15)
+  test('file_manager_help_menu', file_manager_help_menu_test_exe, timeout: 15, suite: 'ui')
 
   file_manager_tabs_test_exe = executable('file_manager_tabs_test',
     sources: files('tests/file_manager_tabs_test.cpp'),
@@ -809,10 +811,10 @@ if build_tests
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('file_manager_tabs', file_manager_tabs_test_exe, timeout: 20)
-  test('precision_address_bar', file_manager_tabs_test_exe, args: ['--address-bar'], timeout: 15)
-  test('picker_address_bar', file_manager_tabs_test_exe, args: ['--picker-address-bar'], timeout: 10)
-  test('network_status', file_manager_tabs_test_exe, args: ['--network-status'], timeout: 10)
+  test('file_manager_tabs', file_manager_tabs_test_exe, timeout: 20, suite: 'navigation')
+  test('precision_address_bar', file_manager_tabs_test_exe, args: ['--address-bar'], timeout: 15, suite: 'navigation')
+  test('picker_address_bar', file_manager_tabs_test_exe, args: ['--picker-address-bar'], timeout: 10, suite: 'picker')
+  test('network_status', file_manager_tabs_test_exe, args: ['--network-status'], timeout: 10, suite: 'network')
 
   file_manager_split_test_exe = executable('file_manager_split_test',
     sources: files('tests/file_manager_split_test.cpp'),
@@ -820,22 +822,22 @@ if build_tests
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('file_manager_split', file_manager_split_test_exe, timeout: 20)
+  test('file_manager_split', file_manager_split_test_exe, timeout: 20, suite: 'navigation')
 
   admin_session_stage1_test_exe = executable('admin_session_stage1_test',
     sources: files('tests/admin_session_stage1_test.cpp'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('admin_session_stage1', admin_session_stage1_test_exe, timeout: 20)
+  test('admin_session_stage1', admin_session_stage1_test_exe, timeout: 20, suite: 'admin')
 
   admin_mode_stage2_test_exe = executable('admin_mode_stage2_test',
     sources: files('tests/admin_mode_stage2_test.cpp'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('admin_mode_stage2', admin_mode_stage2_test_exe, timeout: 25)
-  test('admin_mode_settings', admin_mode_stage2_test_exe, args: ['--settings'], timeout: 15)
+  test('admin_mode_stage2', admin_mode_stage2_test_exe, timeout: 25, suite: 'admin')
+  test('admin_mode_settings', admin_mode_stage2_test_exe, args: ['--settings'], timeout: 15, suite: 'admin')
 
   admin_mode_stage3_test_exe = executable('admin_mode_stage3_test',
     sources: files('tests/admin_mode_stage3_test.cpp'),
@@ -843,7 +845,7 @@ if build_tests
     link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
-  test('admin_mode_stage3', admin_mode_stage3_test_exe, timeout: 25)
+  test('admin_mode_stage3', admin_mode_stage3_test_exe, timeout: 25, suite: 'admin')
 
   permanent_delete_prompt_test_exe = executable('permanent_delete_prompt_test',
     sources: files('tests/permanent_delete_prompt_test.cpp'),
@@ -851,14 +853,14 @@ if build_tests
     include_directories: include_directories('src'),
     override_options: ['b_ndebug=false'],
   )
-  test('permanent_delete_prompt', permanent_delete_prompt_test_exe, timeout: 10)
+  test('permanent_delete_prompt', permanent_delete_prompt_test_exe, timeout: 10, suite: 'operations')
 
   gio_poll_source_test_exe = executable('gio_poll_source_test',
     sources: files('tests/gio_poll_source_test.cpp'),
     dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],
   )
-  test('gio_poll_source', gio_poll_source_test_exe, timeout: 10)
+  test('gio_poll_source', gio_poll_source_test_exe, timeout: 10, suite: 'integration')
 
   test_isolation_test_exe = executable('test_isolation_test',
     sources: files('tests/test_isolation_test.cpp'),
@@ -866,7 +868,7 @@ if build_tests
     link_depends: files_assets,
     override_options: ['b_ndebug=false'],
   )
-  test('test_isolation', test_isolation_test_exe, timeout: 20)
+  test('test_isolation', test_isolation_test_exe, timeout: 20, suite: 'integration')
 endif
 
 install_data('src/filemanager/preview/LICENSE.luciole',

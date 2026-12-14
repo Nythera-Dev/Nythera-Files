@@ -91,7 +91,7 @@ def header_filter(headers, build):
     return "^(" + "|".join(escaped) + ")$" if escaped else "^$"
 
 
-def run_clang_tidy_parallel(base_args, units, jobs, export_dir=None, show_output=True):
+def run_clang_tidy_parallel(base_args, units, jobs, export_dir=None):
     def invoke(item):
         index, unit = item
         command = [*base_args]
@@ -111,7 +111,7 @@ def run_clang_tidy_parallel(base_args, units, jobs, export_dir=None, show_output
     for result in results:
         if result.returncode != 0:
             success = False
-        if result.stdout and (show_output or result.returncode != 0):
+        if result.stdout and (export_dir is None or result.returncode != 0):
             sys.stdout.write(result.stdout)
             sys.stdout.flush()
     return success
@@ -131,21 +131,22 @@ def validate_cpp(build, sources, headers):
     if not units:
         return False
     jobs = min(len(units), os.cpu_count() or 1)
-    tidy = ("clang-tidy", "-quiet", "-p", str(build), f"--header-filter={header_filter(headers, build)}")
-    print(f"Applying clang-tidy fixes in {len(units)} translation unit(s) ({jobs} jobs)", flush=True)
-    # Collect per-TU fixits in parallel without concurrent source/header writes,
-    # then apply merged replacements sequentially. The fixing pass can return
-    # non-zero even when it exports valid fixes; always verify via strict pass.
+    tests = sum(unit.is_relative_to(Path.cwd() / "tests") for unit in units)
+    print(f"Checking {len(units)} translation unit(s) with clang-tidy "
+          f"({len(units) - tests} production, {tests} test, {jobs} jobs)", flush=True)
+    tidy = ("clang-tidy", "-quiet", "-p", str(build), "--warnings-as-errors=*",
+            f"--header-filter={header_filter(headers, build)}")
+    # Export per unit without racing on shared headers. With no exports this
+    # strict result is final, including failures that produced no fix file.
     with tempfile.TemporaryDirectory(prefix="nythera-validate-fixes-") as fix_dir:
-        run_clang_tidy_parallel(tidy, units, jobs, export_dir=Path(fix_dir), show_output=False)
-        has_fixes = any(p.stat().st_size > 0 for p in Path(fix_dir).glob("*.yaml"))
-        applied = (
-            run("clang-apply-replacements", "--ignore-insert-conflict", "--format", "--style=file", fix_dir)
-            if has_fixes
-            else True
-        )
-    print(f"Checking {len(units)} translation unit(s) with clang-tidy ({jobs} jobs)", flush=True)
-    strict = run_clang_tidy_parallel((*tidy, "--warnings-as-errors=*"), units, jobs)
+        strict = run_clang_tidy_parallel(tidy, units, jobs, export_dir=Path(fix_dir))
+        if not any(p.stat().st_size for p in Path(fix_dir).glob("*.yaml")):
+            return formatted and covered and strict
+
+        print("Applying exported fixes and rechecking all affected units", flush=True)
+        applied = run("clang-apply-replacements", "--ignore-insert-conflict",
+                      "--format", "--style=file", fix_dir)
+    strict = run_clang_tidy_parallel(tidy, units, jobs)
     return formatted and covered and applied and strict
 
 

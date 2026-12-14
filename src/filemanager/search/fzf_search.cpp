@@ -270,8 +270,8 @@ namespace filemanager {
     if (!child)
       return std::nullopt;
 
-    // Run the cancellable pipe pump on this worker's private GLib context. On
-    // cancellation or timeout, kill and reap the direct child before returning.
+    // Kill the child on cancellation or timeout, but let GLib finish draining
+    // the pipes on this worker's private context before destroying it.
     const auto killOnCancel = g_cancellable_connect(
         cancel,
         G_CALLBACK(+[](GCancellable*, gpointer data) {
@@ -281,23 +281,14 @@ namespace filemanager {
         nullptr
     );
     g_autoptr(GMainContext) context = g_main_context_new();
-    g_autoptr(GCancellable) io = g_cancellable_new();
-    const auto cancelIo = g_cancellable_connect(
-        cancel,
-        G_CALLBACK(+[](GCancellable*, gpointer data) {
-          g_cancellable_cancel(G_CANCELLABLE(data));
-        }),
-        io,
-        nullptr
-    );
     g_autoptr(GSource) deadline = g_timeout_source_new(2000);
     g_source_set_callback(
         deadline,
         [](gpointer data) -> gboolean {
-          g_cancellable_cancel(G_CANCELLABLE(data));
+          g_subprocess_force_exit(G_SUBPROCESS(data));
           return G_SOURCE_REMOVE;
         },
-        io,
+        child,
         nullptr
     );
     g_source_attach(deadline, context);
@@ -308,7 +299,7 @@ namespace filemanager {
     g_subprocess_communicate_async(
         child,
         bytes,
-        io,
+        nullptr,
         [](GObject* source, GAsyncResult* async, gpointer data) {
           auto& state = *static_cast<ProcessResult*>(data);
           state.success = g_subprocess_communicate_finish(
@@ -327,7 +318,6 @@ namespace filemanager {
     g_main_context_pop_thread_default(context);
     g_source_destroy(deadline);
     g_cancellable_disconnect(cancel, killOnCancel);
-    g_cancellable_disconnect(cancel, cancelIo);
     if (!result.success || g_cancellable_is_cancelled(cancel)) {
       g_subprocess_force_exit(child);
       g_subprocess_wait(child, nullptr, nullptr);
