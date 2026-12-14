@@ -32,7 +32,8 @@ namespace filemanager {
         && role != MetadataRole::Folder;
   }
 
-  inline MetadataValue columnMetadataValue(const FileEntry& entry, MetadataRole role, const MetadataValues* values) {
+  inline MetadataValue
+  columnMetadataValue(const FileEntry& entry, MetadataRole role, const MetadataValues* values) {
     switch (role) {
     case MetadataRole::MimeType:
       return entry.type;
@@ -54,7 +55,9 @@ namespace filemanager {
   }
 
   inline std::string formatColumnMetadata(
-      const MetadataValue& value, MetadataRole role, const nythera::files::FileDisplayFormat& display
+      const MetadataValue& value,
+      MetadataRole role,
+      const nythera::files::FileDisplayFormat& display
   ) {
     if (const auto* text = std::get_if<std::string>(&value))
       return *text;
@@ -81,10 +84,16 @@ namespace filemanager {
           return std::format("{:.1f} kbit/s", static_cast<double>(*count) / 1000.0);
         return std::format("{} bit/s", *count);
       case MetadataRole::Orientation: {
-        constexpr std::array descriptions{"Normal",       "Mirrored",
-                                          "Rotated 180°", "Mirrored vertically",
-                                          "Transposed",   "Rotated 90° clockwise",
-                                          "Transverse",   "Rotated 90° counterclockwise"};
+        constexpr std::array descriptions{
+            "Normal",
+            "Mirrored",
+            "Rotated 180°",
+            "Mirrored vertically",
+            "Transposed",
+            "Rotated 90° clockwise",
+            "Transverse",
+            "Rotated 90° counterclockwise"
+        };
         if (*count >= 1 && *count <= 8)
           return descriptions[static_cast<std::size_t>(*count - 1)];
         return {};
@@ -119,6 +128,7 @@ namespace filemanager {
       }
       return std::format("{}:{}", bestNumerator, bestDenominator);
     }
-    return role == MetadataRole::FrameRate ? std::format("{:.2f} fps", number) : std::format("{:.3f}", number);
+    return role == MetadataRole::FrameRate ? std::format("{:.2f} fps", number)
+                                           : std::format("{:.3f}", number);
   }
 } // namespace filemanager

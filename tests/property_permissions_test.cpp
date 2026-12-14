@@ -14,7 +14,13 @@ int main() {
     TEST_CHECK(chmod(file.c_str(), 0740) == 0);
     TEST_CHECK(lstat(file.c_str(), &original) == 0);
     const auto apply = [&](const std::filesystem::path& path, mode_t from, mode_t to) {
-      return filemanager::applyPropertyPermissions(path, original.st_dev, original.st_ino, from, to);
+      return filemanager::applyPropertyPermissions(
+          path,
+          original.st_dev,
+          original.st_ino,
+          from,
+          to
+      );
     };
     const auto mode = [](const std::filesystem::path& path) {
       struct stat state{};
@@ -63,7 +69,8 @@ int main() {
     struct stat folder{};
     TEST_CHECK(lstat(directory.c_str(), &folder) == 0);
     TEST_CHECK(
-        filemanager::applyPropertyPermissions(directory, folder.st_dev, folder.st_ino, 0750, 0700).error.empty()
+        filemanager::applyPropertyPermissions(directory, folder.st_dev, folder.st_ino, 0750, 0700)
+            .error.empty()
     );
     TEST_CHECK(mode(directory) == 0700 && mode(directory / "child") == 0640);
 
@@ -71,7 +78,10 @@ int main() {
     TEST_CHECK(mkfifo(fifo.c_str(), 0600) == 0);
     struct stat special{};
     TEST_CHECK(lstat(fifo.c_str(), &special) == 0);
-    TEST_CHECK(!filemanager::applyPropertyPermissions(fifo, special.st_dev, special.st_ino, 0600, 0777).error.empty());
+    TEST_CHECK(
+        !filemanager::applyPropertyPermissions(fifo, special.st_dev, special.st_ino, 0600, 0777)
+             .error.empty()
+    );
     TEST_CHECK(mode(fifo) == 0600);
   });
 }

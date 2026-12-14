@@ -38,9 +38,12 @@ namespace filemanager {
       return formatCompactByteSize(bytes, format) + " free";
     }
 
-    void useSubtleSelection(Button& button, bool muted = false) { chrome::useSubtleSelection(button, muted); }
+    void useSubtleSelection(Button& button, bool muted = false) {
+      chrome::useSubtleSelection(button, muted);
+    }
 
-    std::unique_ptr<Button> makeButton(std::string_view text, std::function<void()> action, Button** out = nullptr) {
+    std::unique_ptr<Button>
+    makeButton(std::string_view text, std::function<void()> action, Button** out = nullptr) {
       return chrome::makeGhostToolbarButton(text, std::move(action), out);
     }
 
@@ -54,10 +57,16 @@ namespace filemanager {
   } // namespace
 
   PlacesSidebarController::PlacesSidebarController(
-      FileManagerSettings& settings, FilesRuntimeState& runtimeState, FileOperationManager& operations,
-      PathResolutionCache& pathCache, Callbacks callbacks
+      FileManagerSettings& settings,
+      FilesRuntimeState& runtimeState,
+      FileOperationManager& operations,
+      PathResolutionCache& pathCache,
+      Callbacks callbacks
   )
-      : m_settings(settings), m_runtimeState(runtimeState), m_operations(operations), m_pathCache(pathCache),
+      : m_settings(settings),
+        m_runtimeState(runtimeState),
+        m_operations(operations),
+        m_pathCache(pathCache),
         m_callbacks(std::move(callbacks)) {}
 
   PlacesSidebarController::~PlacesSidebarController() { shutdown(); }
@@ -114,7 +123,9 @@ namespace filemanager {
   }
 
   void PlacesSidebarController::removeSavedPlace(std::string_view identity) {
-    std::erase_if(m_savedPlaces, [&](const auto& saved) { return "saved:" + saved.id == identity; });
+    std::erase_if(m_savedPlaces, [&](const auto& saved) {
+      return "saved:" + saved.id == identity;
+    });
     persistSavedPlaces();
   }
 
@@ -124,7 +135,10 @@ namespace filemanager {
     });
   }
 
-  void PlacesSidebarController::savePlace(const std::filesystem::path& requested, bool verifiedDirectory) {
+  void PlacesSidebarController::savePlace(
+      const std::filesystem::path& requested,
+      bool verifiedDirectory
+  ) {
     const bool browsingTrash = m_callbacks.isBrowsingTrash && m_callbacks.isBrowsingTrash();
     if ((!verifiedDirectory && browsingTrash) || requested.empty() || !requested.is_absolute())
       return;
@@ -136,7 +150,9 @@ namespace filemanager {
         m_callbacks.onStatus("This folder is already saved in Places");
       return;
     }
-    auto save = [this, alive = std::weak_ptr<bool>(m_alive), path, verifiedDirectory](const PlacePathResolution& res) {
+    auto save = [this, alive = std::weak_ptr<bool>(m_alive), path, verifiedDirectory](
+                    const PlacePathResolution& res
+                ) {
       const auto locked = alive.lock();
       if (!locked
           || !*locked
@@ -167,8 +183,12 @@ namespace filemanager {
       m_pathCache.resolveAsync(path, std::move(save));
   }
 
-  std::optional<std::string>
-  PlacesSidebarController::placeInsertionAt(float x, float y, std::string_view group, bool edgesOnly) const {
+  std::optional<std::string> PlacesSidebarController::placeInsertionAt(
+      float x,
+      float y,
+      std::string_view group,
+      bool edgesOnly
+  ) const {
     if (!m_scroll)
       return std::nullopt;
     float vx = 0, vy = 0;
@@ -189,9 +209,11 @@ namespace filemanager {
         }
       if (!visible)
         continue;
-      const auto row =
-          std::ranges::find_if(m_placeRows, [&](const auto& entry) { return entry.second.identity == id; });
-      if (id != "end:" + std::string(group) && (row == m_placeRows.end() || placeSection(row->second) != group))
+      const auto row = std::ranges::find_if(m_placeRows, [&](const auto& entry) {
+        return entry.second.identity == id;
+      });
+      if (id != "end:" + std::string(group)
+          && (row == m_placeRows.end() || placeSection(row->second) != group))
         continue;
       float lx = 0, ly = 0;
       Node::absolutePosition(line, lx, ly);
@@ -207,9 +229,11 @@ namespace filemanager {
     if (!edgesOnly && result) {
       float first = 100000.0F, last = -100000.0F;
       for (const auto& [id, line] : m_insertionLines) {
-        const auto row =
-            std::ranges::find_if(m_placeRows, [&](const auto& entry) { return entry.second.identity == id; });
-        if (id == "end:" + std::string(group) || (row != m_placeRows.end() && placeSection(row->second) == group)) {
+        const auto row = std::ranges::find_if(m_placeRows, [&](const auto& entry) {
+          return entry.second.identity == id;
+        });
+        if (id == "end:" + std::string(group)
+            || (row != m_placeRows.end() && placeSection(row->second) == group)) {
           float lx = 0, ly = 0;
           Node::absolutePosition(line, lx, ly);
           first = std::min(first, ly);
@@ -224,10 +248,13 @@ namespace filemanager {
 
   void PlacesSidebarController::showPlaceInsertion(const std::optional<std::string>& before) {
     for (const auto& [id, line] : m_insertionLines)
-      line->setFill(before && *before == id ? colorSpecFromRole(ColorRole::Primary) : clearColorSpec());
+      line->setFill(
+          before && *before == id ? colorSpecFromRole(ColorRole::Primary) : clearColorSpec()
+      );
   }
 
-  void PlacesSidebarController::reorderPlace(const std::string& identity, const std::string& before) {
+  void
+  PlacesSidebarController::reorderPlace(const std::string& identity, const std::string& before) {
     std::vector<Place> places;
     places.reserve(m_placeRows.size());
     for (const auto& [row, place] : m_placeRows)
@@ -240,14 +267,17 @@ namespace filemanager {
   }
 
   void PlacesSidebarController::pinFolders(
-      const std::vector<std::string>& paths, const std::string& before, bool verifiedDirectories
+      const std::vector<std::string>& paths,
+      const std::string& before,
+      bool verifiedDirectories
   ) {
     std::vector<Place> places;
     places.reserve(m_placeRows.size());
     for (const auto& [row, place] : m_placeRows)
       places.push_back(place);
-    if (before != "end:Personal"
-        && std::ranges::none_of(places, [&](const auto& place) { return place.personal && place.identity == before; }))
+    if (before != "end:Personal" && std::ranges::none_of(places, [&](const auto& place) {
+          return place.personal && place.identity == before;
+        }))
       return;
     std::vector<std::filesystem::path> candidates;
     for (const auto& requested : paths) {
@@ -273,49 +303,55 @@ namespace filemanager {
         .remaining = candidates.size(),
     });
     for (std::size_t i = 0; i < candidates.size(); ++i) {
-      auto onResolved = [this, alive = std::weak_ptr<bool>(m_alive), batch, i](const PlacePathResolution& res) {
-        const auto locked = alive.lock();
-        if (!locked || !*locked || (m_callbacks.isQuitting && m_callbacks.isQuitting()))
-          return;
-        batch->results[i] = res;
-        if (--batch->remaining > 0)
-          return;
-        std::vector<Place> currentPlaces;
-        currentPlaces.reserve(m_placeRows.size());
-        for (const auto& [row, place] : m_placeRows)
-          currentPlaces.push_back(place);
-        if (batch->before != "end:Personal" && std::ranges::none_of(currentPlaces, [&](const auto& place) {
-              return place.personal && place.identity == batch->before;
-            }))
-          return;
-        auto order = m_settings.loadPlaceOrder();
-        bool added = false;
-        for (std::size_t idx = 0; idx < batch->candidates.size(); ++idx) {
-          if (!batch->results[idx].isDirectory)
-            continue;
-          const auto& path = batch->candidates[idx];
-          if (std::ranges::any_of(currentPlaces, [&](const auto& place) {
-                return place.personal && m_pathCache.samePersonalPlace(place.path, path);
-              }))
-            continue;
-          gchar* uuid = g_uuid_string_random();
-          const std::string id(uuid);
-          g_free(uuid);
-          const std::string label = path.filename().empty() ? path.string() : path.filename().string();
-          m_savedPlaces.push_back({id, path, label});
-          currentPlaces.push_back({.label = label, .identity = "saved:" + id, .path = path, .personal = true});
-          order = reorderedPlaces(currentPlaces, std::move(order), "saved:" + id, batch->before);
-          added = true;
-        }
-        if (added) {
-          const bool saved = m_settings.saveSavedPlaces(m_savedPlaces, &order);
-          markDirty(true);
-          if (m_callbacks.onStatus)
-            m_callbacks.onStatus(saved ? "Folders pinned to Places" : "Unable to save Places");
-        } else if (m_callbacks.onStatus) {
-          m_callbacks.onStatus("No new folders to pin");
-        }
-      };
+      auto onResolved =
+          [this, alive = std::weak_ptr<bool>(m_alive), batch, i](const PlacePathResolution& res) {
+            const auto locked = alive.lock();
+            if (!locked || !*locked || (m_callbacks.isQuitting && m_callbacks.isQuitting()))
+              return;
+            batch->results[i] = res;
+            if (--batch->remaining > 0)
+              return;
+            std::vector<Place> currentPlaces;
+            currentPlaces.reserve(m_placeRows.size());
+            for (const auto& [row, place] : m_placeRows)
+              currentPlaces.push_back(place);
+            if (batch->before != "end:Personal"
+                && std::ranges::none_of(currentPlaces, [&](const auto& place) {
+                     return place.personal && place.identity == batch->before;
+                   }))
+              return;
+            auto order = m_settings.loadPlaceOrder();
+            bool added = false;
+            for (std::size_t idx = 0; idx < batch->candidates.size(); ++idx) {
+              if (!batch->results[idx].isDirectory)
+                continue;
+              const auto& path = batch->candidates[idx];
+              if (std::ranges::any_of(currentPlaces, [&](const auto& place) {
+                    return place.personal && m_pathCache.samePersonalPlace(place.path, path);
+                  }))
+                continue;
+              gchar* uuid = g_uuid_string_random();
+              const std::string id(uuid);
+              g_free(uuid);
+              const std::string label =
+                  path.filename().empty() ? path.string() : path.filename().string();
+              m_savedPlaces.push_back({id, path, label});
+              currentPlaces.push_back(
+                  {.label = label, .identity = "saved:" + id, .path = path, .personal = true}
+              );
+              order =
+                  reorderedPlaces(currentPlaces, std::move(order), "saved:" + id, batch->before);
+              added = true;
+            }
+            if (added) {
+              const bool saved = m_settings.saveSavedPlaces(m_savedPlaces, &order);
+              markDirty(true);
+              if (m_callbacks.onStatus)
+                m_callbacks.onStatus(saved ? "Folders pinned to Places" : "Unable to save Places");
+            } else if (m_callbacks.onStatus) {
+              m_callbacks.onStatus("No new folders to pin");
+            }
+          };
       if (verifiedDirectories)
         onResolved({.isDirectory = true});
       else
@@ -323,7 +359,8 @@ namespace filemanager {
     }
   }
 
-  std::vector<ContextMenuControlEntry> PlacesSidebarController::placeMenuEntries(const Place& place) const {
+  std::vector<ContextMenuControlEntry>
+  PlacesSidebarController::placeMenuEntries(const Place& place) const {
     std::vector<ContextMenuControlEntry> entries;
     if (place.mounted)
       entries.push_back(
@@ -466,7 +503,9 @@ namespace filemanager {
         auto lock = RuntimeFileLock::tryAcquire(lockPath);
         if (!lock) {
           if (m_callbacks.onStatus)
-            m_callbacks.onStatus("Wait for Wastebin operations to finish before removing this device");
+            m_callbacks.onStatus(
+                "Wait for Wastebin operations to finish before removing this device"
+            );
           return;
         }
         wastebinLock = std::make_shared<RuntimeFileLock>(std::move(lock));
@@ -481,14 +520,20 @@ namespace filemanager {
     m_mountPrompts.push_back(prompt);
     std::weak_ptr<bool> alive = m_alive;
     m_model->operateDevice(
-        place, operation, prompt.get(), nullptr,
+        place,
+        operation,
+        prompt.get(),
+        nullptr,
         [this, alive, rawPrompt = prompt.get(), identity = place.identity](std::string error) {
           const auto locked = alive.lock();
           if (!locked || !*locked)
             return;
           if (g_object_get_data(G_OBJECT(rawPrompt), "nythera-busy"))
-            error = "This device is busy; close files and wait for other applications before trying again";
-          std::erase_if(m_mountPrompts, [rawPrompt](const auto& retained) { return retained.get() == rawPrompt; });
+            error = "This device is busy; close files and wait for other applications before "
+                    "trying again";
+          std::erase_if(m_mountPrompts, [rawPrompt](const auto& retained) {
+            return retained.get() == rawPrompt;
+          });
           m_deviceOperations.erase(identity);
           m_deviceWastebinLocks.erase(identity);
           if (m_callbacks.onStatus)
@@ -559,27 +604,31 @@ namespace filemanager {
               .activateMainSection = true,
           });
         }
-        m_callbacks.onShowFrequentMenu(std::move(entries), *arrow, [this, frequent = std::move(frequent)](int id) {
-          const auto& record = frequent.at(static_cast<std::size_t>(id / 4));
-          switch (id % 4) {
-          case 0:
-            if (m_callbacks.onNavigate)
-              m_callbacks.onNavigate(record.path, true);
-            break;
-          case 1:
-            if (m_callbacks.onTogglePinFrequentLocation)
-              m_callbacks.onTogglePinFrequentLocation(record.path, !record.pinned);
-            break;
-          case 2:
-            if (m_callbacks.onRemoveFrequentLocation)
-              m_callbacks.onRemoveFrequentLocation(record.path);
-            break;
-          case 3:
-            if (m_callbacks.onExcludeFrequentLocation)
-              m_callbacks.onExcludeFrequentLocation(record.path);
-            break;
-          }
-        });
+        m_callbacks.onShowFrequentMenu(
+            std::move(entries),
+            *arrow,
+            [this, frequent = std::move(frequent)](int id) {
+              const auto& record = frequent.at(static_cast<std::size_t>(id / 4));
+              switch (id % 4) {
+              case 0:
+                if (m_callbacks.onNavigate)
+                  m_callbacks.onNavigate(record.path, true);
+                break;
+              case 1:
+                if (m_callbacks.onTogglePinFrequentLocation)
+                  m_callbacks.onTogglePinFrequentLocation(record.path, !record.pinned);
+                break;
+              case 2:
+                if (m_callbacks.onRemoveFrequentLocation)
+                  m_callbacks.onRemoveFrequentLocation(record.path);
+                break;
+              case 3:
+                if (m_callbacks.onExcludeFrequentLocation)
+                  m_callbacks.onExcludeFrequentLocation(record.path);
+                break;
+              }
+            }
+        );
       });
       recentRow->addChild(std::move(arrowBtn));
     }
@@ -591,7 +640,8 @@ namespace filemanager {
     if (m_content == nullptr || m_model == nullptr)
       return;
     const float scrollOffset = m_scroll ? m_scroll->scrollOffset() : 0.0F;
-    const auto currentPath = m_callbacks.currentPath ? m_callbacks.currentPath() : std::filesystem::path{};
+    const auto currentPath =
+        m_callbacks.currentPath ? m_callbacks.currentPath() : std::filesystem::path{};
     const float sidebarWidth = m_callbacks.sidebarWidth ? m_callbacks.sidebarWidth() : 220.0F;
     auto places = m_model->discover(false);
     // Filter XDG personal directories asynchronously without blocking the UI thread:
@@ -601,26 +651,32 @@ namespace filemanager {
       std::vector<Place> filtered;
       filtered.reserve(places.size());
       for (auto& place : places) {
-        if (place.personal && place.identity.starts_with("personal:") && place.identity != "personal:trash") {
+        if (place.personal
+            && place.identity.starts_with("personal:")
+            && place.identity != "personal:trash") {
           const auto norm = place.path.lexically_normal();
           const std::string key = norm.string();
           const bool isHome = place.identity.starts_with("personal:home:");
           if (const auto cached = m_pathCache.findCached(norm)) {
             if (!isHome && !cached->isDirectory)
               continue;
-            const std::string targetKey = cached->canonicalPath.empty() ? key : cached->canonicalPath.string();
+            const std::string targetKey =
+                cached->canonicalPath.empty() ? key : cached->canonicalPath.string();
             if (!isHome && !seenPersonalTargets.insert(targetKey).second)
               continue;
             if (isHome)
               seenPersonalTargets.insert(targetKey);
           } else {
             seenPersonalTargets.insert(key);
-            m_pathCache.resolveAsync(norm, [this, alive = std::weak_ptr<bool>(m_alive)](const PlacePathResolution&) {
-              const auto locked = alive.lock();
-              if (!locked || !*locked)
-                return;
-              markDirty(false);
-            });
+            m_pathCache.resolveAsync(
+                norm,
+                [this, alive = std::weak_ptr<bool>(m_alive)](const PlacePathResolution&) {
+                  const auto locked = alive.lock();
+                  if (!locked || !*locked)
+                    return;
+                  markDirty(false);
+                }
+            );
           }
         }
         filtered.push_back(std::move(place));
@@ -646,12 +702,15 @@ namespace filemanager {
       // Cache hits call their completion inline. Only new resolutions should
       // invalidate the sidebar, or each rebuild queues another layout.
       if (!m_pathCache.findCached(norm)) {
-        m_pathCache.resolveAsync(norm, [this, alive = std::weak_ptr<bool>(m_alive)](const PlacePathResolution&) {
-          const auto locked = alive.lock();
-          if (!locked || !*locked)
-            return;
-          markDirty(false);
-        });
+        m_pathCache.resolveAsync(
+            norm,
+            [this, alive = std::weak_ptr<bool>(m_alive)](const PlacePathResolution&) {
+              const auto locked = alive.lock();
+              if (!locked || !*locked)
+                return;
+              markDirty(false);
+            }
+        );
       }
       places.push_back(
           {.label = saved.label,
@@ -664,7 +723,12 @@ namespace filemanager {
     if (m_settings.recentActivityEnabled() && m_settings.showRecentSidebar()) {
       places.insert(
           places.begin(),
-          Place{.label = "Recent", .identity = std::string(kRecentPlaceId), .path = "recent:/", .personal = true}
+          Place{
+              .label = "Recent",
+              .identity = std::string(kRecentPlaceId),
+              .path = "recent:/",
+              .personal = true
+          }
       );
     }
     orderPlaces(places, m_settings.loadPlaceOrder());
@@ -686,7 +750,9 @@ namespace filemanager {
     std::unordered_set<std::string> liveCapacityKeys;
     for (const auto& place : places)
       if (place.mounted && !place.personal)
-        liveCapacityKeys.insert(place.capacityIdentity.empty() ? place.identity : place.capacityIdentity);
+        liveCapacityKeys.insert(
+            place.capacityIdentity.empty() ? place.identity : place.capacityIdentity
+        );
     for (auto it = m_capacityQueries.begin(); it != m_capacityQueries.end();) {
       if (!liveCapacityKeys.contains(it->first)) {
         g_cancellable_cancel(it->second);
@@ -705,11 +771,16 @@ namespace filemanager {
     m_placeCapacities.clear();
 
     const std::array<std::pair<const char*, const char*>, 3> groups{
-        {{"Personal", "personal_expanded"}, {"Devices", "devices_expanded"}, {"Network", "network_expanded"}}
+        {{"Personal", "personal_expanded"},
+         {"Devices", "devices_expanded"},
+         {"Network", "network_expanded"}}
     };
     const auto hidden = m_settings.loadHiddenMounts();
     const bool showCapacity = m_settings.showPlacesCapacity();
-    auto addSection = [&](Flex& parent, const std::string& name, const std::string& key, bool subsection = false) {
+    auto addSection = [&](Flex& parent,
+                          const std::string& name,
+                          const std::string& key,
+                          bool subsection = false) {
       const bool expanded = m_runtimeState.placesSectionExpanded(key);
       auto group = std::make_unique<Flex>();
       auto* groupPtr = group.get();
@@ -734,11 +805,13 @@ namespace filemanager {
       if (auto* headingLabel = headingPtr->label())
         headingLabel->setFontWeight(FontWeight::SemiBold);
       if (name != "Personal")
-        headingPtr->setOnRightClickWithPointer([this](float x, float y, std::uint32_t serial, std::uint32_t) {
-          if (m_callbacks.onInputSerial)
-            m_callbacks.onInputSerial(serial);
-          openPlacesVisibilityMenu(x, y);
-        });
+        headingPtr->setOnRightClickWithPointer(
+            [this](float x, float y, std::uint32_t serial, std::uint32_t) {
+              if (m_callbacks.onInputSerial)
+                m_callbacks.onInputSerial(serial);
+              openPlacesVisibilityMenu(x, y);
+            }
+        );
       group->setDirection(FlexDirection::Vertical);
       group->setAlign(FlexAlign::Stretch);
       group->setGap(2.0F);
@@ -841,11 +914,13 @@ namespace filemanager {
           if (place.mounted && m_callbacks.onNavigate)
             m_callbacks.onNavigate(place.path, true);
         });
-        row->setOnRightClickWithPointer([this, place](float x, float y, std::uint32_t serial, std::uint32_t) {
-          if (m_callbacks.onInputSerial)
-            m_callbacks.onInputSerial(serial);
-          openPlaceMenu(place, x, y);
-        });
+        row->setOnRightClickWithPointer(
+            [this, place](float x, float y, std::uint32_t serial, std::uint32_t) {
+              if (m_callbacks.onInputSerial)
+                m_callbacks.onInputSerial(serial);
+              openPlaceMenu(place, x, y);
+            }
+        );
         if (place.mounted && !place.path.empty()) {
           row->setOnMiddleClick([this, place] {
             if (m_callbacks.onMiddleClickPlace)
@@ -896,12 +971,17 @@ namespace filemanager {
 
           auto bar = std::make_unique<ProgressBar>();
           bar->setFillColor(colorSpecFromRole(ColorRole::Primary, kStorageMeterFillOpacity));
-          bar->setTrackColor(colorSpecFromRole(ColorRole::SurfaceContainerHighest, kStorageMeterTrackOpacity));
+          bar->setTrackColor(
+              colorSpecFromRole(ColorRole::SurfaceContainerHighest, kStorageMeterTrackOpacity)
+          );
           bar->setVisible(false);
           bar->setParticipatesInLayout(false);
           auto* barPtr = static_cast<ProgressBar*>(rows.addChild(std::move(bar)));
-          const std::string capacityKey = place.capacityIdentity.empty() ? place.identity : place.capacityIdentity;
-          m_placeCapacities.push_back({place.identity, capacityKey, place.path, labelPtr, barPtr, rowPtr});
+          const std::string capacityKey =
+              place.capacityIdentity.empty() ? place.identity : place.capacityIdentity;
+          m_placeCapacities.push_back(
+              {place.identity, capacityKey, place.path, labelPtr, barPtr, rowPtr}
+          );
           requestPlaceCapacity(m_placeCapacities.back(), m_refreshCapacity);
         }
       }
@@ -925,21 +1005,25 @@ namespace filemanager {
     }
   }
 
-  void PlacesSidebarController::requestPlaceCapacity(const PlaceCapacityView& place, bool forceRefresh) {
+  void
+  PlacesSidebarController::requestPlaceCapacity(const PlaceCapacityView& place, bool forceRefresh) {
     if (place.capacityIdentity.empty() || !place.freeSpaceLabel)
       return;
     const auto filesystemId = m_placeFilesystemIds.find(place.capacityIdentity);
-    const std::string cacheKey = filesystemId != m_placeFilesystemIds.end() && !filesystemId->second.empty()
+    const std::string cacheKey =
+        filesystemId != m_placeFilesystemIds.end() && !filesystemId->second.empty()
         ? "filesystem:" + filesystemId->second
         : place.capacityIdentity;
     auto cached = m_capacityCache.find(cacheKey);
     const bool fresh = cached != m_capacityCache.end()
         && std::chrono::steady_clock::now() - cached->second.updatedAt < std::chrono::seconds(30);
     auto render = [&](const CapacityInfo& info) {
-      const auto entry =
-          std::ranges::find_if(m_placeRows, [&](const auto& item) { return item.second.identity == place.identity; });
+      const auto entry = std::ranges::find_if(m_placeRows, [&](const auto& item) {
+        return item.second.identity == place.identity;
+      });
       if (entry != m_placeRows.end()) {
-        const auto tooltip = placeTooltip(entry->second, info.filesystemType, info.free, info.total);
+        const auto tooltip =
+            placeTooltip(entry->second, info.filesystemType, info.free, info.total);
         place.row->setTooltip(tooltip);
       }
       if (info.total == 0) {
@@ -950,7 +1034,8 @@ namespace filemanager {
       }
       place.freeSpaceLabel->setText(compactFreeSpace(info.free, m_settings.sizeFormat()));
       place.bar->setProgress(
-          static_cast<float>(info.total - std::min(info.free, info.total)) / static_cast<float>(info.total)
+          static_cast<float>(info.total - std::min(info.free, info.total))
+          / static_cast<float>(info.total)
       );
       place.bar->setVisible(true);
       place.bar->setParticipatesInLayout(true);
@@ -966,7 +1051,11 @@ namespace filemanager {
     GCancellable* cancellable = g_cancellable_new();
     m_capacityQueries.emplace(place.capacityIdentity, cancellable);
     auto* query = new CapacityQuery{
-        this, m_placesAlive, place.identity, place.capacityIdentity, G_CANCELLABLE(g_object_ref(cancellable))
+        this,
+        m_placesAlive,
+        place.identity,
+        place.capacityIdentity,
+        G_CANCELLABLE(g_object_ref(cancellable))
     };
     PlacesModel::queryCapacity(place.mountPath, cancellable, placeCapacityReady, query);
   }
@@ -1004,11 +1093,16 @@ namespace filemanager {
       button->setSelected(false);
   }
 
-  void PlacesSidebarController::placeCapacityReady(GObject* source, GAsyncResult* result, gpointer data) {
+  void PlacesSidebarController::placeCapacityReady(
+      GObject* source,
+      GAsyncResult* result,
+      gpointer data
+  ) {
     std::unique_ptr<CapacityQuery> query(static_cast<CapacityQuery*>(data));
     GError* error = nullptr;
     GFileInfo* info = g_file_query_filesystem_info_finish(G_FILE(source), result, &error);
-    const bool cancelled = error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
+    const bool cancelled =
+        error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
     if (error)
       g_error_free(error);
     if (query->alive.expired()) {
@@ -1018,7 +1112,13 @@ namespace filemanager {
         g_object_unref(info);
       return;
     }
-    query->owner->completePlaceCapacityQuery(query->identity, query->requestKey, query->cancellable, info, cancelled);
+    query->owner->completePlaceCapacityQuery(
+        query->identity,
+        query->requestKey,
+        query->cancellable,
+        info,
+        cancelled
+    );
     if (query->cancellable)
       g_object_unref(query->cancellable);
     if (info)
@@ -1026,7 +1126,10 @@ namespace filemanager {
   }
 
   void PlacesSidebarController::completePlaceCapacityQuery(
-      const std::string& identity, const std::string& requestKey, GCancellable* cancellable, GFileInfo* info,
+      const std::string& identity,
+      const std::string& requestKey,
+      GCancellable* cancellable,
+      GFileInfo* info,
       bool cancelled
   ) {
     auto pending = m_capacityQueries.find(requestKey);
@@ -1063,7 +1166,8 @@ namespace filemanager {
         requestPlaceCapacity(item, false);
   }
 
-  std::optional<std::filesystem::path> PlacesSidebarController::dropDestinationAt(float x, float y) const {
+  std::optional<std::filesystem::path>
+  PlacesSidebarController::dropDestinationAt(float x, float y) const {
     if (!m_scroll)
       return std::nullopt;
     float vx = 0, vy = 0;
@@ -1122,12 +1226,16 @@ namespace filemanager {
   }
 
   bool PlacesSidebarController::handleActiveReorderPointer(
-      const PointerEvent& event, float x, float y, std::uint32_t pointerSerial
+      const PointerEvent& event,
+      float x,
+      float y,
+      std::uint32_t pointerSerial
   ) {
     if (!m_reorderId)
       return false;
-    const auto source =
-        std::ranges::find_if(m_placeRows, [this](const auto& pair) { return pair.second.identity == *m_reorderId; });
+    const auto source = std::ranges::find_if(m_placeRows, [this](const auto& pair) {
+      return pair.second.identity == *m_reorderId;
+    });
     if (event.type == PointerEvent::Type::Axis && m_reordering) {
       if (m_callbacks.onPointerAxis)
         m_callbacks.onPointerAxis(event, x, y);
@@ -1150,7 +1258,8 @@ namespace filemanager {
       if (pointerSerial && m_reordering && m_callbacks.onSetCursorShape)
         m_callbacks.onSetCursorShape(
             pointerSerial,
-            m_reorderBefore ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRABBING : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NOT_ALLOWED
+            m_reorderBefore ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRABBING
+                            : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NOT_ALLOWED
         );
       if (m_callbacks.onRequestRedraw)
         m_callbacks.onRequestRedraw();

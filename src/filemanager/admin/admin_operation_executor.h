@@ -20,7 +20,8 @@ namespace filemanager {
     std::function<std::vector<AdminServerFrame>()> waitForFrames;
     std::function<bool()> start;
     std::function<bool(bool)> pause;
-    std::function<bool(std::uint64_t, const file_operation_engine::ConflictDecision&)> replyToConflict;
+    std::function<bool(std::uint64_t, const file_operation_engine::ConflictDecision&)>
+        replyToConflict;
     file_operation_engine::ConflictResolver conflictResolver;
     file_operation_engine::TransferCallbacks transferCallbacks;
     std::function<bool()> pendingPause;

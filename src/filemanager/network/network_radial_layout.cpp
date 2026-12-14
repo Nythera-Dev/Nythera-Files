@@ -15,11 +15,15 @@ namespace filemanager::network {
       bool wireless{false};
       bool virtualAdapter{false};
 
-      [[nodiscard]] int count() const { return (ethernet ? 1 : 0) + (wireless ? 1 : 0) + (virtualAdapter ? 1 : 0); }
+      [[nodiscard]] int count() const {
+        return (ethernet ? 1 : 0) + (wireless ? 1 : 0) + (virtualAdapter ? 1 : 0);
+      }
     };
 
     void classifyAdapterName(
-        std::string_view adapterName, const std::vector<net::discovery::AdapterInfo>& adapters, AdapterKindsSeen& seen
+        std::string_view adapterName,
+        const std::vector<net::discovery::AdapterInfo>& adapters,
+        AdapterKindsSeen& seen
     ) {
       for (const auto& info : adapters) {
         if (info.name == adapterName || info.displayLabel == adapterName) {
@@ -66,7 +70,8 @@ namespace filemanager::network {
     }
 
     [[nodiscard]] AdapterKindsSeen collectKinds(
-        const net::discovery::DiscoveredDevice& device, const std::vector<net::discovery::AdapterInfo>& adapters
+        const net::discovery::DiscoveredDevice& device,
+        const std::vector<net::discovery::AdapterInfo>& adapters
     ) {
       AdapterKindsSeen seen;
       for (const auto& adapter : device.adapters) {
@@ -78,7 +83,8 @@ namespace filemanager::network {
   } // namespace
 
   ConnectionStyle connectionStyleForDevice(
-      const net::discovery::DiscoveredDevice& device, const std::vector<net::discovery::AdapterInfo>& adapters
+      const net::discovery::DiscoveredDevice& device,
+      const std::vector<net::discovery::AdapterInfo>& adapters
   ) {
     const auto seen = collectKinds(device, adapters);
     if (seen.count() > 1)
@@ -93,7 +99,8 @@ namespace filemanager::network {
   }
 
   std::string adapterBadgeText(
-      const net::discovery::DiscoveredDevice& device, const std::vector<net::discovery::AdapterInfo>& adapters
+      const net::discovery::DiscoveredDevice& device,
+      const std::vector<net::discovery::AdapterInfo>& adapters
   ) {
     const auto seen = collectKinds(device, adapters);
     std::string badge;
@@ -117,7 +124,9 @@ namespace filemanager::network {
 
   RadialLayoutResult computeRadialLayout(
       const std::vector<net::discovery::DiscoveredDevice>& devices,
-      const std::vector<net::discovery::AdapterInfo>& adapters, float width, float height
+      const std::vector<net::discovery::AdapterInfo>& adapters,
+      float width,
+      float height
   ) {
     RadialLayoutResult result;
     const float safeWidth = std::max(width, 240.0F);
@@ -139,7 +148,8 @@ namespace filemanager::network {
 
     // Bring the outer cards inward while keeping room between occupied rings.
     const float outerFloor = innerRadius + (ringCount == 3 ? 72.0F : 36.0F);
-    const float maxRadius = std::min(availableRadius, std::max(outerFloor, availableRadius * 0.82F));
+    const float maxRadius =
+        std::min(availableRadius, std::max(outerFloor, availableRadius * 0.82F));
     const float midRadius = std::max(innerRadius + 36.0F, maxRadius * 0.72F);
 
     // Always expose at least two subtle structural rings for visual framing.
@@ -191,7 +201,12 @@ namespace filemanager::network {
     return result;
   }
 
-  void avoidRadialCardCollisions(std::span<LayoutRect> cards, const LayoutRect& hub, float width, float height) {
+  void avoidRadialCardCollisions(
+      std::span<LayoutRect> cards,
+      const LayoutRect& hub,
+      float width,
+      float height
+  ) {
     constexpr float gap = 5.0F;
     constexpr float inset = 8.0F;
     const auto overlaps = [](const LayoutRect& a, const LayoutRect& b) {
@@ -206,7 +221,9 @@ namespace filemanager::network {
     placed.reserve(cards.size() + 1);
     for (auto& card : cards) {
       const auto blocked = [&](const LayoutRect& candidate) {
-        return std::ranges::any_of(placed, [&](const LayoutRect& other) { return overlaps(candidate, other); });
+        return std::ranges::any_of(placed, [&](const LayoutRect& other) {
+          return overlaps(candidate, other);
+        });
       };
       if (blocked(card)) {
         const float maxX = std::max(inset, width - card.width - inset);

@@ -69,7 +69,10 @@ namespace filemanager {
     m_syntax = select({"Wildcard", "Regex"});
     m_mode = select({"Replace", "Add", "Deselect"});
 
-    auto caseOption = std::make_unique<StandardToggle>(StandardToggleVariant::Horizontal, StandardToggleSize::Compact);
+    auto caseOption = std::make_unique<StandardToggle>(
+        StandardToggleVariant::Horizontal,
+        StandardToggleSize::Compact
+    );
     caseOption->setMinHeight(Style::controlHeight);
     caseOption->setLabel("Case sensitive");
     caseOption->setAnimationManager(&m_animations);
@@ -89,7 +92,9 @@ namespace filemanager {
     m_input = nullptr;
   }
 
-  InputArea* PatternSelectionBar::inputArea() const { return m_input ? m_input->inputArea() : nullptr; }
+  InputArea* PatternSelectionBar::inputArea() const {
+    return m_input ? m_input->inputArea() : nullptr;
+  }
 
   bool PatternSelectionBar::ownsFocus(const InputArea* area) const {
     for (const Node* node = area; node; node = node->parent()) {
@@ -144,8 +149,13 @@ namespace filemanager {
     const float target = open ? kPanelHeight : 0.0F;
     if (animate) {
       m_animation = m_animations.animate(
-          m_height, target, 155.0F, Easing::EaseOutCubic, [this](float height) { setHeight(height); },
-          [this] { m_animation = 0; }, this
+          m_height,
+          target,
+          155.0F,
+          Easing::EaseOutCubic,
+          [this](float height) { setHeight(height); },
+          [this] { m_animation = 0; },
+          this
       );
       m_callbacks.layout();
     } else {

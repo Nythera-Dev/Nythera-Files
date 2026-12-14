@@ -91,14 +91,24 @@ namespace filemanager {
 
     [[nodiscard]] bool isCurrent() const {
       const auto locked = alive.lock();
-      return locked && *locked && owner->m_dialog && !owner->m_dialogHost.closeQueued() && owner->m_dialog->job == job;
+      return locked
+          && *locked
+          && owner->m_dialog
+          && !owner->m_dialogHost.closeQueued()
+          && owner->m_dialog->job == job;
     }
   };
 
   ChecksumDialogController::ChecksumDialogController(
-      ModalDialogHost& dialogHost, NativeDataTransfer& transfer, WaylandConnection& wayland, Callbacks callbacks
+      ModalDialogHost& dialogHost,
+      NativeDataTransfer& transfer,
+      WaylandConnection& wayland,
+      Callbacks callbacks
   )
-      : m_dialogHost(dialogHost), m_transfer(transfer), m_wayland(wayland), m_callbacks(std::move(callbacks)) {}
+      : m_dialogHost(dialogHost),
+        m_transfer(transfer),
+        m_wayland(wayland),
+        m_callbacks(std::move(callbacks)) {}
 
   ChecksumDialogController::~ChecksumDialogController() {
     *m_alive = false;
@@ -109,7 +119,8 @@ namespace filemanager {
     return {.id = menu_id::kChecksum, .label = "Checksum…", .enabled = enabled};
   }
 
-  std::optional<std::filesystem::path> ChecksumDialogController::eligibleTarget(const BrowserTab& tab) {
+  std::optional<std::filesystem::path>
+  ChecksumDialogController::eligibleTarget(const BrowserTab& tab) {
     if (!tab.capabilities().canChecksum
         || !tab.selectedPath()
         || !tab.isPathSelected(tab.selectedPath()->string())
@@ -118,7 +129,8 @@ namespace filemanager {
         || tab.session.browsingTrash())
       return std::nullopt;
     if (tab.hasActiveAdminSession() && !userCanReadPath(*tab.selectedPath())) {
-      const auto entry = std::ranges::find(tab.session.entries(), *tab.selectedPath(), &FileEntry::absPath);
+      const auto entry =
+          std::ranges::find(tab.session.entries(), *tab.selectedPath(), &FileEntry::absPath);
       if (entry != tab.session.entries().end()
           && !entry->isDir
           && !entry->isSymlink
@@ -126,21 +138,30 @@ namespace filemanager {
         return tab.selectedPath();
       return std::nullopt;
     }
-    return checksum::eligibleSelection(*tab.selectedPath(), 1, true) ? tab.selectedPath() : std::nullopt;
+    return checksum::eligibleSelection(*tab.selectedPath(), 1, true) ? tab.selectedPath()
+                                                                     : std::nullopt;
   }
 
   void ChecksumDialogController::showForTab(
-      BrowserTab& tab, std::function<BrowserTab*(std::uint64_t)> findTab, const std::function<void()>& closeTransientUi
+      BrowserTab& tab,
+      std::function<BrowserTab*(std::uint64_t)> findTab,
+      const std::function<void()>& closeTransientUi
   ) {
     const auto target = eligibleTarget(tab);
     if (!target)
       return;
     ProtectedChecksum protectedChecksum;
     if (tab.hasActiveAdminSession() && !userCanReadPath(*target)) {
-      protectedChecksum = [findTab = std::move(findTab), id = tab.id, generation = tab.adminSession.sessionGeneration(),
-                           path = *target](auto algorithm) -> std::optional<AdminSessionClient::OperationTransport> {
+      protectedChecksum = [findTab = std::move(findTab),
+                           id = tab.id,
+                           generation = tab.adminSession.sessionGeneration(),
+                           path = *target](
+                              auto algorithm
+                          ) -> std::optional<AdminSessionClient::OperationTransport> {
         auto* origin = findTab ? findTab(id) : nullptr;
-        if (!origin || !origin->hasActiveAdminSession() || origin->adminSession.sessionGeneration() != generation)
+        if (!origin
+            || !origin->hasActiveAdminSession()
+            || origin->adminSession.sessionGeneration() != generation)
           return std::nullopt;
         return origin->adminSession.runOperation(
             {.kind = file_operation_engine::Kind::ProtectedChecksum,
@@ -155,7 +176,10 @@ namespace filemanager {
     show(*target, std::move(protectedChecksum));
   }
 
-  void ChecksumDialogController::show(const std::filesystem::path& target, ProtectedChecksum protectedChecksum) {
+  void ChecksumDialogController::show(
+      const std::filesystem::path& target,
+      ProtectedChecksum protectedChecksum
+  ) {
     if (m_dialogHost.isOpen())
       return;
     m_dialog = std::make_unique<DialogState>();
@@ -184,7 +208,10 @@ namespace filemanager {
         g_free(contents);
       }
     }
-    const std::unique_ptr<char, decltype(&g_free)> filename(g_filename_display_basename(target.c_str()), g_free);
+    const std::unique_ptr<char, decltype(&g_free)> filename(
+        g_filename_display_basename(target.c_str()),
+        g_free
+    );
     ModalDialogHost::CustomContent custom{
         .buildFields = [this](Flex& root, float) { buildFields(root); },
         .bindChoiceButton =
@@ -212,7 +239,8 @@ namespace filemanager {
               prefillSavedChecksum();
             },
         .initialFocus = [this] -> InputArea* {
-          return m_dialog && m_dialog->expectedInput ? m_dialog->expectedInput->inputArea() : nullptr;
+          return m_dialog && m_dialog->expectedInput ? m_dialog->expectedInput->inputArea()
+                                                     : nullptr;
         },
         .onThemeUpdated =
             [this] {
@@ -249,7 +277,12 @@ namespace filemanager {
       button.setOnClick([this] { m_dialogHost.closeDialog(kCloseChecksum); });
     };
     m_dialogHost.showDialog(
-        "Checksum", filename.get(), std::move(choices), [this](int) { dismiss(); }, nullptr, std::move(custom)
+        "Checksum",
+        filename.get(),
+        std::move(choices),
+        [this](int) { dismiss(); },
+        nullptr,
+        std::move(custom)
     );
   }
 
@@ -274,7 +307,10 @@ namespace filemanager {
       if (hash.empty())
         return true;
       dialog.copyFeedbackTimer.stop();
-      const bool copied = m_transfer.setSelection({{"text/plain;charset=utf-8", hash}}, m_wayland.lastInputSerial());
+      const bool copied = m_transfer.setSelection(
+          {{"text/plain;charset=utf-8", hash}},
+          m_wayland.lastInputSerial()
+      );
       dialog.copy->setText(copied ? "✓ Copied!" : "Copy");
       if (copied) {
         dialog.copyFeedbackTimer.start(std::chrono::seconds(2), [this] {
@@ -337,7 +373,8 @@ namespace filemanager {
       auto& state = *m_dialog;
       ++m_inputRevision;
       const auto algorithm = checksum::manualAlgorithms[index];
-      if (!state.manifest.empty() || (algorithm != state.algorithm && state.expectedSource != ExpectedSource::User)) {
+      if (!state.manifest.empty()
+          || (algorithm != state.algorithm && state.expectedSource != ExpectedSource::User)) {
         state.expectedInput->setValue("");
         state.expectedSource = ExpectedSource::None;
         if (state.manifest.empty())
@@ -350,8 +387,11 @@ namespace filemanager {
     });
     algorithms->addChild(
         ui::row(
-            {.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween, .gap = Style::spaceSm},
-            ui::label({.text = "Algorithm"}), std::move(algorithmSelect)
+            {.align = FlexAlign::Center,
+             .justify = FlexJustify::SpaceBetween,
+             .gap = Style::spaceSm},
+            ui::label({.text = "Algorithm"}),
+            std::move(algorithmSelect)
         )
     );
     dialog.algorithmDescription = addLabel(*algorithms, {}, true);
@@ -367,7 +407,11 @@ namespace filemanager {
       addLabel(*expected, "Expected hash");
       dialog.expectedInput = addInput(*expected, "Paste expected hash", false);
       dialog.expectedInput->setValue(dialog.prefilledExpected);
-      addLabel(*expected, "If the file changes after the checksum was saved, verification will not match.", true);
+      addLabel(
+          *expected,
+          "If the file changes after the checksum was saved, verification will not match.",
+          true
+      );
       dialog.expectedInput->setOnSubmit([this](const std::string&) { start(Operation::Verify); });
       dialog.expectedInput->setOnChange([this](const std::string& value) { setInput(value); });
       dialog.expectedInput->setOnKeyEvent([this](std::uint32_t sym, std::uint32_t modifiers) {
@@ -443,10 +487,13 @@ namespace filemanager {
       }
       return colorSpecFromRole(ColorRole::OnSurface);
     }();
-    const bool prominent = tone == DialogState::StatusTone::Success || tone == DialogState::StatusTone::Mismatch;
+    const bool prominent =
+        tone == DialogState::StatusTone::Success || tone == DialogState::StatusTone::Mismatch;
     if (dialog.statusIcon) {
       if (prominent) {
-        dialog.statusIcon->setGlyph(tone == DialogState::StatusTone::Success ? "circle-check" : "circle-x");
+        dialog.statusIcon->setGlyph(
+            tone == DialogState::StatusTone::Success ? "circle-check" : "circle-x"
+        );
         dialog.statusIcon->setColor(statusColor);
         dialog.statusIcon->setVisible(true);
       } else {
@@ -464,7 +511,9 @@ namespace filemanager {
     const auto revision = ++m_inputRevision;
     auto& dialog = *m_dialog;
     FileDialogOptions options{
-        .mode = FileDialogMode::Open, .startDirectory = dialog.target.parent_path(), .title = "Choose Checksum Manifest"
+        .mode = FileDialogMode::Open,
+        .startDirectory = dialog.target.parent_path(),
+        .title = "Choose Checksum Manifest"
     };
     const std::weak_ptr<bool> alive = m_alive;
     if (!FileDialog::open(std::move(options), [this, alive, revision](auto path) {
@@ -493,23 +542,31 @@ namespace filemanager {
 
   void ChecksumDialogController::pasteExpected() {
     const auto revision = ++m_inputRevision;
-    m_transfer.readTextSelection([this, alive = std::weak_ptr<bool>(m_alive),
-                                  revision](std::optional<std::string> text) {
-      const auto locked = alive.lock();
-      if (!locked || !*locked || !m_dialog || m_dialogHost.closeQueued() || revision != m_inputRevision)
-        return;
-      auto& dialog = *m_dialog;
-      if (!text
-          || text->size() > 4096
-          || text->contains('\0')
-          || !g_utf8_validate(text->data(), static_cast<gssize>(text->size()), nullptr)) {
-        setStatus(DialogState::StatusTone::Error, "The clipboard does not contain a usable checksum.");
-        m_dialogHost.requestLayout();
-        return;
-      }
-      dialog.expectedInput->setValue(checksum::normalizeHash(*text));
-      setInput(dialog.expectedInput->value());
-    });
+    m_transfer.readTextSelection(
+        [this, alive = std::weak_ptr<bool>(m_alive), revision](std::optional<std::string> text) {
+          const auto locked = alive.lock();
+          if (!locked
+              || !*locked
+              || !m_dialog
+              || m_dialogHost.closeQueued()
+              || revision != m_inputRevision)
+            return;
+          auto& dialog = *m_dialog;
+          if (!text
+              || text->size() > 4096
+              || text->contains('\0')
+              || !g_utf8_validate(text->data(), static_cast<gssize>(text->size()), nullptr)) {
+            setStatus(
+                DialogState::StatusTone::Error,
+                "The clipboard does not contain a usable checksum."
+            );
+            m_dialogHost.requestLayout();
+            return;
+          }
+          dialog.expectedInput->setValue(checksum::normalizeHash(*text));
+          setInput(dialog.expectedInput->value());
+        }
+    );
   }
 
   void ChecksumDialogController::setInput(std::string_view value) {
@@ -519,7 +576,8 @@ namespace filemanager {
     dialog.expectedSource = value.empty() ? ExpectedSource::None : ExpectedSource::User;
     dialog.expectedAlgorithmKnown = false;
     const auto hash = checksum::normalizeHash(value);
-    if (const auto detected = checksum::fromHash(hash); detected && checksum::validHash(hash, *detected))
+    if (const auto detected = checksum::fromHash(hash);
+        detected && checksum::validHash(hash, *detected))
       dialog.algorithm = *detected;
     resetResult();
     updateControls();
@@ -541,7 +599,8 @@ namespace filemanager {
       std::string expected;
     };
     GTask* task = g_task_new(
-        nullptr, nullptr,
+        nullptr,
+        nullptr,
         [](GObject*, GAsyncResult* result, gpointer) {
           auto* completed = G_TASK(result);
           const auto& lookup = *static_cast<Lookup*>(g_task_get_task_data(completed));
@@ -565,13 +624,26 @@ namespace filemanager {
         nullptr
     );
     g_task_set_task_data(
-        task, new Lookup{this, m_alive, m_inputRevision, checksum::savedChecksumsPath(), state.target, state.algorithm},
+        task,
+        new Lookup{
+            this,
+            m_alive,
+            m_inputRevision,
+            checksum::savedChecksumsPath(),
+            state.target,
+            state.algorithm
+        },
         [](gpointer data) { delete static_cast<Lookup*>(data); }
     );
     g_task_run_in_thread(task, [](GTask* worker, gpointer, gpointer data, GCancellable*) {
       auto& lookup = *static_cast<Lookup*>(data);
       const bool found = checksum::readSavedChecksum(
-          lookup.database, lookup.target, lookup.algorithm, nullptr, lookup.expected, nullptr
+          lookup.database,
+          lookup.target,
+          lookup.algorithm,
+          nullptr,
+          lookup.expected,
+          nullptr
       );
       g_task_return_boolean(worker, found && !lookup.expected.empty());
     });
@@ -612,12 +684,20 @@ namespace filemanager {
          .menuWidth = right - left,
          .maxMenuWidth = Style::menuAutoMaxWidth,
          .fontSize = Style::fontSizeBody,
-         .options = {"Create new manifest…", "Add to existing manifest…", "Add to existing manifest (All Files)…"}},
+         .options =
+             {"Create new manifest…",
+              "Add to existing manifest…",
+              "Add to existing manifest (All Files)…"}},
         {.onSelect = [this, alive = std::weak_ptr<bool>(m_alive), revision](std::size_t index) {
           const auto locked = alive.lock();
-          if (locked && *locked && m_dialog && !m_dialogHost.closeQueued() && revision == m_inputRevision)
+          if (locked
+              && *locked
+              && m_dialog
+              && !m_dialogHost.closeQueued()
+              && revision == m_inputRevision)
             chooseOutputManifest(
-                index == 0 ? checksum::ManifestWrite::Create : checksum::ManifestWrite::Update, index == 2
+                index == 0 ? checksum::ManifestWrite::Create : checksum::ManifestWrite::Update,
+                index == 2
             );
         }}
     );
@@ -644,17 +724,28 @@ namespace filemanager {
         options.extensions.emplace_back(".xxh128");
     }
     const auto revision = ++m_inputRevision;
-    if (!FileDialog::open(std::move(options), [this, alive = std::weak_ptr<bool>(m_alive), revision, mode](auto path) {
-          const auto locked = alive.lock();
-          if (locked && *locked && m_dialog && !m_dialogHost.closeQueued() && revision == m_inputRevision && path)
-            save(*path, mode);
-        })) {
+    if (!FileDialog::open(
+            std::move(options),
+            [this, alive = std::weak_ptr<bool>(m_alive), revision, mode](auto path) {
+              const auto locked = alive.lock();
+              if (locked
+                  && *locked
+                  && m_dialog
+                  && !m_dialogHost.closeQueued()
+                  && revision == m_inputRevision
+                  && path)
+                save(*path, mode);
+            }
+        )) {
       setStatus(DialogState::StatusTone::Error, "Could not open the manifest picker.");
       m_dialogHost.requestLayout();
     }
   }
 
-  void ChecksumDialogController::save(const std::filesystem::path& destination, checksum::ManifestWrite mode) {
+  void ChecksumDialogController::save(
+      const std::filesystem::path& destination,
+      checksum::ManifestWrite mode
+  ) {
     auto& state = *m_dialog;
     if (!state.canSave || state.job || m_dialogHost.closeQueued())
       return;
@@ -670,7 +761,8 @@ namespace filemanager {
     updateControls();
 
     GTask* task = g_task_new(
-        nullptr, job->cancel.get(),
+        nullptr,
+        job->cancel.get(),
         [](GObject*, GAsyncResult* result, gpointer) {
           auto* completed = G_TASK(result);
           const auto& request = *static_cast<Request*>(g_task_get_task_data(completed));
@@ -690,13 +782,17 @@ namespace filemanager {
             }
             owner->setStatus(
                 DialogState::StatusTone::Success,
-                request.job->manifestWrite == checksum::ManifestWrite::Sidecar ? "Checksum saved."
-                                                                               : "Checksum manifest saved."
+                request.job->manifestWrite == checksum::ManifestWrite::Sidecar
+                    ? "Checksum saved."
+                    : "Checksum manifest saved."
             );
           } else if (g_error_matches(error.get(), G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
             owner->setStatus(DialogState::StatusTone::Neutral, "Cancelled.");
           } else {
-            owner->setStatus(DialogState::StatusTone::Error, error ? error->message : "Could not save checksum.");
+            owner->setStatus(
+                DialogState::StatusTone::Error,
+                error ? error->message : "Could not save checksum."
+            );
           }
           owner->updateControls();
         },
@@ -709,7 +805,13 @@ namespace filemanager {
       const auto& work = *static_cast<const Request*>(data)->job;
       GError* error = nullptr;
       if (checksum::saveManifest(
-              work.manifest, work.target, work.algorithm, work.expected, work.manifestWrite, cancel, &error
+              work.manifest,
+              work.target,
+              work.algorithm,
+              work.expected,
+              work.manifestWrite,
+              cancel,
+              &error
           ))
         g_task_return_boolean(worker, true);
       else
@@ -733,7 +835,8 @@ namespace filemanager {
     auto& dialog = *m_dialog;
     const bool busy = dialog.job != nullptr;
     const auto* const selected = std::ranges::find(checksum::manualAlgorithms, dialog.algorithm);
-    const auto index = static_cast<std::size_t>(std::distance(std::begin(checksum::manualAlgorithms), selected));
+    const auto index =
+        static_cast<std::size_t>(std::distance(std::begin(checksum::manualAlgorithms), selected));
     dialog.algorithmSelect->setSelectedIndexSilently(index);
     dialog.algorithmSelect->setEnabled(!busy);
     const std::string_view description = checksum::label(dialog.algorithm);
@@ -750,7 +853,8 @@ namespace filemanager {
     }
     if (!dialog.manifest.empty()) {
       const std::unique_ptr<char, decltype(&g_free)> filename(
-          g_filename_display_basename(dialog.manifest.c_str()), g_free
+          g_filename_display_basename(dialog.manifest.c_str()),
+          g_free
       );
       if (!hint.empty())
         hint += '\n';
@@ -797,13 +901,16 @@ namespace filemanager {
       dialog.expectedInput->setValue("");
     if (operation == Operation::Verify && job->manifest.empty()) {
       job->expected = checksum::normalizeHash(dialog.expectedInput->value());
-      job->readDatabase = job->expected.empty() || dialog.expectedSource == ExpectedSource::Database;
+      job->readDatabase =
+          job->expected.empty() || dialog.expectedSource == ExpectedSource::Database;
       if (!job->readDatabase && !checksum::validHash(job->expected, job->algorithm)) {
         dialog.expectedInput->setInvalid(true);
         m_dialogHost.setFocus(dialog.expectedInput->inputArea());
         setStatus(
             DialogState::StatusTone::Error,
-            std::string("Enter a valid ") + checksum::name(job->algorithm) + " hexadecimal hash or choose a manifest."
+            std::string("Enter a valid ")
+                + checksum::name(job->algorithm)
+                + " hexadecimal hash or choose a manifest."
         );
         updateControls();
         return;
@@ -819,23 +926,32 @@ namespace filemanager {
       }
     }
     dialog.job = job;
-    setStatus(DialogState::StatusTone::Neutral, job->manifest.empty() ? "Calculating… 0%" : "Reading manifest…");
+    setStatus(
+        DialogState::StatusTone::Neutral,
+        job->manifest.empty() ? "Calculating… 0%" : "Reading manifest…"
+    );
     updateControls();
     if (!readManifest) {
       dialog.progressTimer.startRepeating(std::chrono::milliseconds(100), [this, job] {
-        if (!m_dialog || m_dialogHost.closeQueued() || g_cancellable_is_cancelled(job->cancel.get()))
+        if (!m_dialog
+            || m_dialogHost.closeQueued()
+            || g_cancellable_is_cancelled(job->cancel.get()))
           return;
         const int percent = job->percent.load(std::memory_order_relaxed);
         if (percent >= 0) {
           auto& state = *m_dialog;
           state.progress->setProgress(static_cast<float>(percent) / 100.0F);
-          setStatus(DialogState::StatusTone::Neutral, "Calculating… " + std::to_string(percent) + "%");
+          setStatus(
+              DialogState::StatusTone::Neutral,
+              "Calculating… " + std::to_string(percent) + "%"
+          );
           m_dialogHost.requestLayout();
         }
       });
     }
     GTask* task = g_task_new(
-        nullptr, job->cancel.get(),
+        nullptr,
+        job->cancel.get(),
         [](GObject*, GAsyncResult* result, gpointer) {
           auto* completed = G_TASK(result);
           const auto& request = *static_cast<const Request*>(g_task_get_task_data(completed));
@@ -861,8 +977,8 @@ namespace filemanager {
                 state.expectedSource = ExpectedSource::Database;
                 state.expectedAlgorithmKnown = true;
               }
-              const bool match =
-                  checksum::compare(request.job->result.hash, request.job->expected) == checksum::Comparison::Match;
+              const bool match = checksum::compare(request.job->result.hash, request.job->expected)
+                  == checksum::Comparison::Match;
               owner->setStatus(
                   match ? DialogState::StatusTone::Success : DialogState::StatusTone::Mismatch,
                   match ? "Checksums match" : "Checksums do not match"
@@ -882,7 +998,8 @@ namespace filemanager {
               } else {
                 owner->setStatus(
                     DialogState::StatusTone::Error,
-                    "Checksum calculated, but could not save it to the database. " + request.job->persistenceError
+                    "Checksum calculated, but could not save it to the database. "
+                        + request.job->persistenceError
                 );
               }
             }
@@ -891,12 +1008,17 @@ namespace filemanager {
             owner->setStatus(DialogState::StatusTone::Neutral, "Cancelled.");
           } else {
             state.progress->setProgress(0.0F);
-            if (request.job->readDatabase && g_error_matches(error.get(), G_IO_ERROR, G_IO_ERROR_NOT_FOUND)) {
+            if (request.job->readDatabase
+                && g_error_matches(error.get(), G_IO_ERROR, G_IO_ERROR_NOT_FOUND)) {
               state.expectedInput->setValue(request.job->expected);
-              state.expectedSource = request.job->expected.empty() ? ExpectedSource::None : ExpectedSource::Database;
+              state.expectedSource =
+                  request.job->expected.empty() ? ExpectedSource::None : ExpectedSource::Database;
               state.expectedAlgorithmKnown = !request.job->expected.empty();
             }
-            owner->setStatus(DialogState::StatusTone::Error, error ? error->message : "Checksum operation failed.");
+            owner->setStatus(
+                DialogState::StatusTone::Error,
+                error ? error->message : "Checksum operation failed."
+            );
           }
           owner->updateControls();
         },
@@ -911,11 +1033,21 @@ namespace filemanager {
       auto& work = *static_cast<const Request*>(data)->job;
       GError* error = nullptr;
       if (work.readDatabase) {
-        if (checksum::readSavedChecksum(work.database, work.target, work.algorithm, cancel, work.expected, &error)
+        if (checksum::readSavedChecksum(
+                work.database,
+                work.target,
+                work.algorithm,
+                cancel,
+                work.expected,
+                &error
+            )
             && work.expected.empty()) {
           g_set_error_literal(
-              &error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND,
-              "There is no saved checksum for this path and algorithm. Paste a hash or choose a manifest to verify."
+              &error,
+              G_IO_ERROR,
+              G_IO_ERROR_NOT_FOUND,
+              "There is no saved checksum for this path and algorithm. Paste a hash or choose a "
+              "manifest to verify."
           );
         }
         if (error) {
@@ -926,7 +1058,14 @@ namespace filemanager {
         }
       }
       if (!work.manifest.empty()
-          && !checksum::loadExpected(work.manifest, work.target, work.algorithm, cancel, work.expected, &error)) {
+          && !checksum::loadExpected(
+              work.manifest,
+              work.target,
+              work.algorithm,
+              cancel,
+              work.expected,
+              &error
+          )) {
         if (work.protectedOperation && work.protectedOperation->cancel)
           (void)work.protectedOperation->cancel();
         g_task_return_error(worker, error);
@@ -937,15 +1076,21 @@ namespace filemanager {
         return;
       }
       const auto progress = [&work](std::uint64_t bytes, std::uint64_t total) {
-        const int percent =
-            total == 0 ? 100 : static_cast<int>(100.0 * (static_cast<double>(bytes) / static_cast<double>(total)));
+        const int percent = total == 0
+            ? 100
+            : static_cast<int>(100.0 * (static_cast<double>(bytes) / static_cast<double>(total)));
         work.percent.store(percent, std::memory_order_relaxed);
       };
       const auto complete = [&] {
         if (work.operation == Operation::Calculate) {
           GError* rawError = nullptr;
           if (!checksum::storeChecksum(
-                  work.database, work.target, work.algorithm, work.result.hash, cancel, &rawError
+                  work.database,
+                  work.target,
+                  work.algorithm,
+                  work.result.hash,
+                  cancel,
+                  &rawError
               )) {
             std::unique_ptr<GError, decltype(&g_error_free)> storeError(rawError, g_error_free);
             if (g_error_matches(storeError.get(), G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
@@ -963,13 +1108,17 @@ namespace filemanager {
             if (frame.kind == AdminServerFrameKind::OpProgress) {
               progress(frame.completedBytes, frame.totalBytes);
             } else if (frame.kind == AdminServerFrameKind::OpResult) {
-              if (frame.status == AdminStatusCode::Ok && checksum::validHash(frame.customDescription, work.algorithm)) {
+              if (frame.status == AdminStatusCode::Ok
+                  && checksum::validHash(frame.customDescription, work.algorithm)) {
                 work.result.hash = std::move(frame.customDescription);
                 complete();
               } else {
                 g_task_return_new_error(
-                    worker, G_IO_ERROR,
-                    frame.status == AdminStatusCode::Cancelled ? G_IO_ERROR_CANCELLED : G_IO_ERROR_FAILED, "%s",
+                    worker,
+                    G_IO_ERROR,
+                    frame.status == AdminStatusCode::Cancelled ? G_IO_ERROR_CANCELLED
+                                                               : G_IO_ERROR_FAILED,
+                    "%s",
                     frame.detail.empty() ? "Protected checksum failed." : frame.detail.c_str()
                 );
               }

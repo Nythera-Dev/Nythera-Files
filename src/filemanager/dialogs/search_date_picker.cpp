@@ -14,7 +14,10 @@
 namespace filemanager {
 
   void showSearchDatePicker(
-      ModalDialogHost& host, SearchDate initial, bool second, std::function<void(std::optional<SearchDate>)> onSelected
+      ModalDialogHost& host,
+      SearchDate initial,
+      bool second,
+      std::function<void(std::optional<SearchDate>)> onSelected
   ) {
     if (host.isOpen())
       return;
@@ -28,7 +31,8 @@ namespace filemanager {
     picker->selected = initial;
     const auto today = calendar_view::stateForOffset(0).current;
     if (picker->selected.year)
-      picker->offset = (picker->selected.year - today.year) * 12 + picker->selected.month - today.month - 1;
+      picker->offset =
+          (picker->selected.year - today.year) * 12 + picker->selected.month - today.month - 1;
     const auto rebuild = [picker, &host] {
       calendar_view::rebuildMonth({
           .grid = *picker->days,
@@ -55,21 +59,24 @@ namespace filemanager {
               navigation->setAlign(FlexAlign::Center);
               navigation->setGap(Style::spaceXs);
               auto* navRow = static_cast<Flex*>(dialog.addChild(std::move(navigation)));
-              const auto navigate = [navRow, picker, rebuild,
-                                     today](std::string_view glyph, std::string_view title, int delta) {
-                auto button = std::make_unique<Button>();
-                button->setVariant(ButtonVariant::Ghost);
-                button->useForegroundHover();
-                button->setGlyph(glyph);
-                button->setTooltip(title);
-                button->setOnClick([picker, rebuild, today, delta] {
-                  const auto minimum = (1 - today.year) * 12 - today.month;
-                  const auto maximum = (9999 - today.year) * 12 + 11 - today.month;
-                  picker->offset = std::clamp(picker->offset + delta, minimum, maximum);
-                  rebuild();
-                });
-                navRow->addChild(std::move(button));
-              };
+              const auto navigate =
+                  [navRow,
+                   picker,
+                   rebuild,
+                   today](std::string_view glyph, std::string_view title, int delta) {
+                    auto button = std::make_unique<Button>();
+                    button->setVariant(ButtonVariant::Ghost);
+                    button->useForegroundHover();
+                    button->setGlyph(glyph);
+                    button->setTooltip(title);
+                    button->setOnClick([picker, rebuild, today, delta] {
+                      const auto minimum = (1 - today.year) * 12 - today.month;
+                      const auto maximum = (9999 - today.year) * 12 + 11 - today.month;
+                      picker->offset = std::clamp(picker->offset + delta, minimum, maximum);
+                      rebuild();
+                    });
+                    navRow->addChild(std::move(button));
+                  };
               navigate("chevrons-left", "Previous year", -12);
               navigate("chevron-left", "Previous month", -1);
               auto label = std::make_unique<Label>();
@@ -93,14 +100,17 @@ namespace filemanager {
     if (picker->selected.year)
       actions.push_back({"Clear date", 2});
     host.showDialog(
-        second ? "Choose end date" : "Choose modified date", "", std::move(actions),
+        second ? "Choose end date" : "Choose modified date",
+        "",
+        std::move(actions),
         [picker, onSelected = std::move(onSelected)](int result) {
           if (result != 1 && result != 2)
             return;
           if (onSelected)
             onSelected(result == 1 ? std::optional(picker->selected) : std::nullopt);
         },
-        nullptr, std::move(content)
+        nullptr,
+        std::move(content)
     );
   }
 

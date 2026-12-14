@@ -12,7 +12,10 @@ namespace filemanager::checksum {
 
     bool reportDatabaseError(sqlite3* db, GError** error) {
       g_set_error(
-          error, G_IO_ERROR, G_IO_ERROR_FAILED, "Checksum database: %s",
+          error,
+          G_IO_ERROR,
+          G_IO_ERROR_FAILED,
+          "Checksum database: %s",
           db ? sqlite3_errmsg(db) : "could not open the database"
       );
       return false;
@@ -29,7 +32,12 @@ namespace filemanager::checksum {
       return db;
     }
 
-    Statement prepare(sqlite3* db, const char* sql, const std::filesystem::path& target, Algorithm algorithm) {
+    Statement prepare(
+        sqlite3* db,
+        const char* sql,
+        const std::filesystem::path& target,
+        Algorithm algorithm
+    ) {
       sqlite3_stmt* raw = nullptr;
       const int result = sqlite3_prepare_v2(db, sql, -1, &raw, nullptr);
       Statement stmt(raw, sqlite3_finalize);
@@ -43,12 +51,17 @@ namespace filemanager::checksum {
 
   std::filesystem::path savedChecksumsPath() {
     const auto dir = FileUtils::applicationStateDir(FileUtils::Application::Files);
-    return dir.empty() ? std::filesystem::path{} : std::filesystem::path(dir) / "databases/checksums.sqlite3";
+    return dir.empty() ? std::filesystem::path{}
+                       : std::filesystem::path(dir) / "databases/checksums.sqlite3";
   }
 
   bool readSavedChecksum(
-      const std::filesystem::path& database, const std::filesystem::path& target, Algorithm algorithm,
-      GCancellable* cancel, std::string& hash, GError** error
+      const std::filesystem::path& database,
+      const std::filesystem::path& target,
+      Algorithm algorithm,
+      GCancellable* cancel,
+      std::string& hash,
+      GError** error
   ) {
     hash.clear();
     if (g_cancellable_set_error_if_cancelled(cancel, error))
@@ -59,8 +72,12 @@ namespace filemanager::checksum {
     auto db = open(database, SQLITE_OPEN_READONLY, error);
     if (!db)
       return false;
-    const auto stmt =
-        prepare(db.get(), "SELECT hash FROM checksums WHERE path = ?1 AND algorithm = ?2", target, algorithm);
+    const auto stmt = prepare(
+        db.get(),
+        "SELECT hash FROM checksums WHERE path = ?1 AND algorithm = ?2",
+        target,
+        algorithm
+    );
     if (!stmt)
       return reportDatabaseError(db.get(), error);
     const int result = sqlite3_step(stmt.get());
@@ -70,7 +87,12 @@ namespace filemanager::checksum {
       return reportDatabaseError(db.get(), error);
     const auto* value = reinterpret_cast<const char*>(sqlite3_column_text(stmt.get(), 0));
     if (!value || !validHash(value, algorithm)) {
-      g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA, "The saved checksum is invalid.");
+      g_set_error_literal(
+          error,
+          G_IO_ERROR,
+          G_IO_ERROR_INVALID_DATA,
+          "The saved checksum is invalid."
+      );
       return false;
     }
     hash = value;
@@ -78,8 +100,12 @@ namespace filemanager::checksum {
   }
 
   bool storeChecksum(
-      const std::filesystem::path& database, const std::filesystem::path& target, Algorithm algorithm,
-      std::string_view hash, GCancellable* cancel, GError** error
+      const std::filesystem::path& database,
+      const std::filesystem::path& target,
+      Algorithm algorithm,
+      std::string_view hash,
+      GCancellable* cancel,
+      GError** error
   ) {
     if (g_cancellable_set_error_if_cancelled(cancel, error))
       return false;
@@ -87,7 +113,10 @@ namespace filemanager::checksum {
     std::filesystem::create_directories(database.parent_path(), ec);
     if (ec) {
       g_set_error(
-          error, G_IO_ERROR, G_IO_ERROR_FAILED, "Could not create the checksum database directory: %s",
+          error,
+          G_IO_ERROR,
+          G_IO_ERROR_FAILED,
+          "Could not create the checksum database directory: %s",
           ec.message().c_str()
       );
       return false;
@@ -99,7 +128,9 @@ namespace filemanager::checksum {
             db.get(),
             "CREATE TABLE IF NOT EXISTS checksums (path TEXT NOT NULL, algorithm TEXT NOT NULL, "
             "hash TEXT NOT NULL, PRIMARY KEY (path, algorithm)) WITHOUT ROWID",
-            nullptr, nullptr, nullptr
+            nullptr,
+            nullptr,
+            nullptr
         )
         != SQLITE_OK)
       return reportDatabaseError(db.get(), error);
@@ -107,10 +138,17 @@ namespace filemanager::checksum {
         db.get(),
         "INSERT INTO checksums VALUES (?1, ?2, ?3) "
         "ON CONFLICT (path, algorithm) DO UPDATE SET hash = excluded.hash",
-        target, algorithm
+        target,
+        algorithm
     );
     if (!stmt
-        || sqlite3_bind_text(stmt.get(), 3, hash.data(), static_cast<int>(hash.size()), SQLITE_TRANSIENT) != SQLITE_OK)
+        || sqlite3_bind_text(
+               stmt.get(),
+               3,
+               hash.data(),
+               static_cast<int>(hash.size()),
+               SQLITE_TRANSIENT
+           ) != SQLITE_OK)
       return reportDatabaseError(db.get(), error);
     if (g_cancellable_set_error_if_cancelled(cancel, error))
       return false;

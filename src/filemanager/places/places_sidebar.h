@@ -67,15 +67,19 @@ namespace filemanager {
       std::function<bool()> isBrowsingRecent;
       std::function<std::vector<LocationActivityRecord>()> frequentLocations;
       std::function<void(const std::filesystem::path& path, bool pin)> onTogglePinFrequentLocation;
-      std::function<void(std::vector<ContextMenuControlEntry>, const Node&, std::function<void(int)>)>
+      std::function<
+          void(std::vector<ContextMenuControlEntry>, const Node&, std::function<void(int)>)>
           onShowFrequentMenu;
       std::function<void(const std::filesystem::path& path)> onRemoveFrequentLocation;
       std::function<void(const std::filesystem::path& path)> onExcludeFrequentLocation;
     };
 
     PlacesSidebarController(
-        FileManagerSettings& settings, FilesRuntimeState& runtimeState, FileOperationManager& operations,
-        PathResolutionCache& pathCache, Callbacks callbacks
+        FileManagerSettings& settings,
+        FilesRuntimeState& runtimeState,
+        FileOperationManager& operations,
+        PathResolutionCache& pathCache,
+        Callbacks callbacks
     );
     ~PlacesSidebarController();
 
@@ -97,7 +101,11 @@ namespace filemanager {
     placeInsertionAt(float x, float y, std::string_view group, bool edgesOnly) const;
     void showPlaceInsertion(const std::optional<std::string>& before);
     void reorderPlace(const std::string& identity, const std::string& before);
-    void pinFolders(const std::vector<std::string>& paths, const std::string& before, bool verifiedDirectories = false);
+    void pinFolders(
+        const std::vector<std::string>& paths,
+        const std::string& before,
+        bool verifiedDirectories = false
+    );
 
     [[nodiscard]] std::vector<ContextMenuControlEntry> placeMenuEntries(const Place& place) const;
     void openPlaceMenu(const Place& place, float x, float y);
@@ -115,14 +123,25 @@ namespace filemanager {
     [[nodiscard]] bool gestureActive() const noexcept { return m_reorderId.has_value(); }
     [[nodiscard]] bool isReordering() const noexcept { return m_reordering; }
     void cancelGesture();
-    bool handleActiveReorderPointer(const PointerEvent& event, float x, float y, std::uint32_t pointerSerial);
+    bool handleActiveReorderPointer(
+        const PointerEvent& event,
+        float x,
+        float y,
+        std::uint32_t pointerSerial
+    );
     bool tryBeginReorderPress(const PointerEvent& event, float x, float y);
 
     [[nodiscard]] std::optional<std::filesystem::path> dropDestinationAt(float x, float y) const;
     [[nodiscard]] std::optional<std::size_t> rowIndexAt(float x, float y) const;
-    [[nodiscard]] bool hasActiveDeviceOperations() const noexcept { return !m_deviceOperations.empty(); }
-    [[nodiscard]] const std::optional<Place>& placeMenuTarget() const noexcept { return m_placeMenuTarget; }
-    [[nodiscard]] const std::vector<std::pair<Button*, Place>>& placeRows() const noexcept { return m_placeRows; }
+    [[nodiscard]] bool hasActiveDeviceOperations() const noexcept {
+      return !m_deviceOperations.empty();
+    }
+    [[nodiscard]] const std::optional<Place>& placeMenuTarget() const noexcept {
+      return m_placeMenuTarget;
+    }
+    [[nodiscard]] const std::vector<std::pair<Button*, Place>>& placeRows() const noexcept {
+      return m_placeRows;
+    }
     [[nodiscard]] std::vector<Place> discoverPlaces() const {
       return m_model ? m_model->discover(false) : std::vector<Place>{};
     }
@@ -151,7 +170,10 @@ namespace filemanager {
 
     void requestPlaceCapacity(const PlaceCapacityView& place, bool forceRefresh = false);
     void completePlaceCapacityQuery(
-        const std::string& identity, const std::string& requestKey, GCancellable* cancellable, GFileInfo* info,
+        const std::string& identity,
+        const std::string& requestKey,
+        GCancellable* cancellable,
+        GFileInfo* info,
         bool cancelled
     );
     static void placeCapacityReady(GObject* source, GAsyncResult* result, gpointer data);

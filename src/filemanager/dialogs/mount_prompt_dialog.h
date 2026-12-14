@@ -16,11 +16,15 @@ namespace filemanager {
   mountDialogChoices(std::vector<std::pair<std::string, int>> choices, MountPromptSource source) {
     std::vector<DialogChoice> actions;
     actions.reserve(choices.size());
-    // GMountOperation supplies labels and indices without roles. Only Places infers destructive actions.
+    // GMountOperation supplies labels and indices without roles. Only Places infers destructive
+    // actions.
     for (auto& [label, result] : choices) {
       const bool destructive = source == MountPromptSource::Places
           && result != 0
-          && (label.contains("Delete") || label == "Quit" || label == "Empty Wastebin" || label.starts_with("Replace"));
+          && (label.contains("Delete")
+              || label == "Quit"
+              || label == "Empty Wastebin"
+              || label.starts_with("Replace"));
       const auto style = destructive ? DialogChoiceStyle::Destructive
           : label == "Cancel"        ? DialogChoiceStyle::Cancel
                                      : DialogChoiceStyle::Normal;
@@ -29,19 +33,29 @@ namespace filemanager {
     return actions;
   }
 
-  [[nodiscard]] inline MountPromptCallbacks makeMountPrompts(ModalDialogHost& host, MountPromptSource source) {
+  [[nodiscard]] inline MountPromptCallbacks
+  makeMountPrompts(ModalDialogHost& host, MountPromptSource source) {
     return {
-        .onTextPrompt = [&host](
-                            std::string title, std::string message, bool password,
-                            std::function<void(std::optional<std::string>)> response
-                        ) { host.textPrompt(std::move(title), std::move(message), password, std::move(response)); },
+        .onTextPrompt =
+            [&host](
+                std::string title,
+                std::string message,
+                bool password,
+                std::function<void(std::optional<std::string>)> response
+            ) {
+              host.textPrompt(std::move(title), std::move(message), password, std::move(response));
+            },
         .onShowDialog =
             [&host, source](
-                std::string title, std::string message, std::vector<std::pair<std::string, int>> choices,
+                std::string title,
+                std::string message,
+                std::vector<std::pair<std::string, int>> choices,
                 std::function<void(int)> response
             ) {
               host.showDialog(
-                  std::move(title), std::move(message), mountDialogChoices(std::move(choices), source),
+                  std::move(title),
+                  std::move(message),
+                  mountDialogChoices(std::move(choices), source),
                   std::move(response)
               );
             },

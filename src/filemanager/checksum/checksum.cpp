@@ -25,17 +25,30 @@ namespace filemanager::checksum {
       return false;
     }
 
-    bool readManifest(const std::filesystem::path& path, GCancellable* cancel, std::string& contents, GError** error) {
-      return nythera::util::checksum::readRegular(path, cancel, error, {}, [&](std::string_view chunk) {
-        if (contents.size() + chunk.size() > maxManifestBytes)
-          return invalid(error, "Checksum manifests must be 4 MiB or smaller.");
-        contents.append(chunk);
-        return true;
-      });
+    bool readManifest(
+        const std::filesystem::path& path,
+        GCancellable* cancel,
+        std::string& contents,
+        GError** error
+    ) {
+      return nythera::util::checksum::readRegular(
+          path,
+          cancel,
+          error,
+          {},
+          [&](std::string_view chunk) {
+            if (contents.size() + chunk.size() > maxManifestBytes)
+              return invalid(error, "Checksum manifests must be 4 MiB or smaller.");
+            contents.append(chunk);
+            return true;
+          }
+      );
     }
 
     bool matchesTarget(
-        const std::filesystem::path& entry, const std::filesystem::path& manifest, const std::filesystem::path& target
+        const std::filesystem::path& entry,
+        const std::filesystem::path& manifest,
+        const std::filesystem::path& target
     ) {
       // Entry names are labels. Only the selected target is used for file I/O.
       return (manifest.parent_path() / entry).lexically_normal() == target.lexically_normal();
@@ -66,7 +79,10 @@ namespace filemanager::checksum {
     }
 
     bool createManifest(
-        const std::filesystem::path& destination, std::string_view contents, GCancellable* cancel, GError** error
+        const std::filesystem::path& destination,
+        std::string_view contents,
+        GCancellable* cancel,
+        GError** error
     ) {
       auto temporary = (destination.parent_path() / ".nythera-checksum-XXXXXX").string();
       const auto ioError = [error](int code) {
@@ -132,17 +148,21 @@ namespace filemanager::checksum {
     return ".sha256";
   }
 
-  bool eligibleSelection(const std::filesystem::path& path, std::size_t count, bool localSelection) {
+  bool
+  eligibleSelection(const std::filesystem::path& path, std::size_t count, bool localSelection) {
     if (count != 1 || !localSelection || !path.is_absolute())
       return false;
     std::error_code error;
     return std::filesystem::is_regular_file(std::filesystem::symlink_status(path, error));
   }
 
-  std::string normalizeHash(std::string_view hash) { return nythera::util::checksum::normalize(hash); }
+  std::string normalizeHash(std::string_view hash) {
+    return nythera::util::checksum::normalize(hash);
+  }
 
   Comparison compare(std::string_view calculated, std::string_view expected) {
-    return nythera::util::checksum::matches(calculated, expected) ? Comparison::Match : Comparison::Mismatch;
+    return nythera::util::checksum::matches(calculated, expected) ? Comparison::Match
+                                                                  : Comparison::Mismatch;
   }
 
   bool automaticAlgorithm(Algorithm algorithm) {
@@ -240,31 +260,46 @@ namespace filemanager::checksum {
   }
 
   bool saveManifest(
-      const std::filesystem::path& manifest, const std::filesystem::path& target, Algorithm algorithm,
-      std::string_view hash, ManifestWrite mode, GCancellable* cancel, GError** error
+      const std::filesystem::path& manifest,
+      const std::filesystem::path& target,
+      Algorithm algorithm,
+      std::string_view hash,
+      ManifestWrite mode,
+      GCancellable* cancel,
+      GError** error
   ) {
     std::error_code ec;
-    if (manifest.lexically_normal() == target.lexically_normal() || std::filesystem::equivalent(manifest, target, ec))
+    if (manifest.lexically_normal() == target.lexically_normal()
+        || std::filesystem::equivalent(manifest, target, ec))
       return invalid(error, "Choose a manifest path different from the file being checksummed.");
-    const auto relative = target.lexically_normal().lexically_relative(manifest.parent_path().lexically_normal());
+    const auto relative =
+        target.lexically_normal().lexically_relative(manifest.parent_path().lexically_normal());
     if (relative.empty() || !validHash(hash, algorithm))
       return invalid(error, "Could not make a checksum entry for this file.");
     const auto entry = formatEntry(hash, relative.native());
     if (mode != ManifestWrite::Sidecar) {
-      if (const auto known = conventionalManifestAlgorithm(manifest.filename().native()); known && *known != algorithm)
+      if (const auto known = conventionalManifestAlgorithm(manifest.filename().native());
+          known && *known != algorithm)
         return invalid(error, "The manifest name indicates a different checksum algorithm.");
     }
     if (mode == ManifestWrite::Create)
       return createManifest(manifest, entry + '\n', cancel, error);
 
-    const std::unique_ptr<GFile, decltype(&g_object_unref)> file(g_file_new_for_path(manifest.c_str()), g_object_unref);
+    const std::unique_ptr<GFile, decltype(&g_object_unref)> file(
+        g_file_new_for_path(manifest.c_str()),
+        g_object_unref
+    );
     std::unique_ptr<GFileInfo, decltype(&g_object_unref)> info(nullptr, g_object_unref);
     const char* etag = nullptr;
     std::string contents;
     if (mode == ManifestWrite::Update) {
-      info.reset(
-          g_file_query_info(file.get(), G_FILE_ATTRIBUTE_ETAG_VALUE, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancel, error)
-      );
+      info.reset(g_file_query_info(
+          file.get(),
+          G_FILE_ATTRIBUTE_ETAG_VALUE,
+          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+          cancel,
+          error
+      ));
       if (!info)
         return false;
       etag = g_file_info_get_etag(info.get());
@@ -289,7 +324,10 @@ namespace filemanager::checksum {
         }
         const auto parsed = parseManifestLine(line, algorithm);
         if (!parsed)
-          return invalid(error, "The manifest must contain named entries for the selected checksum algorithm.");
+          return invalid(
+              error,
+              "The manifest must contain named entries for the selected checksum algorithm."
+          );
         if (!matchesTarget(parsed->filename, manifest, target)) {
           contents.append(bytes);
         } else if (!replaced) {
@@ -312,13 +350,25 @@ namespace filemanager::checksum {
       contents = entry + '\n';
     }
     return g_file_replace_contents(
-        file.get(), contents.data(), contents.size(), etag, false, G_FILE_CREATE_NONE, nullptr, cancel, error
+        file.get(),
+        contents.data(),
+        contents.size(),
+        etag,
+        false,
+        G_FILE_CREATE_NONE,
+        nullptr,
+        cancel,
+        error
     );
   }
 
   bool loadExpected(
-      const std::filesystem::path& manifest, const std::filesystem::path& target, Algorithm algorithm,
-      GCancellable* cancellable, std::string& expected, GError** error
+      const std::filesystem::path& manifest,
+      const std::filesystem::path& target,
+      Algorithm algorithm,
+      GCancellable* cancellable,
+      std::string& expected,
+      GError** error
   ) {
     std::string contents;
     if (!readManifest(manifest, cancellable, contents, error))
@@ -348,7 +398,10 @@ namespace filemanager::checksum {
       const std::filesystem::path entry(parsed->filename);
       if (!entry.is_absolute() && matchesTarget(entry, manifest, target)) {
         if (named && *named != parsed->hash)
-          return invalid(error, "The manifest contains conflicting checksums for the selected file.");
+          return invalid(
+              error,
+              "The manifest contains conflicting checksums for the selected file."
+          );
         named = parsed->hash;
       } else if (
           !entry.is_absolute()
@@ -360,8 +413,12 @@ namespace filemanager::checksum {
       }
     }
     if (bare && entries != 1)
-      return invalid(error, "A checksum without a filename must be the only entry in the manifest.");
-    // A relative path that resolves to the target takes precedence over legacy basename-only manifests.
+      return invalid(
+          error,
+          "A checksum without a filename must be the only entry in the manifest."
+      );
+    // A relative path that resolves to the target takes precedence over legacy basename-only
+    // manifests.
     if (!named) {
       if (legacyConflict)
         return invalid(error, "The manifest contains conflicting checksums for the selected file.");

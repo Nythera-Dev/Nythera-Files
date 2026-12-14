@@ -26,7 +26,10 @@ namespace filemanager {
     };
 
     CompressionDialogController(
-        ModalDialogHost& modalDialog, TabManager& tabs, FileOperationManager& operations, Callbacks callbacks
+        ModalDialogHost& modalDialog,
+        TabManager& tabs,
+        FileOperationManager& operations,
+        Callbacks callbacks
     );
 
     void show(std::vector<std::string> sources, const std::string& baseName, bool canGzip);

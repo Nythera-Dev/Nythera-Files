@@ -17,7 +17,9 @@
 #include <thread>
 #include <zlib.h>
 
-void setFileOperationRenameNoReplaceHookForTesting(std::function<int(const char*, const char*)> hook);
+void setFileOperationRenameNoReplaceHookForTesting(
+    std::function<int(const char*, const char*)> hook
+);
 
 namespace {
   enum class WriteFault { None, Short, NoSpace };
@@ -88,7 +90,8 @@ namespace {
   std::string base64(std::string_view input) {
     gsize size = 0;
     const std::unique_ptr<guchar, decltype(&g_free)> decoded(
-        g_base64_decode(std::string(input).c_str(), &size), g_free
+        g_base64_decode(std::string(input).c_str(), &size),
+        g_free
     );
     return {reinterpret_cast<const char*>(decoded.get()), size};
   }
@@ -114,25 +117,35 @@ namespace {
   template <typename SetOptions>
   void fixture(const fs::path& path, std::span<const Member> entries, SetOptions options) {
     using A = struct archive;
-    const std::unique_ptr<A, decltype(&archive_write_free)> writer(archive_write_new(), archive_write_free);
+    const std::unique_ptr<A, decltype(&archive_write_free)> writer(
+        archive_write_new(),
+        archive_write_free
+    );
     TEST_CHECK(writer);
     options(writer.get());
     TEST_CHECK(archive_write_open_filename(writer.get(), path.c_str()) == ARCHIVE_OK);
     for (const auto& item : entries) {
       const std::unique_ptr<archive_entry, decltype(&archive_entry_free)> entry(
-          archive_entry_new(), archive_entry_free
+          archive_entry_new(),
+          archive_entry_free
       );
       archive_entry_set_pathname(entry.get(), item.name.c_str());
       archive_entry_set_filetype(entry.get(), item.type);
       archive_entry_set_perm(entry.get(), item.mode);
-      archive_entry_set_size(entry.get(), static_cast<la_int64_t>(item.size.value_or(item.bytes.size())));
+      archive_entry_set_size(
+          entry.get(),
+          static_cast<la_int64_t>(item.size.value_or(item.bytes.size()))
+      );
       if (!item.symlink.empty())
         archive_entry_set_symlink(entry.get(), item.symlink.c_str());
       if (!item.hardlink.empty())
         archive_entry_set_hardlink(entry.get(), item.hardlink.c_str());
       TEST_CHECK(archive_write_header(writer.get(), entry.get()) == ARCHIVE_OK);
       if (!item.bytes.empty())
-        TEST_CHECK(archive_write_data(writer.get(), item.bytes.data(), item.bytes.size()) == std::ssize(item.bytes));
+        TEST_CHECK(
+            archive_write_data(writer.get(), item.bytes.data(), item.bytes.size())
+            == std::ssize(item.bytes)
+        );
     }
     TEST_CHECK(archive_write_close(writer.get()) == ARCHIVE_OK);
   }
@@ -144,7 +157,9 @@ namespace {
   }
 
   int renameNoReplace(const char* from, const char* to) {
-    return static_cast<int>(::syscall(SYS_renameat2, AT_FDCWD, from, AT_FDCWD, to, RENAME_NOREPLACE));
+    return static_cast<int>(
+        ::syscall(SYS_renameat2, AT_FDCWD, from, AT_FDCWD, to, RENAME_NOREPLACE)
+    );
   }
 
   void testRoundTrips(const fs::path& root) {
@@ -165,7 +180,8 @@ namespace {
         continue;
       TEST_CHECK(item.levels[1] == (item.format != Format::Tar));
       const auto archive = root / ("roundtrip" + std::string(item.suffix));
-      const auto result = backend::compress(std::array{source}, archive, item.format, Level::Balanced);
+      const auto result =
+          backend::compress(std::array{source}, archive, item.format, Level::Balanced);
       ok(result);
       TEST_CHECK(result.mutated && result.completedEntries.size() == 1);
       const auto out = root / ("out" + std::string(item.suffix));
@@ -188,8 +204,15 @@ namespace {
     const auto out = root / "tgz-result";
     fs::create_directory(out);
     ok(backend::extract(root / "other.TGZ", out));
-    TEST_CHECK(!backend::compress(std::array{source}, root / "unwritable.rar", Format::Rar, Level::Balanced).ok);
-    const auto recursive = backend::compress(std::array{source}, source / "self.zip", Format::Zip, Level::Balanced);
+    TEST_CHECK(!backend::compress(
+                    std::array{source},
+                    root / "unwritable.rar",
+                    Format::Rar,
+                    Level::Balanced
+    )
+                    .ok);
+    const auto recursive =
+        backend::compress(std::array{source}, source / "self.zip", Format::Zip, Level::Balanced);
     TEST_CHECK(!recursive.ok && !recursive.mutated && recursive.message.contains("staging"));
     noStage(source);
   }
@@ -263,7 +286,11 @@ namespace {
         const auto data = read(out / reference.member);
         TEST_CHECK(data.size() == reference.size);
         const std::unique_ptr<char, decltype(&g_free)> hash(
-            g_compute_checksum_for_data(G_CHECKSUM_SHA256, reinterpret_cast<const guchar*>(data.data()), data.size()),
+            g_compute_checksum_for_data(
+                G_CHECKSUM_SHA256,
+                reinterpret_cast<const guchar*>(data.data()),
+                data.size()
+            ),
             g_free
         );
         TEST_CHECK(hash.get() == reference.sha256);
@@ -310,10 +337,15 @@ namespace {
     const auto out = root / "encrypted-zip-out";
     fs::create_directory(out);
     TEST_CHECK(!backend::extract(zip, out).ok && fs::is_empty(out));
-    ok(backend::extract(zip, out, nullptr, {.password = [](bool retry) -> std::optional<std::string> {
-                          TEST_CHECK(!retry);
-                          return "public test password";
-                        }}));
+    ok(backend::extract(
+        zip,
+        out,
+        nullptr,
+        {.password = [](bool retry) -> std::optional<std::string> {
+          TEST_CHECK(!retry);
+          return "public test password";
+        }}
+    ));
     TEST_CHECK(read(out / "secret") == secret.front().bytes);
   }
 
@@ -330,8 +362,10 @@ namespace {
         {{.name = "a", .type = AE_IFLNK, .symlink = "../outside"}},
         {{.name = "a", .type = AE_IFLNK, .symlink = "/outside"}},
         {{.name = "a", .hardlink = "../outside"}},
-        {{.name = "a", .type = AE_IFLNK, .symlink = "b"}, {.name = "b", .type = AE_IFLNK, .symlink = "a"}},
-        {{.name = "dir", .type = AE_IFLNK, .symlink = "a"}, {.name = "dir/file", .bytes = "blocked"}},
+        {{.name = "a", .type = AE_IFLNK, .symlink = "b"},
+         {.name = "b", .type = AE_IFLNK, .symlink = "a"}},
+        {{.name = "dir", .type = AE_IFLNK, .symlink = "a"},
+         {.name = "dir/file", .bytes = "blocked"}},
         {{.name = "a", .bytes = "first"}, {.name = "a", .bytes = "second"}},
         {{.name = "pipe", .type = AE_IFIFO}},
     };
@@ -357,7 +391,9 @@ namespace {
             {.name = "chain", .type = AE_IFLNK, .symlink = "symbolic"},
         });
     for (const auto action :
-         {engine::ConflictAction::Replace, engine::ConflictAction::Rename, engine::ConflictAction::Skip}) {
+         {engine::ConflictAction::Replace,
+          engine::ConflictAction::Rename,
+          engine::ConflictAction::Skip}) {
       const auto out = root / ("links-" + std::to_string(static_cast<int>(action)));
       fs::create_directory(out);
       write(out / "original", "existing");
@@ -371,14 +407,21 @@ namespace {
       const auto result = backend::extract(archive, out, nullptr, callbacks);
       ok(result);
       TEST_CHECK(conflicts == 1);
-      const auto* const publishedName = action == engine::ConflictAction::Rename ? "renamed" : "original";
+      const auto* const publishedName =
+          action == engine::ConflictAction::Rename ? "renamed" : "original";
       if (action == engine::ConflictAction::Skip) {
         TEST_CHECK(result.skippedEntries.size() == 1 && read(out / "original") == "existing");
       } else {
-        TEST_CHECK(read(out / publishedName) == "from archive" && fs::equivalent(out / publishedName, out / "hard"));
+        TEST_CHECK(
+            read(out / publishedName) == "from archive"
+            && fs::equivalent(out / publishedName, out / "hard")
+        );
       }
       TEST_CHECK(read(out / "hard") == "from archive");
-      TEST_CHECK(fs::read_symlink(out / "symbolic") == "original" && fs::read_symlink(out / "chain") == "symbolic");
+      TEST_CHECK(
+          fs::read_symlink(out / "symbolic") == "original"
+          && fs::read_symlink(out / "chain") == "symbolic"
+      );
       noStage(out);
     }
   }
@@ -406,7 +449,8 @@ namespace {
     fs::remove(out / "folder");
 
     {
-      const auto reset = nythera::test::makeScopeExit([] { setFileOperationRenameNoReplaceHookForTesting({}); });
+      const auto reset =
+          nythera::test::makeScopeExit([] { setFileOperationRenameNoReplaceHookForTesting({}); });
       setFileOperationRenameNoReplaceHookForTesting([](const char* from, const char* to) {
         TEST_CHECK(::mkdir(to, 0700) == 0);
         return renameNoReplace(from, to);
@@ -415,7 +459,8 @@ namespace {
     }
     fs::remove(out / "folder");
     {
-      const auto reset = nythera::test::makeScopeExit([] { setFileOperationRenameNoReplaceHookForTesting({}); });
+      const auto reset =
+          nythera::test::makeScopeExit([] { setFileOperationRenameNoReplaceHookForTesting({}); });
       setFileOperationRenameNoReplaceHookForTesting([](const char*, const char*) {
         errno = EINVAL;
         return -1;
@@ -427,7 +472,8 @@ namespace {
 
     tar(archive, {{.name = "a", .bytes = "first"}, {.name = "b", .bytes = "second"}});
     {
-      const auto reset = nythera::test::makeScopeExit([] { setFileOperationRenameNoReplaceHookForTesting({}); });
+      const auto reset =
+          nythera::test::makeScopeExit([] { setFileOperationRenameNoReplaceHookForTesting({}); });
       setFileOperationRenameNoReplaceHookForTesting([](const char* from, const char* to) {
         if (fs::path(to).filename() == "b") {
           errno = EPERM;
@@ -436,11 +482,16 @@ namespace {
         return renameNoReplace(from, to);
       });
       const auto result = backend::extract(archive, out);
-      TEST_CHECK(!result.ok && result.mutated && !result.cancelled && result.completedEntries.size() == 1);
+      TEST_CHECK(
+          !result.ok && result.mutated && !result.cancelled && result.completedEntries.size() == 1
+      );
       TEST_CHECK(read(out / "a") == "first" && !fs::exists(out / "b"));
     }
     fs::remove(out / "a");
-    const std::unique_ptr<GCancellable, decltype(&g_object_unref)> cancellation(g_cancellable_new(), g_object_unref);
+    const std::unique_ptr<GCancellable, decltype(&g_object_unref)> cancellation(
+        g_cancellable_new(),
+        g_object_unref
+    );
     const backend::Callbacks callbacks{
         .checkpoint = [&] {
           if (fs::exists(out / "a"))
@@ -448,7 +499,9 @@ namespace {
         },
     };
     const auto result = backend::extract(archive, out, cancellation.get(), callbacks);
-    TEST_CHECK(!result.ok && result.cancelled && result.mutated && result.completedEntries.size() == 1);
+    TEST_CHECK(
+        !result.ok && result.cancelled && result.mutated && result.completedEntries.size() == 1
+    );
     TEST_CHECK(read(out / "a") == "first" && !fs::exists(out / "b"));
     fs::remove(out / "a");
 
@@ -462,11 +515,17 @@ namespace {
     const auto out = root / "sparse-out";
     fs::create_directory(out);
     using A = struct archive;
-    const std::unique_ptr<A, decltype(&archive_write_free)> writer(archive_write_new(), archive_write_free);
+    const std::unique_ptr<A, decltype(&archive_write_free)> writer(
+        archive_write_new(),
+        archive_write_free
+    );
     TEST_CHECK(archive_write_set_format_pax_restricted(writer.get()) == ARCHIVE_OK);
     TEST_CHECK(archive_write_set_bytes_per_block(writer.get(), 0) == ARCHIVE_OK);
     TEST_CHECK(archive_write_open_filename(writer.get(), path.c_str()) == ARCHIVE_OK);
-    const std::unique_ptr<archive_entry, decltype(&archive_entry_free)> entry(archive_entry_new(), archive_entry_free);
+    const std::unique_ptr<archive_entry, decltype(&archive_entry_free)> entry(
+        archive_entry_new(),
+        archive_entry_free
+    );
     archive_entry_set_pathname(entry.get(), "sparse");
     archive_entry_set_filetype(entry.get(), AE_IFREG);
     archive_entry_set_perm(entry.get(), 0644);
@@ -513,12 +572,24 @@ namespace {
     write(old, "existing archive");
     const auto source = root / "7z-cancel-source";
     write(source, std::string(2ULL << 20, 'x'));
-    const std::unique_ptr<GCancellable, decltype(&g_object_unref)> cancellation(g_cancellable_new(), g_object_unref);
+    const std::unique_ptr<GCancellable, decltype(&g_object_unref)> cancellation(
+        g_cancellable_new(),
+        g_object_unref
+    );
     const auto cancelled = backend::compress(
-        std::array{source}, old, Format::SevenZip, Level::Balanced, cancellation.get(),
+        std::array{source},
+        old,
+        Format::SevenZip,
+        Level::Balanced,
+        cancellation.get(),
         {.progress = [&](auto, auto) { g_cancellable_cancel(cancellation.get()); }}
     );
-    TEST_CHECK(!cancelled.ok && cancelled.cancelled && !cancelled.mutated && read(old) == "existing archive");
+    TEST_CHECK(
+        !cancelled.ok
+        && cancelled.cancelled
+        && !cancelled.mutated
+        && read(old) == "existing archive"
+    );
     noStage(root);
   }
 
@@ -533,41 +604,58 @@ namespace {
     TEST_CHECK(backend::archiveStem("foo.tar.gz") == "foo");
     TEST_CHECK(backend::archiveStem(".profile") == ".profile");
     for (const auto mode :
-         {backend::Extraction::Direct, backend::Extraction::SmartFolder, backend::Extraction::Folder}) {
+         {backend::Extraction::Direct,
+          backend::Extraction::SmartFolder,
+          backend::Extraction::Folder}) {
       const auto out = parent / std::to_string(static_cast<int>(mode));
       fs::create_directory(out);
       const auto result = backend::extract(tarball, out, nullptr, {}, mode);
       ok(result);
-      const auto folder = mode == backend::Extraction::Folder ? out / "sample" / "sample" : out / "sample";
+      const auto folder =
+          mode == backend::Extraction::Folder ? out / "sample" / "sample" : out / "sample";
       TEST_CHECK(read(folder / "child.txt") == "stage three payload");
       TEST_CHECK(result.completedEntries.size() == 1);
       TEST_CHECK(result.completedEntries.front().path == (out / "sample"));
       noStage(out);
     }
     for (const auto [format, method] : std::array{
-             std::pair{Format::Zip, backend::Method::Store}, std::pair{Format::Zip, backend::Method::Deflate},
-             std::pair{Format::SevenZip, backend::Method::Copy}, std::pair{Format::SevenZip, backend::Method::Lzma},
-             std::pair{Format::SevenZip, backend::Method::Lzma2}, std::pair{Format::SevenZip, backend::Method::Deflate}
+             std::pair{Format::Zip, backend::Method::Store},
+             std::pair{Format::Zip, backend::Method::Deflate},
+             std::pair{Format::SevenZip, backend::Method::Copy},
+             std::pair{Format::SevenZip, backend::Method::Lzma},
+             std::pair{Format::SevenZip, backend::Method::Lzma2},
+             std::pair{Format::SevenZip, backend::Method::Deflate}
          }) {
       TEST_CHECK(backend::canWriteMethod(format, method));
-      const auto stem =
-          "method-" + std::to_string(static_cast<int>(format)) + "-" + std::to_string(static_cast<int>(method));
+      const auto stem = "method-"
+          + std::to_string(static_cast<int>(format))
+          + "-"
+          + std::to_string(static_cast<int>(method));
       const auto archive = parent / (stem + std::string(backend::extension(format)));
       const auto out = parent / stem;
       fs::create_directory(out);
       ok(backend::compress(
-          std::array{source / "child.txt"}, archive, format, Level::Fast, nullptr, {}, {.method = method}
+          std::array{source / "child.txt"},
+          archive,
+          format,
+          Level::Fast,
+          nullptr,
+          {},
+          {.method = method}
       ));
       if (format == Format::Zip)
-        TEST_CHECK(static_cast<unsigned char>(read(archive)[8]) == (method == backend::Method::Store ? 0 : 8));
+        TEST_CHECK(
+            static_cast<unsigned char>(read(archive)[8])
+            == (method == backend::Method::Store ? 0 : 8)
+        );
       ok(backend::extract(archive, out));
       TEST_CHECK(read(out / "child.txt") == "stage three payload");
     }
     for (const auto format : {Format::Zip, Format::SevenZip}) {
       if (format == Format::Zip ? !backend::canEncryptZip() : !backend::sevenZipProgram())
         continue;
-      const auto archive =
-          (format == Format::Zip ? parent : source) / ("secret" + std::string(backend::extension(format)));
+      const auto archive = (format == Format::Zip ? parent : source)
+          / ("secret" + std::string(backend::extension(format)));
       const auto extra = parent / "extra.txt";
       write(extra, "second source for encryption");
       const auto out = parent / (format == Format::Zip ? "aes-output" : "7z-output");
@@ -585,7 +673,12 @@ namespace {
           }
         };
       ok(backend::compress(
-          std::array{source, extra}, archive, format, Level::Balanced, nullptr, creation,
+          std::array{source, extra},
+          archive,
+          format,
+          Level::Balanced,
+          nullptr,
+          creation,
           {.password = "disposable-correct-password"}
       ));
       if (format == Format::SevenZip) {
@@ -594,7 +687,11 @@ namespace {
         g_autoptr(GCancellable) cancel = g_cancellable_new();
         bool didStop = false;
         const auto stopped = backend::compress(
-            std::array{source / "child.txt"}, interrupted, format, Level::Balanced, cancel,
+            std::array{source / "child.txt"},
+            interrupted,
+            format,
+            Level::Balanced,
+            cancel,
             {.helperCheckpoint =
                  [&](const auto& changeState) {
                    changeState(true);
@@ -607,22 +704,31 @@ namespace {
         nythera::test::ScopedEnvVar noHelper("PATH", (parent / "no-helper").native());
         TEST_CHECK(!backend::sevenZipProgram());
         const auto unavailable = backend::extract(archive, aborted);
-        TEST_CHECK(!unavailable.ok && unavailable.message.contains("optional 7-Zip") && fs::is_empty(aborted));
+        TEST_CHECK(
+            !unavailable.ok
+            && unavailable.message.contains("optional 7-Zip")
+            && fs::is_empty(aborted)
+        );
       }
       int prompts = 0;
-      const auto result =
-          backend::extract(archive, out, nullptr, {.password = [&](bool retry) -> std::optional<std::string> {
-                             TEST_CHECK(retry == (prompts > 0));
-                             ++prompts;
-                             return retry ? "disposable-correct-password" : "incorrect";
-                           }});
+      const auto result = backend::extract(
+          archive,
+          out,
+          nullptr,
+          {.password = [&](bool retry) -> std::optional<std::string> {
+            TEST_CHECK(retry == (prompts > 0));
+            ++prompts;
+            return retry ? "disposable-correct-password" : "incorrect";
+          }}
+      );
       ok(result);
       TEST_CHECK(prompts == 2);
       TEST_CHECK(read(out / "sample/child.txt") == "stage three payload");
       TEST_CHECK(read(out / "extra.txt") == "second source for encryption");
       TEST_CHECK(!fs::exists(out / "sample" / archive.filename()));
       noStage(out / "sample");
-      const auto selected = parent / (format == Format::Zip ? "zip-selected" : "encrypted-seven-selected");
+      const auto selected =
+          parent / (format == Format::Zip ? "zip-selected" : "encrypted-seven-selected");
       fs::create_directory(selected);
       const backend::Callbacks password{.password = [](bool) -> std::optional<std::string> {
         return "disposable-correct-password";
@@ -630,9 +736,14 @@ namespace {
       const auto catalogue = backend::inspect(archive, nullptr, password);
       TEST_CHECK(catalogue->entries.contains("sample/child.txt"));
       ok(backend::extractSelected({catalogue, {"sample/child.txt"}}, selected, nullptr, password));
-      TEST_CHECK(read(selected / "child.txt") == "stage three payload" && !fs::exists(selected / "sample"));
+      TEST_CHECK(
+          read(selected / "child.txt") == "stage three payload" && !fs::exists(selected / "sample")
+      );
       const auto cancelled = backend::extract(
-          archive, aborted, nullptr, {.password = [](bool) -> std::optional<std::string> { return std::nullopt; }}
+          archive,
+          aborted,
+          nullptr,
+          {.password = [](bool) -> std::optional<std::string> { return std::nullopt; }}
       );
       TEST_CHECK(cancelled.cancelled && !cancelled.mutated && fs::is_empty(aborted));
       fs::remove(archive);
@@ -665,26 +776,33 @@ namespace {
       TEST_CHECK(::stat(archive.c_str(), &before) == 0);
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
       bool changed = false;
-      const auto result = backend::extract(
-          archive, out, nullptr, {.progress = [&](auto, auto) {
-            if (changed)
-              return;
-            if (changeMtime) {
-              const std::array times{before.st_atim, timespec{before.st_mtim.tv_sec + 1, before.st_mtim.tv_nsec}};
-              TEST_CHECK(::utimensat(AT_FDCWD, archive.c_str(), times.data(), 0) == 0);
-            } else {
-              TEST_CHECK(::chmod(archive.c_str(), before.st_mode & 07777) == 0);
-            }
-            changed = true;
-          }}
-      );
+      const auto result =
+          backend::extract(archive, out, nullptr, {.progress = [&](auto, auto) {
+                             if (changed)
+                               return;
+                             if (changeMtime) {
+                               const std::array times{
+                                   before.st_atim,
+                                   timespec{before.st_mtim.tv_sec + 1, before.st_mtim.tv_nsec}
+                               };
+                               TEST_CHECK(
+                                   ::utimensat(AT_FDCWD, archive.c_str(), times.data(), 0) == 0
+                               );
+                             } else {
+                               TEST_CHECK(::chmod(archive.c_str(), before.st_mode & 07777) == 0);
+                             }
+                             changed = true;
+                           }});
       TEST_CHECK(changed);
       if (changeMtime) {
         TEST_CHECK(!result.ok && result.message.contains("input changed") && fs::is_empty(out));
       } else {
         struct stat after{};
         TEST_CHECK(::stat(archive.c_str(), &after) == 0);
-        TEST_CHECK(before.st_ctim.tv_sec != after.st_ctim.tv_sec || before.st_ctim.tv_nsec != after.st_ctim.tv_nsec);
+        TEST_CHECK(
+            before.st_ctim.tv_sec != after.st_ctim.tv_sec
+            || before.st_ctim.tv_nsec != after.st_ctim.tv_nsec
+        );
         ok(result);
         TEST_CHECK(read(out / "member") == "archive payload");
       }
@@ -707,11 +825,14 @@ namespace {
     TEST_CHECK(read(destination / "alias") == "payload");
     TEST_CHECK(fs::read_symlink(destination / "dangling") == "missing");
     TEST_CHECK(!fs::exists(destination / "dir") && !fs::exists(destination / "content"));
-    const auto escaping = backend::extractSelected({catalogue, {"dir/escape-when-projected"}}, destination);
+    const auto escaping =
+        backend::extractSelected({catalogue, {"dir/escape-when-projected"}}, destination);
     TEST_CHECK(!escaping.ok && !escaping.mutated);
     g_autoptr(GCancellable) cancel = g_cancellable_new();
     g_cancellable_cancel(cancel);
-    TEST_CHECK(backend::extractSelected({catalogue, {"dir/content"}}, destination, cancel).cancelled);
+    TEST_CHECK(
+        backend::extractSelected({catalogue, {"dir/content"}}, destination, cancel).cancelled
+    );
     write(archive, "different archive");
     const auto changed = backend::extractSelected({catalogue, {"dir/content"}}, destination);
     TEST_CHECK(!changed.ok && !changed.mutated && changed.message.contains("archive changed"));
@@ -721,14 +842,19 @@ namespace {
 
 int main() {
   return nythera::test::runTest([] {
-    const nythera::test::ScopedTestEnv env({.prefix = "nythera-native-archives", .setXdgDirs = true});
+    const nythera::test::ScopedTestEnv env(
+        {.prefix = "nythera-native-archives", .setXdgDirs = true}
+    );
     const auto root = env.root() / "work";
     const auto spool = root / "spool";
     fs::create_directory(spool);
     const nythera::test::ScopedEnvVar temp("TMPDIR", spool.native());
     const backend::detail::ArchiveLocale locale;
     {
-      const nythera::test::ScopedEnvVar noOptionalTools("PATH", (root / "no-optional-tools").native());
+      const nythera::test::ScopedEnvVar noOptionalTools(
+          "PATH",
+          (root / "no-optional-tools").native()
+      );
       TEST_CHECK(!backend::sevenZipProgram());
       testRoundTrips(root);
     }

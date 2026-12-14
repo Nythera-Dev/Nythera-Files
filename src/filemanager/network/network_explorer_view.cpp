@@ -40,8 +40,8 @@ namespace filemanager::network {
     constexpr float kListInset = Style::spaceSm;
     constexpr float kListIconWidth = 18.0F;
     constexpr float kListGap = Style::spaceSm + Style::spaceXs;
-    constexpr std::array<std::string_view, 6> kListColumns{"Device", "Address", "MAC Address",
-                                                           "Type",   "Status",  "Adapter"};
+    constexpr std::array<std::string_view, 6>
+        kListColumns{"Device", "Address", "MAC Address", "Type", "Status", "Adapter"};
 
     class NetworkGridCards final : public Flex {
     public:
@@ -152,7 +152,8 @@ namespace filemanager::network {
   public:
     using Widths = std::array<float, kListColumns.size()>;
 
-    NetworkListColumns(float zoom, const std::optional<Widths>& fractions) : m_zoom(zoom), m_fractions(fractions) {
+    NetworkListColumns(float zoom, const std::optional<Widths>& fractions)
+        : m_zoom(zoom), m_fractions(fractions) {
       setFillWidth(true);
       setFlexGrow(1.0F);
     }
@@ -186,10 +187,18 @@ namespace filemanager::network {
     }
 
     [[nodiscard]] Widths columnWidths() const {
-      const float available = std::max(0.0F, width() - kListIconWidth * m_zoom - kListGap * kListColumns.size());
+      const float available =
+          std::max(0.0F, width() - kListIconWidth * m_zoom - kListGap * kListColumns.size());
       const float mac = std::min(124.0F * m_zoom, available * 0.27F);
       const float remaining = available - mac;
-      Widths result{remaining * 0.34F, remaining * 0.22F, mac, remaining * 0.16F, remaining * 0.15F, remaining * 0.13F};
+      Widths result{
+          remaining * 0.34F,
+          remaining * 0.22F,
+          mac,
+          remaining * 0.16F,
+          remaining * 0.15F,
+          remaining * 0.13F
+      };
       if (m_fractions) {
         for (std::size_t i = 0; i < result.size(); ++i)
           result[i] = available * (*m_fractions)[i];
@@ -209,7 +218,9 @@ namespace filemanager::network {
 
   private:
     LayoutSize doMeasure(Renderer&, const LayoutConstraints& constraints) override {
-      return constraints.constrain({constraints.hasMaxWidth ? constraints.maxWidth : 0.0F, kListRowHeight * m_zoom});
+      return constraints.constrain(
+          {constraints.hasMaxWidth ? constraints.maxWidth : 0.0F, kListRowHeight * m_zoom}
+      );
     }
 
     void doArrange(Renderer& renderer, const LayoutRect& rect) override {
@@ -224,15 +235,24 @@ namespace filemanager::network {
         constraints.setExactWidth(w);
         const auto size = children()[i]->measure(renderer, constraints);
         const float left = Style::rtl() ? rect.width - x - w : x;
-        children()[i]->arrange(renderer, {left, (rect.height - size.height) * 0.5F, w, size.height});
+        children()[i]->arrange(
+            renderer,
+            {left, (rect.height - size.height) * 0.5F, w, size.height}
+        );
         x += w + kListGap;
         if (i > 0 && i <= m_dividers.size() && m_dividers[i - 1].area) {
           auto& divider = m_dividers[i - 1];
           constexpr float gripWidth = 10.0F;
           const float edge = x - kListGap + 3.0F;
           const float dividerX = Style::rtl() ? rect.width - edge : edge;
-          divider.area->arrange(renderer, {dividerX - gripWidth * 0.5F, 0.0F, gripWidth, rect.height});
-          divider.rule->arrange(renderer, {gripWidth * 0.5F, rect.height * 0.20F, 1.0F, rect.height * 0.60F});
+          divider.area->arrange(
+              renderer,
+              {dividerX - gripWidth * 0.5F, 0.0F, gripWidth, rect.height}
+          );
+          divider.rule->arrange(
+              renderer,
+              {gripWidth * 0.5F, rect.height * 0.20F, 1.0F, rect.height * 0.60F}
+          );
         }
       }
     }
@@ -268,8 +288,10 @@ namespace filemanager::network {
       return {};
     }
 
-    [[nodiscard]] std::string
-    computeExplorerSignature(const net::discovery::NetworkDiscoverySnapshot& snapshot, const DeviceLabels& labels) {
+    [[nodiscard]] std::string computeExplorerSignature(
+        const net::discovery::NetworkDiscoverySnapshot& snapshot,
+        const DeviceLabels& labels
+    ) {
       std::string sig;
       for (const auto& d : snapshot.devices) {
         sig += d.id;
@@ -299,9 +321,12 @@ namespace filemanager::network {
         return;
       auto palette = Button::defaultPalette(ButtonVariant::Ghost);
       palette.borderWidth = 1.0F;
-      palette.normal = {clearColorSpec(), clearColorSpec(), colorSpecFromRole(ColorRole::OnSurfaceVariant)};
+      palette.normal =
+          {clearColorSpec(), clearColorSpec(), colorSpecFromRole(ColorRole::OnSurfaceVariant)};
       palette.hover = {
-          colorSpecFromRole(ColorRole::Hover, 0.45F), clearColorSpec(), colorSpecFromRole(ColorRole::OnSurface)
+          colorSpecFromRole(ColorRole::Hover, 0.45F),
+          clearColorSpec(),
+          colorSpecFromRole(ColorRole::OnSurface)
       };
       palette.selected = Button::ButtonStateColors{
           .bg = colorSpecFromRole(ColorRole::PrimaryContainer, 0.72F),
@@ -335,7 +360,10 @@ namespace filemanager::network {
     }
 
     std::unique_ptr<Label> makeSingleLineLabel(
-        std::string_view text, float fontSize, ColorRole color, FontWeight weight = FontWeight::Normal
+        std::string_view text,
+        float fontSize,
+        ColorRole color,
+        FontWeight weight = FontWeight::Normal
     ) {
       auto label = std::make_unique<Label>();
       label->setText(text);
@@ -351,7 +379,8 @@ namespace filemanager::network {
 
   } // namespace
 
-  NetworkExplorerView::NetworkExplorerView(Callbacks callbacks) : m_callbacks(std::move(callbacks)) {
+  NetworkExplorerView::NetworkExplorerView(Callbacks callbacks)
+      : m_callbacks(std::move(callbacks)) {
     setDirection(FlexDirection::Vertical);
     setAlign(FlexAlign::Stretch);
     setFillWidth(true);
@@ -406,9 +435,14 @@ namespace filemanager::network {
       return btn;
     };
 
-    m_mapButton = static_cast<Button*>(switcher->addChild(makeModeBtn("topology-star-3", "Map", ViewMode::Map)));
-    m_gridButton = static_cast<Button*>(switcher->addChild(makeModeBtn("layout-grid", "Grid", ViewMode::Grid)));
-    m_listButton = static_cast<Button*>(switcher->addChild(makeModeBtn("list", "List", ViewMode::List)));
+    m_mapButton = static_cast<Button*>(
+        switcher->addChild(makeModeBtn("topology-star-3", "Map", ViewMode::Map))
+    );
+    m_gridButton = static_cast<Button*>(
+        switcher->addChild(makeModeBtn("layout-grid", "Grid", ViewMode::Grid))
+    );
+    m_listButton =
+        static_cast<Button*>(switcher->addChild(makeModeBtn("list", "List", ViewMode::List)));
     toolbar->addChild(std::move(switcher));
 
     addChild(std::move(toolbar));
@@ -426,8 +460,9 @@ namespace filemanager::network {
     });
     mapCanvas->setOnDeviceContextMenu(m_callbacks.onDeviceContextMenu);
     m_mapCanvas = mapCanvas.get();
-    m_mapViewport =
-        static_cast<NetworkMapViewport*>(addChild(std::make_unique<NetworkMapViewport>(std::move(mapCanvas))));
+    m_mapViewport = static_cast<NetworkMapViewport*>(
+        addChild(std::make_unique<NetworkMapViewport>(std::move(mapCanvas)))
+    );
 
     // Grid view
     auto gridScroll = std::make_unique<ScrollView>();
@@ -437,7 +472,8 @@ namespace filemanager::network {
     gridScroll->setVisible(false);
     gridScroll->setParticipatesInLayout(false);
     gridScroll->content()->setAlign(FlexAlign::Stretch);
-    m_gridContent = static_cast<Flex*>(gridScroll->content()->addChild(std::make_unique<NetworkGridCards>()));
+    m_gridContent =
+        static_cast<Flex*>(gridScroll->content()->addChild(std::make_unique<NetworkGridCards>()));
     m_gridScroll = static_cast<ScrollView*>(addChild(std::move(gridScroll)));
 
     // List view
@@ -457,13 +493,15 @@ namespace filemanager::network {
   }
 
   void NetworkExplorerView::setSnapshot(
-      const net::discovery::NetworkDiscoverySnapshot& snapshot, const DeviceLabels& labels
+      const net::discovery::NetworkDiscoverySnapshot& snapshot,
+      const DeviceLabels& labels
   ) {
     m_snapshot = snapshot;
     m_labels = labels;
     if (!m_selectedDeviceId.empty()) {
-      const bool stillPresent =
-          std::ranges::any_of(m_snapshot.devices, [this](const auto& d) { return d.id == m_selectedDeviceId; });
+      const bool stillPresent = std::ranges::any_of(m_snapshot.devices, [this](const auto& d) {
+        return d.id == m_selectedDeviceId;
+      });
       if (!stillPresent) {
         m_selectedDeviceId.clear();
       }
@@ -532,7 +570,11 @@ namespace filemanager::network {
     rebuildGridAndList(m_labels);
   }
 
-  bool NetworkExplorerView::handlePointer(const PointerEvent& event, bool control, InputDispatcher& dispatcher) {
+  bool NetworkExplorerView::handlePointer(
+      const PointerEvent& event,
+      bool control,
+      InputDispatcher& dispatcher
+  ) {
     if (!visible())
       return false;
     if (m_viewMode == ViewMode::Map)
@@ -544,7 +586,8 @@ namespace filemanager::network {
     if (!control
         || event.type != PointerEvent::Type::Axis
         || event.axis != WL_POINTER_AXIS_VERTICAL_SCROLL
-        || !scroll->containsScenePoint(static_cast<float>(event.sx), static_cast<float>(event.sy))) {
+        || !scroll
+                ->containsScenePoint(static_cast<float>(event.sx), static_cast<float>(event.sy))) {
       return false;
     }
     const double delta = event.axisValue120 != 0 ? event.axisValue120
@@ -553,7 +596,8 @@ namespace filemanager::network {
     if (delta != 0.0) {
       const bool grid = m_viewMode == ViewMode::Grid;
       const float scale = grid ? m_gridScale : m_listScale;
-      const float next = view_zoom::clamp(scale + (delta < 0.0 ? view_zoom::kStep : -view_zoom::kStep));
+      const float next =
+          view_zoom::clamp(scale + (delta < 0.0 ? view_zoom::kStep : -view_zoom::kStep));
       if (next != scale) {
         setZoomLevels(grid ? next : m_gridScale, grid ? m_listScale : next);
         if (m_callbacks.onZoomChanged)
@@ -563,17 +607,21 @@ namespace filemanager::network {
     return true;
   }
 
-  bool NetworkExplorerView::handleMapPointer(const PointerEvent& event, InputDispatcher& dispatcher) {
+  bool
+  NetworkExplorerView::handleMapPointer(const PointerEvent& event, InputDispatcher& dispatcher) {
     const auto x = static_cast<float>(event.sx);
     const auto y = static_cast<float>(event.sy);
     const bool inMap = m_mapViewport->containsScenePoint(x, y);
-    if (event.type == PointerEvent::Type::Axis && inMap && event.axis == WL_POINTER_AXIS_VERTICAL_SCROLL) {
+    if (event.type == PointerEvent::Type::Axis
+        && inMap
+        && event.axis == WL_POINTER_AXIS_VERTICAL_SCROLL) {
       const double delta = event.axisValue120 != 0 ? event.axisValue120
           : event.axisDiscrete != 0                ? event.axisDiscrete
                                                    : event.axisValue;
       if (delta != 0.0) {
         const float oldScale = m_mapViewport->zoom();
-        const float newScale = view_zoom::clamp(oldScale + (delta < 0.0 ? view_zoom::kStep : -view_zoom::kStep));
+        const float newScale =
+            view_zoom::clamp(oldScale + (delta < 0.0 ? view_zoom::kStep : -view_zoom::kStep));
         float localX = 0.0F, localY = 0.0F;
         if (newScale != oldScale && Node::mapFromScene(m_mapViewport, x, y, localX, localY))
           m_mapViewport->zoomAround(newScale, localX, localY);
@@ -615,7 +663,8 @@ namespace filemanager::network {
     return m_viewMode == ViewMode::List
         && m_listHeaderColumns
         && (m_listResize.has_value()
-            || (m_listScroll->containsScenePoint(x, y) && m_listHeaderColumns->dividerAt(x, y).has_value()));
+            || (m_listScroll->containsScenePoint(x, y)
+                && m_listHeaderColumns->dividerAt(x, y).has_value()));
   }
 
   bool NetworkExplorerView::handleListResize(const PointerEvent& event) {
@@ -712,7 +761,8 @@ namespace filemanager::network {
 
   void NetworkExplorerView::handleDeviceClick(const std::string& deviceId) {
     const auto now = std::chrono::steady_clock::now();
-    const bool isDoubleClick = (m_lastClickedDeviceId == deviceId) && ((now - m_lastClickTime) <= kDoubleClickWindow);
+    const bool isDoubleClick =
+        (m_lastClickedDeviceId == deviceId) && ((now - m_lastClickTime) <= kDoubleClickWindow);
     m_lastClickedDeviceId = deviceId;
     m_lastClickTime = now;
 
@@ -796,7 +846,10 @@ namespace filemanager::network {
     m_listContent->addChild(std::move(header));
 
     const float gridHeight =
-        std::ranges::any_of(m_snapshot.devices, [](const auto& device) { return !primaryMacAddress(device).empty(); })
+        std::ranges::any_of(
+            m_snapshot.devices,
+            [](const auto& device) { return !primaryMacAddress(device).empty(); }
+        )
         ? kGridCardHeightWithMac
         : kGridCardHeight;
     for (const auto& device : m_snapshot.devices) {
@@ -890,13 +943,18 @@ namespace filemanager::network {
         subLabel->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
         col->addChild(std::move(subLabel));
         if (!mac.empty())
-          col->addChild(makeSingleLineLabel(mac, Style::fontSizeMini * m_gridScale, ColorRole::OnSurfaceVariant));
+          col->addChild(makeSingleLineLabel(
+              mac,
+              Style::fontSizeMini * m_gridScale,
+              ColorRole::OnSurfaceVariant
+          ));
 
         cardBtn->addChild(std::move(col));
         applyDeviceCardPalette(cardBtn.get());
         cardBtn->setOnClick([this, id] { handleDeviceClick(id); });
         if (m_callbacks.onDeviceContextMenu && !deviceLabelKey(device).empty()) {
-          cardBtn->setOnRightClickWithPointer([this, id](float x, float y, std::uint32_t, std::uint32_t) {
+          cardBtn->setOnRightClickWithPointer([this,
+                                               id](float x, float y, std::uint32_t, std::uint32_t) {
             m_callbacks.onDeviceContextMenu(id, x, y);
           });
         }
@@ -924,13 +982,16 @@ namespace filemanager::network {
         icon->setColor(colorSpecFromRole(ColorRole::Primary));
         row->addChild(std::move(icon));
 
-        const std::array<std::string_view, 6> values{name, addr, mac, deviceKindLabel(device.kind), destNote, badge};
+        const std::array<std::string_view, 6>
+            values{name, addr, mac, deviceKindLabel(device.kind), destNote, badge};
         std::array<std::string, 6> sortKeys;
         for (std::size_t i = 0; i < values.size(); ++i) {
           const auto value = values[i];
           const float fontSize = i == 0 ? Style::fontSizeCaption : Style::fontSizeMini;
           const auto color = i == 0 ? ColorRole::OnSurface : ColorRole::OnSurfaceVariant;
-          row->addChild(makeSingleLineLabel(value.empty() ? "—" : value, fontSize * m_listScale, color));
+          row->addChild(
+              makeSingleLineLabel(value.empty() ? "—" : value, fontSize * m_listScale, color)
+          );
           if (!value.empty())
             sortKeys[i] = fileSortKey(std::string(value));
         }
@@ -946,13 +1007,19 @@ namespace filemanager::network {
         rowBtn->setCustomPalette(palette);
         rowBtn->setOnClick([this, id] { handleDeviceClick(id); });
         if (m_callbacks.onDeviceContextMenu && !deviceLabelKey(device).empty()) {
-          rowBtn->setOnRightClickWithPointer([this, id](float x, float y, std::uint32_t, std::uint32_t) {
+          rowBtn->setOnRightClickWithPointer([this,
+                                              id](float x, float y, std::uint32_t, std::uint32_t) {
             m_callbacks.onDeviceContextMenu(id, x, y);
           });
         }
         auto* raw = static_cast<Button*>(m_listContent->addChild(std::move(rowBtn)));
         m_listItems.push_back(
-            DeviceRowItem{.deviceId = id, .button = raw, .sortKeys = std::move(sortKeys), .columns = columns}
+            DeviceRowItem{
+                .deviceId = id,
+                .button = raw,
+                .sortKeys = std::move(sortKeys),
+                .columns = columns
+            }
         );
       }
     }

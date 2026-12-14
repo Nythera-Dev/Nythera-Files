@@ -25,12 +25,15 @@ namespace filemanager::view_zoom {
     float gridCellWidth;
     float gridCellHeight;
 
-    [[nodiscard]] float gridHeight(bool search) const { return gridCellHeight + (search ? 18.0F : 0.0F); }
+    [[nodiscard]] float gridHeight(bool search) const {
+      return gridCellHeight + (search ? 18.0F : 0.0F);
+    }
   };
 
   inline Metrics metrics(float scale) {
     scale = clamp(scale);
-    const float listIcon = std::round(scale < 1.0F ? 22.0F + (scale - 1.0F) * 30.0F : 22.0F + (scale - 1.0F) * 42.5F);
+    const float listIcon =
+        std::round(scale < 1.0F ? 22.0F + (scale - 1.0F) * 30.0F : 22.0F + (scale - 1.0F) * 42.5F);
     const float gridIcon = std::round(48.0F * scale);
     // The tile uses the icon size for its preview height as well. Reserve
     // room for filenames at smaller sizes and let artwork drive larger cells.

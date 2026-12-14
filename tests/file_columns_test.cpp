@@ -12,16 +12,33 @@
 namespace {
   class StubRenderer final : public Renderer {
   public:
-    TextMetrics
-    measureText(std::string_view, float size, const TextFont&, float, int, TextAlign, TextEllipsize, bool) override {
+    TextMetrics measureText(
+        std::string_view,
+        float size,
+        const TextFont&,
+        float,
+        int,
+        TextAlign,
+        TextEllipsize,
+        bool
+    ) override {
       return {.bottom = size};
     }
     TextMetrics measureFont(float size, const TextFont&) override { return {.bottom = size}; }
     void measureTextCursorStops(
-        std::string_view, float, const std::vector<std::size_t>&, std::vector<float>&, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>&,
+        std::vector<float>&,
+        const TextFont&
     ) override {}
     void measureTextCursorStopsWrapped(
-        std::string_view, float, const std::vector<std::size_t>&, float, std::vector<TextCursorStop>&, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>&,
+        float,
+        std::vector<TextCursorStop>&,
+        const TextFont&
     ) override {}
     TextMetrics measureGlyph(char32_t, float) override { return {}; }
     TextureManager& textureManager() override { std::abort(); }
@@ -47,16 +64,22 @@ int main() {
   using namespace filemanager;
   bool ok = true;
   const auto defaults = fitFileColumns({}, 600.0F);
-  ok &=
-      expect(std::abs(defaults[FileColumn::Name] - 352.0F) < 0.01F, "default Name width does not fill remaining space");
+  ok &= expect(
+      std::abs(defaults[FileColumn::Name] - 352.0F) < 0.01F,
+      "default Name width does not fill remaining space"
+  );
   const auto resized = resizeFileColumnBoundary(defaults, FileColumn::Name, 50.0F, 600.0F);
   ok &= expect(
       std::abs(resized[FileColumn::Name] - (defaults[FileColumn::Name] + 50.0F)) < 0.01F,
       "Name boundary did not resize Name"
   );
-  ok &= expect(std::abs(resized[FileColumn::Size] - defaults[FileColumn::Size]) < 0.01F, "Name resize changed Size");
   ok &= expect(
-      std::abs(resized[FileColumn::Modified] - defaults[FileColumn::Modified]) < 0.01F, "Name resize changed Modified"
+      std::abs(resized[FileColumn::Size] - defaults[FileColumn::Size]) < 0.01F,
+      "Name resize changed Size"
+  );
+  ok &= expect(
+      std::abs(resized[FileColumn::Modified] - defaults[FileColumn::Modified]) < 0.01F,
+      "Name resize changed Modified"
   );
   ok &= expect(
       resized[FileColumn::Name] + resized[FileColumn::Size] > resized[FileColumn::Name],
@@ -69,28 +92,45 @@ int main() {
   );
   ok &= expect(
       std::abs(secondBoundary[FileColumn::Size] - 146.0F) < 0.01F
-          && std::abs(secondBoundary[FileColumn::Modified] - defaults[FileColumn::Modified]) < 0.01F,
+          && std::abs(secondBoundary[FileColumn::Modified] - defaults[FileColumn::Modified])
+              < 0.01F,
       "Size/Modified boundary changed the wrong column or failed to preserve Modified"
   );
-  const auto modifiedBoundary = resizeFileColumnBoundary(defaults, FileColumn::Modified, 30.0F, 600.0F);
+  const auto modifiedBoundary =
+      resizeFileColumnBoundary(defaults, FileColumn::Modified, 30.0F, 600.0F);
   ok &= expect(
-      std::abs(modifiedBoundary[FileColumn::Name] - defaults[FileColumn::Name]) < 0.01F, "Modified resize changed Name"
+      std::abs(modifiedBoundary[FileColumn::Name] - defaults[FileColumn::Name]) < 0.01F,
+      "Modified resize changed Name"
   );
   ok &= expect(
-      std::abs(modifiedBoundary[FileColumn::Size] - defaults[FileColumn::Size]) < 0.01F, "Modified resize changed Size"
+      std::abs(modifiedBoundary[FileColumn::Size] - defaults[FileColumn::Size]) < 0.01F,
+      "Modified resize changed Size"
   );
   ok &= expect(
-      std::abs(modifiedBoundary[FileColumn::Modified] - (defaults[FileColumn::Modified] + 30.0F)) < 0.01F,
+      std::abs(modifiedBoundary[FileColumn::Modified] - (defaults[FileColumn::Modified] + 30.0F))
+          < 0.01F,
       "Modified trailing boundary did not resize Modified"
   );
   const auto limited = resizeFileColumnBoundary(defaults, FileColumn::Size, -10000.0F, 600.0F);
-  ok &= expect(limited[FileColumn::Size] >= kMinimumFileColumns[FileColumn::Size], "Size width fell below minimum");
-  ok &= expect(limited[FileColumn::Modified] == defaults[FileColumn::Modified], "Size resize changed Modified");
+  ok &= expect(
+      limited[FileColumn::Size] >= kMinimumFileColumns[FileColumn::Size],
+      "Size width fell below minimum"
+  );
+  ok &= expect(
+      limited[FileColumn::Modified] == defaults[FileColumn::Modified],
+      "Size resize changed Modified"
+  );
   const auto nameLimited = resizeFileColumnBoundary(defaults, FileColumn::Name, -10000.0F, 600.0F);
-  ok &= expect(nameLimited[FileColumn::Name] == kMinimumFileColumns[FileColumn::Name], "Name width fell below minimum");
+  ok &= expect(
+      nameLimited[FileColumn::Name] == kMinimumFileColumns[FileColumn::Name],
+      "Name width fell below minimum"
+  );
   const ViewColumns compactPreferred{{80.0F, 32.0F, 40.0F, 144.0F, 152.0F, 152.0F}};
   const auto compactList = listDisplayWidths(compactPreferred, 80.0F, kDefaultViewColumns, 6.0F);
-  ok &= expect(compactList.widths == compactPreferred.widths, "compact list columns did not retain their saved widths");
+  ok &= expect(
+      compactList.widths == compactPreferred.widths,
+      "compact list columns did not retain their saved widths"
+  );
   for (const auto column : kDefaultViewColumns) {
     const float minimum = listColumnWidth(column, 0.0F);
     ok &= expect(
@@ -100,11 +140,18 @@ int main() {
   }
   const auto narrow = fitFileColumns({}, 180.0F);
   ok &= expect(
-      narrow[FileColumn::Name] >= 0.0F && narrow[FileColumn::Size] >= 0.0F && narrow[FileColumn::Modified] >= 0.0F,
+      narrow[FileColumn::Name] >= 0.0F
+          && narrow[FileColumn::Size] >= 0.0F
+          && narrow[FileColumn::Modified] >= 0.0F,
       "narrow columns became negative"
   );
   ok &= expect(
-      std::abs(narrow[FileColumn::Name] + narrow[FileColumn::Size] + narrow[FileColumn::Modified] - 180.0F) < 0.01F,
+      std::abs(
+          narrow[FileColumn::Name]
+          + narrow[FileColumn::Size]
+          + narrow[FileColumn::Modified]
+          - 180.0F
+      ) < 0.01F,
       "narrow widths overlap or leave a gap"
   );
   const ViewColumns preferred{{303.25F, 101.5F, 177.75F, 144.0F, 152.0F, 152.0F}};
@@ -140,14 +187,18 @@ int main() {
   ok &= expect(!parseFileColumns("12,14,16,18", parsed), "extra persisted width was accepted");
   ok &= expect(!parseFileColumns("12,14", parsed), "incomplete persisted widths were accepted");
   ok &= expect(!parseFileColumns("12,14,16,18", parsed), "extra persisted width was accepted");
-  ok &= expect(!parseFileColumns("12,14,1000000", parsed), "unbounded persisted width was accepted");
-  ok &= expect(parseFileColumns("303.25,101.5,177.75", parsed), "legacy widths did not parse");
   ok &=
-      expect(parsed[ViewColumn::Created] == ViewColumns{}[ViewColumn::Created], "missing columns got invalid defaults");
+      expect(!parseFileColumns("12,14,1000000", parsed), "unbounded persisted width was accepted");
+  ok &= expect(parseFileColumns("303.25,101.5,177.75", parsed), "legacy widths did not parse");
+  ok &= expect(
+      parsed[ViewColumn::Created] == ViewColumns{}[ViewColumn::Created],
+      "missing columns got invalid defaults"
+  );
 
   ViewColumnLayout layout;
   ok &= expect(
-      layout.displayed() == std::vector<ViewColumn>(kDefaultViewColumns.begin(), kDefaultViewColumns.end()),
+      layout.displayed()
+          == std::vector<ViewColumn>(kDefaultViewColumns.begin(), kDefaultViewColumns.end()),
       "default visibility differs from the existing list"
   );
   layout.visible[viewColumnIndex(ViewColumn::Size)] = false;
@@ -158,18 +209,35 @@ int main() {
       "visible order did not move around the hidden slot"
   );
   ViewColumnLayout restored;
-  ok &= expect(parseFileColumnLayout(serializeFileColumnLayout(layout), restored), "column layout did not round-trip");
   ok &= expect(
-      restored.visible == layout.visible && restored.order == layout.order, "saved layout order or visibility changed"
+      parseFileColumnLayout(serializeFileColumnLayout(layout), restored),
+      "column layout did not round-trip"
   );
-  ok &= expect(!parseFileColumnLayout("-Name,Size,Modified,Type,Created,Accessed", restored), "Name could be hidden");
-  ok &= expect(!parseFileColumnLayout("Name,Size,Size,Type,Created,Accessed", restored), "duplicate column accepted");
-  ok &= expect(!parseFileColumnLayout("Name,Size,Modified", restored), "incomplete layout accepted");
+  ok &= expect(
+      restored.visible == layout.visible && restored.order == layout.order,
+      "saved layout order or visibility changed"
+  );
+  ok &= expect(
+      !parseFileColumnLayout("-Name,Size,Modified,Type,Created,Accessed", restored),
+      "Name could be hidden"
+  );
+  ok &= expect(
+      !parseFileColumnLayout("Name,Size,Size,Type,Created,Accessed", restored),
+      "duplicate column accepted"
+  );
+  ok &=
+      expect(!parseFileColumnLayout("Name,Size,Modified", restored), "incomplete layout accepted");
   restored.visible[viewColumnIndex(ViewColumn::Size)] = true;
   const auto shown = restored.displayed();
   const auto wide = listDisplayWidths(preferred, 1000.0F, shown, 6.0F);
-  ok &= expect(wide[ViewColumn::Size] == preferred[ViewColumn::Size], "reshown Size lost its saved width");
-  ok &= expect(wide[ViewColumn::Name] == preferred[ViewColumn::Name], "reordered Name lost its saved width");
+  ok &= expect(
+      wide[ViewColumn::Size] == preferred[ViewColumn::Size],
+      "reshown Size lost its saved width"
+  );
+  ok &= expect(
+      wide[ViewColumn::Name] == preferred[ViewColumn::Name],
+      "reordered Name lost its saved width"
+  );
   restored.visible[viewColumnIndex(ViewColumn::Words)] = true;
   const auto extended = restored.displayed();
   const auto widths = listDisplayWidths(preferred, 1000.0F, extended, 6.0F);
@@ -184,8 +252,10 @@ int main() {
   searchLayout.visible[viewColumnIndex(ViewColumn::Type)] = true;
   const auto searchSerialized = serializeSearchFileColumnLayout(searchLayout);
   ViewColumnLayout searchRestored;
-  ok &=
-      expect(parseSearchFileColumnLayout(searchSerialized, searchRestored), "search column layout did not round-trip");
+  ok &= expect(
+      parseSearchFileColumnLayout(searchSerialized, searchRestored),
+      "search column layout did not round-trip"
+  );
   ok &= expect(
       searchRestored.visible == searchLayout.visible && searchRestored.order == searchLayout.order,
       "search layout order or visibility changed"
@@ -210,10 +280,17 @@ int main() {
   wideSaved[ViewColumn::Type] = 68.0F;
   wideSaved[ViewColumn::Created] = 147.0F;
   const std::array fiveCols{
-      ViewColumn::Name, ViewColumn::Size, ViewColumn::Modified, ViewColumn::Type, ViewColumn::Created
+      ViewColumn::Name,
+      ViewColumn::Size,
+      ViewColumn::Modified,
+      ViewColumn::Type,
+      ViewColumn::Created
   };
   const auto unsplitWidths = listDisplayWidths(wideSaved, 1220.0F, fiveCols, 6.0F);
-  ok &= expect(std::abs(unsplitWidths[ViewColumn::Name] - 727.0F) < 0.01F, "unsplit Name lost saved width");
+  ok &= expect(
+      std::abs(unsplitWidths[ViewColumn::Name] - 727.0F) < 0.01F,
+      "unsplit Name lost saved width"
+  );
   const auto splitWidths = listDisplayWidths(wideSaved, 580.0F, fiveCols, 6.0F);
   ok &= expect(
       splitWidths[ViewColumn::Name] < 580.0F && splitWidths[ViewColumn::Name] <= 203.1F,
@@ -227,14 +304,21 @@ int main() {
       listColumnBounds(ViewColumn::Modified, splitWidths, fiveCols, 6.0F).right <= 580.0F,
       "Modified column pushed off-screen in split pane"
   );
-  const auto uncompressed = listDisplayWidths(wideSaved, 580.0F, fiveCols, 6.0F, Style::spaceSm, false);
-  ok &= expect(std::abs(uncompressed[ViewColumn::Name] - 727.0F) < 0.01F, "compressName=false modified Name width");
+  const auto uncompressed =
+      listDisplayWidths(wideSaved, 580.0F, fiveCols, 6.0F, Style::spaceSm, false);
+  ok &= expect(
+      std::abs(uncompressed[ViewColumn::Name] - 727.0F) < 0.01F,
+      "compressName=false modified Name width"
+  );
 
   StubRenderer renderer;
   CountAdapter adapter;
   VirtualGridView grid;
   chrome::styleFileGrid(grid);
-  ok &= expect(grid.scrollView().reservesScrollbarGutter(), "styleFileGrid did not reserve scrollbar gutter");
+  ok &= expect(
+      grid.scrollView().reservesScrollbarGutter(),
+      "styleFileGrid did not reserve scrollbar gutter"
+  );
   grid.setColumns(1);
   grid.setSquareCells(false);
   grid.setCellHeight(28.0F);
@@ -247,7 +331,8 @@ int main() {
   grid.layout(renderer);
   ok &= expect(!grid.scrollView().scrollable(), "short list unexpectedly became scrollable");
   const float shortViewportWidth = grid.focusArea()->width();
-  const auto shortWidths = listDisplayWidths(ViewColumns{}, shortViewportWidth, kDefaultViewColumns, Style::spaceSm);
+  const auto shortWidths =
+      listDisplayWidths(ViewColumns{}, shortViewportWidth, kDefaultViewColumns, Style::spaceSm);
 
   adapter.count = 50;
   grid.notifyDataChanged();
@@ -257,8 +342,15 @@ int main() {
       std::abs(grid.focusArea()->width() - shortViewportWidth) < 0.01F,
       "grid viewport width shifted when vertical scrollbar appeared"
   );
-  const auto longWidths =
-      listDisplayWidths(ViewColumns{}, grid.focusArea()->width(), kDefaultViewColumns, Style::spaceSm);
-  ok &= expect(longWidths.widths == shortWidths.widths, "list column widths shifted when vertical scrollbar appeared");
+  const auto longWidths = listDisplayWidths(
+      ViewColumns{},
+      grid.focusArea()->width(),
+      kDefaultViewColumns,
+      Style::spaceSm
+  );
+  ok &= expect(
+      longWidths.widths == shortWidths.widths,
+      "list column widths shifted when vertical scrollbar appeared"
+  );
   return ok ? 0 : 1;
 }

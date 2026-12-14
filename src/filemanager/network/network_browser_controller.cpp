@@ -16,13 +16,28 @@
 #include <algorithm>
 namespace filemanager {
   NetworkBrowserController::NetworkBrowserController(
-      TabManager& tabs, WorkspaceController& workspace, FileManagerSettings& settings, FilesRuntimeState& runtimeState,
-      FileMenuController& menus, ModalDialogHost& modalDialog, NavigationController& navigation,
-      PreviewController& preview, NetworkDiscoveryController& discovery, Callbacks callbacks
+      TabManager& tabs,
+      WorkspaceController& workspace,
+      FileManagerSettings& settings,
+      FilesRuntimeState& runtimeState,
+      FileMenuController& menus,
+      ModalDialogHost& modalDialog,
+      NavigationController& navigation,
+      PreviewController& preview,
+      NetworkDiscoveryController& discovery,
+      Callbacks callbacks
   )
-      : m_tabs(tabs), m_workspace(workspace), m_settings(settings), m_runtimeState(runtimeState), m_menus(menus),
-        m_modalDialog(modalDialog), m_navigation(navigation), m_preview(preview), m_networkDiscovery(discovery),
-        m_callbacks(std::move(callbacks)), m_networkGridZoom(runtimeState.loadNetworkGridZoom()),
+      : m_tabs(tabs),
+        m_workspace(workspace),
+        m_settings(settings),
+        m_runtimeState(runtimeState),
+        m_menus(menus),
+        m_modalDialog(modalDialog),
+        m_navigation(navigation),
+        m_preview(preview),
+        m_networkDiscovery(discovery),
+        m_callbacks(std::move(callbacks)),
+        m_networkGridZoom(runtimeState.loadNetworkGridZoom()),
         m_networkListZoom(runtimeState.loadNetworkListZoom()) {}
   void NetworkBrowserController::initialize() {
     m_networkDeviceLabels = m_runtimeState.loadNetworkDeviceLabels();
@@ -46,7 +61,10 @@ namespace filemanager {
       }
     }
     m_preview.networkDevicePreview().setDevice(
-        std::move(selected), snap.adapters, m_enumeratingNetworkSmb, m_networkPreviewStatus
+        std::move(selected),
+        snap.adapters,
+        m_enumeratingNetworkSmb,
+        m_networkPreviewStatus
     );
   }
   void NetworkBrowserController::invalidateRequests() {
@@ -62,20 +80,25 @@ namespace filemanager {
     explorer.setSnapshot(m_networkDiscovery.snapshot(), m_networkDeviceLabels);
     explorer.setSelectedDeviceId(m_selectedNetworkDeviceId);
   }
-  void NetworkBrowserController::zoomChanged(network::NetworkExplorerView::ViewMode mode, float scale) {
+  void
+  NetworkBrowserController::zoomChanged(network::NetworkExplorerView::ViewMode mode, float scale) {
     const bool isGrid = mode == filemanager::network::NetworkExplorerView::ViewMode::Grid;
     (isGrid ? m_networkGridZoom : m_networkListZoom) = scale;
-    const bool saved = isGrid ? m_runtimeState.saveNetworkGridZoom(scale) : m_runtimeState.saveNetworkListZoom(scale);
+    const bool saved = isGrid ? m_runtimeState.saveNetworkGridZoom(scale)
+                              : m_runtimeState.saveNetworkListZoom(scale);
     if (!saved)
       m_callbacks.status("Unable to save Network Explorer zoom");
     m_workspace.syncNetworkExplorerViews();
   }
-  void NetworkBrowserController::openDeviceDestination(const net::discovery::FilesystemDestination& destination) {
+  void NetworkBrowserController::openDeviceDestination(
+      const net::discovery::FilesystemDestination& destination
+  ) {
     m_navigation.openNetworkDestination(destination, [this, selection = m_selectionGeneration] {
       return selection == m_selectionGeneration;
     });
   }
-  void NetworkBrowserController::openNetworkDeviceMenu(const std::string& deviceId, float x, float y) {
+  void
+  NetworkBrowserController::openNetworkDeviceMenu(const std::string& deviceId, float x, float y) {
     using namespace filemanager::menu_id;
     const auto& devices = m_networkDiscovery.snapshot().devices;
     const auto device = std::ranges::find(devices, deviceId, &net::discovery::DiscoveredDevice::id);
@@ -85,7 +108,9 @@ namespace filemanager {
     if (key.empty())
       return;
 
-    std::vector<ContextMenuControlEntry> entries{{.id = kRenameNetworkDevice, .label = "Rename Device…"}};
+    std::vector<ContextMenuControlEntry> entries{
+        {.id = kRenameNetworkDevice, .label = "Rename Device…"}
+    };
     if (m_networkDeviceLabels.contains(key))
       entries.push_back({.id = kClearNetworkDeviceLabel, .label = "Clear Custom Label"});
     auto save = [this, key](std::string_view label) {
@@ -98,15 +123,20 @@ namespace filemanager {
       m_callbacks.refreshWindow();
     };
     m_menus.openNetworkDeviceMenu(
-        std::move(entries), x, y,
-        [this, name = std::string(filemanager::network::presentedDeviceName(*device, m_networkDeviceLabels)),
+        std::move(entries),
+        x,
+        y,
+        [this,
+         name =
+             std::string(filemanager::network::presentedDeviceName(*device, m_networkDeviceLabels)),
          save](int id) {
           if (id == kClearNetworkDeviceLabel) {
             save({});
           } else if (id == kRenameNetworkDevice) {
             m_modalDialog.textPrompt(
                 "Rename Network Device",
-                "Enter a custom label for " + name + ". Leave it blank to use the discovered name.", false,
+                "Enter a custom label for " + name + ". Leave it blank to use the discovered name.",
+                false,
                 [save](std::optional<std::string> response) {
                   if (response)
                     save(StringUtils::trim(*response));
@@ -150,7 +180,9 @@ namespace filemanager {
     }
   }
 
-  void NetworkBrowserController::browseNetworkDeviceSmbShares(const net::discovery::DiscoveredDevice& device) {
+  void NetworkBrowserController::browseNetworkDeviceSmbShares(
+      const net::discovery::DiscoveredDevice& device
+  ) {
     std::string host;
     if (!device.ipv4Addresses.empty()) {
       host = device.ipv4Addresses.front();
@@ -170,8 +202,10 @@ namespace filemanager {
     const auto navigation = m_tabs.activeTab().session.navigationGeneration();
     m_callbacks.enumerateShares(
         "smb://" + host + "/",
-        [this, request, origin, navigation,
-         deviceId = device.id](std::vector<net::discovery::FilesystemDestination> shares, const std::string& error) {
+        [this, request, origin, navigation, deviceId = device.id](
+            std::vector<net::discovery::FilesystemDestination> shares,
+            const std::string& error
+        ) {
           if (!m_callbacks.windowOpen()
               || request != m_enumerationGeneration
               || deviceId != m_selectedNetworkDeviceId
@@ -189,9 +223,10 @@ namespace filemanager {
           }
           if (target.has_value() && error.empty() && !shares.empty()) {
             for (auto& s : shares) {
-              const bool exists = std::ranges::any_of(target->destinations, [&s](const auto& existing) {
-                return existing.uri == s.uri;
-              });
+              const bool exists =
+                  std::ranges::any_of(target->destinations, [&s](const auto& existing) {
+                    return existing.uri == s.uri;
+                  });
               if (!exists) {
                 target->destinations.push_back(std::move(s));
               }
@@ -202,9 +237,8 @@ namespace filemanager {
           } else if (shares.empty()) {
             m_networkPreviewStatus = "No SMB shares advertised";
           }
-          m_preview.networkDevicePreview().setDevice(
-              std::move(target), currentSnap.adapters, false, m_networkPreviewStatus
-          );
+          m_preview.networkDevicePreview()
+              .setDevice(std::move(target), currentSnap.adapters, false, m_networkPreviewStatus);
           m_callbacks.refreshWindow();
         }
     );

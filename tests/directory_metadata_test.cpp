@@ -10,8 +10,9 @@ int main() {
     return filemanager::directoryMetadataIconNames(text.data(), text.size(), fallback);
   };
 
-  const auto valid =
-      parse("[Desktop Entry]\nType=Directory\nName=Ignored label\nExec=must-not-run\nIcon=custom-folder\n");
+  const auto valid = parse(
+      "[Desktop Entry]\nType=Directory\nName=Ignored label\nExec=must-not-run\nIcon=custom-folder\n"
+  );
   assert((valid == std::vector<std::string>{"custom-folder", "system-folder", "folder"}));
 
   assert((parse("[Desktop Entry]\nType=Application\nIcon=wrong-type\n") == fallback));
@@ -21,17 +22,26 @@ int main() {
 
   const std::string prefix = "[Desktop Entry]\nType=Directory\nIcon=folder";
   const std::string embeddedNull = prefix + std::string(1, '\0') + "bad";
-  assert((filemanager::directoryMetadataIconNames(embeddedNull.data(), embeddedNull.size(), fallback) == fallback));
+  assert(
+      (filemanager::directoryMetadataIconNames(embeddedNull.data(), embeddedNull.size(), fallback)
+       == fallback)
+  );
   assert((filemanager::directoryMetadataIconNames(nullptr, 20, fallback) == fallback));
   assert((filemanager::directoryMetadataIconNames("", 0, fallback) == fallback));
   const std::string oversized(filemanager::directoryMetadataMaxBytes + 1, 'x');
-  assert((filemanager::directoryMetadataIconNames(oversized.data(), oversized.size(), fallback) == fallback));
+  assert(
+      (filemanager::directoryMetadataIconNames(oversized.data(), oversized.size(), fallback)
+       == fallback)
+  );
 
-  for (const auto* unsafe : {"/tmp/icon", "../icon", "./icon", "icons/custom", "icons\\custom", "file:custom"}) {
-    const std::string content = std::string("[Desktop Entry]\nType=Directory\nIcon=") + unsafe + "\n";
+  for (const auto* unsafe :
+       {"/tmp/icon", "../icon", "./icon", "icons/custom", "icons\\custom", "file:custom"}) {
+    const std::string content =
+        std::string("[Desktop Entry]\nType=Directory\nIcon=") + unsafe + "\n";
     assert((parse(content) == fallback));
   }
   assert(
-      (parse("[Desktop Entry]\nType=Directory\nIcon=folder\n") == std::vector<std::string>{"folder", "system-folder"})
+      (parse("[Desktop Entry]\nType=Directory\nIcon=folder\n")
+       == std::vector<std::string>{"folder", "system-folder"})
   );
 }

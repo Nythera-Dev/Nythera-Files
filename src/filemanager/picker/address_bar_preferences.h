@@ -6,7 +6,10 @@
 namespace filemanager::picker {
 
   inline bool syncAddressBarPreferences(
-      AddressBar& bar, AddressBarMenuController& menu, const FileManagerSettings& settings, bool editing
+      AddressBar& bar,
+      AddressBarMenuController& menu,
+      const FileManagerSettings& settings,
+      bool editing
   ) {
     const auto style = settings.addressBarStyle();
     const bool showPath = editing || settings.addressBarMode() == AddressBarMode::FullPath;

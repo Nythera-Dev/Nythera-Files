@@ -39,10 +39,13 @@ namespace filemanager {
           summary << "\n…and " << (active - shown) << " more active operations";
           break;
         }
-        const auto name = std::filesystem::path(operation.source.empty() ? operation.destination : operation.source)
+        const auto name = std::filesystem::path(
+                              operation.source.empty() ? operation.destination : operation.source
+        )
                               .filename()
                               .string();
-        const auto displayName = name.empty() ? std::string("Working") : sanitizeFilenameForDisplay(name);
+        const auto displayName =
+            name.empty() ? std::string("Working") : sanitizeFilenameForDisplay(name);
         summary << "\n" << displayName << " — " << operation.status;
         if (operation.fraction > 0.0)
           summary << " (" << static_cast<int>(operation.fraction * 100.0) << "%)";
@@ -53,10 +56,16 @@ namespace filemanager {
   } // namespace
 
   ProgressWindow::ProgressWindow(
-      WaylandConnection& wayland, RenderContext& renderContext, const FileManagerSettings& settings,
-      FileOperationManager& operations, std::function<void(ToplevelSurface*)> onRequestQuit
+      WaylandConnection& wayland,
+      RenderContext& renderContext,
+      const FileManagerSettings& settings,
+      FileOperationManager& operations,
+      std::function<void(ToplevelSurface*)> onRequestQuit
   )
-      : m_wayland(wayland), m_renderContext(renderContext), m_settings(settings), m_operations(operations),
+      : m_wayland(wayland),
+        m_renderContext(renderContext),
+        m_settings(settings),
+        m_operations(operations),
         m_onRequestQuit(std::move(onRequestQuit)) {
     m_dispatcher.setCursorShapeCallback([this](std::uint32_t serial, std::uint32_t shape) {
       m_wayland.setCursorShape(serial, shape);
@@ -87,10 +96,12 @@ namespace filemanager {
     m_backgroundConflictPending = backgroundConflictPending;
     if (!m_wayland.isConnected())
       return;
-    const bool visibleJob = std::ranges::any_of(m_operations.operations(), [](const auto& operation) {
-      return !operation.finished && operation.progressRevealed;
-    });
-    const bool needFallback = visibleJob && (!m_operations.hasJobService() || backgroundConflictPending);
+    const bool visibleJob =
+        std::ranges::any_of(m_operations.operations(), [](const auto& operation) {
+          return !operation.finished && operation.progressRevealed;
+        });
+    const bool needFallback =
+        visibleJob && (!m_operations.hasJobService() || backgroundConflictPending);
     if (!needFallback) {
       close();
       return;
@@ -115,7 +126,9 @@ namespace filemanager {
       };
       g_idle_add(
           [](gpointer context) -> gboolean {
-            std::unique_ptr<ProgressCloseRequest> request(static_cast<ProgressCloseRequest*>(context));
+            std::unique_ptr<ProgressCloseRequest> request(
+                static_cast<ProgressCloseRequest*>(context)
+            );
             const auto locked = request->alive.lock();
             if (!locked || !*locked)
               return G_SOURCE_REMOVE;
@@ -127,7 +140,9 @@ namespace filemanager {
           new ProgressCloseRequest{this, m_alive}
       );
     });
-    surface->setPrepareFrameCallback([this](bool update, bool layout) { prepareFrame(update, layout); });
+    surface->setPrepareFrameCallback([this](bool update, bool layout) {
+      prepareFrame(update, layout);
+    });
     ToplevelSurfaceConfig config{
         .width = 560,
         .height = 340,
@@ -164,8 +179,9 @@ namespace filemanager {
       ));
       m_root->setBorder(
           colorSpecFromRole(
-              ColorRole::Primary, 0.55F /* palette-alpha-exception: The progress dialog uses a muted accent rim over its
-                                           glass backdrop. No palette role matches this blend. */
+              ColorRole::Primary,
+              0.55F /* palette-alpha-exception: The progress dialog uses a muted accent rim over its
+                       glass backdrop. No palette role matches this blend. */
           ),
           Style::borderWidth
       );
@@ -174,7 +190,9 @@ namespace filemanager {
       heading->setText("FILE OPERATIONS");
       heading->setFontWeight(FontWeight::SemiBold);
       heading->setColor(colorSpecFromRole(ColorRole::Primary));
-      m_moveHandle = static_cast<InputArea*>(heading->addChild(makeWindowMoveArea(m_dispatcher, m_surface, m_wayland)));
+      m_moveHandle = static_cast<InputArea*>(
+          heading->addChild(makeWindowMoveArea(m_dispatcher, m_surface, m_wayland))
+      );
       m_root->addChild(std::move(heading));
       auto label = std::make_unique<Label>();
       label->setText(progressSummary(m_operations.operations()));
@@ -211,7 +229,10 @@ namespace filemanager {
       m_label->setText(progressSummary(m_operations.operations()));
     if (needsLayout) {
       UiPhaseScope layoutPhase(UiPhase::Layout);
-      m_root->setSize(static_cast<float>(m_surface->width()), static_cast<float>(m_surface->height()));
+      m_root->setSize(
+          static_cast<float>(m_surface->width()),
+          static_cast<float>(m_surface->height())
+      );
       m_root->layout(renderer);
       const auto* heading = m_moveHandle->parent();
       m_moveHandle->setSize(heading->width(), heading->height());
@@ -232,11 +253,19 @@ namespace filemanager {
       break;
     case PointerEvent::Type::Button:
       if (event.button == BTN_LEFT)
-        m_dispatcher.pointerButton(x, y, event.button, event.pressed, event.serial, event.time, false);
+        m_dispatcher
+            .pointerButton(x, y, event.button, event.pressed, event.serial, event.time, false);
       break;
     case PointerEvent::Type::Axis:
       m_dispatcher.pointerAxis(
-          x, y, event.axis, event.axisSource, event.axisValue, event.axisDiscrete, event.axisValue120, event.axisLines,
+          x,
+          y,
+          event.axis,
+          event.axisSource,
+          event.axisValue,
+          event.axisDiscrete,
+          event.axisValue120,
+          event.axisLines,
           event.axisGestureSerial
       );
       break;
@@ -255,14 +284,23 @@ namespace filemanager {
         m_dispatcher.keyEvent(event.sym, event.utf32, event.modifiers, true, true, false);
       return;
     }
-    if (!event.repeat && event.modifiers == 0U && (event.sym == XKB_KEY_Escape || event.sym == XKB_KEY_Delete)) {
+    if (!event.repeat
+        && event.modifiers == 0U
+        && (event.sym == XKB_KEY_Escape || event.sym == XKB_KEY_Delete)) {
       m_wayland.stopKeyRepeat();
       for (const auto& operation : m_operations.operations())
         if (!operation.finished)
           m_operations.cancel(operation.id);
       return;
     }
-    m_dispatcher.keyEvent(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit, event.repeat);
+    m_dispatcher.keyEvent(
+        event.sym,
+        event.utf32,
+        event.modifiers,
+        event.pressed,
+        event.preedit,
+        event.repeat
+    );
   }
 
 } // namespace filemanager

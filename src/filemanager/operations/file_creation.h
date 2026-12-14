@@ -11,14 +11,21 @@
 
 namespace filemanager {
   inline std::optional<std::filesystem::path> creationDestinationWithExtension(
-      const std::filesystem::path& directory, std::string name, std::string requiredExtension, std::error_code& error
+      const std::filesystem::path& directory,
+      std::string name,
+      std::string requiredExtension,
+      std::error_code& error
   );
 
   // Resolve a user supplied name in the displayed directory without replacing
   // an existing entry. Text files receive a .txt suffix unless already present
   // (extension comparison is case-insensitive).
-  inline std::optional<std::filesystem::path>
-  creationDestination(const std::filesystem::path& directory, std::string name, bool textFile, std::error_code& error) {
+  inline std::optional<std::filesystem::path> creationDestination(
+      const std::filesystem::path& directory,
+      std::string name,
+      bool textFile,
+      std::error_code& error
+  ) {
     error.clear();
     if (textFile)
       return creationDestinationWithExtension(directory, std::move(name), ".txt", error);
@@ -26,7 +33,10 @@ namespace filemanager {
   }
 
   inline std::optional<std::filesystem::path> creationDestinationWithExtension(
-      const std::filesystem::path& directory, std::string name, std::string requiredExtension, std::error_code& error
+      const std::filesystem::path& directory,
+      std::string name,
+      std::string requiredExtension,
+      std::error_code& error
   ) {
     error.clear();
     if (!requiredExtension.empty()) {

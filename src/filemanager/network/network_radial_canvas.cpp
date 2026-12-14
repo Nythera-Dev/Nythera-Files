@@ -99,8 +99,10 @@ namespace filemanager::network {
       return {};
     }
 
-    [[nodiscard]] std::string
-    computeCanvasSignature(const net::discovery::NetworkDiscoverySnapshot& snapshot, const DeviceLabels& labels) {
+    [[nodiscard]] std::string computeCanvasSignature(
+        const net::discovery::NetworkDiscoverySnapshot& snapshot,
+        const DeviceLabels& labels
+    ) {
       std::string sig;
       for (const auto& d : snapshot.devices) {
         sig += d.id;
@@ -168,14 +170,21 @@ namespace filemanager::network {
     }
   }
 
-  void NetworkRadialCanvas::setOnDeviceSelected(DeviceCallback cb) { m_onDeviceSelected = std::move(cb); }
+  void NetworkRadialCanvas::setOnDeviceSelected(DeviceCallback cb) {
+    m_onDeviceSelected = std::move(cb);
+  }
 
-  void NetworkRadialCanvas::setOnDeviceActivated(DeviceCallback cb) { m_onDeviceActivated = std::move(cb); }
+  void NetworkRadialCanvas::setOnDeviceActivated(DeviceCallback cb) {
+    m_onDeviceActivated = std::move(cb);
+  }
 
-  void NetworkRadialCanvas::setOnDeviceContextMenu(DeviceContextCallback cb) { m_onDeviceContextMenu = std::move(cb); }
+  void NetworkRadialCanvas::setOnDeviceContextMenu(DeviceContextCallback cb) {
+    m_onDeviceContextMenu = std::move(cb);
+  }
 
   void NetworkRadialCanvas::setSnapshot(
-      const net::discovery::NetworkDiscoverySnapshot& snapshot, const DeviceLabels& labels
+      const net::discovery::NetworkDiscoverySnapshot& snapshot,
+      const DeviceLabels& labels
   ) {
     const std::string nextSignature = computeCanvasSignature(snapshot, labels);
     if (nextSignature == m_lastStructureSignature) {
@@ -190,8 +199,9 @@ namespace filemanager::network {
     m_backdropDirty = true;
 
     if (!m_selectedDeviceId.empty()) {
-      const bool stillPresent =
-          std::ranges::any_of(m_devices, [this](const auto& d) { return d.id == m_selectedDeviceId; });
+      const bool stillPresent = std::ranges::any_of(m_devices, [this](const auto& d) {
+        return d.id == m_selectedDeviceId;
+      });
       if (!stillPresent) {
         m_selectedDeviceId.clear();
       }
@@ -310,7 +320,8 @@ namespace filemanager::network {
       });
 
       if (m_onDeviceContextMenu && !deviceLabelKey(device).empty()) {
-        btn->setOnRightClickWithPointer([this, deviceId](float x, float y, std::uint32_t, std::uint32_t) {
+        btn->setOnRightClickWithPointer([this,
+                                         deviceId](float x, float y, std::uint32_t, std::uint32_t) {
           m_onDeviceContextMenu(deviceId, x, y);
         });
       }
@@ -390,9 +401,12 @@ namespace filemanager::network {
     }
   }
 
-  LayoutSize NetworkRadialCanvas::doMeasure(Renderer& /*renderer*/, const LayoutConstraints& constraints) {
-    const float w = constraints.hasMaxWidth ? std::max(constraints.maxWidth, kCanvasMinWidth) : kCanvasMinWidth;
-    const float h = constraints.hasMaxHeight ? std::max(constraints.maxHeight, kCanvasMinHeight) : kCanvasMinHeight;
+  LayoutSize
+  NetworkRadialCanvas::doMeasure(Renderer& /*renderer*/, const LayoutConstraints& constraints) {
+    const float w =
+        constraints.hasMaxWidth ? std::max(constraints.maxWidth, kCanvasMinWidth) : kCanvasMinWidth;
+    const float h = constraints.hasMaxHeight ? std::max(constraints.maxHeight, kCanvasMinHeight)
+                                             : kCanvasMinHeight;
     return constraints.constrain({w, h});
   }
 
@@ -411,13 +425,22 @@ namespace filemanager::network {
     const LayoutSize hubSize = m_hubCard->measure(renderer, LayoutConstraints::available(w, h));
     const float hubWidth = hubSize.width / z;
     const float hubHeight = hubSize.height / z;
-    const float hx = std::clamp(layout.centerX - hubWidth * 0.5F, 4.0F, std::max(4.0F, mapWidth - hubWidth - 4.0F));
-    const float hy = std::clamp(layout.centerY - hubHeight * 0.5F, 4.0F, std::max(4.0F, mapHeight - hubHeight - 4.0F));
+    const float hx = std::clamp(
+        layout.centerX - hubWidth * 0.5F,
+        4.0F,
+        std::max(4.0F, mapWidth - hubWidth - 4.0F)
+    );
+    const float hy = std::clamp(
+        layout.centerY - hubHeight * 0.5F,
+        4.0F,
+        std::max(4.0F, mapHeight - hubHeight - 4.0F)
+    );
     const LayoutRect hubBounds{hx, hy, hubWidth, hubHeight};
     m_hubCard->arrange(renderer, scaledRect(hubBounds, z));
 
     const float preferredMaxWidth = std::clamp(mapWidth * 0.48F, 176.0F, kDeviceNodeMaxWidth);
-    const float cardMaxWidth = std::max(1.0F, std::min(mapWidth - 2.0F * kCardInset, preferredMaxWidth)) * z;
+    const float cardMaxWidth =
+        std::max(1.0F, std::min(mapWidth - 2.0F * kCardInset, preferredMaxWidth)) * z;
     const float contentMaxWidth = std::max(z, cardMaxWidth - 2.0F * kCardPaddingX * z);
     std::vector<LayoutRect> cardBounds;
     cardBounds.reserve(layout.nodes.size());
@@ -431,19 +454,26 @@ namespace filemanager::network {
       card.badgeText->setMaxWidth(std::max(z, badgeBudget - 2.0F * kBadgePaddingX * z));
       if (card.address) {
         const auto badgeSize = card.badge->measure(renderer, {});
-        card.address->setMaxWidth(std::max(z, contentMaxWidth - badgeSize.width - kMetadataGap * z));
+        card.address->setMaxWidth(
+            std::max(z, contentMaxWidth - badgeSize.width - kMetadataGap * z)
+        );
       }
       if (card.mac)
         card.mac->setMaxWidth(contentMaxWidth);
       const float maxHeight = card.mac ? kDeviceNodeMaxHeightWithMac : kDeviceNodeMaxHeight;
-      const auto nodeSize = card.button->measure(renderer, LayoutConstraints::available(cardMaxWidth, maxHeight * z));
+      const auto nodeSize =
+          card.button->measure(renderer, LayoutConstraints::available(cardMaxWidth, maxHeight * z));
       const float nodeWidth = nodeSize.width / z;
       const float nodeHeight = nodeSize.height / z;
       const float nx = std::clamp(
-          placement.x - nodeWidth * 0.5F, kCardInset, std::max(kCardInset, mapWidth - nodeWidth - kCardInset)
+          placement.x - nodeWidth * 0.5F,
+          kCardInset,
+          std::max(kCardInset, mapWidth - nodeWidth - kCardInset)
       );
       const float ny = std::clamp(
-          placement.y - nodeHeight * 0.5F, kCardInset, std::max(kCardInset, mapHeight - nodeHeight - kCardInset)
+          placement.y - nodeHeight * 0.5F,
+          kCardInset,
+          std::max(kCardInset, mapHeight - nodeHeight - kCardInset)
       );
       cardBounds.push_back({nx, ny, nodeWidth, nodeHeight});
     }
@@ -480,7 +510,10 @@ namespace filemanager::network {
   }
 
   void NetworkRadialCanvas::ensureBackdropTexture(
-      Renderer& renderer, float width, float height, const RadialLayoutResult& layout
+      Renderer& renderer,
+      float width,
+      float height,
+      const RadialLayoutResult& layout
   ) {
     auto& textures = renderer.textureManager();
     if (m_textures != &textures) {
@@ -506,7 +539,13 @@ namespace filemanager::network {
     if (!rasterizeBackdrop(pixelWidth, pixelHeight, width, height, layout))
       return;
 
-    if (!textures.replace(m_backdropTexture, m_pixels.data(), pixelWidth, pixelHeight, TextureDataFormat::Rgba))
+    if (!textures.replace(
+            m_backdropTexture,
+            m_pixels.data(),
+            pixelWidth,
+            pixelHeight,
+            TextureDataFormat::Rgba
+        ))
       return;
 
     if (m_backdrop != nullptr) {
@@ -519,12 +558,20 @@ namespace filemanager::network {
   }
 
   bool NetworkRadialCanvas::rasterizeBackdrop(
-      int pixelWidth, int pixelHeight, float logicalWidth, float logicalHeight, const RadialLayoutResult& layout
+      int pixelWidth,
+      int pixelHeight,
+      float logicalWidth,
+      float logicalHeight,
+      const RadialLayoutResult& layout
   ) {
     const auto surface = std::unique_ptr<cairo_surface_t, decltype(&cairo_surface_destroy)>(
-        cairo_image_surface_create(CAIRO_FORMAT_ARGB32, pixelWidth, pixelHeight), cairo_surface_destroy
+        cairo_image_surface_create(CAIRO_FORMAT_ARGB32, pixelWidth, pixelHeight),
+        cairo_surface_destroy
     );
-    const auto context = std::unique_ptr<cairo_t, decltype(&cairo_destroy)>(cairo_create(surface.get()), cairo_destroy);
+    const auto context = std::unique_ptr<cairo_t, decltype(&cairo_destroy)>(
+        cairo_create(surface.get()),
+        cairo_destroy
+    );
     auto* cr = context.get();
 
     cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
@@ -541,14 +588,21 @@ namespace filemanager::network {
     for (std::size_t i = 0; i < layout.ringRadii.size(); ++i) {
       const double alphaScale = (i == 0) ? 1.0 : 0.75;
       cairo_set_source_rgba(
-          cr, static_cast<double>(ringColor.r), static_cast<double>(ringColor.g), static_cast<double>(ringColor.b),
+          cr,
+          static_cast<double>(ringColor.r),
+          static_cast<double>(ringColor.g),
+          static_cast<double>(ringColor.b),
           static_cast<double>(ringColor.a) * alphaScale
       );
       const double dashes[2] = {4.0 * m_zoom, 5.0 * m_zoom};
       cairo_set_dash(cr, dashes, 2, 0.0);
       cairo_arc(
-          cr, static_cast<double>(layout.centerX), static_cast<double>(layout.centerY),
-          static_cast<double>(layout.ringRadii[i]), 0.0, 2.0 * M_PI
+          cr,
+          static_cast<double>(layout.centerX),
+          static_cast<double>(layout.centerY),
+          static_cast<double>(layout.ringRadii[i]),
+          0.0,
+          2.0 * M_PI
       );
       cairo_stroke(cr);
     }
@@ -558,10 +612,16 @@ namespace filemanager::network {
     for (const auto& node : layout.nodes) {
       const Color spoke = resolveColorSpec(spokeColorForStyle(node.connectionStyle));
       cairo_set_source_rgba(
-          cr, static_cast<double>(spoke.r), static_cast<double>(spoke.g), static_cast<double>(spoke.b),
+          cr,
+          static_cast<double>(spoke.r),
+          static_cast<double>(spoke.g),
+          static_cast<double>(spoke.b),
           static_cast<double>(spoke.a)
       );
-      cairo_set_line_width(cr, (node.connectionStyle == ConnectionStyle::Mixed ? 1.8 : 1.3) * m_zoom);
+      cairo_set_line_width(
+          cr,
+          (node.connectionStyle == ConnectionStyle::Mixed ? 1.8 : 1.3) * m_zoom
+      );
 
       if (node.connectionStyle == ConnectionStyle::Wireless) {
         const double dashes[2] = {6.0 * m_zoom, 4.0 * m_zoom};
@@ -585,7 +645,9 @@ namespace filemanager::network {
     cairo_surface_flush(surface.get());
     const auto* data = cairo_image_surface_get_data(surface.get());
     const int stride = cairo_image_surface_get_stride(surface.get());
-    m_pixels.resize(static_cast<std::size_t>(pixelWidth) * static_cast<std::size_t>(pixelHeight) * 4);
+    m_pixels.resize(
+        static_cast<std::size_t>(pixelWidth) * static_cast<std::size_t>(pixelHeight) * 4
+    );
 
     std::size_t idx = 0;
     for (int y = 0; y < pixelHeight; ++y) {

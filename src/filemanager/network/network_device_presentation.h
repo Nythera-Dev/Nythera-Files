@@ -33,21 +33,28 @@ namespace filemanager::network {
 
   /// Resolves a management URL for manageable infrastructure (`Router`, `Switch`, `Modem`),
   /// falling back to `http://<known-ip>/` when no explicit port-probed URL is present.
-  [[nodiscard]] std::optional<std::string>
-  resolveManagementUrlForPresentation(const net::discovery::DiscoveredDevice& device, net::discovery::DeviceKind kind);
+  [[nodiscard]] std::optional<std::string> resolveManagementUrlForPresentation(
+      const net::discovery::DiscoveredDevice& device,
+      net::discovery::DeviceKind kind
+  );
 
-  /// Returns true if `device` represents the local machine (matching any local adapter IP, MAC, or hostname).
+  /// Returns true if `device` represents the local machine (matching any local adapter IP, MAC, or
+  /// hostname).
   [[nodiscard]] bool isLocalHostDevice(
-      const net::discovery::DiscoveredDevice& device, const std::vector<net::discovery::AdapterInfo>& adapters,
+      const net::discovery::DiscoveredDevice& device,
+      const std::vector<net::discovery::AdapterInfo>& adapters,
       std::string_view localHostname
   );
 
   /// Returns true if on-demand GVfs SMB share browsing is applicable for `device`.
   [[nodiscard]] bool canBrowseSmbShares(const net::discovery::DiscoveredDevice& device);
 
-  /// Filters local host duplicates, refines names/classifications/management URLs, preserves mounted
-  /// destinations, and sorts devices deterministically for stable Map/Grid/List presentation.
-  void
-  prepareSnapshotForPresentation(net::discovery::NetworkDiscoverySnapshot& snapshot, std::string_view localHostname);
+  /// Filters local host duplicates, refines names/classifications/management URLs, preserves
+  /// mounted destinations, and sorts devices deterministically for stable Map/Grid/List
+  /// presentation.
+  void prepareSnapshotForPresentation(
+      net::discovery::NetworkDiscoverySnapshot& snapshot,
+      std::string_view localHostname
+  );
 
 } // namespace filemanager::network

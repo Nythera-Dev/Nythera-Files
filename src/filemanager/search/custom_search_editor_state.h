@@ -22,7 +22,11 @@ namespace filemanager {
         line.completed = true;
     }
 
-    void edit(std::string_view value, std::size_t cursor, std::optional<std::size_t> completedLine = std::nullopt) {
+    void edit(
+        std::string_view value,
+        std::size_t cursor,
+        std::optional<std::size_t> completedLine = std::nullopt
+    ) {
       auto next = split(value);
       cursor = std::min(cursor, value.size());
       const std::string_view old = m_text;
@@ -40,7 +44,8 @@ namespace filemanager {
         std::size_t i = 0;
         for (; i < next.size() && next[i].end < prefix; ++i)
           next[i].completed = m_lines[i].completed;
-        for (std::size_t remaining = m_lines.size(), current = next.size(); remaining > i && current > i;) {
+        for (std::size_t remaining = m_lines.size(), current = next.size();
+             remaining > i && current > i;) {
           const auto& previous = m_lines[--remaining];
           auto& line = next[--current];
           if (line.start < value.size() - suffix || previous.start < old.size() - suffix)

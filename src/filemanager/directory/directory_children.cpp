@@ -27,7 +27,10 @@ namespace filemanager {
       auto* sourceEnumerator = request->enumerator.get();
       auto* cancellable = request->cancel.get();
       g_file_enumerator_next_files_async(
-          sourceEnumerator, 128, G_PRIORITY_DEFAULT, cancellable,
+          sourceEnumerator,
+          128,
+          G_PRIORITY_DEFAULT,
+          cancellable,
           [](GObject* source, GAsyncResult* result, gpointer data) {
             auto* const enumerator = G_FILE_ENUMERATOR(source);
             std::unique_ptr<GioListing> listing(static_cast<GioListing*>(data));
@@ -51,7 +54,13 @@ namespace filemanager {
             if (more && !g_cancellable_is_cancelled(listing->cancel.get())) {
               readChildren(std::move(listing));
             } else {
-              g_file_enumerator_close_async(enumerator, G_PRIORITY_DEFAULT, nullptr, nullptr, nullptr);
+              g_file_enumerator_close_async(
+                  enumerator,
+                  G_PRIORITY_DEFAULT,
+                  nullptr,
+                  nullptr,
+                  nullptr
+              );
               if (!g_cancellable_is_cancelled(listing->cancel.get()))
                 listing->complete(std::move(listing->entries), error == nullptr);
             }
@@ -69,11 +78,14 @@ namespace filemanager {
     if (!smbServerHost(parent.path.native()).empty())
       return static_cast<bool>(m_callbacks.browseSmbServer) && !isPrivilegedBackendActive();
     return parent.path.is_absolute()
-        && (!isPrivilegedBackendActive() || static_cast<bool>(m_privilegedBackend.enumerateDirectory));
+        && (!isPrivilegedBackendActive()
+            || static_cast<bool>(m_privilegedBackend.enumerateDirectory));
   }
 
-  std::function<void()>
-  DirectorySession::listChildDirectories(const BrowserLocation& parent, ChildDirectoryResult complete) const {
+  std::function<void()> DirectorySession::listChildDirectories(
+      const BrowserLocation& parent,
+      ChildDirectoryResult complete
+  ) const {
     if (!canListChildDirectories(parent)) {
       complete({}, false);
       return {};
@@ -83,9 +95,11 @@ namespace filemanager {
     const bool showHidden = m_showHidden;
     if (parent.archiveDirectory) {
       ChildDirectories entries;
-      const auto prefix = parent.archiveDirectory->empty() ? std::string{} : *parent.archiveDirectory + "/";
+      const auto prefix =
+          parent.archiveDirectory->empty() ? std::string{} : *parent.archiveDirectory + "/";
       for (auto member = m_archiveCatalogue->entries.lower_bound(prefix);
-           member != m_archiveCatalogue->entries.end() && member->first.starts_with(prefix); ++member) {
+           member != m_archiveCatalogue->entries.end() && member->first.starts_with(prefix);
+           ++member) {
         const auto name = std::string_view(member->first).substr(prefix.size());
         if (!name.contains('/')
             && visibleName(name, showHidden)
@@ -103,7 +117,8 @@ namespace filemanager {
       };
       auto listing = std::make_shared<Listing>();
       const auto id = m_privilegedBackend.enumerateDirectory(
-          parent.path, false,
+          parent.path,
+          false,
           [listing, parent, showHidden](const std::vector<AdminDirEntryRecord>& batch) {
             for (const auto& child : batch) {
               if (child.isDir && visibleName(child.name, showHidden))
@@ -122,7 +137,10 @@ namespace filemanager {
       }
       if (listing->finished)
         return {};
-      return [listing, life = std::weak_ptr<bool>(m_alive), cancel = m_privilegedBackend.cancelRequest, id] {
+      return [listing,
+              life = std::weak_ptr<bool>(m_alive),
+              cancel = m_privilegedBackend.cancelRequest,
+              id] {
         const auto alive = life.lock();
         if (!std::exchange(listing->finished, true) && alive && *alive && cancel)
           cancel(id);
@@ -133,9 +151,12 @@ namespace filemanager {
     if (!smbServerHost(parent.path.native()).empty()) {
       const auto finished = std::make_shared<bool>(false);
       m_callbacks.browseSmbServer(
-          parent.path.native(), cancel.get(),
-          [cancel, finished, showHidden,
-           complete = std::move(complete)](std::vector<FileEntry> shares, const std::string& error) {
+          parent.path.native(),
+          cancel.get(),
+          [cancel, finished, showHidden, complete = std::move(complete)](
+              std::vector<FileEntry> shares,
+              const std::string& error
+          ) {
             *finished = true;
             if (g_cancellable_is_cancelled(cancel.get()))
               return;
@@ -153,10 +174,14 @@ namespace filemanager {
     }
 
     const bool trash = isTrashTabPath(parent.path);
-    g_autoptr(GFile) directory = trash ? wastebinFile(parent.path) : g_file_new_for_path(parent.path.c_str());
-    auto request = std::make_unique<GioListing>(
-        GioListing{.cancel = cancel, .complete = std::move(complete), .parent = parent.path, .showHidden = showHidden}
-    );
+    g_autoptr(GFile) directory =
+        trash ? wastebinFile(parent.path) : g_file_new_for_path(parent.path.c_str());
+    auto request = std::make_unique<GioListing>(GioListing{
+        .cancel = cancel,
+        .complete = std::move(complete),
+        .parent = parent.path,
+        .showHidden = showHidden
+    });
     // Mounted SMB Wastebin roots are exposed by the session alongside the GIO roots.
     if (parent.path == "trash:/") {
       for (const auto& [name, item] : m_smbTrashRoots) {
@@ -167,7 +192,10 @@ namespace filemanager {
       }
     }
     g_file_enumerate_children_async(
-        directory, "standard::name,standard::display-name,standard::type", G_FILE_QUERY_INFO_NONE, G_PRIORITY_DEFAULT,
+        directory,
+        "standard::name,standard::display-name,standard::type",
+        G_FILE_QUERY_INFO_NONE,
+        G_PRIORITY_DEFAULT,
         cancel.get(),
         [](GObject* source, GAsyncResult* result, gpointer data) {
           std::unique_ptr<GioListing> listing(static_cast<GioListing*>(data));

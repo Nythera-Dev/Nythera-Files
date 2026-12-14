@@ -8,9 +8,16 @@ namespace filemanager {
 
   // The caller decides how to persist the selected role or fixed colour.
   inline void paletteColourPreference(
-      Flex& card, const SettingsPageContext& ctx, std::string title, std::string subtitle, const PreferencePath& key,
-      std::optional<ColorSpec> overrideValue, ColorSpec inheritedValue, std::string defaultLabel,
-      std::function<bool(FileManagerSettings&, ColorSpec)> set, float labelIndent = 0.F
+      Flex& card,
+      const SettingsPageContext& ctx,
+      std::string title,
+      std::string subtitle,
+      const PreferencePath& key,
+      std::optional<ColorSpec> overrideValue,
+      ColorSpec inheritedValue,
+      std::string defaultLabel,
+      std::function<bool(FileManagerSettings&, ColorSpec)> set,
+      float labelIndent = 0.F
   ) {
     if (ctx.modifiedOnly && !ctx.settings.hasPreferenceKey(key))
       return;
@@ -61,15 +68,25 @@ namespace filemanager {
         break;
       }
     }
-    select->setOnSelectionChanged([control = select.get(), selected, current, firstRole, fixedIndex, customIndex, key,
-                                   mutate = ctx.mutate, pick = ctx.pickColor, pickerTitle = "Edit " + title,
+    select->setOnSelectionChanged([control = select.get(),
+                                   selected,
+                                   current,
+                                   firstRole,
+                                   fixedIndex,
+                                   customIndex,
+                                   key,
+                                   mutate = ctx.mutate,
+                                   pick = ctx.pickColor,
+                                   pickerTitle = "Edit " + title,
                                    set = std::move(set)](std::size_t index, std::string_view) {
       if (index == customIndex || index == fixedIndex) {
         // Keep the committed choice visible if the picker is cancelled.
         control->setSelectedIndexSilently(selected);
         if (pick)
           pick(pickerTitle, resolveColorSpec(current), [mutate, set](Color color) {
-            mutate([set, color](FileManagerSettings& settings) { return set(settings, fixedColorSpec(color)); });
+            mutate([set, color](FileManagerSettings& settings) {
+              return set(settings, fixedColorSpec(color));
+            });
           });
       } else if (index < firstRole) {
         mutate([key](FileManagerSettings& settings) { return settings.reset(key); });
@@ -78,7 +95,16 @@ namespace filemanager {
         mutate([set, spec](FileManagerSettings& settings) { return set(settings, spec); });
       }
     });
-    preferenceRow(card, ctx, std::move(title), std::move(subtitle), key, std::move(select), true, labelIndent);
+    preferenceRow(
+        card,
+        ctx,
+        std::move(title),
+        std::move(subtitle),
+        key,
+        std::move(select),
+        true,
+        labelIndent
+    );
   }
 
 } // namespace filemanager

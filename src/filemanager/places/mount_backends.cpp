@@ -30,27 +30,55 @@ namespace filemanager {
       return value == nullptr ? "" : value;
     }
     Variant call(
-        GDBusConnection* bus, const char* service, const char* path, const char* interface, const char* method,
-        GVariant* args, GError** error = nullptr, GCancellable* cancellable = nullptr, bool interactive = false
+        GDBusConnection* bus,
+        const char* service,
+        const char* path,
+        const char* interface,
+        const char* method,
+        GVariant* args,
+        GError** error = nullptr,
+        GCancellable* cancellable = nullptr,
+        bool interactive = false
     ) {
       return owned(g_dbus_connection_call_sync(
-          bus, service, path, interface, method, args, nullptr,
+          bus,
+          service,
+          path,
+          interface,
+          method,
+          args,
+          nullptr,
           GDBusCallFlags(
               G_DBUS_CALL_FLAGS_NO_AUTO_START
-              | (interactive ? G_DBUS_CALL_FLAGS_ALLOW_INTERACTIVE_AUTHORIZATION : G_DBUS_CALL_FLAGS_NONE)
+              | (interactive ? G_DBUS_CALL_FLAGS_ALLOW_INTERACTIVE_AUTHORIZATION
+                             : G_DBUS_CALL_FLAGS_NONE)
           ),
-          interactive ? 120000 : 3000, cancellable, error
+          interactive ? 120000 : 3000,
+          cancellable,
+          error
       ));
     }
-    Variant properties(GDBusConnection* bus, const char* service, const char* path, const char* interface) {
-      auto reply =
-          call(bus, service, path, "org.freedesktop.DBus.Properties", "GetAll", g_variant_new("(s)", interface));
+    Variant
+    properties(GDBusConnection* bus, const char* service, const char* path, const char* interface) {
+      auto reply = call(
+          bus,
+          service,
+          path,
+          "org.freedesktop.DBus.Properties",
+          "GetAll",
+          g_variant_new("(s)", interface)
+      );
       return owned(reply ? g_variant_get_child_value(reply.get(), 0) : nullptr);
     }
     std::vector<ManagedMount> discover(GDBusConnection* bus) {
       std::vector<ManagedMount> result;
       auto objects = call(
-          bus, udisks, "/org/freedesktop/UDisks2", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", nullptr
+          bus,
+          udisks,
+          "/org/freedesktop/UDisks2",
+          "org.freedesktop.DBus.ObjectManager",
+          "GetManagedObjects",
+          nullptr
       );
       if (objects) {
         auto dict = owned(g_variant_get_child_value(objects.get(), 0));
@@ -60,12 +88,20 @@ namespace filemanager {
         GVariant* raw;
         while (g_variant_iter_next(&iter, "{&o@a{sa{sv}}}", &path, &raw)) {
           auto interfaces = owned(raw);
-          auto fs = owned(g_variant_lookup_value(raw, "org.freedesktop.UDisks2.Filesystem", G_VARIANT_TYPE_VARDICT));
-          auto block = owned(g_variant_lookup_value(raw, "org.freedesktop.UDisks2.Block", G_VARIANT_TYPE_VARDICT));
+          auto fs = owned(g_variant_lookup_value(
+              raw,
+              "org.freedesktop.UDisks2.Filesystem",
+              G_VARIANT_TYPE_VARDICT
+          ));
+          auto block = owned(
+              g_variant_lookup_value(raw, "org.freedesktop.UDisks2.Block", G_VARIANT_TYPE_VARDICT)
+          );
           if (!fs || !block)
             continue;
-          auto device = owned(g_variant_lookup_value(block.get(), "Device", G_VARIANT_TYPE_BYTESTRING));
-          auto points = owned(g_variant_lookup_value(fs.get(), "MountPoints", G_VARIANT_TYPE("aay")));
+          auto device =
+              owned(g_variant_lookup_value(block.get(), "Device", G_VARIANT_TYPE_BYTESTRING));
+          auto points =
+              owned(g_variant_lookup_value(fs.get(), "MountPoints", G_VARIANT_TYPE("aay")));
           if (!device || !points)
             continue;
           const std::string source = deviceSource(g_variant_get_bytestring(device.get()));
@@ -73,14 +109,18 @@ namespace filemanager {
             auto point = owned(g_variant_get_child_value(points.get(), i));
             result.push_back(
                 {MountBackend::UDisks,
-                 {g_variant_get_bytestring(point.get()), source, stringProperty(block.get(), "IdType"), "/"},
+                 {g_variant_get_bytestring(point.get()),
+                  source,
+                  stringProperty(block.get(), "IdType"),
+                  "/"},
                  path,
                  {}}
             );
           }
         }
       }
-      auto units = call(bus, systemd, manager, "org.freedesktop.systemd1.Manager", "ListUnits", nullptr);
+      auto units =
+          call(bus, systemd, manager, "org.freedesktop.systemd1.Manager", "ListUnits", nullptr);
       if (units) {
         auto list = owned(g_variant_get_child_value(units.get(), 0));
         for (gsize i = 0; i < g_variant_n_children(list.get()); ++i) {
@@ -123,36 +163,76 @@ namespace filemanager {
       g_main_context_push_thread_default(context);
       Job job;
       const auto ownerSubscription = g_dbus_connection_signal_subscribe(
-          bus, "org.freedesktop.DBus", "org.freedesktop.DBus", "NameOwnerChanged", "/org/freedesktop/DBus", systemd,
+          bus,
+          "org.freedesktop.DBus",
+          "org.freedesktop.DBus",
+          "NameOwnerChanged",
+          "/org/freedesktop/DBus",
+          systemd,
           G_DBUS_SIGNAL_FLAGS_NONE,
-          +[](GDBusConnection*, const char*, const char*, const char*, const char*, GVariant* args, gpointer data) {
+          +[](GDBusConnection*,
+              const char*,
+              const char*,
+              const char*,
+              const char*,
+              GVariant* args,
+              gpointer data) {
             const char *name, *oldOwner, *newOwner;
             g_variant_get(args, "(&s&s&s)", &name, &oldOwner, &newOwner);
             if (*oldOwner != '\0')
               static_cast<Job*>(data)->unavailable = true;
           },
-          &job, nullptr
+          &job,
+          nullptr
       );
       const auto subscription = g_dbus_connection_signal_subscribe(
-          bus, systemd, "org.freedesktop.systemd1.Manager", "JobRemoved", manager, nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
-          +[](GDBusConnection*, const char*, const char*, const char*, const char*, GVariant* args, gpointer data) {
+          bus,
+          systemd,
+          "org.freedesktop.systemd1.Manager",
+          "JobRemoved",
+          manager,
+          nullptr,
+          G_DBUS_SIGNAL_FLAGS_NONE,
+          +[](GDBusConnection*,
+              const char*,
+              const char*,
+              const char*,
+              const char*,
+              GVariant* args,
+              gpointer data) {
             guint id;
             const char *path, *unit, *result;
             g_variant_get(args, "(u&o&s&s)", &id, &path, &unit, &result);
             static_cast<Job*>(data)->results.emplace_back(path, result);
           },
-          &job, nullptr
+          &job,
+          nullptr
       );
       GError* error = nullptr;
-      auto subscribed = call(bus, systemd, manager, "org.freedesktop.systemd1.Manager", "Subscribe", nullptr, &error);
+      auto subscribed = call(
+          bus,
+          systemd,
+          manager,
+          "org.freedesktop.systemd1.Manager",
+          "Subscribe",
+          nullptr,
+          &error
+      );
       std::string message;
       if (!subscribed)
         message = mountBackendError(error);
       g_clear_error(&error);
       if (subscribed) {
         auto reply = call(
-            bus, systemd, manager, "org.freedesktop.systemd1.Manager", "StopUnit",
-            g_variant_new("(ss)", mount.unit.c_str(), "fail"), &error, nullptr, true
+            bus,
+            systemd,
+            manager,
+            "org.freedesktop.systemd1.Manager",
+            "StopUnit",
+            g_variant_new("(ss)", mount.unit.c_str(), "fail"),
+            &error,
+            nullptr,
+            true
         );
         if (!reply)
           message = mountBackendError(error);
@@ -167,12 +247,14 @@ namespace filemanager {
                 static_cast<Job*>(data)->timedOut = true;
                 return G_SOURCE_REMOVE;
               },
-              &job, nullptr
+              &job,
+              nullptr
           );
           g_source_attach(deadline, context);
           // Do not release the operation guard on caller cancellation once queued.
           while (!job.timedOut && !job.unavailable) {
-            const auto found = std::ranges::find(job.results, job.path, &decltype(job.results)::value_type::first);
+            const auto found =
+                std::ranges::find(job.results, job.path, &decltype(job.results)::value_type::first);
             if (found != job.results.end()) {
               if (found->second != "done")
                 message = found->second == "canceled"
@@ -185,7 +267,8 @@ namespace filemanager {
           if (job.timedOut)
             message = "Unmount did not finish in time. Check the device state before retrying.";
           if (job.unavailable)
-            message = "The mount service disconnected before reporting completion. Check the device state.";
+            message = "The mount service disconnected before reporting completion. Check the "
+                      "device state.";
           g_source_destroy(deadline);
           g_source_unref(deadline);
         }
@@ -206,17 +289,35 @@ namespace filemanager {
     const auto normalized = path.lexically_normal();
     if (normalized == "/")
       return true;
-    constexpr std::array criticalPaths{"/home", "/boot", "/efi", "/usr",  "/var", "/etc", "/dev",
-                                       "/proc", "/sys",  "/run", "/root", "/opt", "/tmp"};
+    constexpr std::array criticalPaths{
+        "/home",
+        "/boot",
+        "/efi",
+        "/usr",
+        "/var",
+        "/etc",
+        "/dev",
+        "/proc",
+        "/sys",
+        "/run",
+        "/root",
+        "/opt",
+        "/tmp"
+    };
     return std::ranges::any_of(criticalPaths, [&](const char* critical) {
       if (within(std::filesystem::path(critical), normalized))
         return true;
-      return std::string_view(critical) != "/home" && within(normalized, critical) && !within(normalized, "/run/media");
+      return std::string_view(critical) != "/home"
+          && within(normalized, critical)
+          && !within(normalized, "/run/media");
     });
   }
 
   bool isolatedFilesystem(const MountRecord& mount, const std::vector<MountRecord>& mounts) {
-    if (mount.systemCritical || protectedMount(mount.path) || mount.root != "/" || mount.type == "btrfs")
+    if (mount.systemCritical
+        || protectedMount(mount.path)
+        || mount.root != "/"
+        || mount.type == "btrfs")
       return false;
     return std::ranges::count(mounts, mount.source, &MountRecord::source) == 1;
   }
@@ -235,7 +336,8 @@ namespace filemanager {
         || protectedMount(stringProperty(mount, "Where")))
       return false;
     // Stopping a mount must not stop required/bound services or other mounts.
-    constexpr std::array dependencyKeys{"RequiredBy", "RequisiteOf", "BoundBy", "ConsistsOf", "PropagatesStopTo"};
+    constexpr std::array
+        dependencyKeys{"RequiredBy", "RequisiteOf", "BoundBy", "ConsistsOf", "PropagatesStopTo"};
     return std::ranges::all_of(dependencyKeys, [unit](const char* key) {
       auto deps = owned(g_variant_lookup_value(unit, key, G_VARIANT_TYPE_STRING_ARRAY));
       return deps && g_variant_n_children(deps.get()) == 0;
@@ -249,14 +351,28 @@ namespace filemanager {
       auto* entry = static_cast<GUnixMountEntry*>(it->data);
       const auto* root = g_unix_mount_entry_get_root_path(entry);
       result.push_back(
-          {g_unix_mount_entry_get_mount_path(entry), deviceSource(g_unix_mount_entry_get_device_path(entry)),
-           g_unix_mount_entry_get_fs_type(entry), root ? root : ""}
+          {g_unix_mount_entry_get_mount_path(entry),
+           deviceSource(g_unix_mount_entry_get_device_path(entry)),
+           g_unix_mount_entry_get_fs_type(entry),
+           root ? root : ""}
       );
     }
     g_list_free_full(mounts, reinterpret_cast<GDestroyNotify>(g_unix_mount_entry_free));
     // Account for system paths relocated through symlinks, including Home.
     for (const auto* critical :
-         {"/home", "/boot", "/efi", "/usr", "/var", "/etc", "/dev", "/proc", "/sys", "/run", "/root", "/opt", "/tmp",
+         {"/home",
+          "/boot",
+          "/efi",
+          "/usr",
+          "/var",
+          "/etc",
+          "/dev",
+          "/proc",
+          "/sys",
+          "/run",
+          "/root",
+          "/opt",
+          "/tmp",
           g_get_home_dir()}) {
       std::error_code error;
       const auto resolved = std::filesystem::canonical(critical, error);
@@ -288,32 +404,40 @@ namespace filemanager {
         || name.ends_with("NameHasNoOwner")
         || g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CLOSED))
       return "The mount service is unavailable.";
-    return "Device operation failed. The mount may be busy, disconnected or restricted by system policy.";
+    return "Device operation failed. The mount may be busy, disconnected or restricted by system "
+           "policy.";
   }
 
   void discoverManagedMounts(std::function<void(std::vector<ManagedMount>)> completion) {
     auto* callback = new decltype(completion)(std::move(completion));
     auto* asyncTask = g_task_new(
-        nullptr, nullptr,
+        nullptr,
+        nullptr,
         +[](GObject*, GAsyncResult* result, gpointer data) {
           std::unique_ptr<std::function<void(std::vector<ManagedMount>)>> done(
               static_cast<std::function<void(std::vector<ManagedMount>)>*>(data)
           );
           std::unique_ptr<std::vector<ManagedMount>> mounts(
-              static_cast<std::vector<ManagedMount>*>(g_task_propagate_pointer(G_TASK(result), nullptr))
+              static_cast<std::vector<ManagedMount>*>(
+                  g_task_propagate_pointer(G_TASK(result), nullptr)
+              )
           );
           (*done)(mounts ? std::move(*mounts) : std::vector<ManagedMount>{});
         },
         callback
     );
     g_task_run_in_thread(
-        asyncTask, +[](GTask* task, gpointer, gpointer, GCancellable*) {
+        asyncTask,
+        +[](GTask* task, gpointer, gpointer, GCancellable*) {
           auto* bus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, nullptr, nullptr);
-          auto* result = new std::vector<ManagedMount>(bus ? discover(bus) : std::vector<ManagedMount>{});
+          auto* result =
+              new std::vector<ManagedMount>(bus ? discover(bus) : std::vector<ManagedMount>{});
           if (bus)
             g_object_unref(bus);
           g_task_return_pointer(
-              task, result, +[](gpointer data) { delete static_cast<std::vector<ManagedMount>*>(data); }
+              task,
+              result,
+              +[](gpointer data) { delete static_cast<std::vector<ManagedMount>*>(data); }
           );
         }
     );
@@ -321,7 +445,9 @@ namespace filemanager {
   }
 
   void operateManagedMount(
-      const ManagedMount& mount, GCancellable* cancellable, std::function<void(std::string)> completion,
+      const ManagedMount& mount,
+      GCancellable* cancellable,
+      std::function<void(std::string)> completion,
       std::function<std::vector<MountRecord>()> snapshot
   ) {
     struct Request {
@@ -330,7 +456,8 @@ namespace filemanager {
       std::function<std::vector<MountRecord>()> snapshot;
     };
     auto* asyncTask = g_task_new(
-        nullptr, cancellable,
+        nullptr,
+        cancellable,
         +[](GObject*, GAsyncResult* result, gpointer) {
           auto* request = static_cast<Request*>(g_task_get_task_data(G_TASK(result)));
           std::unique_ptr<std::string> message(
@@ -342,11 +469,13 @@ namespace filemanager {
     );
     g_task_set_check_cancellable(asyncTask, false);
     g_task_set_task_data(
-        asyncTask, new Request{mount, std::move(completion), std::move(snapshot)},
+        asyncTask,
+        new Request{mount, std::move(completion), std::move(snapshot)},
         +[](gpointer data) { delete static_cast<Request*>(data); }
     );
     g_task_run_in_thread(
-        asyncTask, +[](GTask* task, gpointer, gpointer data, GCancellable* cancellation) {
+        asyncTask,
+        +[](GTask* task, gpointer, gpointer data, GCancellable* cancellation) {
           const auto& requested = static_cast<Request*>(data)->mount;
           std::string message;
           GError* error = nullptr;
@@ -370,15 +499,18 @@ namespace filemanager {
                   && entry.mount.source == requested.mount.source;
             });
             if (backend == current.end())
-              message = "The mount service is unavailable or this mount is no longer safely manageable.";
+              message =
+                  "The mount service is unavailable or this mount is no longer safely manageable.";
             else if (
                 actual == records.end()
                 || protectedMount(requested.mount.path)
                 || actual->systemCritical
                 || std::ranges::count(records, requested.mount.path, &MountRecord::path) != 1
-                || (requested.backend == MountBackend::UDisks && !isolatedFilesystem(*actual, records))
+                || (requested.backend == MountBackend::UDisks
+                    && !isolatedFilesystem(*actual, records))
             )
-              message = "The mount changed or can no longer be safely managed. Open its menu again.";
+              message =
+                  "The mount changed or can no longer be safely managed. Open its menu again.";
             else if (cancellation && g_cancellable_is_cancelled(cancellation))
               message = "Device operation cancelled.";
             else if (requested.backend == MountBackend::Systemd)
@@ -387,8 +519,15 @@ namespace filemanager {
               GVariantBuilder options;
               g_variant_builder_init(&options, G_VARIANT_TYPE_VARDICT);
               auto reply = call(
-                  bus, udisks, requested.object.c_str(), "org.freedesktop.UDisks2.Filesystem", "Unmount",
-                  g_variant_new("(a{sv})", &options), &error, nullptr, true
+                  bus,
+                  udisks,
+                  requested.object.c_str(),
+                  "org.freedesktop.UDisks2.Filesystem",
+                  "Unmount",
+                  g_variant_new("(a{sv})", &options),
+                  &error,
+                  nullptr,
+                  true
               );
               if (!reply)
                 message = mountBackendError(error);
@@ -397,7 +536,8 @@ namespace filemanager {
           }
           g_clear_error(&error);
           g_task_return_pointer(
-              task, new std::string(std::move(message)),
+              task,
+              new std::string(std::move(message)),
               +[](gpointer value) { delete static_cast<std::string*>(value); }
           );
         }

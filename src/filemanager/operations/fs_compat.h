@@ -48,7 +48,9 @@ namespace filemanager::fs_compat {
     [[nodiscard]] int dirFd() const noexcept { return m_ownedFd >= 0 ? m_ownedFd : m_borrowedFd; }
     [[nodiscard]] const std::string& leaf() const noexcept { return m_leaf; }
     [[nodiscard]] const std::string& fullPath() const noexcept { return m_fullPath; }
-    [[nodiscard]] const std::string& hookPath() const noexcept { return m_hookPath.empty() ? m_fullPath : m_hookPath; }
+    [[nodiscard]] const std::string& hookPath() const noexcept {
+      return m_hookPath.empty() ? m_fullPath : m_hookPath;
+    }
 
   private:
     int m_ownedFd = -1;
@@ -83,69 +85,126 @@ namespace filemanager::fs_compat {
   [[nodiscard]] bool sameEntryIdentity(const EntryIdentity& lhs, const EntryIdentity& rhs) noexcept;
 
   [[nodiscard]] std::optional<EntryIdentity> queryEntryIdentity(const char* path) noexcept;
-  [[nodiscard]] std::optional<EntryIdentity> queryEntryIdentityAt(int dirFd, const char* leaf) noexcept;
+  [[nodiscard]] std::optional<EntryIdentity>
+  queryEntryIdentityAt(int dirFd, const char* leaf) noexcept;
 
   void invalidateCapabilityCache();
   [[nodiscard]] FsCapabilities probeCapabilities(const std::filesystem::path& directory);
   bool preflightTransferDestination(
-      const std::filesystem::path& destinationDirectory, bool isDirectory, bool isSymlink, bool replaceExisting,
+      const std::filesystem::path& destinationDirectory,
+      bool isDirectory,
+      bool isSymlink,
+      bool replaceExisting,
       GError** error
   );
 
   [[nodiscard]] std::optional<std::uint64_t> queryAvailableBytes(const std::filesystem::path& path);
   [[nodiscard]] std::string formatCapacityBytes(std::uint64_t bytes);
   [[nodiscard]] std::string formatInsufficientSpaceMessage(
-      std::uint64_t requiredBytes, std::optional<std::uint64_t> availableBytes,
+      std::uint64_t requiredBytes,
+      std::optional<std::uint64_t> availableBytes,
       std::string_view locationLabel = "at destination"
   );
   bool checkDestinationFreeSpace(
-      const std::filesystem::path& destinationDirectory, std::uint64_t requiredBytes, GError** error,
+      const std::filesystem::path& destinationDirectory,
+      std::uint64_t requiredBytes,
+      GError** error,
       std::string_view locationLabel = "at destination"
   );
   [[nodiscard]] bool copyWriteHookActive() noexcept;
   [[nodiscard]] int invokeCopyWriteHook(const char* sourcePath, const char* stagedPath) noexcept;
 
-  bool renameNoReplaceRaw(const char* sourcePath, const char* destinationPath, int& savedErrno, GError** error);
-
-  bool createDirectoryExclusive(const char* path, mode_t mode, int& savedErrno, GError** error);
-  bool createDirectoryExclusiveAt(int dirFd, const char* leaf, mode_t mode, int& savedErrno, GError** error);
-
-  bool writeBufferToNewFileExclusive(
-      const char* path, const std::uint8_t* data, std::size_t size, GCancellable* cancellable, bool& created,
-      GError** error, const char* hookPath = nullptr, int borrowedDirFd = -1
+  bool renameNoReplaceRaw(
+      const char* sourcePath,
+      const char* destinationPath,
+      int& savedErrno,
+      GError** error
   );
 
-  bool
-  unlinkVerifiedAt(int dirFd, const char* leaf, const EntryIdentity& expected, const char* hookPath, int& savedErrno);
+  bool createDirectoryExclusive(const char* path, mode_t mode, int& savedErrno, GError** error);
+  bool createDirectoryExclusiveAt(
+      int dirFd,
+      const char* leaf,
+      mode_t mode,
+      int& savedErrno,
+      GError** error
+  );
+
+  bool writeBufferToNewFileExclusive(
+      const char* path,
+      const std::uint8_t* data,
+      std::size_t size,
+      GCancellable* cancellable,
+      bool& created,
+      GError** error,
+      const char* hookPath = nullptr,
+      int borrowedDirFd = -1
+  );
+
+  bool unlinkVerifiedAt(
+      int dirFd,
+      const char* leaf,
+      const EntryIdentity& expected,
+      const char* hookPath,
+      int& savedErrno
+  );
   bool removeEntryHookActive() noexcept;
   int invokeRemoveEntryHook(const char* path) noexcept;
 
   PublishOutcome moveOrPublishNonDirectory(
-      const char* srcPath, const char* dstPath, bool isStagedTemp, const std::optional<EntryIdentity>& expectedSource,
-      bool allowSymlinkCreateFallback, const char* srcHookPath = nullptr, const char* dstHookPath = nullptr,
-      int borrowedSrcDirFd = -1, int borrowedDstDirFd = -1
+      const char* srcPath,
+      const char* dstPath,
+      bool isStagedTemp,
+      const std::optional<EntryIdentity>& expectedSource,
+      bool allowSymlinkCreateFallback,
+      const char* srcHookPath = nullptr,
+      const char* dstHookPath = nullptr,
+      int borrowedSrcDirFd = -1,
+      int borrowedDstDirFd = -1
   );
 
   PublishOutcome moveOrPublishDirectoryOptionA(
-      const char* srcPath, const char* dstPath, bool isStagedTemp, const std::optional<EntryIdentity>& expectedSource,
-      const char* srcHookPath = nullptr, const char* dstHookPath = nullptr, int borrowedSrcDirFd = -1,
+      const char* srcPath,
+      const char* dstPath,
+      bool isStagedTemp,
+      const std::optional<EntryIdentity>& expectedSource,
+      const char* srcHookPath = nullptr,
+      const char* dstHookPath = nullptr,
+      int borrowedSrcDirFd = -1,
       int borrowedDstDirFd = -1
   );
 
   PublishOutcome moveOrPublishEntryNoReplace(
-      const char* srcPath, const char* dstPath, bool isStagedTemp, const std::optional<EntryIdentity>& expectedSource,
-      bool allowSymlinkCreateFallback, const char* srcHookPath = nullptr, const char* dstHookPath = nullptr,
-      int borrowedSrcDirFd = -1, int borrowedDstDirFd = -1
+      const char* srcPath,
+      const char* dstPath,
+      bool isStagedTemp,
+      const std::optional<EntryIdentity>& expectedSource,
+      bool allowSymlinkCreateFallback,
+      const char* srcHookPath = nullptr,
+      const char* dstHookPath = nullptr,
+      int borrowedSrcDirFd = -1,
+      int borrowedDstDirFd = -1
   );
 
-  bool verifyReplaceableTarget(const char* targetPath, const std::optional<EntryIdentity>& expected, GError** error);
+  bool verifyReplaceableTarget(
+      const char* targetPath,
+      const std::optional<EntryIdentity>& expected,
+      GError** error
+  );
   bool allocateReplacementBackup(
-      const char* targetPath, const std::optional<EntryIdentity>& expectedTarget,
-      std::optional<ReplacementBackup>& backup, std::string& message, GError** error
+      const char* targetPath,
+      const std::optional<EntryIdentity>& expectedTarget,
+      std::optional<ReplacementBackup>& backup,
+      std::string& message,
+      GError** error
   );
   void restoreOrReportBackup(
-      const ReplacementBackup& backup, const char* fallbackError, GError* error, std::string& message
+      const ReplacementBackup& backup,
+      const char* fallbackError,
+      GError* error,
+      std::string& message
   );
-  bool removeOrReportBackup(const ReplacementBackup& backup, const char* prefix, std::string& message);
+  bool
+  removeOrReportBackup(const ReplacementBackup& backup, const char* prefix, std::string& message);
 
 } // namespace filemanager::fs_compat

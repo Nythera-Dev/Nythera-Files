@@ -43,9 +43,13 @@ namespace filemanager::wastebin_operations {
   [[nodiscard]] std::string smbTrashItemId(std::string_view leaf);
 
   Result execute(
-      FileOperationKind kind, const std::vector<std::string>& sources, const std::string& destinationDirectory,
-      const Backend& backend, const file_operation_engine::ConflictResolver& conflictResolver,
-      const file_operation_engine::TransferCallbacks& transferCallbacks, GCancellable* cancellable,
+      FileOperationKind kind,
+      const std::vector<std::string>& sources,
+      const std::string& destinationDirectory,
+      const Backend& backend,
+      const file_operation_engine::ConflictResolver& conflictResolver,
+      const file_operation_engine::TransferCallbacks& transferCallbacks,
+      GCancellable* cancellable,
       file_operation_engine::FileTransferPauseState* pause
   );
 
@@ -71,7 +75,9 @@ namespace filemanager::wastebin_operations {
   [[nodiscard]] std::optional<std::int64_t> parseTrashDeletionDate(std::string_view text);
 
   AutoCleanupResult runAutoCleanup(
-      int maxAgeDays, std::int64_t nowUnixSec, const AutoCleanupBackend& backend = {},
+      int maxAgeDays,
+      std::int64_t nowUnixSec,
+      const AutoCleanupBackend& backend = {},
       GCancellable* cancellable = nullptr
   );
 
@@ -94,13 +100,18 @@ namespace filemanager::wastebin_operations {
     AutoCleanupResult autoCleanupResult;
   };
 
-  AutoCleanupExecutionResult executeAutoCleanup(const AutoCleanupExecutionOptions& options, GCancellable* cancellable);
+  AutoCleanupExecutionResult
+  executeAutoCleanup(const AutoCleanupExecutionOptions& options, GCancellable* cancellable);
 
   Result executeLocked(
-      FileOperationKind kind, const std::vector<std::string>& sources, const std::string& destinationDirectory,
-      const std::filesystem::path& lockPath, const Backend& backend,
+      FileOperationKind kind,
+      const std::vector<std::string>& sources,
+      const std::string& destinationDirectory,
+      const std::filesystem::path& lockPath,
+      const Backend& backend,
       const file_operation_engine::ConflictResolver& conflictResolver,
-      const file_operation_engine::TransferCallbacks& transferCallbacks, GCancellable* cancellable,
+      const file_operation_engine::TransferCallbacks& transferCallbacks,
+      GCancellable* cancellable,
       file_operation_engine::FileTransferPauseState* pause
   );
 } // namespace filemanager::wastebin_operations

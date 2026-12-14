@@ -13,9 +13,11 @@
 
 namespace filemanager {
 
-  inline constexpr int kDefaultAdminHelperInactivityTimeoutMs = kDefaultAdminInactivityTimeoutSeconds * 1000;
+  inline constexpr int kDefaultAdminHelperInactivityTimeoutMs =
+      kDefaultAdminInactivityTimeoutSeconds * 1000;
   inline constexpr int kMinAdminHelperInactivityTimeoutMs = 10;
-  inline constexpr int kMaxAdminHelperInactivityTimeoutMs = kMaxAdminInactivityTimeoutSeconds * 1000;
+  inline constexpr int kMaxAdminHelperInactivityTimeoutMs =
+      kMaxAdminInactivityTimeoutSeconds * 1000;
 
   struct AdminHelperSessionConfig {
     std::uint32_t helperPid = 0;
@@ -55,11 +57,16 @@ namespace filemanager {
   // Validates that the helper was invoked with no extra arguments, euid == 0, and a valid
   // non-root PKEXEC_UID environment variable from pkexec.
   [[nodiscard]] bool validateAdminHelperInvocation(
-      int argc, uid_t effectiveUid, const char* pkexecUidEnv, std::uint32_t& invokingUidOut, std::string& errorOut
+      int argc,
+      uid_t effectiveUid,
+      const char* pkexecUidEnv,
+      std::uint32_t& invokingUidOut,
+      std::string& errorOut
   );
 
   // Applies process-level hardening for the privileged helper: restrictive umask(0077),
-  // non-dumpable process state, SIGPIPE ignore, chdir("/"), closing fds > 2, and environment scrubbing.
+  // non-dumpable process state, SIGPIPE ignore, chdir("/"), closing fds > 2, and environment
+  // scrubbing.
   [[nodiscard]] bool applyAdminHelperProcessHardening(std::string& errorOut);
 
   // Runs the bounded stdin/stdout session loop on `inFd` and `outFd`.

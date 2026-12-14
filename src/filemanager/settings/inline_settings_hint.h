@@ -39,7 +39,10 @@ namespace filemanager {
         link->setTabStop(true);
         link->setOnClick([openSettings](const InputArea::PointerData&) { openSettings(); });
         link->setOnKeyDown([openSettings = std::move(openSettings)](const InputArea::KeyData& key) {
-          if (!key.repeat && (key.sym == XKB_KEY_Return || key.sym == XKB_KEY_KP_Enter || key.sym == XKB_KEY_space))
+          if (!key.repeat
+              && (key.sym == XKB_KEY_Return
+                  || key.sym == XKB_KEY_KP_Enter
+                  || key.sym == XKB_KEY_space))
             openSettings();
         });
       }

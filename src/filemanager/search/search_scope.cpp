@@ -28,7 +28,8 @@ namespace filemanager {
     bool under(const fs::path& parent, const fs::path& child) {
       const auto& prefix = parent.native();
       const auto& path = child.native();
-      return path == prefix || (path.starts_with(prefix) && (prefix == "/" || path[prefix.size()] == '/'));
+      return path == prefix
+          || (path.starts_with(prefix) && (prefix == "/" || path[prefix.size()] == '/'));
     }
 
     std::string unescapeMountField(std::string_view field) {
@@ -40,7 +41,9 @@ namespace filemanager {
             && octal(field[i + 1])
             && octal(field[i + 2])
             && octal(field[i + 3])) {
-          value += static_cast<char>((field[i + 1] - '0') * 64 + (field[i + 2] - '0') * 8 + field[i + 3] - '0');
+          value += static_cast<char>(
+              (field[i + 1] - '0') * 64 + (field[i + 2] - '0') * 8 + field[i + 3] - '0'
+          );
           i += 3;
         } else {
           value += field[i];
@@ -52,23 +55,55 @@ namespace filemanager {
     Kind mountKind(std::string_view type, std::string_view source) {
       if (type == "autofs")
         return Kind::Automount;
-      constexpr std::string_view blocked[]{"proc",      "sysfs",      "devtmpfs", "devpts",      "cgroup",
-                                           "cgroup2",   "securityfs", "debugfs",  "tracefs",     "configfs",
-                                           "pstore",    "efivarfs",   "bpf",      "mqueue",      "hugetlbfs",
-                                           "fusectl",   "rpc_pipefs", "nfsd",     "binfmt_misc", "nsfs",
-                                           "selinuxfs", "smackfs",    "resctrl",  "functionfs",  "ramfs",
-                                           "bpffs"};
+      constexpr std::string_view blocked[]{
+          "proc",      "sysfs",   "devtmpfs",   "devpts", "cgroup",      "cgroup2", "securityfs",
+          "debugfs",   "tracefs", "configfs",   "pstore", "efivarfs",    "bpf",     "mqueue",
+          "hugetlbfs", "fusectl", "rpc_pipefs", "nfsd",   "binfmt_misc", "nsfs",    "selinuxfs",
+          "smackfs",   "resctrl", "functionfs", "ramfs",  "bpffs"
+      };
       if (std::ranges::contains(blocked, type))
         return Kind::Blocked;
-      constexpr std::string_view network[]{"nfs",      "nfs4",       "cifs",         "smb3",        "smbfs",
-                                           "9p",       "afs",        "ceph",         "glusterfs",   "fuse.glusterfs",
-                                           "davfs",    "fuse.davfs", "fuse.sshfs",   "fuse.rclone", "fuse.gvfsd-fuse",
-                                           "virtiofs", "lustre",     "fuse.smbnetfs"};
+      constexpr std::string_view network[]{
+          "nfs",
+          "nfs4",
+          "cifs",
+          "smb3",
+          "smbfs",
+          "9p",
+          "afs",
+          "ceph",
+          "glusterfs",
+          "fuse.glusterfs",
+          "davfs",
+          "fuse.davfs",
+          "fuse.sshfs",
+          "fuse.rclone",
+          "fuse.gvfsd-fuse",
+          "virtiofs",
+          "lustre",
+          "fuse.smbnetfs"
+      };
       if (std::ranges::contains(network, type))
         return Kind::Network;
-      constexpr std::string_view local[]{"btrfs",   "bcachefs", "zfs",     "ext2",  "ext3",    "ext4",
-                                         "xfs",     "f2fs",     "exfat",   "vfat",  "ntfs",    "ntfs3",
-                                         "fuseblk", "udf",      "iso9660", "erofs", "squashfs"};
+      constexpr std::string_view local[]{
+          "btrfs",
+          "bcachefs",
+          "zfs",
+          "ext2",
+          "ext3",
+          "ext4",
+          "xfs",
+          "f2fs",
+          "exfat",
+          "vfat",
+          "ntfs",
+          "ntfs3",
+          "fuseblk",
+          "udf",
+          "iso9660",
+          "erofs",
+          "squashfs"
+      };
       if (source.starts_with("/dev/") || std::ranges::contains(local, type))
         return Kind::Local;
       return Kind::Other;
@@ -116,7 +151,9 @@ namespace filemanager {
     return locations;
   }
 
-  bool validSearchLocation(const fs::path& path) { return path.is_absolute() && !path.native().contains('\0'); }
+  bool validSearchLocation(const fs::path& path) {
+    return path.is_absolute() && !path.native().contains('\0');
+  }
 
   bool validCustomSearchName(std::string_view name) {
     return !name.empty()
@@ -128,8 +165,10 @@ namespace filemanager {
     return std::ranges::any_of(paths, [](const auto& path) { return path.native() == "/"; });
   }
 
-  std::vector<SearchMount>
-  readSearchMounts(std::istream& input, const std::function<bool(const SearchMount&)>& isRemovable) {
+  std::vector<SearchMount> readSearchMounts(
+      std::istream& input,
+      const std::function<bool(const SearchMount&)>& isRemovable
+  ) {
     std::vector<SearchMount> mounts;
     for (std::string line; std::getline(input, line);) {
       std::istringstream fields(line);
@@ -145,14 +184,17 @@ namespace filemanager {
         const auto kind = mountKind(type, source);
         SearchMount mount{target, unescapeMountField(root), std::move(device), kind, false};
         if (kind == Kind::Local)
-          mount.removable = isRemovable ? isRemovable(mount) : removableMountHeuristic(target, type);
+          mount.removable =
+              isRemovable ? isRemovable(mount) : removableMountHeuristic(target, type);
         mounts.push_back(std::move(mount));
       }
     }
     // Keep the innermost mount at a stacked mount point.
     std::ranges::reverse(mounts);
     std::unordered_set<std::string> seen;
-    std::erase_if(mounts, [&](const auto& mount) { return !seen.insert(mount.path.native()).second; });
+    std::erase_if(mounts, [&](const auto& mount) {
+      return !seen.insert(mount.path.native()).second;
+    });
     return mounts;
   }
 
@@ -179,11 +221,18 @@ namespace filemanager {
   }
 
   int openSearchDescendant(int root, const char* relative, unsigned long flags) {
-    const open_how how{.flags = flags, .resolve = RESOLVE_BENEATH | RESOLVE_NO_XDEV | RESOLVE_NO_SYMLINKS};
+    const open_how how{
+        .flags = flags,
+        .resolve = RESOLVE_BENEATH | RESOLVE_NO_XDEV | RESOLVE_NO_SYMLINKS
+    };
     return static_cast<int>(syscall(SYS_openat2, root, relative, &how, sizeof(how)));
   }
 
-  OpenSearchPath::OpenSearchPath(const SearchPlan& plan, const fs::path& path, const SearchPathBoundary* boundary) {
+  OpenSearchPath::OpenSearchPath(
+      const SearchPlan& plan,
+      const fs::path& path,
+      const SearchPathBoundary* boundary
+  ) {
     if (!validSearchLocation(path))
       return;
     auto pending = boundary ? path : normalPath(path);
@@ -191,7 +240,8 @@ namespace filemanager {
       const fs::path base = boundary ? boundary->root : fs::path("/");
       if ((boundary && !under(base, pending)) || searchPathExcluded(plan, base))
         return;
-      int parent = boundary ? fcntl(boundary->fd, F_DUPFD_CLOEXEC, 0) : open("/", O_PATH | O_DIRECTORY | O_CLOEXEC);
+      int parent = boundary ? fcntl(boundary->fd, F_DUPFD_CLOEXEC, 0)
+                            : open("/", O_PATH | O_DIRECTORY | O_CLOEXEC);
       if (parent < 0)
         return;
       auto prefix = base;
@@ -204,7 +254,8 @@ namespace filemanager {
           close(parent);
           if (prefix == base)
             return;
-          // Keep the kernel's symlink/.. semantics without resolving a parent outside the pinned root.
+          // Keep the kernel's symlink/.. semantics without resolving a parent outside the pinned
+          // root.
           auto target = prefix.parent_path();
           for (++part; part != pending.end(); ++part)
             target /= *part;
@@ -214,11 +265,12 @@ namespace filemanager {
         }
         prefix /= *part;
         constexpr auto flags = O_PATH | O_NOFOLLOW | O_CLOEXEC;
-        const bool allowed =
-            !plan.exclusions.contains(prefix.native()) && (!boundary || boundary->allowChild(prefix, parent));
+        const bool allowed = !plan.exclusions.contains(prefix.native())
+            && (!boundary || boundary->allowChild(prefix, parent));
         int fd = -1;
         if (allowed)
-          fd = boundary ? openSearchDescendant(parent, part->c_str(), flags) : openat(parent, part->c_str(), flags);
+          fd = boundary ? openSearchDescendant(parent, part->c_str(), flags)
+                        : openat(parent, part->c_str(), flags);
         close(parent);
         parent = fd;
         struct statx info{};
@@ -268,15 +320,22 @@ namespace filemanager {
   fs::path OpenSearchPath::fdPath(int fd) { return "/proc/self/fd/" + std::to_string(fd); }
 
   SearchPlan resolveSearchScope(
-      const SearchSelection& selection, const fs::path& current, const fs::path& home, const CustomSearch* profile,
-      const SearchLocations& globalExclusions, const std::vector<SearchMount>& mounts, bool followSymlinks,
+      const SearchSelection& selection,
+      const fs::path& current,
+      const fs::path& home,
+      const CustomSearch* profile,
+      const SearchLocations& globalExclusions,
+      const std::vector<SearchMount>& mounts,
+      bool followSymlinks,
       const GlobalSearchPolicy& globalPolicy
   ) {
     using enum SearchScope;
     SearchPlan plan;
     plan.recursive = selection.scope != Folder;
-    plan.followSymlinks = selection.scope == Custom && profile ? profile->options.followSymlinks : followSymlinks;
-    plan.reportRootError = selection.scope == Recursive || selection.scope == Folder || selection.scope == Home;
+    plan.followSymlinks =
+        selection.scope == Custom && profile ? profile->options.followSymlinks : followSymlinks;
+    plan.reportRootError =
+        selection.scope == Recursive || selection.scope == Folder || selection.scope == Home;
     for (const auto& path : {"/proc", "/sys", "/dev"})
       plan.exclusions.emplace(path);
     const auto exclude = [&](const SearchLocations& locations) {
@@ -301,7 +360,8 @@ namespace filemanager {
     const auto ownerOf = [&](const fs::path& path) {
       const SearchMount* owner = nullptr;
       for (const auto& mount : mounts) {
-        if (under(mount.path, path) && (!owner || mount.path.native().size() > owner->path.native().size()))
+        if (under(mount.path, path)
+            && (!owner || mount.path.native().size() > owner->path.native().size()))
           owner = &mount;
       }
       return owner;
@@ -311,11 +371,15 @@ namespace filemanager {
       const auto* owner = ownerOf(path);
       if (!owner || owner->kind == Kind::Blocked || owner->device.empty())
         continue;
-      const auto coordinate = normalPath(owner->filesystemPath / fs::path(path).lexically_relative(owner->path));
+      const auto coordinate =
+          normalPath(owner->filesystemPath / fs::path(path).lexically_relative(owner->path));
       for (const auto& alias : mounts) {
-        if (&alias == owner || alias.device != owner->device || !under(alias.filesystemPath, coordinate))
+        if (&alias == owner
+            || alias.device != owner->device
+            || !under(alias.filesystemPath, coordinate))
           continue;
-        const auto alternate = normalPath(alias.path / coordinate.lexically_relative(alias.filesystemPath));
+        const auto alternate =
+            normalPath(alias.path / coordinate.lexically_relative(alias.filesystemPath));
         if (ownerOf(alternate) == &alias)
           plan.exclusions.insert(alternate.native());
       }
@@ -332,7 +396,10 @@ namespace filemanager {
         return;
       const auto* owner = ownerOf(normal);
       plan.roots.push_back(
-          {std::move(normal), owner && owner->kind == Kind::Network, owner ? owner->device : "", visibleFrom}
+          {std::move(normal),
+           owner && owner->kind == Kind::Network,
+           owner ? owner->device : "",
+           visibleFrom}
       );
     };
 
@@ -358,7 +425,9 @@ namespace filemanager {
         if (mount.kind == Kind::Local) {
           if (mount.removable ? globalPolicy.includeRemovable : globalPolicy.includeInternal)
             add(mount.path);
-        } else if (selection.scope == All && mount.kind == Kind::Network && globalPolicy.includeNetwork) {
+        } else if (
+            selection.scope == All && mount.kind == Kind::Network && globalPolicy.includeNetwork
+        ) {
           add(mount.path);
         }
       }
@@ -397,13 +466,16 @@ namespace filemanager {
                 || !explicitlyIncludesRoot(profile->included)
                 || (mount.kind != Kind::Local && mount.kind != Kind::Network)))
           continue;
-        add(mount.path, parent->path == "/" && selection.scope == Custom ? fs::path{} : parent->path);
+        add(mount.path,
+            parent->path == "/" && selection.scope == Custom ? fs::path{} : parent->path);
       }
     }
 
     // Broad scopes search mounted directories as independent roots. The
     // parent scan must not hydrate their mountpoint entries on its own lane.
-    if (selection.scope == Local || selection.scope == All || (selection.scope == Custom && selected.contains("/"))) {
+    if (selection.scope == Local
+        || selection.scope == All
+        || (selection.scope == Custom && selected.contains("/"))) {
       for (const auto& mount : mounts) {
         if (mount.path != "/")
           plan.suppressedMounts.insert(mount.path.native());

@@ -25,7 +25,11 @@ namespace filemanager {
         TextField{"Description", "Optional description", &CustomAction::description},
         TextField{"Command", "program --option %F", &CustomAction::command},
         TextField{"Icon", "Optional icon theme name", &CustomAction::icon},
-        TextField{"File MIME types", "Any type, or e.g. image/*, application/pdf", &CustomAction::mimeTypes},
+        TextField{
+            "File MIME types",
+            "Any type, or e.g. image/*, application/pdf",
+            &CustomAction::mimeTypes
+        },
         TextField{"Filename pattern", "e.g. *.pdf;*.odt", &CustomAction::pattern},
     };
 
@@ -50,11 +54,16 @@ namespace filemanager {
     };
   } // namespace
 
-  CustomActionDialogController::CustomActionDialogController(ModalDialogHost& host, FileManagerSettings& settings)
+  CustomActionDialogController::CustomActionDialogController(
+      ModalDialogHost& host,
+      FileManagerSettings& settings
+  )
       : m_host(host), m_settings(settings) {}
 
   void CustomActionDialogController::edit(
-      ToplevelSurface* parent, std::optional<std::string> id, IntegrationDialogController::Save save
+      ToplevelSurface* parent,
+      std::optional<std::string> id,
+      IntegrationDialogController::Save save
   ) {
     if (m_host.isOpen())
       return;
@@ -69,8 +78,11 @@ namespace filemanager {
     const auto editor = std::make_shared<Editor>();
     m_host.showDialog(
         id ? "Edit Custom Action" : "New Custom Action",
-        "Use %f or %F for paths and %u or %U for file URLs. Without a placeholder, Files appends the selection.",
-        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Save", 1, DialogChoiceStyle::Primary}}, {}, parent,
+        "Use %f or %F for paths and %u or %U for file URLs. Without a placeholder, Files appends "
+        "the selection.",
+        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Save", 1, DialogChoiceStyle::Primary}},
+        {},
+        parent,
         ModalDialogHost::CustomContent{
             .buildFields =
                 [editor, initial](Flex& root, float) {
@@ -120,9 +132,12 @@ namespace filemanager {
                     editor->error->setText(std::move(error));
                   else if (m_settings.customAction(action.id) != original)
                     editor->error->setText(
-                        "This action changed while you were editing. Reopen it to edit the current version."
+                        "This action changed while you were editing. Reopen it to edit the current "
+                        "version."
                     );
-                  else if (save([action](FileManagerSettings& settings) { return settings.setCustomAction(action); }))
+                  else if (save([action](FileManagerSettings& settings) {
+                             return settings.setCustomAction(action);
+                           }))
                     return false;
                   else
                     editor->error->setText(m_settings.lastSaveError());
@@ -136,13 +151,16 @@ namespace filemanager {
   }
 
   void CustomActionDialogController::remove(
-      ToplevelSurface* parent, std::string id, IntegrationDialogController::Save save
+      ToplevelSurface* parent,
+      std::string id,
+      IntegrationDialogController::Save save
   ) {
     if (m_host.isOpen())
       return;
     if (const auto action = m_settings.customAction(id)) {
       m_host.showDialog(
-          "Remove Custom Action?", "Remove “" + action->name + "” from Files?",
+          "Remove Custom Action?",
+          "Remove “" + action->name + "” from Files?",
           {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Remove", 1, DialogChoiceStyle::Destructive}},
           [id = std::move(id), save = std::move(save)](int response) {
             if (response == 1)

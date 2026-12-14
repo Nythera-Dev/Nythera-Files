@@ -39,8 +39,11 @@ namespace filemanager {
     };
 
     PropertiesSessionController(
-        FileOperationManager& operations, FileManagerSettings& settings, PropertiesModel& model,
-        PropertiesFolderScanner& scanner, HostCallbacks host
+        FileOperationManager& operations,
+        FileManagerSettings& settings,
+        PropertiesModel& model,
+        PropertiesFolderScanner& scanner,
+        HostCallbacks host
     );
     ~PropertiesSessionController();
 
@@ -49,7 +52,9 @@ namespace filemanager {
     void beginTarget(AdministratorTab administratorTab);
     [[nodiscard]] bool usesAdministratorTab(const BrowserTab& tab) const;
     [[nodiscard]] BrowserTab* activeAdministratorTab() const;
-    [[nodiscard]] bool hasAdministratorTab() const noexcept { return static_cast<bool>(m_administratorTab); }
+    [[nodiscard]] bool hasAdministratorTab() const noexcept {
+      return static_cast<bool>(m_administratorTab);
+    }
     [[nodiscard]] std::uint64_t generation() const noexcept { return m_generation; }
     [[nodiscard]] std::uint64_t nextGeneration() noexcept { return ++m_generation; }
 
@@ -68,7 +73,9 @@ namespace filemanager {
     [[nodiscard]] int adjacentTab(int currentTab, int tabCount, int delta) const;
     void refreshExtendedMetadata(int& currentTab);
     void requestExtendedMetadata(int currentTab);
-    [[nodiscard]] const std::optional<MetadataValues>& extendedMetadata() const noexcept { return m_extendedMetadata; }
+    [[nodiscard]] const std::optional<MetadataValues>& extendedMetadata() const noexcept {
+      return m_extendedMetadata;
+    }
 
     bool handleDeferClose(bool discard, bool editingName, bool& outDiscardRequested);
     void cancelForClose(bool finishOperation);

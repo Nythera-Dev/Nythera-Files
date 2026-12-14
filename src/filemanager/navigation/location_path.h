@@ -19,7 +19,9 @@ namespace filemanager {
     if (!std::string_view(uri).starts_with("smb://"))
       return {};
     g_autoptr(GUri) parsed = g_uri_parse(uri.c_str(), G_URI_FLAGS_HAS_PASSWORD, nullptr);
-    if (parsed == nullptr || g_uri_get_host(parsed) == nullptr || g_uri_get_password(parsed) != nullptr)
+    if (parsed == nullptr
+        || g_uri_get_host(parsed) == nullptr
+        || g_uri_get_password(parsed) != nullptr)
       return {};
     const std::string_view path(g_uri_get_path(parsed));
     if (path.empty() || path == "/")
@@ -41,7 +43,9 @@ namespace filemanager {
     if (path.empty() || isTrashTabPath(path))
       return path == "trash:" ? std::filesystem::path("trash:/") : path.lexically_normal();
     auto normalized = path.lexically_normal();
-    if (normalized.filename().empty() && normalized.has_parent_path() && normalized != normalized.root_path())
+    if (normalized.filename().empty()
+        && normalized.has_parent_path()
+        && normalized != normalized.root_path())
       normalized = normalized.parent_path();
     return normalized;
   }

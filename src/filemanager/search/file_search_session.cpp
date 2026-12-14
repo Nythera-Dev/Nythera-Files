@@ -14,7 +14,8 @@
 
 namespace {
   constexpr const char* kResultAttributes =
-      "standard::name,standard::type,standard::is-symlink,standard::size,standard::fast-content-type,"
+      "standard::name,standard::type,standard::is-symlink,standard::size,standard::fast-content-"
+      "type,"
       "time::modified,time::created,time::access,unix::device,unix::inode";
 
   using Candidate = filemanager::RecursiveFileDiscovery::Candidate;
@@ -24,7 +25,8 @@ namespace {
   class ResultProjection {
   public:
     ResultProjection(
-        filemanager::SearchFilters filters, std::shared_ptr<filemanager::ContentSearch> content,
+        filemanager::SearchFilters filters,
+        std::shared_ptr<filemanager::ContentSearch> content,
         filemanager::ContentLane lane
     )
         : m_filters(std::move(filters)), m_content(std::move(content)), m_lane(lane) {}
@@ -34,7 +36,8 @@ namespace {
 
     bool needsCandidate(const std::filesystem::path& path, GCancellable* cancel) {
       const auto candidate = m_content->lane(FileEntry{.absPath = path}, cancel);
-      return (candidate == filemanager::ContentLane::Extraction) == (m_lane == filemanager::ContentLane::Extraction);
+      return (candidate == filemanager::ContentLane::Extraction)
+          == (m_lane == filemanager::ContentLane::Extraction);
     }
 
     void add(FileEntry entry, filemanager::ContentCandidate pinned, GCancellable* cancel) {
@@ -53,7 +56,9 @@ namespace {
           m_extraction.pop_front();
         }
         if (!g_cancellable_is_cancelled(cancel))
-          m_extraction.push_back(filemanager::ContentSearch::queueExtraction(m_content, std::move(pinned), cancel));
+          m_extraction.push_back(
+              filemanager::ContentSearch::queueExtraction(m_content, std::move(pinned), cancel)
+          );
         return;
       }
       if (m_pending.empty())
@@ -77,7 +82,8 @@ namespace {
               || (!m_pending.empty()
                   && (m_first
                       || m_lane == filemanager::ContentLane::LargePlain
-                      || std::chrono::steady_clock::now() - m_queued >= std::chrono::milliseconds(35)))))
+                      || std::chrono::steady_clock::now() - m_queued
+                          >= std::chrono::milliseconds(35)))))
         scan(cancel);
       return std::pair(std::exchange(m_result, {}), std::exchange(m_notice, {}));
     }
@@ -103,7 +109,8 @@ namespace {
     void merge(filemanager::ContentResult result) {
       m_result.issues.merge(result.issues);
       m_result.entries.insert(
-          m_result.entries.end(), std::make_move_iterator(result.entries.begin()),
+          m_result.entries.end(),
+          std::make_move_iterator(result.entries.begin()),
           std::make_move_iterator(result.entries.end())
       );
     }
@@ -121,7 +128,8 @@ namespace {
 
   class ResultReader {
   public:
-    ResultReader(const filemanager::SearchPlan& plan, const Source& source) : m_plan(plan), m_source(source) {}
+    ResultReader(const filemanager::SearchPlan& plan, const Source& source)
+        : m_plan(plan), m_source(source) {}
     ~ResultReader() {
       if (m_folder >= 0)
         close(m_folder);
@@ -130,7 +138,10 @@ namespace {
     ResultReader& operator=(const ResultReader&) = delete;
 
     void append(
-        ResultProjection& results, const std::filesystem::path& parent, const Candidate& candidate, GCancellable* cancel
+        ResultProjection& results,
+        const std::filesystem::path& parent,
+        const Candidate& candidate,
+        GCancellable* cancel
     ) {
       using filemanager::OpenSearchPath;
       const auto path = parent / candidate.name;
@@ -180,10 +191,12 @@ namespace {
             close(m_folder);
           m_parent = parent;
           m_folder = m_source.openFolder(parent);
-          m_pinnedParent = m_folder >= 0 ? OpenSearchPath::fdPath(m_folder) : std::filesystem::path{};
+          m_pinnedParent =
+              m_folder >= 0 ? OpenSearchPath::fdPath(m_folder) : std::filesystem::path{};
         }
         if (!m_pinnedParent.empty())
-          info = query(m_pinnedParent / candidate.name, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancel);
+          info =
+              query(m_pinnedParent / candidate.name, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancel);
       }
       if (!info) {
         return;
@@ -197,10 +210,13 @@ namespace {
       if (filters.modified
           && (!g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_TIME_MODIFIED)
               || !filters.modified->matches(
-                  static_cast<std::int64_t>(g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_MODIFIED))
+                  static_cast<std::int64_t>(
+                      g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_MODIFIED)
+                  )
               )))
         return;
-      auto entry = filemanager::makeFileEntry(info, path, G_FILE_ATTRIBUTE_STANDARD_FAST_CONTENT_TYPE);
+      auto entry =
+          filemanager::makeFileEntry(info, path, G_FILE_ATTRIBUTE_STANDARD_FAST_CONTENT_TYPE);
       if (!g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_STANDARD_IS_SYMLINK)
           && candidate.type == G_FILE_TYPE_SYMBOLIC_LINK) {
         entry.isSymlink = true;
@@ -208,7 +224,9 @@ namespace {
       }
       if (entry.type.empty() && entry.isDir)
         entry.type = "inode/directory";
-      else if (entry.type.empty() || (pinned.fd >= 0 && g_content_type_is_unknown(entry.type.c_str()))) {
+      else if (
+          entry.type.empty() || (pinned.fd >= 0 && g_content_type_is_unknown(entry.type.c_str()))
+      ) {
         g_autofree char* guessed = g_content_type_guess(entry.name.c_str(), nullptr, 0, nullptr);
         if (guessed)
           entry.type = guessed;
@@ -217,7 +235,8 @@ namespace {
     }
 
   private:
-    static GFileInfo* query(const std::filesystem::path& path, GFileQueryInfoFlags flags, GCancellable* cancel) {
+    static GFileInfo*
+    query(const std::filesystem::path& path, GFileQueryInfoFlags flags, GCancellable* cancel) {
       g_autoptr(GFile) file = g_file_new_for_path(path.c_str());
       return g_file_query_info(file, kResultAttributes, flags, cancel, nullptr);
     }
@@ -255,8 +274,12 @@ namespace {
     }
 
     bool match(
-        const filemanager::FzfSearch& options, const std::string& query, GCancellable* cancel,
-        const filemanager::SearchPlan& plan, const Source& source, ResultProjection& results
+        const filemanager::FzfSearch& options,
+        const std::string& query,
+        GCancellable* cancel,
+        const filemanager::SearchPlan& plan,
+        const Source& source,
+        ResultProjection& results
     ) {
       if (items.empty())
         return true;
@@ -286,16 +309,24 @@ namespace filemanager {
   FileSearchSession::~FileSearchSession() { cancel(); }
 
   void FileSearchSession::edit(
-      const std::filesystem::path& root, std::string query, bool showHidden, Order order, Changed changed,
-      std::function<bool()> canReorder, FzfSearch backend, BuildPlan buildPlan, SearchFilters filters
+      const std::filesystem::path& root,
+      std::string query,
+      bool showHidden,
+      Order order,
+      Changed changed,
+      std::function<bool()> canReorder,
+      FzfSearch backend,
+      BuildPlan buildPlan,
+      SearchFilters filters
   ) {
     cancel();
     if (query.empty() && !filters.active())
       return;
     m_filters = std::move(filters);
 
-    m_buildPlan = buildPlan ? std::move(buildPlan)
-                            : [root] { return resolveSearchScope({}, root, {}, nullptr, {}, discoverSearchMounts()); };
+    m_buildPlan = buildPlan ? std::move(buildPlan) : [root] {
+      return resolveSearchScope({}, root, {}, nullptr, {}, discoverSearchMounts());
+    };
     m_query = std::move(query);
     m_showHidden = showHidden;
     m_changed = std::move(changed);
@@ -311,7 +342,8 @@ namespace filemanager {
           static_cast<FileSearchSession*>(data)->submit();
           return G_SOURCE_REMOVE;
         },
-        this, nullptr
+        this,
+        nullptr
     );
     g_source_attach(m_timeout, g_main_context_get_thread_default());
   }
@@ -344,8 +376,10 @@ namespace filemanager {
     stopDiscovery();
     m_status = Status::Cancelled;
     const double durationMs =
-        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_startedAt).count();
-    Logger("files-search").debug("Search cancelled (duration={:.1f}ms, results={})", durationMs, m_entries.size());
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_startedAt)
+            .count();
+    Logger("files-search")
+        .debug("Search cancelled (duration={:.1f}ms, results={})", durationMs, m_entries.size());
     (void)applyOrder();
     m_changed(true);
   }
@@ -369,17 +403,25 @@ namespace filemanager {
     m_status = Status::Idle;
   }
 
-  RecursiveFileDiscovery::Publish
-  FileSearchSession::publish(FileSearchSession* session, ContentResult results, std::string notice) {
-    if (results.entries.empty() && !results.issues.partial() && results.issues.unsupported == 0 && notice.empty())
+  RecursiveFileDiscovery::Publish FileSearchSession::publish(
+      FileSearchSession* session,
+      ContentResult results,
+      std::string notice
+  ) {
+    if (results.entries.empty()
+        && !results.issues.partial()
+        && results.issues.unsupported == 0
+        && notice.empty())
       return {};
     return [session, results = std::move(results), notice = std::move(notice)] mutable {
       session->m_pendingEntries.insert(
-          session->m_pendingEntries.end(), std::make_move_iterator(results.entries.begin()),
+          session->m_pendingEntries.end(),
+          std::make_move_iterator(results.entries.begin()),
           std::make_move_iterator(results.entries.end())
       );
       session->m_contentIssues.merge(results.issues);
-      const bool diagnostics = results.issues.partial() || results.issues.unsupported != 0 || !notice.empty();
+      const bool diagnostics =
+          results.issues.partial() || results.issues.unsupported != 0 || !notice.empty();
       if (!notice.empty())
         session->m_contentNotice = std::move(notice);
       session->notifyResults(session->applyOrder() || diagnostics);
@@ -400,12 +442,15 @@ namespace filemanager {
     m_skipped = 0;
     m_startedAt = std::chrono::steady_clock::now();
     const auto plan = std::make_shared<SearchPlan>(m_buildPlan());
-    auto content = m_filters.content ? std::make_shared<ContentSearch>(*m_filters.content) : nullptr;
-    Logger("files-search").debug("Starting search (queryLength={}, content={})", m_query.size(), content != nullptr);
+    auto content =
+        m_filters.content ? std::make_shared<ContentSearch>(*m_filters.content) : nullptr;
+    Logger("files-search")
+        .debug("Starting search (queryLength={}, content={})", m_query.size(), content != nullptr);
     using Worker = RecursiveFileDiscovery::Lane;
     const bool plain = !m_filters.content || m_filters.content->mode != ContentMode::Extracted;
     const bool extraction = m_filters.content && m_filters.content->mode != ContentMode::Plain;
-    m_pendingLanes = static_cast<std::size_t>(plain) + static_cast<std::size_t>(plain && content) + extraction;
+    m_pendingLanes =
+        static_cast<std::size_t>(plain) + static_cast<std::size_t>(plain && content) + extraction;
     if (plain)
       startLane(plan, content, ContentLane::Plain, Worker::Discovery);
     if (plain && content)
@@ -415,7 +460,9 @@ namespace filemanager {
   }
 
   void FileSearchSession::startLane(
-      const std::shared_ptr<SearchPlan>& plan, const std::shared_ptr<ContentSearch>& content, ContentLane lane,
+      const std::shared_ptr<SearchPlan>& plan,
+      const std::shared_ptr<ContentSearch>& content,
+      ContentLane lane,
       RecursiveFileDiscovery::Lane worker
   ) {
     // Each lane generates its own bounded batches from the same scope. A slow
@@ -429,8 +476,16 @@ namespace filemanager {
         completed(std::exchange(m_error, {}), m_skipped);
     };
     m_discovery[static_cast<std::size_t>(worker)].startPlan(
-        plan, m_showHidden,
-        [this, plan, content, lane, filters = m_filters, options = m_fzf, query = m_query, fallback = m_fzfFallback] {
+        plan,
+        m_showHidden,
+        [this,
+         plan,
+         content,
+         lane,
+         filters = m_filters,
+         options = m_fzf,
+         query = m_query,
+         fallback = m_fzfFallback] {
           auto projection = std::make_shared<ResultProjection>(filters, content, lane);
           const auto publishBatch = [this, projection](GCancellable* cancel, bool final) {
             auto [results, notice] = projection->take(cancel, final);
@@ -439,7 +494,9 @@ namespace filemanager {
           if (query.empty() || options.executable.empty() || fallback) {
             return RecursiveFileDiscovery::Consumer{
                 [plan, projection, publishBatch, folded = foldSearchName(query)](
-                    const std::filesystem::path& parent, std::span<const Candidate> candidates, const Source& source,
+                    const std::filesystem::path& parent,
+                    std::span<const Candidate> candidates,
+                    const Source& source,
                     GCancellable* cancel
                 ) {
                   ResultReader reader(*plan, source);
@@ -459,7 +516,9 @@ namespace filemanager {
 
           auto batch = std::make_shared<FzfBatch>();
           const auto flush = [this, plan, projection, publishBatch, batch, options, query](
-                                 const Source& source, GCancellable* cancel, bool final
+                                 const Source& source,
+                                 GCancellable* cancel,
+                                 bool final
                              ) -> RecursiveFileDiscovery::Publish {
             auto batchSource = source;
             batchSource.folderFd = -1;
@@ -480,16 +539,22 @@ namespace filemanager {
           };
           return RecursiveFileDiscovery::Consumer{
               [batch, flush](
-                  const std::filesystem::path& parent, std::span<const Candidate> candidates, const Source& source,
+                  const std::filesystem::path& parent,
+                  std::span<const Candidate> candidates,
+                  const Source& source,
                   GCancellable* cancel
               ) {
                 batch->push(parent, candidates);
-                return batch->ready() ? flush(source, cancel, false) : RecursiveFileDiscovery::Publish{};
+                return batch->ready() ? flush(source, cancel, false)
+                                      : RecursiveFileDiscovery::Publish{};
               },
-              [flush](const Source& source, GCancellable* cancel) { return flush(source, cancel, true); }
+              [flush](const Source& source, GCancellable* cancel) {
+                return flush(source, cancel, true);
+              }
           };
         },
-        std::move(complete), worker
+        std::move(complete),
+        worker
     );
   }
 
@@ -521,17 +586,24 @@ namespace filemanager {
       m_completionPending = false;
       m_status = m_error.empty() ? Status::Finished : Status::Failed;
       const double durationMs =
-          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_startedAt).count();
+          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_startedAt)
+              .count();
       if (m_error.empty()) {
         Logger("files-search")
             .debug(
-                "Search completed (duration={:.1f}ms, results={}, skipped={})", durationMs, m_entries.size(), m_skipped
+                "Search completed (duration={:.1f}ms, results={}, skipped={})",
+                durationMs,
+                m_entries.size(),
+                m_skipped
             );
       } else {
         Logger("files-search")
             .warn(
-                "Search failed (duration={:.1f}ms, results={}, skipped={}): {}", durationMs, m_entries.size(),
-                m_skipped, m_error
+                "Search failed (duration={:.1f}ms, results={}, skipped={}): {}",
+                durationMs,
+                m_entries.size(),
+                m_skipped,
+                m_error
             );
       }
       m_changed(true);
@@ -544,16 +616,28 @@ namespace filemanager {
     if (m_pendingEntries.empty())
       return;
     const auto less = [order = m_displayedOrder](const FileEntry& lhs, const FileEntry& rhs) {
-      return fileEntryLess(lhs, rhs, order.field, order.direction, order.foldersFirst, order.hiddenLast);
+      return fileEntryLess(
+          lhs,
+          rhs,
+          order.field,
+          order.direction,
+          order.foldersFirst,
+          order.hiddenLast
+      );
     };
     std::ranges::stable_sort(m_pendingEntries, less);
     const auto oldSize = m_entries.size();
     m_entries.insert(
-        m_entries.end(), std::make_move_iterator(m_pendingEntries.begin()),
+        m_entries.end(),
+        std::make_move_iterator(m_pendingEntries.begin()),
         std::make_move_iterator(m_pendingEntries.end())
     );
     m_pendingEntries.clear();
-    std::ranges::inplace_merge(m_entries, m_entries.begin() + static_cast<std::ptrdiff_t>(oldSize), less);
+    std::ranges::inplace_merge(
+        m_entries,
+        m_entries.begin() + static_cast<std::ptrdiff_t>(oldSize),
+        less
+    );
   }
 
   void FileSearchSession::cancelSort() {
@@ -572,7 +656,8 @@ namespace filemanager {
     };
     m_sort = g_cancellable_new();
     g_autoptr(GTask) task = g_task_new(
-        nullptr, m_sort,
+        nullptr,
+        m_sort,
         [](GObject*, GAsyncResult* result, gpointer data) {
           auto* completed = G_TASK(result);
           if (!g_task_propagate_boolean(completed, nullptr))
@@ -604,9 +689,19 @@ namespace filemanager {
         return;
       auto& request = *static_cast<SortRequest*>(data);
       const auto order = request.order;
-      std::ranges::stable_sort(request.entries, [order](const FileEntry& lhs, const FileEntry& rhs) {
-        return fileEntryLess(lhs, rhs, order.field, order.direction, order.foldersFirst, order.hiddenLast);
-      });
+      std::ranges::stable_sort(
+          request.entries,
+          [order](const FileEntry& lhs, const FileEntry& rhs) {
+            return fileEntryLess(
+                lhs,
+                rhs,
+                order.field,
+                order.direction,
+                order.foldersFirst,
+                order.hiddenLast
+            );
+          }
+      );
       g_task_return_boolean(work, true);
     });
   }

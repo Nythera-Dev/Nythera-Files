@@ -32,8 +32,11 @@ namespace filemanager {
     void requestStop();
     void ensureFolderSize(const FolderSizeRequest& target, std::uint64_t generation);
     void ensureSelectionSize(
-        const std::filesystem::path& primaryPath, const std::vector<std::filesystem::path>& selectionPaths,
-        std::vector<SelectionPermissionItem>& permissionItems, bool& sameFilesystem, std::uint64_t& filesystemDevice,
+        const std::filesystem::path& primaryPath,
+        const std::vector<std::filesystem::path>& selectionPaths,
+        std::vector<SelectionPermissionItem>& permissionItems,
+        bool& sameFilesystem,
+        std::uint64_t& filesystemDevice,
         std::uint64_t generation
     );
 
@@ -43,9 +46,13 @@ namespace filemanager {
 
   private:
     void scanAdministratorSelectionItem(
-        std::size_t index, std::shared_ptr<FolderSizeResult> total,
-        const std::vector<std::filesystem::path>& selectionPaths, std::vector<SelectionPermissionItem>& permissionItems,
-        bool& sameFilesystem, std::uint64_t& filesystemDevice, std::uint64_t generation
+        std::size_t index,
+        std::shared_ptr<FolderSizeResult> total,
+        const std::vector<std::filesystem::path>& selectionPaths,
+        std::vector<SelectionPermissionItem>& permissionItems,
+        bool& sameFilesystem,
+        std::uint64_t& filesystemDevice,
+        std::uint64_t generation
     );
     void finishSelectionSize(FolderSizeResult result);
 

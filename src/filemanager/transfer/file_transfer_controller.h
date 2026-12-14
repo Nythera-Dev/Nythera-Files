@@ -70,9 +70,15 @@ namespace filemanager {
     };
 
     FileTransferController(
-        WaylandConnection& wayland, RenderContext& renderContext, InputDispatcher& dispatcher,
-        NativeDataTransfer& transfer, FileOperationManager& operations, TabManager& tabs,
-        PlacesSidebarController& places, PathResolutionCache& pathCache, FileClipboardController& clipboard,
+        WaylandConnection& wayland,
+        RenderContext& renderContext,
+        InputDispatcher& dispatcher,
+        NativeDataTransfer& transfer,
+        FileOperationManager& operations,
+        TabManager& tabs,
+        PlacesSidebarController& places,
+        PathResolutionCache& pathCache,
+        FileClipboardController& clipboard,
         Callbacks callbacks
     );
     ~FileTransferController();
@@ -84,14 +90,22 @@ namespace filemanager {
     void onOperationFinished(const FileOperationManager::Operation& operation);
     void onBeforePathChange(BrowserTab& tab);
 
-    [[nodiscard]] std::optional<std::filesystem::path> dropDestination(float x, float y, bool incoming = false) const;
+    [[nodiscard]] std::optional<std::filesystem::path>
+    dropDestination(float x, float y, bool incoming = false) const;
     [[nodiscard]] bool dragSourcesAreFolders() const;
     void cancelDropValidation();
     void validateDropAsync(
-        TabId tabId, std::vector<std::string> sources, std::filesystem::path destination, std::uint64_t navigation,
-        std::uint64_t dragSession, std::function<void(DropValidation)> onComplete
+        TabId tabId,
+        std::vector<std::string> sources,
+        std::filesystem::path destination,
+        std::uint64_t navigation,
+        std::uint64_t dragSession,
+        std::function<void(DropValidation)> onComplete
     );
-    void requestHoverDropValidation(const std::vector<std::string>& sources, const std::filesystem::path& destination);
+    void requestHoverDropValidation(
+        const std::vector<std::string>& sources,
+        const std::filesystem::path& destination
+    );
 
     std::uint32_t updateProtocolDrag(wl_surface* surface, float x, float y, std::uint32_t actions);
     NativeDataTransfer::DropReceiver receiveProtocolDrop(std::uint32_t action);
@@ -117,7 +131,9 @@ namespace filemanager {
     [[nodiscard]] bool isProtocolDragInside() const noexcept { return m_protocolDragInside; }
     [[nodiscard]] bool isDragScrollActive() const noexcept { return m_dragScroll.active(); }
     [[nodiscard]] bool hasDragPreview() const noexcept { return m_previewRenderer.hasPreview(); }
-    [[nodiscard]] const std::optional<std::size_t>& dropIndex() const noexcept { return m_dropIndex; }
+    [[nodiscard]] const std::optional<std::size_t>& dropIndex() const noexcept {
+      return m_dropIndex;
+    }
     [[nodiscard]] TabId dropTargetPaneId() const noexcept { return m_dropTargetPaneId; }
     void clearDropPlace() noexcept { m_dropPlace = nullptr; }
 
@@ -132,8 +148,10 @@ namespace filemanager {
     void updateHoverDropTab();
     void stopHoverDropTab();
     struct ArchiveDragExport;
-    NativeDataTransfer::ReadFileUris
-    prepareArchiveDrag(archive_backend::Selection selection, FileOperationManager::ArchivePassword password);
+    NativeDataTransfer::ReadFileUris prepareArchiveDrag(
+        archive_backend::Selection selection,
+        FileOperationManager::ArchivePassword password
+    );
     void cancelArchiveDragPreparation();
 
     WaylandConnection& m_wayland;
@@ -184,12 +202,16 @@ namespace filemanager {
     std::optional<float> m_lastDragPlacesScrollOffset;
 
     std::optional<DropValidation> m_dropValidation;
-    std::optional<std::pair<std::vector<std::string>, std::filesystem::path>> m_dropValidationPending;
+    std::optional<std::pair<std::vector<std::string>, std::filesystem::path>>
+        m_dropValidationPending;
     GCancellable* m_dropValidationCancellable = nullptr;
     std::uint64_t m_dropValidationGeneration = 0;
     std::uint64_t m_dragSessionGeneration = 0;
-    std::function<
-        bool(const std::vector<std::string>&, const std::filesystem::path&, std::function<void(DropValidation)>)>
+    std::function<bool(
+        const std::vector<std::string>&,
+        const std::filesystem::path&,
+        std::function<void(DropValidation)>
+    )>
         m_dropValidationHook;
   };
 

@@ -20,9 +20,13 @@ public:
   static auto& settings(FileManager& manager) { return manager.m_settings; }
   static auto& tab(FileManager& manager) { return manager.activeTab(); }
   static const auto& status(const FileManager& manager) { return manager.m_status.m_statusMessage; }
-  static bool creationPending(FileManager& manager) { return !manager.m_inlineEdit.m_createRequests.empty(); }
+  static bool creationPending(FileManager& manager) {
+    return !manager.m_inlineEdit.m_createRequests.empty();
+  }
   static auto& menus(FileManager& manager) { return manager.m_menus; }
-  static void browse(FileManager& manager, const std::filesystem::path& path) { manager.m_navigation.navigate(path); }
+  static void browse(FileManager& manager, const std::filesystem::path& path) {
+    manager.m_navigation.navigate(path);
+  }
   static auto contextActions(FileManager& manager) {
     std::vector<ContextMenuControlEntry> rows;
     manager.m_menus.appendCustomActions(rows, filemanager::custom_actions::Placement::Context);
@@ -112,7 +116,8 @@ namespace {
     TEST_CHECK(!shared.hasPreferenceKey({"files", "custom_actions"}));
   }
 
-  void testTemplateMenus(FileManager& manager, const ScopedTestEnv& env, const fs::path& templates) {
+  void
+  testTemplateMenus(FileManager& manager, const ScopedTestEnv& env, const fs::path& templates) {
     auto& menus = FileManagerTestAccess::menus(manager);
     auto& tab = FileManagerTestAccess::tab(manager);
     std::error_code error;
@@ -130,9 +135,16 @@ namespace {
     TEST_CHECK(discovered.size() == 1 && discovered.front().source == source);
     TEST_CHECK(document_templates::bundled().size() == 3);
     const auto menu = menus.newItemMenu();
-    const auto userRow =
-        std::ranges::find(menu.submenuEntries, "Letter With Spaces.txt", &ContextMenuControlEntry::label);
-    TEST_CHECK(userRow != menu.submenuEntries.end() && userRow->enabled && menu_id::isUserTemplate(userRow->id));
+    const auto userRow = std::ranges::find(
+        menu.submenuEntries,
+        "Letter With Spaces.txt",
+        &ContextMenuControlEntry::label
+    );
+    TEST_CHECK(
+        userRow != menu.submenuEntries.end()
+        && userRow->enabled
+        && menu_id::isUserTemplate(userRow->id)
+    );
 
     tab.administratorBrowsing = true;
     const auto admin = menus.newItemMenu();
@@ -145,7 +157,9 @@ namespace {
     tab.administratorBrowsing = false;
 
     menus.activateEntry(*userRow);
-    waitFor([&] { return !FileManagerTestAccess::creationPending(manager) && !tab.session.loading(); });
+    waitFor([&] {
+      return !FileManagerTestAccess::creationPending(manager) && !tab.session.loading();
+    });
     TEST_CHECK(read(created) == "template bytes");
     TEST_CHECK(read(existing) == "existing bytes");
     fs::remove(source);
@@ -160,7 +174,9 @@ namespace {
     }));
     const auto office = menus.documentTemplate(menu_id::kCreateDocument).value();
     menus.activateEntry({.id = office.builtinMenuId});
-    waitFor([&] { return !FileManagerTestAccess::creationPending(manager) && !tab.session.loading(); });
+    waitFor([&] {
+      return !FileManagerTestAccess::creationPending(manager) && !tab.session.loading();
+    });
     TEST_CHECK(read(env.work() / office.defaultName) == read(office.source));
 
     write(env.config() / "user-dirs.dirs", "XDG_TEMPLATES_DIR=\"$HOME/\"\n");
@@ -170,7 +186,12 @@ namespace {
     TEST_CHECK(document_templates::ensureUserDirectory(error).empty() && !error);
   }
 
-  void testActions(FileManager& manager, const ScopedTestEnv& env, const fs::path& first, const fs::path& second) {
+  void testActions(
+      FileManager& manager,
+      const ScopedTestEnv& env,
+      const fs::path& first,
+      const fs::path& second
+  ) {
     auto& menus = FileManagerTestAccess::menus(manager);
     auto& tab = FileManagerTestAccess::tab(manager);
     auto& settings = FileManagerTestAccess::settings(manager);
@@ -181,7 +202,8 @@ namespace {
         recorder,
         "#!/bin/sh\n"
         "{ /usr/bin/id -u; printf '%s\\n' \"$PWD\" \"$@\"; "
-        "while read -r key value; do [ \"$key\" != NoNewPrivs: ] || printf '%s\\n' \"$value\"; done "
+        "while read -r key value; do [ \"$key\" != NoNewPrivs: ] || printf '%s\\n' \"$value\"; "
+        "done "
         "</proc/self/status; } > '"
             + marker.string()
             + ".pending'\nexec /usr/bin/mv '"
@@ -203,7 +225,10 @@ namespace {
     TEST_CHECK(custom_actions::eligible(action, Placement::Context, selected));
     TEST_CHECK(!custom_actions::eligible(action, Placement::Tools, selected));
     const auto argv = custom_actions::arguments(action, selected).value();
-    TEST_CHECK((argv == std::vector{recorder.string(), std::string("100% literal"), selected[0], selected[1]}));
+    TEST_CHECK(
+        (argv
+         == std::vector{recorder.string(), std::string("100% literal"), selected[0], selected[1]})
+    );
     const std::array mixed{first.string(), env.work().string()};
     TEST_CHECK(!custom_actions::eligible(action, Placement::Context, mixed));
     auto altered = action;
@@ -217,19 +242,29 @@ namespace {
     altered.multiple = false;
     TEST_CHECK(!custom_actions::eligible(altered, Placement::Context, selected));
     altered.command = "/bin/true %u";
-    TEST_CHECK(custom_actions::arguments(altered, std::span(selected).first(1))->back().starts_with("file:///"));
+    TEST_CHECK(
+        custom_actions::arguments(altered, std::span(selected).first(1))
+            ->back()
+            .starts_with("file:///")
+    );
     altered.command = "/bin/true --file=%f";
     TEST_CHECK(!custom_actions::arguments(altered, std::span(selected).first(1)));
     altered.command = "/bin/true";
-    TEST_CHECK(custom_actions::arguments(altered, std::span(selected).first(1))->back() == selected[0]);
+    TEST_CHECK(
+        custom_actions::arguments(altered, std::span(selected).first(1))->back() == selected[0]
+    );
 
     TEST_CHECK(settings.setCustomAction(action));
     tab.setSelection({selected[0], selected[1]}, first, first);
     const auto context = FileManagerTestAccess::contextActions(manager);
-    TEST_CHECK(context.size() == 2 && context.front().separator && context.back().label == action.name);
+    TEST_CHECK(
+        context.size() == 2 && context.front().separator && context.back().label == action.name
+    );
     const auto contextId = context.back().id;
     const auto toolsBefore = menus.toolsMenuEntries();
-    TEST_CHECK(std::ranges::none_of(toolsBefore, [&](const auto& row) { return row.label == action.name; }));
+    TEST_CHECK(std::ranges::none_of(toolsBefore, [&](const auto& row) {
+      return row.label == action.name;
+    }));
 
     action.toolsMenu = true;
     TEST_CHECK(settings.setCustomAction(action));
@@ -240,7 +275,9 @@ namespace {
     TEST_CHECK(contextAfter.back().id == contextId);
     const auto tools = menus.toolsMenuEntries();
     const auto row = std::ranges::find(tools, action.name, &ContextMenuControlEntry::label);
-    TEST_CHECK(row != tools.end() && row->id != contextId && row->id >= menu_id::kFirstToolsCustomAction);
+    TEST_CHECK(
+        row != tools.end() && row->id != contextId && row->id >= menu_id::kFirstToolsCustomAction
+    );
     const auto ordered = tab.selectedPathsOrdered();
     TEST_CHECK(ordered.size() == 2);
     const auto expected = std::to_string(getuid())
@@ -262,12 +299,21 @@ namespace {
 
     TEST_CHECK(prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) == parentNoNewPrivs);
     g_autoptr(GError) launchError = nullptr;
-    g_autoptr(GAppInfo) ordinaryApp =
-        g_app_info_create_from_commandline(recorder.c_str(), "Recorder", G_APP_INFO_CREATE_NONE, &launchError);
+    g_autoptr(GAppInfo) ordinaryApp = g_app_info_create_from_commandline(
+        recorder.c_str(),
+        "Recorder",
+        G_APP_INFO_CREATE_NONE,
+        &launchError
+    );
     TEST_CHECK(ordinaryApp && !launchError);
-    TEST_CHECK(FileLaunchController::launchApplicationForFile(ordinaryApp, first, &launchError) && !launchError);
+    TEST_CHECK(
+        FileLaunchController::launchApplicationForFile(ordinaryApp, first, &launchError)
+        && !launchError
+    );
     waitFor([&] { return !read(marker).empty(); });
-    TEST_CHECK(read(marker).ends_with(first.string() + "\n" + std::to_string(parentNoNewPrivs) + "\n"));
+    TEST_CHECK(
+        read(marker).ends_with(first.string() + "\n" + std::to_string(parentNoNewPrivs) + "\n")
+    );
     fs::remove(marker);
 
     tab.selectSingle(first);
@@ -278,7 +324,9 @@ namespace {
     TEST_CHECK(settings.setCustomAction(action));
     TEST_CHECK(FileManagerTestAccess::contextActions(manager).empty());
     const auto disabledTools = menus.toolsMenuEntries();
-    TEST_CHECK(std::ranges::none_of(disabledTools, [&](const auto& entry) { return entry.label == action.name; }));
+    TEST_CHECK(std::ranges::none_of(disabledTools, [&](const auto& entry) {
+      return entry.label == action.name;
+    }));
   }
 } // namespace
 

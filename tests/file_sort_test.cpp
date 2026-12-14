@@ -14,7 +14,8 @@ namespace {
     return result;
   }
 
-  template <typename Compare> void assertStrictWeakOrdering(const std::vector<FileEntry>& values, Compare compare) {
+  template <typename Compare>
+  void assertStrictWeakOrdering(const std::vector<FileEntry>& values, Compare compare) {
     for (const auto& a : values) {
       assert(!compare(a, a));
       for (const auto& b : values) {
@@ -53,8 +54,14 @@ int main() {
     using namespace filemanager;
     assert(formatColumnMetadata(16.0 / 9.0, MetadataRole::AspectRatio, {}) == "16:9");
     assert(formatColumnMetadata(4.0 / 3.0, MetadataRole::AspectRatio, {}) == "4:3");
-    assert(formatColumnMetadata(std::int64_t{69'279'000}, MetadataRole::VideoBitrate, {}) == "69.3 Mbit/s");
-    assert(formatColumnMetadata(std::int64_t{128'000}, MetadataRole::AudioBitrate, {}) == "128.0 kbit/s");
+    assert(
+        formatColumnMetadata(std::int64_t{69'279'000}, MetadataRole::VideoBitrate, {})
+        == "69.3 Mbit/s"
+    );
+    assert(
+        formatColumnMetadata(std::int64_t{128'000}, MetadataRole::AudioBitrate, {})
+        == "128.0 kbit/s"
+    );
     const auto field = viewSortField(ViewColumn::Words);
     const MetadataValues smaller{{MetadataRole::Words, std::int64_t{2}}};
     const MetadataValues larger{{MetadataRole::Words, std::int64_t{10}}};
@@ -65,13 +72,20 @@ int main() {
     assert(!fileEntryLess(unknown, old, field, Order::Descending, false, false, nullptr, &smaller));
   }
 
-  for (Field field : {Field::Name, Field::Size, Field::Modified, Field::Created, Field::Accessed, Field::Type}) {
+  for (Field field :
+       {Field::Name, Field::Size, Field::Modified, Field::Created, Field::Accessed, Field::Type}) {
     const auto less = [=](const auto& a, const auto& b) {
       return filemanager::fileEntryLess(a, b, field, Order::Ascending, false, false);
     };
     assert(less(old, fresh) != less(fresh, old));
     assertStrictWeakOrdering(
-        std::vector<FileEntry>{old, fresh, unknown, entry(std::string(1, static_cast<char>(0xff)), "/invalid")}, less
+        std::vector<FileEntry>{
+            old,
+            fresh,
+            unknown,
+            entry(std::string(1, static_cast<char>(0xff)), "/invalid")
+        },
+        less
     );
   }
   for (Field field : {Field::Created, Field::Accessed, Field::Type}) {
@@ -81,7 +95,13 @@ int main() {
     assert(less(old, unknown)); // unavailable values stay last, even descending
     assert(!less(unknown, old));
     assertStrictWeakOrdering(
-        std::vector<FileEntry>{old, fresh, unknown, entry(std::string(1, static_cast<char>(0xff)), "/invalid")}, less
+        std::vector<FileEntry>{
+            old,
+            fresh,
+            unknown,
+            entry(std::string(1, static_cast<char>(0xff)), "/invalid")
+        },
+        less
     );
   }
 
@@ -96,6 +116,9 @@ int main() {
     assert(less(folder, visibleFile));
     assert(less(visibleFile, hiddenFolder));
     assert(less(hiddenFolder, hiddenFile));
-    assertStrictWeakOrdering(std::vector<FileEntry>{folder, hiddenFolder, hiddenFile, visibleFile}, less);
+    assertStrictWeakOrdering(
+        std::vector<FileEntry>{folder, hiddenFolder, hiddenFile, visibleFile},
+        less
+    );
   }
 }

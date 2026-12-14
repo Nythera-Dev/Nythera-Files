@@ -23,8 +23,11 @@ namespace filemanager::file_operation_engine {
     ConflictItemMetadata queryConflictItem(GFile* file, GFileType type, GCancellable* cancellable) {
       ConflictItemMetadata item{.type = type};
       GFileInfo* info = g_file_query_info(
-          file, "standard::size,standard::content-type,time::modified", G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
-          cancellable, nullptr
+          file,
+          "standard::size,standard::content-type,time::modified",
+          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+          cancellable,
+          nullptr
       );
       if (info != nullptr) {
         item.inspected = true;
@@ -48,8 +51,12 @@ namespace filemanager::file_operation_engine {
     }
 
     std::uint64_t requiredDestinationBytes(
-        const Request& request, std::size_t currentIndex, const std::vector<TransferMeasure>& measures,
-        const std::vector<std::string>& destinationParents, const std::filesystem::path& targetDir, bool replaceExisting
+        const Request& request,
+        std::size_t currentIndex,
+        const std::vector<TransferMeasure>& measures,
+        const std::vector<std::string>& destinationParents,
+        const std::filesystem::path& targetDir,
+        bool replaceExisting
     ) {
       std::uint64_t required = currentIndex < measures.size() ? measures[currentIndex].bytes : 0;
       if (replaceExisting)
@@ -66,8 +73,9 @@ namespace filemanager::file_operation_engine {
           planned = request.retryTargets[j];
           parent = planned.parent_path();
         } else {
-          parent = j < request.retryTargets.size() ? std::filesystem::path(request.retryTargets[j]).parent_path()
-                                                   : std::filesystem::path(destinationParents[j]);
+          parent = j < request.retryTargets.size()
+              ? std::filesystem::path(request.retryTargets[j]).parent_path()
+              : std::filesystem::path(destinationParents[j]);
           planned = parent / std::filesystem::path(request.sources[j]).filename();
         }
         struct stat parentStat{};
@@ -85,17 +93,27 @@ namespace filemanager::file_operation_engine {
           required = saturatingAdd(required, measures[j].bytes);
         } else if (request.kind == Kind::Move) {
           struct stat srcStat{};
-          if (::lstat(request.sources[j].c_str(), &srcStat) == 0 && srcStat.st_dev != targetDirStat.st_dev)
+          if (::lstat(request.sources[j].c_str(), &srcStat) == 0
+              && srcStat.st_dev != targetDirStat.st_dev)
             required = saturatingAdd(required, measures[j].bytes);
         }
       }
       return required;
     }
 
-    std::string numberedName(const std::string& stem, const std::string& extension, unsigned suffix, bool copyStyle) {
+    std::string numberedName(
+        const std::string& stem,
+        const std::string& extension,
+        unsigned suffix,
+        bool copyStyle
+    ) {
       if (!copyStyle)
         return stem + (suffix == 1 ? std::string{} : "-" + std::to_string(suffix)) + extension;
-      return stem + " (copy" + (suffix == 1 ? std::string{} : " " + std::to_string(suffix)) + ")" + extension;
+      return stem
+          + " (copy"
+          + (suffix == 1 ? std::string{} : " " + std::to_string(suffix))
+          + ")"
+          + extension;
     }
 
     std::string duplicatePath(const std::filesystem::path& path, bool directory, unsigned suffix) {
@@ -105,7 +123,8 @@ namespace filemanager::file_operation_engine {
       return (path.parent_path() / numberedName(stem, extension, suffix, true)).string();
     }
 
-    bool isSameOrDescendant(const std::filesystem::path& parent, const std::filesystem::path& child) {
+    bool
+    isSameOrDescendant(const std::filesystem::path& parent, const std::filesystem::path& child) {
       std::error_code ec;
       auto p = std::filesystem::weakly_canonical(parent, ec);
       if (ec)
@@ -160,12 +179,20 @@ namespace filemanager::file_operation_engine {
     }
 
     bool allocateReplacementBackup(
-        GFile* target, const std::optional<ReplaceTargetSnapshot>& expected,
-        std::optional<fs_compat::ReplacementBackup>& backup, std::string& message, GError** error
+        GFile* target,
+        const std::optional<ReplaceTargetSnapshot>& expected,
+        std::optional<fs_compat::ReplacementBackup>& backup,
+        std::string& message,
+        GError** error
     ) {
       g_autofree char* targetPath = g_file_get_path(target);
       if (targetPath == nullptr) {
-        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "Replacement requires a local path.");
+        g_set_error_literal(
+            error,
+            G_IO_ERROR,
+            G_IO_ERROR_NOT_SUPPORTED,
+            "Replacement requires a local path."
+        );
         return false;
       }
       return fs_compat::allocateReplacementBackup(targetPath, expected, backup, message, error);
@@ -182,8 +209,14 @@ namespace filemanager::file_operation_engine {
     };
 
     bool readBoundedTemplateFile(
-        const std::string& path, std::size_t maxBytes, std::vector<std::uint8_t>& out, bool& exceededLimit,
-        ScopedFd& source, std::string& pinnedPath, GCancellable* cancellable, GError** error
+        const std::string& path,
+        std::size_t maxBytes,
+        std::vector<std::uint8_t>& out,
+        bool& exceededLimit,
+        ScopedFd& source,
+        std::string& pinnedPath,
+        GCancellable* cancellable,
+        GError** error
     ) {
       out.clear();
       exceededLimit = false;
@@ -191,7 +224,14 @@ namespace filemanager::file_operation_engine {
         return false;
       const auto ioError = [&](const char* action, int savedErrno) {
         if (!g_cancellable_set_error_if_cancelled(cancellable, error))
-          g_set_error(error, G_IO_ERROR, g_io_error_from_errno(savedErrno), "%s: %s", action, g_strerror(savedErrno));
+          g_set_error(
+              error,
+              G_IO_ERROR,
+              g_io_error_from_errno(savedErrno),
+              "%s: %s",
+              action,
+              g_strerror(savedErrno)
+          );
         return false;
       };
 
@@ -206,7 +246,9 @@ namespace filemanager::file_operation_engine {
         return false;
       if (!S_ISREG(state.st_mode)) {
         g_set_error_literal(
-            error, G_IO_ERROR, S_ISDIR(state.st_mode) ? G_IO_ERROR_IS_DIRECTORY : G_IO_ERROR_NOT_SUPPORTED,
+            error,
+            G_IO_ERROR,
+            S_ISDIR(state.st_mode) ? G_IO_ERROR_IS_DIRECTORY : G_IO_ERROR_NOT_SUPPORTED,
             "Template source must be a regular file."
         );
         return false;
@@ -261,7 +303,10 @@ namespace filemanager::file_operation_engine {
     std::scoped_lock lock(m_mutex);
     return m_pausedTime;
   }
-  bool FileTransferPauseState::checkpoint(GCancellable* cancellable, const std::function<void(bool)>& acknowledge) {
+  bool FileTransferPauseState::checkpoint(
+      GCancellable* cancellable,
+      const std::function<void(bool)>& acknowledge
+  ) {
     std::unique_lock lock(m_mutex);
     if (m_requested && !m_cancelled && !g_cancellable_is_cancelled(cancellable)) {
       const auto started = std::chrono::steady_clock::now();
@@ -269,7 +314,9 @@ namespace filemanager::file_operation_engine {
       if (acknowledge)
         acknowledge(true);
       lock.lock();
-      m_changed.wait(lock, [&] { return !m_requested || m_cancelled || g_cancellable_is_cancelled(cancellable); });
+      m_changed.wait(lock, [&] {
+        return !m_requested || m_cancelled || g_cancellable_is_cancelled(cancellable);
+      });
       m_pausedTime += std::chrono::steady_clock::now() - started;
       lock.unlock();
       if (acknowledge)
@@ -279,10 +326,14 @@ namespace filemanager::file_operation_engine {
     return !m_cancelled && !g_cancellable_is_cancelled(cancellable);
   }
 
-  bool measureTree(GFile* file, GCancellable* cancellable, TransferMeasure& measure, GError** error) {
+  bool
+  measureTree(GFile* file, GCancellable* cancellable, TransferMeasure& measure, GError** error) {
     GFileInfo* info = g_file_query_info(
-        file, G_FILE_ATTRIBUTE_STANDARD_TYPE "," G_FILE_ATTRIBUTE_STANDARD_SIZE, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
-        cancellable, error
+        file,
+        G_FILE_ATTRIBUTE_STANDARD_TYPE "," G_FILE_ATTRIBUTE_STANDARD_SIZE,
+        G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+        cancellable,
+        error
     );
     if (info == nullptr)
       return false;
@@ -295,7 +346,11 @@ namespace filemanager::file_operation_engine {
     }
     g_object_unref(info);
     GFileEnumerator* entries = g_file_enumerate_children(
-        file, G_FILE_ATTRIBUTE_STANDARD_NAME, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, error
+        file,
+        G_FILE_ATTRIBUTE_STANDARD_NAME,
+        G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+        cancellable,
+        error
     );
     if (entries == nullptr)
       return false;
@@ -316,7 +371,8 @@ namespace filemanager::file_operation_engine {
 
   void publishProgress(TransferProgress& context, std::uint64_t currentBytes, bool force) {
     const auto now = std::chrono::steady_clock::now();
-    const auto paused = context.pause ? context.pause->pausedTime() : std::chrono::steady_clock::duration{};
+    const auto paused =
+        context.pause ? context.pause->pausedTime() : std::chrono::steady_clock::duration{};
     const auto activeElapsed = now - context.lastReport - (paused - context.reportedPause);
     if (!force && activeElapsed < std::chrono::milliseconds(100))
       return;
@@ -329,7 +385,8 @@ namespace filemanager::file_operation_engine {
     context.reportedPause = paused;
     context.lastBytes = total;
     if (context.callbacks.report)
-      context.callbacks.report(total, context.totalBytes, context.completedItems, context.totalItems, speed);
+      context.callbacks
+          .report(total, context.totalBytes, context.completedItems, context.totalItems, speed);
     context.progressedBytes = total;
   }
 
@@ -347,7 +404,11 @@ namespace filemanager::file_operation_engine {
     if (cancellable != nullptr && g_cancellable_set_error_if_cancelled(cancellable, error))
       return false;
     GFileInfo* info = g_file_query_info(
-        file, G_FILE_ATTRIBUTE_STANDARD_TYPE, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, error
+        file,
+        G_FILE_ATTRIBUTE_STANDARD_TYPE,
+        G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+        cancellable,
+        error
     );
     if (info == nullptr)
       return false;
@@ -355,7 +416,11 @@ namespace filemanager::file_operation_engine {
     g_object_unref(info);
     if (type == G_FILE_TYPE_DIRECTORY) {
       GFileEnumerator* entries = g_file_enumerate_children(
-          file, G_FILE_ATTRIBUTE_STANDARD_NAME, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, error
+          file,
+          G_FILE_ATTRIBUTE_STANDARD_NAME,
+          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+          cancellable,
+          error
       );
       if (entries == nullptr)
         return false;
@@ -379,7 +444,12 @@ namespace filemanager::file_operation_engine {
     if (fs_compat::removeEntryHookActive()) {
       if (g_autofree char* path = g_file_get_path(file); path != nullptr) {
         if (const int injectedErrno = fs_compat::invokeRemoveEntryHook(path); injectedErrno != 0) {
-          g_set_error_literal(error, G_IO_ERROR, g_io_error_from_errno(injectedErrno), g_strerror(injectedErrno));
+          g_set_error_literal(
+              error,
+              G_IO_ERROR,
+              g_io_error_from_errno(injectedErrno),
+              g_strerror(injectedErrno)
+          );
           return false;
         }
       }
@@ -393,8 +463,13 @@ namespace filemanager::file_operation_engine {
   bool entryExistsNoFollow(GFile* file) {
     if (file == nullptr)
       return false;
-    GFileInfo* info =
-        g_file_query_info(file, G_FILE_ATTRIBUTE_STANDARD_TYPE, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, nullptr, nullptr);
+    GFileInfo* info = g_file_query_info(
+        file,
+        G_FILE_ATTRIBUTE_STANDARD_TYPE,
+        G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+        nullptr,
+        nullptr
+    );
     if (info == nullptr)
       return false;
     g_object_unref(info);
@@ -435,7 +510,12 @@ namespace filemanager::file_operation_engine {
   }
 
   namespace {
-    bool applyTransferMetadata(GFile* destination, GFileInfo* sourceInfo, CopyMetadata metadata, GError** error) {
+    bool applyTransferMetadata(
+        GFile* destination,
+        GFileInfo* sourceInfo,
+        CopyMetadata metadata,
+        GError** error
+    ) {
       g_autofree char* path = g_file_get_path(destination);
       if (path == nullptr)
         return reject(error, "Transfer metadata requires a local destination.");
@@ -444,7 +524,11 @@ namespace filemanager::file_operation_engine {
       const auto failMetadata = [&] {
         const int saved = errno;
         g_set_error(
-            error, G_IO_ERROR, g_io_error_from_errno(saved), "Could not set transfer metadata: %s", g_strerror(saved)
+            error,
+            G_IO_ERROR,
+            g_io_error_from_errno(saved),
+            "Could not set transfer metadata: %s",
+            g_strerror(saved)
         );
         return false;
       };
@@ -459,22 +543,30 @@ namespace filemanager::file_operation_engine {
           return true;
         if (chmod(path, state.st_mode & permissions & ~setId) != 0 || lstat(path, &state) != 0)
           return failMetadata();
-        return (state.st_mode & setId) == 0 || reject(error, "Could not clear set-ID permissions on the copied file.");
+        return (state.st_mode & setId) == 0
+            || reject(error, "Could not clear set-ID permissions on the copied file.");
       }
 
       const auto uid = g_file_info_get_attribute_uint32(sourceInfo, G_FILE_ATTRIBUTE_UNIX_UID);
       const auto gid = g_file_info_get_attribute_uint32(sourceInfo, G_FILE_ATTRIBUTE_UNIX_GID);
-      const auto mode = g_file_info_get_attribute_uint32(sourceInfo, G_FILE_ATTRIBUTE_UNIX_MODE) & permissions;
+      const auto mode =
+          g_file_info_get_attribute_uint32(sourceInfo, G_FILE_ATTRIBUTE_UNIX_MODE) & permissions;
       // Re-read the mode after changing ownership because lchown can clear set-ID bits.
-      if ((state.st_uid != uid || state.st_gid != gid) && (lchown(path, uid, gid) != 0 || lstat(path, &state) != 0))
+      if ((state.st_uid != uid || state.st_gid != gid)
+          && (lchown(path, uid, gid) != 0 || lstat(path, &state) != 0))
         return failMetadata();
 
-      if (!S_ISLNK(state.st_mode) && (state.st_mode & permissions) != mode && chmod(path, mode) != 0)
+      if (!S_ISLNK(state.st_mode)
+          && (state.st_mode & permissions) != mode
+          && chmod(path, mode) != 0)
         return failMetadata();
       if (lstat(path, &state) != 0)
         return failMetadata();
       if (state.st_uid != uid || state.st_gid != gid || (state.st_mode & permissions) != mode)
-        return reject(error, "The destination filesystem could not preserve the moved item's owner, group or mode.");
+        return reject(
+            error,
+            "The destination filesystem could not preserve the moved item's owner, group or mode."
+        );
       return true;
     }
   } // namespace
@@ -521,8 +613,10 @@ namespace filemanager::file_operation_engine {
           entry.detail = verificationOutcomeText(entry.outcome);
         if (!error || !*error)
           g_set_error_literal(
-              error, G_IO_ERROR,
-              entry.outcome == VerificationOutcome::Cancelled ? G_IO_ERROR_CANCELLED : G_IO_ERROR_FAILED,
+              error,
+              G_IO_ERROR,
+              entry.outcome == VerificationOutcome::Cancelled ? G_IO_ERROR_CANCELLED
+                                                              : G_IO_ERROR_FAILED,
               entry.detail.c_str()
           );
         results.push_back(std::move(entry));
@@ -532,7 +626,10 @@ namespace filemanager::file_operation_engine {
       bool checkSources(GError** error) const {
         for (const auto& entry : snapshots) {
           if (revision(entry.source) != entry.revision)
-            return fail({VerificationOutcome::SourceModified, entry.source, entry.destination}, error);
+            return fail(
+                {VerificationOutcome::SourceModified, entry.source, entry.destination},
+                error
+            );
         }
         return true;
       }
@@ -558,8 +655,14 @@ namespace filemanager::file_operation_engine {
         for (const auto& entry : std::views::reverse(snapshots)) {
           if (g_cancellable_set_error_if_cancelled(cancellable, error))
             return false;
-          if (const int injected = fs_compat::invokeRemoveEntryHook(entry.source.c_str()); injected != 0) {
-            g_set_error_literal(error, G_IO_ERROR, g_io_error_from_errno(injected), g_strerror(injected));
+          if (const int injected = fs_compat::invokeRemoveEntryHook(entry.source.c_str());
+              injected != 0) {
+            g_set_error_literal(
+                error,
+                G_IO_ERROR,
+                g_io_error_from_errno(injected),
+                g_strerror(injected)
+            );
             return false;
           }
           const FileIdentity identity{entry.revision.device, entry.revision.inode};
@@ -573,15 +676,25 @@ namespace filemanager::file_operation_engine {
                   && current->mode == expected.mode
                                          : current == expected;
           if (!matches)
-            return fail({VerificationOutcome::SourceModified, entry.source, entry.destination}, error);
+            return fail(
+                {VerificationOutcome::SourceModified, entry.source, entry.destination},
+                error
+            );
           const ScopedFd hardlink(
-              !directory && expected.links > 1 ? open(entry.source.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC) : -1
+              !directory && expected.links > 1
+                  ? open(entry.source.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC)
+                  : -1
           );
           struct stat linked{};
           if (!directory
               && expected.links > 1
-              && (hardlink.fd < 0 || fstat(hardlink.fd, &linked) != 0 || revisionFromStat(linked) != expected))
-            return fail({VerificationOutcome::SourceModified, entry.source, entry.destination}, error);
+              && (hardlink.fd < 0
+                  || fstat(hardlink.fd, &linked) != 0
+                  || revisionFromStat(linked) != expected))
+            return fail(
+                {VerificationOutcome::SourceModified, entry.source, entry.destination},
+                error
+            );
           g_autoptr(GFile) source = g_file_new_for_path(entry.source.c_str());
           if (!g_file_delete(source, cancellable, error))
             return false;
@@ -600,8 +713,14 @@ namespace filemanager::file_operation_engine {
     };
 
     bool copyChecksummed(
-        GFile* source, GFile* staged, const std::string& destination, const Revision& before, GCancellable* cancellable,
-        GError** error, TransferProgress* progress, TransferVerification& verification
+        GFile* source,
+        GFile* staged,
+        const std::string& destination,
+        const Revision& before,
+        GCancellable* cancellable,
+        GError** error,
+        TransferProgress* progress,
+        TransferVerification& verification
     ) {
       g_autofree char* sourcePath = g_file_get_path(source);
       g_autofree char* stagePath = g_file_get_path(staged);
@@ -624,26 +743,39 @@ namespace filemanager::file_operation_engine {
         auto onCopy = copyProgress;
         using ProgressCallback = decltype(onCopy);
         if (!g_file_copy(
-                source, staged, G_FILE_COPY_NOFOLLOW_SYMLINKS, cancellable,
+                source,
+                staged,
+                G_FILE_COPY_NOFOLLOW_SYMLINKS,
+                cancellable,
                 [](goffset done, goffset total, gpointer data) {
                   (*static_cast<ProgressCallback*>(data))(
                       static_cast<std::uint64_t>(std::max<goffset>(0, done)),
                       static_cast<std::uint64_t>(std::max<goffset>(0, total))
                   );
                 },
-                &onCopy, error
+                &onCopy,
+                error
             ))
           return fail();
       } else {
-        g_autoptr(GFileOutputStream) output = g_file_create(staged, G_FILE_CREATE_PRIVATE, cancellable, error);
+        g_autoptr(GFileOutputStream) output =
+            g_file_create(staged, G_FILE_CREATE_PRIVATE, cancellable, error);
         if (!output)
           return fail();
         hashes::Hasher sourceHash(*verification.algorithm);
         if (!hashes::readRegular(
-                sourcePath, cancellable, error, copyProgress,
+                sourcePath,
+                cancellable,
+                error,
+                copyProgress,
                 [&](std::string_view chunk) {
                   if (!g_output_stream_write_all(
-                          G_OUTPUT_STREAM(output), chunk.data(), chunk.size(), nullptr, cancellable, error
+                          G_OUTPUT_STREAM(output),
+                          chunk.data(),
+                          chunk.size(),
+                          nullptr,
+                          cancellable,
+                          error
                       ))
                     return false;
                   sourceHash.update(chunk);
@@ -664,7 +796,9 @@ namespace filemanager::file_operation_engine {
       const auto verifyProgress = [&](std::uint64_t bytes, std::uint64_t) {
         const auto now = std::chrono::steady_clock::now();
         if (report
-            && (bytes == 0 || bytes == verificationTotal || now - lastReport >= std::chrono::milliseconds(100))) {
+            && (bytes == 0
+                || bytes == verificationTotal
+                || now - lastReport >= std::chrono::milliseconds(100))) {
           report(true, bytes, verificationTotal);
           lastReport = now;
         }
@@ -685,11 +819,22 @@ namespace filemanager::file_operation_engine {
       }
       hashes::Result expected, actual;
       const bool sourceHashed = !useOptimisedCopy
-          || hashes::calculate(sourcePath, *verification.algorithm, cancellable, expected, error, verifyProgress);
+          || hashes::calculate(
+              sourcePath,
+              *verification.algorithm,
+              cancellable,
+              expected,
+              error,
+              verifyProgress
+          );
       if (useOptimisedCopy && sourceHashed)
         entry.expected = std::move(expected.hash);
       const bool calculated = sourceHashed
-          && hashes::calculate(stagePath, *verification.algorithm, cancellable, actual, error,
+          && hashes::calculate(stagePath,
+                               *verification.algorithm,
+                               cancellable,
+                               actual,
+                               error,
                                [&](auto bytes, auto size) {
                                  verifyProgress(bytes + (useOptimisedCopy ? total : 0), size);
                                });
@@ -711,15 +856,26 @@ namespace filemanager::file_operation_engine {
             g_file_build_attribute_list_for_copy(staged, G_FILE_COPY_NONE, cancellable, error);
         if (!attributes)
           return fail();
-        g_autoptr(GFileInfo) info =
-            g_file_query_info(source, attributes, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, error);
+        g_autoptr(GFileInfo) info = g_file_query_info(
+            source,
+            attributes,
+            G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+            cancellable,
+            error
+        );
         if (!info)
           return fail();
         // GIO includes standard::size in the copy attributes on some versions.
         // The staged payload already has its verified size. The other copy
         // attributes use the same best-effort behaviour as g_file_copy.
         g_file_info_remove_attribute(info, G_FILE_ATTRIBUTE_STANDARD_SIZE);
-        (void)g_file_set_attributes_from_info(staged, info, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, nullptr);
+        (void)g_file_set_attributes_from_info(
+            staged,
+            info,
+            G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+            cancellable,
+            nullptr
+        );
         if (g_cancellable_set_error_if_cancelled(cancellable, error))
           return fail();
       }
@@ -729,13 +885,23 @@ namespace filemanager::file_operation_engine {
     }
 
     bool copyTreeImpl(
-        GFile* source, GFile* destination, GCancellable* cancellable, GError** error, TransferProgress* progress,
-        CopyMetadata metadata, TransferVerification* verification, const std::string& publishedPath
+        GFile* source,
+        GFile* destination,
+        GCancellable* cancellable,
+        GError** error,
+        TransferProgress* progress,
+        CopyMetadata metadata,
+        TransferVerification* verification,
+        const std::string& publishedPath
     );
   } // namespace
 
   bool copyTree(
-      GFile* source, GFile* destination, GCancellable* cancellable, GError** error, TransferProgress* progress,
+      GFile* source,
+      GFile* destination,
+      GCancellable* cancellable,
+      GError** error,
+      TransferProgress* progress,
       CopyMetadata metadata
   ) {
     return copyTreeImpl(source, destination, cancellable, error, progress, metadata, nullptr, {});
@@ -766,10 +932,17 @@ namespace filemanager::file_operation_engine {
     }
 
     bool copyTreeImpl(
-        GFile* source, GFile* destination, GCancellable* cancellable, GError** error, TransferProgress* progress,
-        CopyMetadata metadata, TransferVerification* verification, const std::string& publishedPath
+        GFile* source,
+        GFile* destination,
+        GCancellable* cancellable,
+        GError** error,
+        TransferProgress* progress,
+        CopyMetadata metadata,
+        TransferVerification* verification,
+        const std::string& publishedPath
     ) {
-      if (!transferCheckpoint(progress) || (cancellable != nullptr && g_cancellable_is_cancelled(cancellable))) {
+      if (!transferCheckpoint(progress)
+          || (cancellable != nullptr && g_cancellable_is_cancelled(cancellable))) {
         g_cancellable_set_error_if_cancelled(cancellable, error);
         return false;
       }
@@ -777,7 +950,9 @@ namespace filemanager::file_operation_engine {
           source,
           metadata == CopyMetadata::Move ? "standard::type,unix::uid,unix::gid,unix::mode"
                                          : G_FILE_ATTRIBUTE_STANDARD_TYPE,
-          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, error
+          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+          cancellable,
+          error
       );
       if (info == nullptr)
         return false;
@@ -786,7 +961,10 @@ namespace filemanager::file_operation_engine {
       const auto before = sourcePath ? revision(sourcePath) : std::nullopt;
       if (verification) {
         if (!before)
-          return verification->fail({VerificationOutcome::SourceModified, sourcePath, publishedPath}, error);
+          return verification->fail(
+              {VerificationOutcome::SourceModified, sourcePath, publishedPath},
+              error
+          );
         verification->snapshots.push_back({sourcePath, publishedPath, *before});
       }
       if (metadata == CopyMetadata::Move
@@ -798,7 +976,8 @@ namespace filemanager::file_operation_engine {
         reportCurrentTransferItem(progress, source);
         if (progress != nullptr)
           progress->baseBytes = progress->progressedBytes;
-        const bool checksummed = type == G_FILE_TYPE_REGULAR && verification && verification->algorithm;
+        const bool checksummed =
+            type == G_FILE_TYPE_REGULAR && verification && verification->algorithm;
         const bool copied = checksummed
           ? copyChecksummed(source, destination, publishedPath, *before, cancellable, error, progress, *verification)
           : g_file_copy(source, destination, G_FILE_COPY_NOFOLLOW_SYMLINKS, cancellable,
@@ -809,24 +988,40 @@ namespace filemanager::file_operation_engine {
           }, progress, error);
         if (!copied) {
           if (!checksummed && verification && revision(sourcePath) != before)
-            return verification->fail({VerificationOutcome::SourceModified, sourcePath, publishedPath}, error);
+            return verification->fail(
+                {VerificationOutcome::SourceModified, sourcePath, publishedPath},
+                error
+            );
           return false;
         }
         if (fs_compat::copyWriteHookActive()) {
           g_autofree char* dstPath = g_file_get_path(destination);
-          if (const int injected = fs_compat::invokeCopyWriteHook(sourcePath, dstPath); injected != 0) {
-            g_set_error_literal(error, G_IO_ERROR, g_io_error_from_errno(injected), g_strerror(injected));
+          if (const int injected = fs_compat::invokeCopyWriteHook(sourcePath, dstPath);
+              injected != 0) {
+            g_set_error_literal(
+                error,
+                G_IO_ERROR,
+                g_io_error_from_errno(injected),
+                g_strerror(injected)
+            );
             if (verification)
-              return verification->fail({VerificationOutcome::Error, sourcePath, publishedPath}, error);
+              return verification->fail(
+                  {VerificationOutcome::Error, sourcePath, publishedPath},
+                  error
+              );
             return false;
           }
         }
-        g_autofree char* stagedPath = type == G_FILE_TYPE_REGULAR ? g_file_get_path(destination) : nullptr;
+        g_autofree char* stagedPath =
+            type == G_FILE_TYPE_REGULAR ? g_file_get_path(destination) : nullptr;
         if (!checksummed && type == G_FILE_TYPE_REGULAR) {
           const auto staged = stagedPath ? revision(stagedPath) : std::nullopt;
           if (!before || !staged || !S_ISREG(staged->mode)) {
             if (verification)
-              return verification->fail({VerificationOutcome::Error, sourcePath, publishedPath}, error);
+              return verification->fail(
+                  {VerificationOutcome::Error, sourcePath, publishedPath},
+                  error
+              );
             return reject(error, "Could not verify the size of the staged file.");
           }
           if (staged->size != before->size) {
@@ -851,7 +1046,10 @@ namespace filemanager::file_operation_engine {
         if (verification && stagedPath) {
           const auto staged = revision(stagedPath);
           if (!staged || !S_ISREG(staged->mode) || staged->size != before->size)
-            return verification->fail({VerificationOutcome::Error, sourcePath, publishedPath}, error);
+            return verification->fail(
+                {VerificationOutcome::Error, sourcePath, publishedPath},
+                error
+            );
           verification->stagedFiles.push_back({stagedPath, sourcePath, publishedPath, *staged});
         }
         return true;
@@ -859,8 +1057,11 @@ namespace filemanager::file_operation_engine {
       if (!g_file_make_directory(destination, cancellable, error))
         return false;
       GFileEnumerator* entries = g_file_enumerate_children(
-          source, G_FILE_ATTRIBUTE_STANDARD_NAME "," G_FILE_ATTRIBUTE_STANDARD_TYPE,
-          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, error
+          source,
+          G_FILE_ATTRIBUTE_STANDARD_NAME "," G_FILE_ATTRIBUTE_STANDARD_TYPE,
+          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+          cancellable,
+          error
       );
       if (entries == nullptr)
         return false;
@@ -869,7 +1070,13 @@ namespace filemanager::file_operation_engine {
         GFile* from = g_file_get_child(source, name);
         GFile* to = g_file_get_child(destination, name);
         const bool ok = copyTreeImpl(
-            from, to, cancellable, error, progress, metadata, verification,
+            from,
+            to,
+            cancellable,
+            error,
+            progress,
+            metadata,
+            verification,
             verification ? (std::filesystem::path(publishedPath) / name).string() : std::string{}
         );
         g_object_unref(from);
@@ -893,12 +1100,18 @@ namespace filemanager::file_operation_engine {
             metadata == CopyMetadata::Move
                 ? "time::modified,time::modified-usec,time::access,time::access-usec"
                 : "unix::mode,time::modified,time::modified-usec,time::access,time::access-usec",
-            G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, error
+            G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+            cancellable,
+            error
         );
         if (attributes == nullptr)
           return false;
         return g_file_set_attributes_from_info(
-                   destination, attributes, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, error
+                   destination,
+                   attributes,
+                   G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+                   cancellable,
+                   error
                )
             && (metadata == CopyMetadata::DirectoryModeAndTimes
                 || applyTransferMetadata(destination, info, metadata, error));
@@ -924,8 +1137,14 @@ namespace filemanager::file_operation_engine {
   }
 
   bool createItem(
-      Kind kind, GFile* target, const std::string& link, const std::optional<std::vector<std::uint8_t>>& content,
-      const std::string& pinnedTemplatePath, GCancellable* cancellable, GError** error, bool& created
+      Kind kind,
+      GFile* target,
+      const std::string& link,
+      const std::optional<std::vector<std::uint8_t>>& content,
+      const std::string& pinnedTemplatePath,
+      GCancellable* cancellable,
+      GError** error,
+      bool& created
   ) {
     if (kind == Kind::CreateSymlink)
       return created = g_file_make_symbolic_link(target, link.c_str(), cancellable, error);
@@ -934,8 +1153,15 @@ namespace filemanager::file_operation_engine {
     if (kind == Kind::CreateFile && !content && !pinnedTemplatePath.empty()) {
       // Follow the descriptor link to the regular file validated by the reader.
       GFile* source = g_file_new_for_path(pinnedTemplatePath.c_str());
-      const bool copied =
-          g_file_copy(source, target, G_FILE_COPY_TARGET_DEFAULT_PERMS, cancellable, nullptr, nullptr, error);
+      const bool copied = g_file_copy(
+          source,
+          target,
+          G_FILE_COPY_TARGET_DEFAULT_PERMS,
+          cancellable,
+          nullptr,
+          nullptr,
+          error
+      );
       g_object_unref(source);
       if (copied)
         created = true;
@@ -943,7 +1169,12 @@ namespace filemanager::file_operation_engine {
     }
     if (g_autofree char* targetPath = g_file_get_path(target); targetPath != nullptr) {
       return fs_compat::writeBufferToNewFileExclusive(
-          targetPath, content ? content->data() : nullptr, content ? content->size() : 0, cancellable, created, error
+          targetPath,
+          content ? content->data() : nullptr,
+          content ? content->size() : 0,
+          cancellable,
+          created,
+          error
       );
     }
     GFileOutputStream* stream = g_file_create(target, G_FILE_CREATE_NONE, cancellable, error);
@@ -954,11 +1185,17 @@ namespace filemanager::file_operation_engine {
     if (content && !content->empty()) {
       gsize written = 0;
       ok = g_output_stream_write_all(
-               G_OUTPUT_STREAM(stream), content->data(), content->size(), &written, cancellable, error
+               G_OUTPUT_STREAM(stream),
+               content->data(),
+               content->size(),
+               &written,
+               cancellable,
+               error
            )
           != FALSE;
     }
-    const bool closed = g_output_stream_close(G_OUTPUT_STREAM(stream), cancellable, ok ? error : nullptr) != FALSE;
+    const bool closed =
+        g_output_stream_close(G_OUTPUT_STREAM(stream), cancellable, ok ? error : nullptr) != FALSE;
     g_object_unref(stream);
     return ok && closed;
   }
@@ -975,7 +1212,11 @@ namespace filemanager::file_operation_engine {
   }
 
   ConflictMetadata queryConflictMetadata(
-      GFile* incoming, GFile* existing, GFileType incomingType, GFileType existingType, GCancellable* cancellable
+      GFile* incoming,
+      GFile* existing,
+      GFileType incomingType,
+      GFileType existingType,
+      GCancellable* cancellable
   ) {
     return {
         .incoming = queryConflictItem(incoming, incomingType, cancellable),
@@ -986,30 +1227,44 @@ namespace filemanager::file_operation_engine {
 
   namespace {
 
-    Result executeCreateItem(Request& request, GCancellable* cancellable, const Callbacks& callbacks) {
+    Result
+    executeCreateItem(Request& request, GCancellable* cancellable, const Callbacks& callbacks) {
       Result result;
-      const auto remember =
-          [&](const std::string& source, const std::string& destination, const std::optional<Revision>& sourceRevision,
-              const std::optional<Revision>& resultRevision, FileIdentity sourceParent, FileIdentity destinationParent,
-              std::string linkTarget = {}, std::optional<std::vector<std::uint8_t>> createdContent = std::nullopt) {
-            if (callbacks.recordChange)
-              callbacks.recordChange(
-                  source, destination, sourceRevision, resultRevision, sourceParent, destinationParent,
-                  std::move(linkTarget), std::move(createdContent)
-              );
-          };
+      const auto remember = [&](const std::string& source,
+                                const std::string& destination,
+                                const std::optional<Revision>& sourceRevision,
+                                const std::optional<Revision>& resultRevision,
+                                FileIdentity sourceParent,
+                                FileIdentity destinationParent,
+                                std::string linkTarget = {},
+                                std::optional<std::vector<std::uint8_t>> createdContent =
+                                    std::nullopt) {
+        if (callbacks.recordChange)
+          callbacks.recordChange(
+              source,
+              destination,
+              sourceRevision,
+              resultRevision,
+              sourceParent,
+              destinationParent,
+              std::move(linkTarget),
+              std::move(createdContent)
+          );
+      };
       GError* error = nullptr;
       auto fail = [&](const char* fallback) {
         result.ok = false;
         result.message = error == nullptr ? fallback : error->message;
-        result.cancelled = error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
+        result.cancelled =
+            error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
         g_clear_error(&error);
       };
       const bool symlink = request.kind == Kind::CreateSymlink;
       auto destination = std::filesystem::path(request.destination);
       const auto link = symlink ? request.sources.front() : std::string{};
-      const auto templateSource =
-          request.kind == Kind::CreateFile && !request.sources.empty() ? request.sources.front() : std::string{};
+      const auto templateSource = request.kind == Kind::CreateFile && !request.sources.empty()
+          ? request.sources.front()
+          : std::string{};
       ScopedFd pinnedTemplate;
       std::string pinnedTemplatePath;
       std::optional<std::vector<std::uint8_t>> templateSnapshot;
@@ -1018,8 +1273,14 @@ namespace filemanager::file_operation_engine {
       if (!templateSource.empty()) {
         std::vector<std::uint8_t> bytes;
         if (!readBoundedTemplateFile(
-                templateSource, kMaxUndoTemplateBytes, bytes, templateTooLargeForHistory, pinnedTemplate,
-                pinnedTemplatePath, cancellable, &error
+                templateSource,
+                kMaxUndoTemplateBytes,
+                bytes,
+                templateTooLargeForHistory,
+                pinnedTemplate,
+                pinnedTemplatePath,
+                cancellable,
+                &error
             )) {
           templateReadFailed = true;
         } else if (!templateTooLargeForHistory) {
@@ -1027,16 +1288,23 @@ namespace filemanager::file_operation_engine {
         }
       }
       const auto parent = parentIdentity(request.destination);
-      const auto source = request.keepBoth && std::filesystem::path(link).is_absolute() ? revision(link) : std::nullopt;
-      const auto nameError =
-          symlink ? filemanager::invalidFileNameReason(destination.filename().string()) : std::string_view{};
+      const auto source = request.keepBoth && std::filesystem::path(link).is_absolute()
+          ? revision(link)
+          : std::nullopt;
+      const auto nameError = symlink
+          ? filemanager::invalidFileNameReason(destination.filename().string())
+          : std::string_view{};
       if (templateReadFailed) {
         // Preserve GError set by readBoundedTemplateFile.
       } else if (!nameError.empty()) {
         reject(&error, nameError.data());
       } else if (symlink && (parent == FileIdentity{} || link.empty() || link.contains('\0'))) {
         reject(&error, "Enter a valid name and target path.");
-      } else if (symlink && request.keepBoth && (!source || (!S_ISREG(source->mode) && !S_ISDIR(source->mode)))) {
+      } else if (
+          symlink
+          && request.keepBoth
+          && (!source || (!S_ISREG(source->mode) && !S_ISDIR(source->mode)))
+      ) {
         reject(&error, "The selected file or folder is no longer available.");
       } else {
         const auto filename = destination.filename().string();
@@ -1044,11 +1312,12 @@ namespace filemanager::file_operation_engine {
             ? filename.find('.', 1)
             : std::string::npos;
         const auto stem = filename.substr(0, extension);
-        const auto suffix = extension == std::string::npos ? std::string{} : filename.substr(extension);
+        const auto suffix =
+            extension == std::string::npos ? std::string{} : filename.substr(extension);
         const auto directory = destination.parent_path();
         const auto caps = fs_compat::probeCapabilities(directory);
-        const bool directExclusiveFolder =
-            request.kind == Kind::CreateFolder && caps.renameNoReplace == fs_compat::CapabilitySupport::Unsupported;
+        const bool directExclusiveFolder = request.kind == Kind::CreateFolder
+            && caps.renameNoReplace == fs_compat::CapabilitySupport::Unsupported;
         std::optional<PrivateStaging> staging;
         std::string staged;
         std::optional<Revision> stagedState;
@@ -1062,7 +1331,14 @@ namespace filemanager::file_operation_engine {
           GFile* target = g_file_new_for_path(staged.c_str());
           bool created = false;
           if (createItem(
-                  request.kind, target, link, templateSnapshot, pinnedTemplatePath, cancellable, &error, created
+                  request.kind,
+                  target,
+                  link,
+                  templateSnapshot,
+                  pinnedTemplatePath,
+                  cancellable,
+                  &error,
+                  created
               ))
             stagedState = revision(staged);
           g_object_unref(target);
@@ -1091,10 +1367,17 @@ namespace filemanager::file_operation_engine {
             const auto dstStr = destination.string();
             const auto outcome = request.kind == Kind::CreateFolder
                 ? fs_compat::moveOrPublishDirectoryOptionA(
-                      staged.c_str(), dstStr.c_str(), true, toCompatIdentity(*stagedState)
+                      staged.c_str(),
+                      dstStr.c_str(),
+                      true,
+                      toCompatIdentity(*stagedState)
                   )
                 : fs_compat::moveOrPublishNonDirectory(
-                      staged.c_str(), dstStr.c_str(), true, toCompatIdentity(*stagedState), symlink
+                      staged.c_str(),
+                      dstStr.c_str(),
+                      true,
+                      toCompatIdentity(*stagedState),
+                      symlink
                   );
             result.ok = outcome.ok;
             result.mutated |= outcome.destinationCommitted;
@@ -1116,17 +1399,27 @@ namespace filemanager::file_operation_engine {
             if (request.kind == Kind::CreateFolder) {
               int mkdirErrno = 0;
               const auto dstStr = destination.string();
-              result.ok = fs_compat::createDirectoryExclusive(dstStr.c_str(), 0777, mkdirErrno, &error);
+              result.ok =
+                  fs_compat::createDirectoryExclusive(dstStr.c_str(), 0777, mkdirErrno, &error);
               result.mutated |= result.ok;
             } else {
               GFile* target = g_file_new_for_path(destination.c_str());
               result.ok = createItem(
-                  request.kind, target, link, templateSnapshot, pinnedTemplatePath, cancellable, &error, result.mutated
+                  request.kind,
+                  target,
+                  link,
+                  templateSnapshot,
+                  pinnedTemplatePath,
+                  cancellable,
+                  &error,
+                  result.mutated
               );
               g_object_unref(target);
             }
           }
-          if (result.ok || !request.keepBoth || !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_EXISTS))
+          if (result.ok
+              || !request.keepBoth
+              || !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_EXISTS))
             break;
           g_clear_error(&error);
         }
@@ -1143,33 +1436,67 @@ namespace filemanager::file_operation_engine {
           if (created && stagedState && !useDirectCreate) {
             stagedState->changed = created->changed;
             if (created == stagedState && !templateTooLargeForHistory) {
-              remember({}, request.destination, {}, created, {}, parent, link, std::move(templateSnapshot));
+              remember(
+                  {},
+                  request.destination,
+                  {},
+                  created,
+                  {},
+                  parent,
+                  link,
+                  std::move(templateSnapshot)
+              );
               if (symlink)
-                result.completedEntries.push_back({request.destination, created->device, created->inode});
+                result.completedEntries.push_back(
+                    {request.destination, created->device, created->inode}
+                );
             }
           } else if (created && useDirectCreate && !templateTooLargeForHistory) {
-            remember({}, request.destination, {}, created, {}, parent, link, std::move(templateSnapshot));
+            remember(
+                {},
+                request.destination,
+                {},
+                created,
+                {},
+                parent,
+                link,
+                std::move(templateSnapshot)
+            );
             if (symlink && S_ISLNK(created->mode))
-              result.completedEntries.push_back({request.destination, created->device, created->inode});
+              result.completedEntries.push_back(
+                  {request.destination, created->device, created->inode}
+              );
           } else if (symlink && created && S_ISLNK(created->mode)) {
             std::error_code linkError;
             if (std::filesystem::read_symlink(destination, linkError).native() == link
                 && !linkError
                 && revision(request.destination) == created)
-              result.completedEntries.push_back({request.destination, created->device, created->inode});
+              result.completedEntries.push_back(
+                  {request.destination, created->device, created->inode}
+              );
           }
         }
       }
       if (!result.ok)
-        fail(symlink ? "Could not create symlink or find an available name." : "Could not create item.");
+        fail(
+            symlink ? "Could not create symlink or find an available name."
+                    : "Could not create item."
+        );
       return result;
     }
 
     Result executeDelete(
-        Request& request, GCancellable* cancellable, FileTransferPauseState* pause, const Callbacks& callbacks
+        Request& request,
+        GCancellable* cancellable,
+        FileTransferPauseState* pause,
+        const Callbacks& callbacks
     ) {
       Result result;
-      TransferProgress progress{.callbacks = callbacks.transfer, .pause = pause, .cancellable = cancellable};
+      TransferProgress progress{
+          .callbacks = callbacks.transfer,
+          .pause = pause,
+          .cancellable = cancellable
+      };
       progress.lastReport = std::chrono::steady_clock::now();
       if (pause)
         progress.reportedPause = pause->pausedTime();
@@ -1191,16 +1518,28 @@ namespace filemanager::file_operation_engine {
           return result;
         }
         if (callbacks.transfer.report)
-          callbacks.transfer.report(0, 0, static_cast<std::uint64_t>(i + 1), static_cast<std::uint64_t>(count), 0);
+          callbacks.transfer.report(
+              0,
+              0,
+              static_cast<std::uint64_t>(i + 1),
+              static_cast<std::uint64_t>(count),
+              0
+          );
       }
       result.ok = true;
       return result;
     }
 
     void executeRename(
-        const Request& request, const std::string& sourcePath, const std::optional<Revision>& sourceBefore,
-        FileIdentity sourceParent, GFile* target, bool replaceExisting,
-        const std::optional<ReplaceTargetSnapshot>& existingTargetBefore, Result& result, const auto& remember,
+        const Request& request,
+        const std::string& sourcePath,
+        const std::optional<Revision>& sourceBefore,
+        FileIdentity sourceParent,
+        GFile* target,
+        bool replaceExisting,
+        const std::optional<ReplaceTargetSnapshot>& existingTargetBefore,
+        Result& result,
+        const auto& remember,
         GError** error
     ) {
       g_autofree char* targetPath = g_file_get_path(target);
@@ -1214,18 +1553,27 @@ namespace filemanager::file_operation_engine {
             || static_cast<std::uint64_t>(state.st_dev) != request.renameIdentity->first
             || state.st_ino != request.renameIdentity->second) {
           result.ok = false;
-          g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "The source item was replaced before rename.");
+          g_set_error_literal(
+              error,
+              G_IO_ERROR,
+              G_IO_ERROR_FAILED,
+              "The source item was replaced before rename."
+          );
         }
       }
       if (result.ok && replaceExisting) {
-        result.ok = allocateReplacementBackup(target, existingTargetBefore, backup, result.message, error);
+        result.ok =
+            allocateReplacementBackup(target, existingTargetBefore, backup, result.message, error);
         result.mutated |= result.ok || !result.message.empty();
       }
       if (result.ok) {
         const bool isSymlink = sourceBefore && S_ISLNK(sourceBefore->mode);
         const auto outcome = fs_compat::moveOrPublishEntryNoReplace(
-            sourcePath.c_str(), targetPath == nullptr ? "" : targetPath, false,
-            sourceBefore ? std::optional<fs_compat::EntryIdentity>(toCompatIdentity(*sourceBefore)) : std::nullopt,
+            sourcePath.c_str(),
+            targetPath == nullptr ? "" : targetPath,
+            false,
+            sourceBefore ? std::optional<fs_compat::EntryIdentity>(toCompatIdentity(*sourceBefore))
+                         : std::nullopt,
             isSymlink
         );
         result.ok = outcome.ok;
@@ -1234,7 +1582,9 @@ namespace filemanager::file_operation_engine {
           if (outcome.splitState) {
             preserveBackup = backup.has_value();
             result.message = outcome.message
-                + (backup ? "; previous destination backup remains at " + backup->backupPath.string() : std::string{});
+                + (backup
+                       ? "; previous destination backup remains at " + backup->backupPath.string()
+                       : std::string{});
             result.customDescription = result.message;
           }
           setErrorFromPublishOutcome(outcome, error);
@@ -1253,33 +1603,54 @@ namespace filemanager::file_operation_engine {
         fs_compat::restoreOrReportBackup(*backup, "Rename failed", *error, result.message);
       } else if (result.ok && backup) {
         result.ok = fs_compat::removeOrReportBackup(
-            *backup, "Renamed item, but could not remove the replaced destination backup: ", result.message
+            *backup,
+            "Renamed item, but could not remove the replaced destination backup: ",
+            result.message
         );
       }
     }
 
     // Rename shares target conflict resolution with copy, move and duplicate.
     Result executeTransfer(
-        Request& request, GCancellable* cancellable, FileTransferPauseState* pause, const Callbacks& callbacks
+        Request& request,
+        GCancellable* cancellable,
+        FileTransferPauseState* pause,
+        const Callbacks& callbacks
     ) {
       Result result;
       std::vector<TransferMeasure> measures;
-      TransferProgress progress{.callbacks = callbacks.transfer, .pause = pause, .cancellable = cancellable};
-      const auto remember =
-          [&](const std::string& source, const std::string& destination, const std::optional<Revision>& sourceRevision,
-              const std::optional<Revision>& resultRevision, FileIdentity sourceParent, FileIdentity destinationParent,
-              std::string linkTarget = {}, std::optional<std::vector<std::uint8_t>> createdContent = std::nullopt) {
-            if (callbacks.recordChange)
-              callbacks.recordChange(
-                  source, destination, sourceRevision, resultRevision, sourceParent, destinationParent,
-                  std::move(linkTarget), std::move(createdContent)
-              );
-          };
+      TransferProgress progress{
+          .callbacks = callbacks.transfer,
+          .pause = pause,
+          .cancellable = cancellable
+      };
+      const auto remember = [&](const std::string& source,
+                                const std::string& destination,
+                                const std::optional<Revision>& sourceRevision,
+                                const std::optional<Revision>& resultRevision,
+                                FileIdentity sourceParent,
+                                FileIdentity destinationParent,
+                                std::string linkTarget = {},
+                                std::optional<std::vector<std::uint8_t>> createdContent =
+                                    std::nullopt) {
+        if (callbacks.recordChange)
+          callbacks.recordChange(
+              source,
+              destination,
+              sourceRevision,
+              resultRevision,
+              sourceParent,
+              destinationParent,
+              std::move(linkTarget),
+              std::move(createdContent)
+          );
+      };
       if (request.renameIdentity) {
         struct stat state{};
         const auto& path = request.sources.front();
         const auto destination = std::filesystem::path(request.destination);
-        if (const auto reason = filemanager::invalidFileNameReason(destination.filename().string()); !reason.empty()) {
+        if (const auto reason = filemanager::invalidFileNameReason(destination.filename().string());
+            !reason.empty()) {
           result.message = reason;
           return result;
         }
@@ -1287,8 +1658,8 @@ namespace filemanager::file_operation_engine {
             || lstat(path.c_str(), &state) != 0
             || static_cast<std::uint64_t>(state.st_dev) != request.renameIdentity->first
             || state.st_ino != request.renameIdentity->second) {
-          result.message =
-              "The item changed or the destination folder differs. Reopen Properties if the item was replaced.";
+          result.message = "The item changed or the destination folder differs. Reopen Properties "
+                           "if the item was replaced.";
           return result;
         }
       }
@@ -1296,7 +1667,8 @@ namespace filemanager::file_operation_engine {
       auto fail = [&](const char* fallback) {
         result.ok = false;
         result.message = error == nullptr ? fallback : error->message;
-        result.cancelled = error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
+        result.cancelled =
+            error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
         g_clear_error(&error);
       };
       std::string verificationFailure;
@@ -1310,7 +1682,8 @@ namespace filemanager::file_operation_engine {
       std::vector<bool> reportFailed(count, false);
       std::vector<std::optional<CompletedEntry>> reportEntries(count);
       std::vector<std::string> destinationParents(count, request.destination);
-      if (!request.retryTargets.empty() && (request.retryTargets.size() != count || !isTransfer(request.kind))) {
+      if (!request.retryTargets.empty()
+          && (request.retryTargets.size() != count || !isTransfer(request.kind))) {
         result.message = "Invalid retry destinations";
         return result;
       }
@@ -1357,8 +1730,9 @@ namespace filemanager::file_operation_engine {
         }
         const std::size_t reportRoot = reportRoots[i];
         const auto sourcePath = request.sources[i];
-        const auto sourceBefore =
-            isTransfer(request.kind) || request.kind == Kind::Rename ? revision(sourcePath) : std::nullopt;
+        const auto sourceBefore = isTransfer(request.kind) || request.kind == Kind::Rename
+            ? revision(sourcePath)
+            : std::nullopt;
         const auto sourceParent = sourceBefore ? parentIdentity(sourcePath) : FileIdentity{};
         GFile* source = g_file_new_for_path(request.sources[i].c_str());
         GFile* target = nullptr;
@@ -1369,7 +1743,10 @@ namespace filemanager::file_operation_engine {
               ? std::filesystem::path(request.retryTargets[i]).parent_path().string()
               : destinationParents[i];
           GFile* parent = g_file_new_for_path(parentPath.c_str());
-          target = g_file_get_child(parent, std::filesystem::path(request.sources[i]).filename().string().c_str());
+          target = g_file_get_child(
+              parent,
+              std::filesystem::path(request.sources[i]).filename().string().c_str()
+          );
           g_object_unref(parent);
         } else if (request.kind == Kind::Rename)
           target = g_file_new_for_path(request.destination.c_str());
@@ -1380,7 +1757,11 @@ namespace filemanager::file_operation_engine {
           if (request.kind == Kind::Duplicate && !sameItem)
             result.message = "Duplicate requires a source in the displayed folder";
           GFileInfo* sourceInfo = g_file_query_info(
-              source, G_FILE_ATTRIBUTE_STANDARD_TYPE, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, &error
+              source,
+              G_FILE_ATTRIBUTE_STANDARD_TYPE,
+              G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+              cancellable,
+              &error
           );
           if (sourceInfo == nullptr) {
             fail("Could not inspect source");
@@ -1388,7 +1769,10 @@ namespace filemanager::file_operation_engine {
             const bool directory = g_file_info_get_file_type(sourceInfo) == G_FILE_TYPE_DIRECTORY;
             g_object_unref(sourceInfo);
             char* targetPath = g_file_get_path(target);
-            if (directory && !sameItem && targetPath != nullptr && isSameOrDescendant(request.sources[i], targetPath))
+            if (directory
+                && !sameItem
+                && targetPath != nullptr
+                && isSameOrDescendant(request.sources[i], targetPath))
               result.message = "Cannot copy a directory into itself or one of its descendants";
             g_free(targetPath);
           }
@@ -1404,7 +1788,11 @@ namespace filemanager::file_operation_engine {
         }
         if (request.renameIdentity && target) {
           GFileInfo* existing = g_file_query_info(
-              target, G_FILE_ATTRIBUTE_STANDARD_TYPE, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, nullptr
+              target,
+              G_FILE_ATTRIBUTE_STANDARD_TYPE,
+              G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+              cancellable,
+              nullptr
           );
           if (existing) {
             g_object_unref(existing);
@@ -1426,17 +1814,27 @@ namespace filemanager::file_operation_engine {
           existingTargetBefore = queryReplaceTargetSnapshot(initialTargetPath);
           const bool sameItem = request.kind != Kind::Rename && g_file_equal(source, target);
           GFileInfo* incomingInfo = g_file_query_info(
-              source, G_FILE_ATTRIBUTE_STANDARD_TYPE, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, nullptr
+              source,
+              G_FILE_ATTRIBUTE_STANDARD_TYPE,
+              G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+              cancellable,
+              nullptr
           );
-          const auto incomingType =
-              incomingInfo == nullptr ? G_FILE_TYPE_UNKNOWN : g_file_info_get_file_type(incomingInfo);
+          const auto incomingType = incomingInfo == nullptr
+              ? G_FILE_TYPE_UNKNOWN
+              : g_file_info_get_file_type(incomingInfo);
           if (incomingInfo != nullptr)
             g_object_unref(incomingInfo);
-          const auto existingType = g_file_query_file_type(target, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable);
+          const auto existingType =
+              g_file_query_file_type(target, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable);
           bool compatibleBatchConflict = true;
           if (applyConflictToAll) {
             GFileInfo* existingInfo = g_file_query_info(
-                target, G_FILE_ATTRIBUTE_STANDARD_TYPE, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, nullptr
+                target,
+                G_FILE_ATTRIBUTE_STANDARD_TYPE,
+                G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+                cancellable,
+                nullptr
             );
             compatibleBatchConflict = !sameItem
                 && incomingType != G_FILE_TYPE_UNKNOWN
@@ -1452,10 +1850,14 @@ namespace filemanager::file_operation_engine {
             decision.action = *applyConflictToAll;
           else if (callbacks.resolveConflict && !g_cancellable_is_cancelled(cancellable)) {
             char* destinationPath = g_file_get_path(target);
-            const auto metadata = queryConflictMetadata(source, target, incomingType, existingType, cancellable);
+            const auto metadata =
+                queryConflictMetadata(source, target, incomingType, existingType, cancellable);
             decision = callbacks.resolveConflict(
-                request.sources[i], destinationPath == nullptr ? request.destination : destinationPath,
-                i + 1 < count || incomingType == G_FILE_TYPE_DIRECTORY, metadata, cancellable
+                request.sources[i],
+                destinationPath == nullptr ? request.destination : destinationPath,
+                i + 1 < count || incomingType == G_FILE_TYPE_DIRECTORY,
+                metadata,
+                cancellable
             );
             g_free(destinationPath);
           }
@@ -1485,9 +1887,11 @@ namespace filemanager::file_operation_engine {
           else if (decision.action == ConflictAction::Rename) {
             GFile* parent = g_file_get_parent(target);
             const auto original = std::filesystem::path(request.sources[i]).filename();
-            const auto stem = incomingType == G_FILE_TYPE_DIRECTORY ? original.string() : original.stem().string();
-            const auto extension =
-                incomingType == G_FILE_TYPE_DIRECTORY ? std::string{} : original.extension().string();
+            const auto stem = incomingType == G_FILE_TYPE_DIRECTORY ? original.string()
+                                                                    : original.stem().string();
+            const auto extension = incomingType == G_FILE_TYPE_DIRECTORY
+                ? std::string{}
+                : original.extension().string();
             std::string candidate;
             if (!decision.alternativeName.empty()) {
               const auto& name = decision.alternativeName;
@@ -1546,7 +1950,11 @@ namespace filemanager::file_operation_engine {
           // Expand only a pair explicitly approved for merging. Every child still
           // passes through the normal conflict and staged-finalisation path.
           GFileEnumerator* entries = g_file_enumerate_children(
-              source, G_FILE_ATTRIBUTE_STANDARD_NAME, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, &error
+              source,
+              G_FILE_ATTRIBUTE_STANDARD_NAME,
+              G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+              cancellable,
+              &error
           );
           if (entries == nullptr)
             fail("Could not enumerate directory for merging");
@@ -1556,7 +1964,8 @@ namespace filemanager::file_operation_engine {
               GFile* childFile = g_file_get_child(source, g_file_info_get_name(child));
               char* childPath = g_file_get_path(childFile);
               TransferMeasure measure;
-              const bool measured = childPath != nullptr && measureTree(childFile, cancellable, measure, &error);
+              const bool measured =
+                  childPath != nullptr && measureTree(childFile, cancellable, measure, &error);
               if (measured) {
                 request.sources.emplace_back(childPath);
                 destinationParents.emplace_back(destinationPath);
@@ -1605,8 +2014,16 @@ namespace filemanager::file_operation_engine {
         }
         if (request.kind == Kind::Rename) {
           executeRename(
-              request, sourcePath, sourceBefore, sourceParent, target, replaceExisting, existingTargetBefore, result,
-              remember, &error
+              request,
+              sourcePath,
+              sourceBefore,
+              sourceParent,
+              target,
+              replaceExisting,
+              existingTargetBefore,
+              result,
+              remember,
+              &error
           );
         } else {
           g_autofree char* plannedPath = g_file_get_path(target);
@@ -1620,22 +2037,32 @@ namespace filemanager::file_operation_engine {
             progress.baseBytes = completedBytes;
             progress.progressedBytes = completedBytes;
             progress.completedItems = completedItems;
-            if (!transferCheckpoint(&progress) || g_cancellable_set_error_if_cancelled(cancellable, &error)) {
+            if (!transferCheckpoint(&progress)
+                || g_cancellable_set_error_if_cancelled(cancellable, &error)) {
               g_cancellable_set_error_if_cancelled(cancellable, &error);
               if (error == nullptr)
-                g_set_error_literal(&error, G_IO_ERROR, G_IO_ERROR_CANCELLED, "Operation cancelled");
+                g_set_error_literal(
+                    &error,
+                    G_IO_ERROR,
+                    G_IO_ERROR_CANCELLED,
+                    "Operation cancelled"
+                );
               result.ok = false;
               needStagedTransfer = false;
             } else if (!replaceExisting) {
-              const bool crossDevice =
-                  sourceBefore && destinationParent.first != 0 && sourceBefore->device != destinationParent.first;
+              const bool crossDevice = sourceBefore
+                  && destinationParent.first != 0
+                  && sourceBefore->device != destinationParent.first;
               if (crossDevice) {
                 needStagedTransfer = true;
               } else {
                 const auto outcome = fs_compat::moveOrPublishEntryNoReplace(
-                    sourcePath.c_str(), plannedPath == nullptr ? "" : plannedPath, false,
-                    sourceBefore ? std::optional<fs_compat::EntryIdentity>(toCompatIdentity(*sourceBefore))
-                                 : std::nullopt,
+                    sourcePath.c_str(),
+                    plannedPath == nullptr ? "" : plannedPath,
+                    false,
+                    sourceBefore
+                        ? std::optional<fs_compat::EntryIdentity>(toCompatIdentity(*sourceBefore))
+                        : std::nullopt,
                     sourceIsSymlink
                 );
                 result.ok = outcome.ok;
@@ -1649,7 +2076,14 @@ namespace filemanager::file_operation_engine {
                       auto expected = *sourceBefore;
                       expected.changed = current->changed;
                       if (current == expected)
-                        remember(sourcePath, committedPath, sourceBefore, current, sourceParent, destinationParent);
+                        remember(
+                            sourcePath,
+                            committedPath,
+                            sourceBefore,
+                            current,
+                            sourceParent,
+                            destinationParent
+                        );
                     }
                   }
                   completedBytes += measures[i].bytes;
@@ -1660,7 +2094,9 @@ namespace filemanager::file_operation_engine {
                   progress.progressedBytes = completedBytes;
                   progress.completedItems = completedItems;
                   publishProgress(progress, 0, true);
-                } else if (!outcome.splitState && (outcome.savedErrno == EXDEV || outcome.unsupported)) {
+                } else if (
+                    !outcome.splitState && (outcome.savedErrno == EXDEV || outcome.unsupported)
+                ) {
                   needStagedTransfer = true;
                 } else {
                   needStagedTransfer = false;
@@ -1672,18 +2108,29 @@ namespace filemanager::file_operation_engine {
                 }
               }
             } else if (
-                sourceBefore && destinationParent.first != 0 && sourceBefore->device == destinationParent.first
+                sourceBefore
+                && destinationParent.first != 0
+                && sourceBefore->device == destinationParent.first
             ) {
               std::optional<fs_compat::ReplacementBackup> backup;
-              result.ok = allocateReplacementBackup(target, existingTargetBefore, backup, result.message, &error);
+              result.ok = allocateReplacementBackup(
+                  target,
+                  existingTargetBefore,
+                  backup,
+                  result.message,
+                  &error
+              );
               result.mutated |= result.ok || !result.message.empty();
               if (!result.ok) {
                 needStagedTransfer = false;
               } else {
                 const auto outcome = fs_compat::moveOrPublishEntryNoReplace(
-                    sourcePath.c_str(), plannedPath == nullptr ? "" : plannedPath, false,
-                    sourceBefore ? std::optional<fs_compat::EntryIdentity>(toCompatIdentity(*sourceBefore))
-                                 : std::nullopt,
+                    sourcePath.c_str(),
+                    plannedPath == nullptr ? "" : plannedPath,
+                    false,
+                    sourceBefore
+                        ? std::optional<fs_compat::EntryIdentity>(toCompatIdentity(*sourceBefore))
+                        : std::nullopt,
                     sourceIsSymlink
                 );
                 result.ok = outcome.ok;
@@ -1692,7 +2139,8 @@ namespace filemanager::file_operation_engine {
                   needStagedTransfer = false;
                   result.ok = fs_compat::removeOrReportBackup(
                       *backup,
-                      "Transferred item, but could not remove the replaced destination backup: ", result.message
+                      "Transferred item, but could not remove the replaced destination backup: ",
+                      result.message
                   );
                   if (result.ok) {
                     completedBytes += measures[i].bytes;
@@ -1704,9 +2152,15 @@ namespace filemanager::file_operation_engine {
                     progress.completedItems = completedItems;
                     publishProgress(progress, 0, true);
                   }
-                } else if (!outcome.splitState && (outcome.savedErrno == EXDEV || outcome.unsupported)) {
+                } else if (
+                    !outcome.splitState && (outcome.savedErrno == EXDEV || outcome.unsupported)
+                ) {
                   const auto restoreOutcome = fs_compat::moveOrPublishEntryNoReplace(
-                      backup->backupPath.c_str(), backup->targetPath.c_str(), true, backup->expectedTarget, true
+                      backup->backupPath.c_str(),
+                      backup->targetPath.c_str(),
+                      true,
+                      backup->expectedTarget,
+                      true
                   );
                   if (restoreOutcome.ok) {
                     if (backup->usedPrivateContainer && !backup->containerPath.empty())
@@ -1717,7 +2171,8 @@ namespace filemanager::file_operation_engine {
                     setErrorFromPublishOutcome(outcome, &error);
                     needStagedTransfer = false;
                     result.ok = false;
-                    result.message = std::string(error == nullptr ? "Operation failed" : error->message)
+                    result.message =
+                        std::string(error == nullptr ? "Operation failed" : error->message)
                         + "; previous destination remains at "
                         + backup->backupPath.string();
                   }
@@ -1725,35 +2180,56 @@ namespace filemanager::file_operation_engine {
                   needStagedTransfer = false;
                   setErrorFromPublishOutcome(outcome, &error);
                   if (outcome.splitState) {
-                    result.message =
-                        outcome.message + "; previous destination backup remains at " + backup->backupPath.string();
+                    result.message = outcome.message
+                        + "; previous destination backup remains at "
+                        + backup->backupPath.string();
                     result.customDescription = result.message;
                   } else {
-                    fs_compat::restoreOrReportBackup(*backup, "Operation failed", error, result.message);
+                    fs_compat::restoreOrReportBackup(
+                        *backup,
+                        "Operation failed",
+                        error,
+                        result.message
+                    );
                   }
                 }
               }
             }
           }
           if (needStagedTransfer) {
-            // Preflight destination capacity and capabilities before transferring potentially large data.
-            const auto targetDir = plannedPath != nullptr ? std::filesystem::path(plannedPath).parent_path()
-                                                          : std::filesystem::path(request.destination);
-            const std::uint64_t requiredBytes =
-                requiredDestinationBytes(request, i, measures, destinationParents, targetDir, replaceExisting);
+            // Preflight destination capacity and capabilities before transferring potentially large
+            // data.
+            const auto targetDir = plannedPath != nullptr
+                ? std::filesystem::path(plannedPath).parent_path()
+                : std::filesystem::path(request.destination);
+            const std::uint64_t requiredBytes = requiredDestinationBytes(
+                request,
+                i,
+                measures,
+                destinationParents,
+                targetDir,
+                replaceExisting
+            );
             if (!fs_compat::checkDestinationFreeSpace(targetDir, requiredBytes, &error)) {
               result.ok = false;
             } else if (!fs_compat::preflightTransferDestination(
-                           targetDir, sourceIsDir, sourceIsSymlink, replaceExisting, &error
+                           targetDir,
+                           sourceIsDir,
+                           sourceIsSymlink,
+                           replaceExisting,
+                           &error
                        )) {
               result.ok = false;
             } else {
               // Keep a staged copy private while it may still carry source mode bits,
               // and pin its directory across copy, metadata finalisation and publication.
               PrivateStaging staging((targetDir / ".").string(), ".nythera-partial-XXXXXX");
-              const ScopedFd stagingFd{open(staging.directory.c_str(), O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)};
+              const ScopedFd stagingFd{
+                  open(staging.directory.c_str(), O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+              };
               struct stat stagingState{};
-              const auto stagedPath = "/proc/self/fd/" + std::to_string(stagingFd.fd) + "/.nythera-partial-item";
+              const auto stagedPath =
+                  "/proc/self/fd/" + std::to_string(stagingFd.fd) + "/.nythera-partial-item";
               const auto stagedHookPath = staging.directory + "/.nythera-partial-item";
               GFile* staged = g_file_new_for_path(stagedPath.c_str());
               // Fixed-mode filesystems can expose mkdir(0700) with mount-wide
@@ -1778,39 +2254,61 @@ namespace filemanager::file_operation_engine {
               TransferVerification verification{request.verificationAlgorithm, result.verification};
               if (stagedWasAbsent)
                 result.ok = copyTreeImpl(
-                    source, staged, cancellable, &error, &progress,
-                    request.kind == Kind::Move ? CopyMetadata::Move : CopyMetadata::Copy, &verification,
+                    source,
+                    staged,
+                    cancellable,
+                    &error,
+                    &progress,
+                    request.kind == Kind::Move ? CopyMetadata::Move : CopyMetadata::Copy,
+                    &verification,
                     verificationDestination
                 );
               else {
                 g_set_error_literal(
-                    &error, G_IO_ERROR, G_IO_ERROR_FAILED, "Could not allocate a private transfer staging directory"
+                    &error,
+                    G_IO_ERROR,
+                    G_IO_ERROR_FAILED,
+                    "Could not allocate a private transfer staging directory"
                 );
                 result.ok = false;
               }
               if (result.ok
-                  && (!transferCheckpoint(&progress) || g_cancellable_set_error_if_cancelled(cancellable, &error))) {
+                  && (!transferCheckpoint(&progress)
+                      || g_cancellable_set_error_if_cancelled(cancellable, &error))) {
                 g_cancellable_set_error_if_cancelled(cancellable, &error);
                 if (error == nullptr)
-                  g_set_error_literal(&error, G_IO_ERROR, G_IO_ERROR_CANCELLED, "Operation cancelled");
+                  g_set_error_literal(
+                      &error,
+                      G_IO_ERROR,
+                      G_IO_ERROR_CANCELLED,
+                      "Operation cancelled"
+                  );
                 result.ok = false;
               }
               if (result.ok)
                 result.ok = verification.checkSources(&error);
               if (result.ok && revision(sourcePath) != sourceBefore)
                 result.ok = verification.fail(
-                    {VerificationOutcome::SourceModified, sourcePath, verificationDestination}, &error
+                    {VerificationOutcome::SourceModified, sourcePath, verificationDestination},
+                    &error
                 );
               g_autofree char* stagePath = g_file_get_path(staged);
-              const auto stagedRevision = result.ok && stagePath ? revision(stagePath) : std::nullopt;
+              const auto stagedRevision =
+                  result.ok && stagePath ? revision(stagePath) : std::nullopt;
               std::optional<fs_compat::ReplacementBackup> backup;
               if (result.ok && replaceExisting) {
-                result.ok = allocateReplacementBackup(target, existingTargetBefore, backup, result.message, &error);
+                result.ok = allocateReplacementBackup(
+                    target,
+                    existingTargetBefore,
+                    backup,
+                    result.message,
+                    &error
+                );
                 result.mutated |= result.ok || !result.message.empty();
               }
               if (result.ok)
-                result.ok =
-                    verification.checkStagedFiles(&error) && (!replaceExisting || verification.checkSources(&error));
+                result.ok = verification.checkStagedFiles(&error)
+                    && (!replaceExisting || verification.checkSources(&error));
               bool publishSplitState = false;
               bool publishMetadataFailed = false;
               std::string publishSplitMessage;
@@ -1821,14 +2319,24 @@ namespace filemanager::file_operation_engine {
                   if (!transferCheckpoint(&progress)) {
                     g_cancellable_set_error_if_cancelled(cancellable, &error);
                     if (error == nullptr)
-                      g_set_error_literal(&error, G_IO_ERROR, G_IO_ERROR_CANCELLED, "Operation cancelled");
+                      g_set_error_literal(
+                          &error,
+                          G_IO_ERROR,
+                          G_IO_ERROR_CANCELLED,
+                          "Operation cancelled"
+                      );
                     break;
                   }
                   const auto outcome = fs_compat::moveOrPublishEntryNoReplace(
-                      stagePath == nullptr ? "" : stagePath, candidate.c_str(), true,
-                      stagedRevision ? std::optional<fs_compat::EntryIdentity>(toCompatIdentity(*stagedRevision))
+                      stagePath == nullptr ? "" : stagePath,
+                      candidate.c_str(),
+                      true,
+                      stagedRevision ? std::optional<fs_compat::EntryIdentity>(
+                                           toCompatIdentity(*stagedRevision)
+                                       )
                                      : std::nullopt,
-                      sourceIsSymlink, stagedHookPath.c_str()
+                      sourceIsSymlink,
+                      stagedHookPath.c_str()
                   );
                   if (outcome.ok) {
                     reportPaths[reportRoot] = candidate;
@@ -1852,10 +2360,14 @@ namespace filemanager::file_operation_engine {
                   reject(&error, "Could not find a free name for the duplicate.");
               } else if (result.ok) {
                 const auto outcome = fs_compat::moveOrPublishEntryNoReplace(
-                    stagePath == nullptr ? "" : stagePath, plannedPath == nullptr ? "" : plannedPath, true,
-                    stagedRevision ? std::optional<fs_compat::EntryIdentity>(toCompatIdentity(*stagedRevision))
-                                   : std::nullopt,
-                    sourceIsSymlink, stagedHookPath.c_str()
+                    stagePath == nullptr ? "" : stagePath,
+                    plannedPath == nullptr ? "" : plannedPath,
+                    true,
+                    stagedRevision
+                        ? std::optional<fs_compat::EntryIdentity>(toCompatIdentity(*stagedRevision))
+                        : std::nullopt,
+                    sourceIsSymlink,
+                    stagedHookPath.c_str()
                 );
                 result.ok = outcome.ok;
                 if (!outcome.ok) {
@@ -1868,7 +2380,8 @@ namespace filemanager::file_operation_engine {
               if (request.kind == Kind::Duplicate
                   && (result.ok || publishSplitState)
                   && reportPaths[reportRoot] != verificationDestination) {
-                for (std::size_t row = firstVerificationResult; row < result.verification.size(); ++row) {
+                for (std::size_t row = firstVerificationResult; row < result.verification.size();
+                     ++row) {
                   auto& path = result.verification[row].destination;
                   path.replace(0, verificationDestination.size(), reportPaths[reportRoot]);
                 }
@@ -1893,37 +2406,50 @@ namespace filemanager::file_operation_engine {
               if (result.ok && destinationCommitted && request.kind == Kind::Move) {
                 // Check cancellation and remove source before unlinking backup so both
                 // copies and any backup stay intact and reportable on partial failure.
-                const bool cancelledBeforeCleanup =
-                    !transferCheckpoint(&progress) || g_cancellable_set_error_if_cancelled(cancellable, &error);
+                const bool cancelledBeforeCleanup = !transferCheckpoint(&progress)
+                    || g_cancellable_set_error_if_cancelled(cancellable, &error);
                 if (cancelledBeforeCleanup) {
                   result.ok = false;
                   result.cancelled = true;
                 } else {
                   result.ok = verification.checkSources(&error)
                       && verification.removeSources(cancellable, &error, result.mutated);
-                  result.cancelled = error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
+                  result.cancelled =
+                      error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
                 }
                 if (!result.ok) {
                   preserveBackup = backup.has_value();
-                  const bool sourceStillExists =
-                      !sourcePath.empty() ? revision(sourcePath).has_value() : entryExistsNoFollow(source);
+                  const bool sourceStillExists = !sourcePath.empty()
+                      ? revision(sourcePath).has_value()
+                      : entryExistsNoFollow(source);
                   result.message = std::string("Moved copy remains at ")
                       + (plannedPath == nullptr ? "the destination" : plannedPath)
                       + (sourceStillExists ? "; source still exists at " + sourcePath
                                            : "; source was already removed from " + sourcePath)
                       + (result.cancelled
                              ? " because the move was cancelled before source cleanup finished"
-                             : ": " + std::string(error == nullptr ? "could not remove source" : error->message))
+                             : ": "
+                                 + std::string(
+                                     error == nullptr ? "could not remove source" : error->message
+                                 ))
                       + (!backup ? std::string{}
-                                 : "; previous destination backup remains at " + backup->backupPath.string());
+                                 : "; previous destination backup remains at "
+                                 + backup->backupPath.string());
                   result.customDescription = result.message;
                 }
               }
               if (!result.ok && backup && !preserveBackup) {
-                fs_compat::restoreOrReportBackup(*backup, "Operation failed", error, result.message);
+                fs_compat::restoreOrReportBackup(
+                    *backup,
+                    "Operation failed",
+                    error,
+                    result.message
+                );
               } else if (result.ok && backup) {
                 result.ok = fs_compat::removeOrReportBackup(
-                    *backup, "Transferred item, but could not remove the replaced destination backup: ", result.message
+                    *backup,
+                    "Transferred item, but could not remove the replaced destination backup: ",
+                    result.message
                 );
               }
               if (!destinationCommitted && stagedWasAbsent && entryExistsNoFollow(staged)) {
@@ -1934,7 +2460,8 @@ namespace filemanager::file_operation_engine {
                   && error != nullptr
                   && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NO_SPACE)) {
                 const auto available = fs_compat::queryAvailableBytes(targetDir);
-                const auto msg = fs_compat::formatInsufficientSpaceMessage(measures[i].bytes, available);
+                const auto msg =
+                    fs_compat::formatInsufficientSpaceMessage(measures[i].bytes, available);
                 g_clear_error(&error);
                 g_set_error_literal(&error, G_IO_ERROR, G_IO_ERROR_NO_SPACE, msg.c_str());
                 if (result.verification.size() > firstVerificationResult)
@@ -1949,9 +2476,17 @@ namespace filemanager::file_operation_engine {
                     expected.changed = current->changed;
                     if (current == expected) {
                       if (stableSource)
-                        remember(sourcePath, committedPath, sourceBefore, current, sourceParent, destinationParent);
+                        remember(
+                            sourcePath,
+                            committedPath,
+                            sourceBefore,
+                            current,
+                            sourceParent,
+                            destinationParent
+                        );
                       if (request.kind == Kind::Duplicate)
-                        reportEntries[reportRoot] = CompletedEntry{committedPath, current->device, current->inode};
+                        reportEntries[reportRoot] =
+                            CompletedEntry{committedPath, current->device, current->inode};
                     }
                   }
                 }
@@ -1987,18 +2522,22 @@ namespace filemanager::file_operation_engine {
           if (result.message.empty())
             fail("Operation failed");
           else {
-            result.cancelled |= error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
+            result.cancelled |=
+                error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
             g_clear_error(&error);
           }
         }
         if (isTransfer(request.kind)) {
           if (result.ok) {
             reportTransferred[reportRoot] = true;
-            if (request.kind != Kind::Duplicate && !reportEntries[reportRoot] && reportPathSet[reportRoot]) {
+            if (request.kind != Kind::Duplicate
+                && !reportEntries[reportRoot]
+                && reportPathSet[reportRoot]) {
               struct stat state{};
               if (lstat(reportPaths[reportRoot].c_str(), &state) == 0)
                 reportEntries[reportRoot] = CompletedEntry{
-                    reportPaths[reportRoot], static_cast<std::uint64_t>(state.st_dev),
+                    reportPaths[reportRoot],
+                    static_cast<std::uint64_t>(state.st_dev),
                     static_cast<std::uint64_t>(state.st_ino)
                 };
             }
@@ -2017,10 +2556,14 @@ namespace filemanager::file_operation_engine {
           GFile* directory = g_file_new_for_path(mergedMoveDirectories[index - 1].c_str());
           GError* cleanupError = nullptr;
           bool removed = false;
-          if (const int injectedErrno = fs_compat::invokeRemoveEntryHook(mergedMoveDirectories[index - 1].c_str());
+          if (const int injectedErrno =
+                  fs_compat::invokeRemoveEntryHook(mergedMoveDirectories[index - 1].c_str());
               injectedErrno != 0) {
             g_set_error_literal(
-                &cleanupError, G_IO_ERROR, g_io_error_from_errno(injectedErrno), g_strerror(injectedErrno)
+                &cleanupError,
+                G_IO_ERROR,
+                g_io_error_from_errno(injectedErrno),
+                g_strerror(injectedErrno)
             );
           } else {
             removed = g_file_delete(directory, cancellable, &cleanupError);
@@ -2030,16 +2573,20 @@ namespace filemanager::file_operation_engine {
             result.ok = false;
             reportFailed[root] = true;
             const std::string& mergedDestination =
-                root < reportPaths.size() && !reportPaths[root].empty() ? reportPaths[root] : request.destination;
+                root < reportPaths.size() && !reportPaths[root].empty() ? reportPaths[root]
+                                                                        : request.destination;
             const std::string& remainingSource = mergedMoveDirectories[index - 1];
-            result.cancelled |=
-                cleanupError != nullptr && g_error_matches(cleanupError, G_IO_ERROR, G_IO_ERROR_CANCELLED);
+            result.cancelled |= cleanupError != nullptr
+                && g_error_matches(cleanupError, G_IO_ERROR, G_IO_ERROR_CANCELLED);
             result.message = "Merged items remain at ";
             result.message.append(mergedDestination)
                 .append("; source directory still exists at ")
                 .append(remainingSource)
                 .append(": ")
-                .append(cleanupError == nullptr ? "could not remove source directory" : cleanupError->message);
+                .append(
+                    cleanupError == nullptr ? "could not remove source directory"
+                                            : cleanupError->message
+                );
             result.customDescription = result.message;
           }
           g_clear_error(&cleanupError);
@@ -2077,7 +2624,10 @@ namespace filemanager::file_operation_engine {
   } // namespace
 
   Result executeLocalOperation(
-      Request& request, GCancellable* cancellable, FileTransferPauseState* pause, const Callbacks& callbacks
+      Request& request,
+      GCancellable* cancellable,
+      FileTransferPauseState* pause,
+      const Callbacks& callbacks
   ) {
     Result result;
     if (isProtectedRead(request.kind) || request.kind == Kind::SaveProtectedFile)
@@ -2088,7 +2638,8 @@ namespace filemanager::file_operation_engine {
         return result;
       }
       result.properties = executePropertyRequest(
-          *request.properties, [cancellable] { return g_cancellable_is_cancelled(cancellable) != FALSE; },
+          *request.properties,
+          [cancellable] { return g_cancellable_is_cancelled(cancellable) != FALSE; },
           [&](const PropertyResult& progress) {
             if (callbacks.transfer.report) {
               const auto done = progress.succeeded + progress.failed + progress.skipped;

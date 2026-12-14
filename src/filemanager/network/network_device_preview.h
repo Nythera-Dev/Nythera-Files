@@ -29,11 +29,14 @@ namespace filemanager::network {
 
     void setDevice(
         std::optional<net::discovery::DiscoveredDevice> device,
-        const std::vector<net::discovery::AdapterInfo>& adapters, bool enumeratingSmb = false,
+        const std::vector<net::discovery::AdapterInfo>& adapters,
+        bool enumeratingSmb = false,
         const std::string& statusMessage = {}
     );
 
-    [[nodiscard]] const std::optional<net::discovery::DiscoveredDevice>& device() const noexcept { return m_device; }
+    [[nodiscard]] const std::optional<net::discovery::DiscoveredDevice>& device() const noexcept {
+      return m_device;
+    }
 
   private:
     void rebuildBody();

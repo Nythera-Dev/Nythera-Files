@@ -45,31 +45,60 @@ namespace {
     // One buffer per job, rather than a large stack frame for every nested folder.
     std::array<char, 65536> buffer{};
     bool finished = false;
-    std::unique_ptr<struct archive, decltype(&archive_write_free)> value{archive_write_new(), &archive_write_free};
-    Writer(int directory, Format format, Level level, Work& request, const EncryptionOptions& options)
+    std::unique_ptr<struct archive, decltype(&archive_write_free)> value{
+        archive_write_new(),
+        &archive_write_free
+    };
+    Writer(
+        int directory,
+        Format format,
+        Level level,
+        Work& request,
+        const EncryptionOptions& options
+    )
         : work(request),
-          output(opened(::openat(directory, "output", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600))),
+          output(opened(
+              ::openat(
+                  directory,
+                  "output",
+                  O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+                  0600
+              )
+          )),
           stageIdentity(statFd(directory)) {
       if (!value)
         throwFileError(FileErrorKind::Other, "Could not allocate an archive writer.");
       requireArchive(setFormat(value.get(), format, level, options.method), value.get(), work);
       if (!options.password.empty()) {
-        requireArchive(archive_write_set_format_option(value.get(), "zip", "encryption", "aes256"), value.get(), work);
-        requireArchive(archive_write_set_passphrase(value.get(), options.password.c_str()), value.get(), work);
+        requireArchive(
+            archive_write_set_format_option(value.get(), "zip", "encryption", "aes256"),
+            value.get(),
+            work
+        );
+        requireArchive(
+            archive_write_set_passphrase(value.get(), options.password.c_str()),
+            value.get(),
+            work
+        );
       }
       requireArchive(addFilter(value.get(), format, level), value.get(), work);
       requireArchive(archive_write_set_bytes_per_block(value.get(), 0), value.get(), work);
       requireArchive(
           archive_write_open(
-              value.get(), this, nullptr,
+              value.get(),
+              this,
+              nullptr,
               [](struct archive* a, void* data, const void* block, std::size_t size) -> la_ssize_t {
                 auto& writer = *static_cast<Writer*>(data);
                 try {
                   writer.work.check();
                   std::size_t done = 0;
                   while (done < size) {
-                    const auto count =
-                        ::write(writer.output.get(), static_cast<const char*>(block) + done, size - done);
+                    const auto count = ::write(
+                        writer.output.get(),
+                        static_cast<const char*>(block) + done,
+                        size - done
+                    );
                     if (count < 0 && errno == EINTR) {
                       continue;
                     }
@@ -87,7 +116,8 @@ namespace {
               },
               nullptr
           ),
-          value.get(), work
+          value.get(),
+          work
       );
     }
     ~Writer() {
@@ -96,7 +126,11 @@ namespace {
     }
   };
   void compressItem(
-      int parent, const std::string& name, const std::string& path, Writer& writer, std::set<std::string>& names
+      int parent,
+      const std::string& name,
+      const std::string& path,
+      Writer& writer,
+      std::set<std::string>& names
   ) {
     auto& work = writer.work;
     work.item();
@@ -106,9 +140,13 @@ namespace {
     (void)safePath(path);
     const auto before = statAt(parent, name);
     if (sameIdentity(before, writer.stageIdentity))
-      throwFileError(FileErrorKind::InvalidArgument, "Archive staging is inside a selected source directory.");
+      throwFileError(
+          FileErrorKind::InvalidArgument,
+          "Archive staging is inside a selected source directory."
+      );
     const std::unique_ptr<struct archive_entry, decltype(&archive_entry_free)> entry(
-        archive_entry_new(), &archive_entry_free
+        archive_entry_new(),
+        &archive_entry_free
     );
     archive_entry_set_pathname(entry.get(), path.c_str());
     archive_entry_set_perm(entry.get(), before.st_mode & 0777);
@@ -116,8 +154,13 @@ namespace {
     if (S_ISDIR(before.st_mode)) {
       archive_entry_set_filetype(entry.get(), AE_IFDIR);
       archive_entry_set_size(entry.get(), 0);
-      requireArchive(archive_write_header(writer.value.get(), entry.get()), writer.value.get(), work);
-      const auto folder = opened(::openat(parent, name.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+      requireArchive(
+          archive_write_header(writer.value.get(), entry.get()),
+          writer.value.get(),
+          work
+      );
+      const auto folder =
+          opened(::openat(parent, name.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
       if (!sameRevision(statFd(folder.get()), before)) {
         throwFileError(FileErrorKind::Changed, "An archive source changed.");
       }
@@ -136,8 +179,13 @@ namespace {
       }
       archive_entry_set_filetype(entry.get(), AE_IFREG);
       archive_entry_set_size(entry.get(), before.st_size);
-      requireArchive(archive_write_header(writer.value.get(), entry.get()), writer.value.get(), work);
-      const auto input = opened(::openat(parent, name.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC));
+      requireArchive(
+          archive_write_header(writer.value.get(), entry.get()),
+          writer.value.get(),
+          work
+      );
+      const auto input =
+          opened(::openat(parent, name.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC));
       if (!sameRevision(statFd(input.get()), before)) {
         throwFileError(FileErrorKind::Changed, "An archive source changed.");
       }
@@ -147,15 +195,19 @@ namespace {
         work.check();
         ssize_t count;
         do {
-          count = ::read(input.get(), buffer.data(), std::min<std::uint64_t>(remaining, buffer.size()));
+          count =
+              ::read(input.get(), buffer.data(), std::min<std::uint64_t>(remaining, buffer.size()));
         } while (count < 0 && errno == EINTR);
         if (count <= 0) {
           throwFileError(FileErrorKind::Changed, "An archive source could not be read completely.");
         }
         std::size_t done = 0;
         while (done < static_cast<std::size_t>(count)) {
-          const auto written =
-              archive_write_data(writer.value.get(), buffer.data() + done, static_cast<std::size_t>(count) - done);
+          const auto written = archive_write_data(
+              writer.value.get(),
+              buffer.data() + done,
+              static_cast<std::size_t>(count) - done
+          );
           if (written <= 0) {
             archiveError(writer.value.get(), work);
           }
@@ -179,7 +231,11 @@ namespace {
       archive_entry_set_filetype(entry.get(), AE_IFLNK);
       archive_entry_set_size(entry.get(), 0);
       archive_entry_set_symlink(entry.get(), link.c_str());
-      requireArchive(archive_write_header(writer.value.get(), entry.get()), writer.value.get(), work);
+      requireArchive(
+          archive_write_header(writer.value.get(), entry.get()),
+          writer.value.get(),
+          work
+      );
     } else {
       throwFileError(FileErrorKind::Unsupported, "Special files cannot be compressed.");
     }
@@ -191,11 +247,18 @@ namespace {
 
 namespace filemanager::archive_backend::detail {
   void writeArchive(
-      std::span<const std::filesystem::path> sources, Stage& stage, Format format, Level level, Work& work,
+      std::span<const std::filesystem::path> sources,
+      Stage& stage,
+      Format format,
+      Level level,
+      Work& work,
       const EncryptionOptions& options
   ) {
     if (sources.empty() || (format == Format::Gzip && sources.size() != 1))
-      throwFileError(FileErrorKind::InvalidArgument, "Single-file gzip requires exactly one regular file.");
+      throwFileError(
+          FileErrorKind::InvalidArgument,
+          "Single-file gzip requires exactly one regular file."
+      );
     Writer writer(stage.directory.get(), format, level, work, options);
     std::set<std::string> names;
     for (const auto& path : sources) {

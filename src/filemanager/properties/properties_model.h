@@ -84,33 +84,53 @@ namespace filemanager {
   class PropertiesModel {
   public:
     void resetForTarget(
-        const std::filesystem::path& path, const Place* volume, const BrowserTab* adminTab,
+        const std::filesystem::path& path,
+        const Place* volume,
+        const BrowserTab* adminTab,
         const std::optional<std::pair<std::uint32_t, std::uint32_t>>& savedSize
     );
 
     void applyQueryResult(
-        GFileInfo* info, const std::string& error, bool refreshing, bool hasAdminSession,
-        const FileManagerSettings& settings, bool& outReplaced
+        GFileInfo* info,
+        const std::string& error,
+        bool refreshing,
+        bool hasAdminSession,
+        const FileManagerSettings& settings,
+        bool& outReplaced
     );
     void applyChoices(
-        PropertyAccounts accounts, std::vector<std::shared_ptr<GAppInfo>> apps, std::shared_ptr<GAppInfo> current
+        PropertyAccounts accounts,
+        std::vector<std::shared_ptr<GAppInfo>> apps,
+        std::shared_ptr<GAppInfo> current
     );
-    void applyFilesystemInfo(GFileInfo* info, const FileManagerSettings& settings, bool& outReadOnly);
+    void
+    applyFilesystemInfo(GFileInfo* info, const FileManagerSettings& settings, bool& outReadOnly);
     void syncFilesystemSections();
     void updateFolderSizeRows(
-        bool scanning, bool complete, const FolderSizeResult& result, const FileManagerSettings& settings
+        bool scanning,
+        bool complete,
+        const FolderSizeResult& result,
+        const FileManagerSettings& settings
     );
     void applyAdminSelectionSummary(const FolderSizeResult& result, bool hasActiveAdminTab);
     [[nodiscard]] bool permissionsPending() const;
-    bool
-    refreshDisplayFormatting(bool folderComplete, const FolderSizeResult& result, const FileManagerSettings& settings);
+    bool refreshDisplayFormatting(
+        bool folderComplete,
+        const FolderSizeResult& result,
+        const FileManagerSettings& settings
+    );
     void clearCachedDisplayValues();
 
-    [[nodiscard]] std::string formatSizeText(std::uint64_t bytes, const FileManagerSettings& settings) const;
-    [[nodiscard]] std::string formatTimeText(std::uint64_t seconds, const FileManagerSettings& settings) const;
+    [[nodiscard]] std::string
+    formatSizeText(std::uint64_t bytes, const FileManagerSettings& settings) const;
+    [[nodiscard]] std::string
+    formatTimeText(std::uint64_t seconds, const FileManagerSettings& settings) const;
 
-    static void
-    mergeSelectionScan(FolderSizeResult& target, const FolderSizeResult& source, const std::filesystem::path& root);
+    static void mergeSelectionScan(
+        FolderSizeResult& target,
+        const FolderSizeResult& source,
+        const std::filesystem::path& root
+    );
     static std::string specialPermissionsText(std::uint32_t mode);
     static GFile* fileForPath(const std::filesystem::path& path);
 

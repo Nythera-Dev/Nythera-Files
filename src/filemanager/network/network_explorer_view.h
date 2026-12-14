@@ -43,14 +43,19 @@ namespace filemanager::network {
 
     explicit NetworkExplorerView(Callbacks callbacks);
 
-    void setSnapshot(const net::discovery::NetworkDiscoverySnapshot& snapshot, const DeviceLabels& labels);
+    void setSnapshot(
+        const net::discovery::NetworkDiscoverySnapshot& snapshot,
+        const DeviceLabels& labels
+    );
     void setZoomLevels(float gridScale, float listScale);
     void setViewMode(ViewMode mode);
     void setNetworkVisible(bool show);
     [[nodiscard]] ViewMode viewMode() const noexcept { return m_viewMode; }
 
     void setSelectedDeviceId(const std::string& deviceId);
-    [[nodiscard]] const std::string& selectedDeviceId() const noexcept { return m_selectedDeviceId; }
+    [[nodiscard]] const std::string& selectedDeviceId() const noexcept {
+      return m_selectedDeviceId;
+    }
 
     bool handlePointer(const PointerEvent& event, bool control, InputDispatcher& dispatcher);
     [[nodiscard]] bool overListDivider(float x, float y) const;

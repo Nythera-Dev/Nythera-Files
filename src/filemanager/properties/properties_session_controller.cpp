@@ -28,10 +28,17 @@ namespace filemanager {
   } // namespace
 
   PropertiesSessionController::PropertiesSessionController(
-      FileOperationManager& operations, FileManagerSettings& settings, PropertiesModel& model,
-      PropertiesFolderScanner& scanner, HostCallbacks host
+      FileOperationManager& operations,
+      FileManagerSettings& settings,
+      PropertiesModel& model,
+      PropertiesFolderScanner& scanner,
+      HostCallbacks host
   )
-      : m_operations(operations), m_settings(settings), m_model(model), m_scanner(scanner), m_host(std::move(host)) {}
+      : m_operations(operations),
+        m_settings(settings),
+        m_model(model),
+        m_scanner(scanner),
+        m_host(std::move(host)) {}
 
   PropertiesSessionController::~PropertiesSessionController() {
     *m_alive = false;
@@ -64,7 +71,9 @@ namespace filemanager {
 
   BrowserTab* PropertiesSessionController::activeAdministratorTab() const {
     auto* tab = m_administratorTab ? m_administratorTab() : nullptr;
-    return tab && tab->hasActiveAdminSession() && tab->adminSession.sessionGeneration() == m_administratorGeneration
+    return tab
+            && tab->hasActiveAdminSession()
+            && tab->adminSession.sessionGeneration() == m_administratorGeneration
         ? tab
         : nullptr;
   }
@@ -82,8 +91,12 @@ namespace filemanager {
       const auto path = m_model.m_path;
       const auto alive = std::weak_ptr<bool>(m_alive);
       if (!tab->adminSession.statInfoAsync(
-              path, true,
-              [this, generation, path, alive](bool ok, const auto& record, auto, const std::string& detail) {
+              path,
+              true,
+              [this,
+               generation,
+               path,
+               alive](bool ok, const auto& record, auto, const std::string& detail) {
                 const auto token = alive.lock();
                 if (!token || !*token || generation != m_generation || path != m_model.m_path)
                   return;
@@ -92,7 +105,10 @@ namespace filemanager {
                   return;
                 }
                 g_autoptr(GFileInfo) info = ok ? decodePropertyInfo(record.properties) : nullptr;
-                queryReady(info, detail.empty() ? "Administrator metadata is unavailable." : detail);
+                queryReady(
+                    info,
+                    detail.empty() ? "Administrator metadata is unavailable." : detail
+                );
               },
               AdminStatDetail::Properties
           ))
@@ -102,7 +118,11 @@ namespace filemanager {
     auto* file = PropertiesModel::fileForPath(m_model.m_path);
     auto* queryData = new SessionQueryData{this, m_alive, m_generation, m_model.m_path};
     g_file_query_info_async(
-        file, kPropertyInfoAttributes, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, G_PRIORITY_DEFAULT, nullptr,
+        file,
+        kPropertyInfoAttributes,
+        G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+        G_PRIORITY_DEFAULT,
+        nullptr,
         [](GObject* source, GAsyncResult* result, gpointer data) {
           std::unique_ptr<SessionQueryData> request(static_cast<SessionQueryData*>(data));
           GError* error = nullptr;
@@ -134,10 +154,13 @@ namespace filemanager {
       std::shared_ptr<GAppInfo> current;
     };
     auto* task = g_task_new(
-        nullptr, nullptr,
+        nullptr,
+        nullptr,
         [](GObject*, GAsyncResult* result, gpointer data) {
           std::unique_ptr<SessionQueryData> request(static_cast<SessionQueryData*>(data));
-          std::unique_ptr<Choices> choices(static_cast<Choices*>(g_task_propagate_pointer(G_TASK(result), nullptr)));
+          std::unique_ptr<Choices> choices(
+              static_cast<Choices*>(g_task_propagate_pointer(G_TASK(result), nullptr))
+          );
           const auto alive = request->alive.lock();
           if (!alive
               || !*alive
@@ -147,7 +170,9 @@ namespace filemanager {
           auto* controller = request->controller;
           controller->m_choicesLoading = false;
           controller->m_model.applyChoices(
-              std::move(choices->accounts), std::move(choices->apps), std::move(choices->current)
+              std::move(choices->accounts),
+              std::move(choices->apps),
+              std::move(choices->current)
           );
           if (controller->m_host.markDirtyAndRequestLayout)
             controller->m_host.markDirtyAndRequestLayout();
@@ -161,8 +186,10 @@ namespace filemanager {
       auto* choices = static_cast<Choices*>(data);
       choices->accounts = propertyAccounts();
       if (!choices->mime.empty()) {
-        choices->current =
-            std::shared_ptr<GAppInfo>(g_app_info_get_default_for_type(choices->mime.c_str(), FALSE), g_object_unref);
+        choices->current = std::shared_ptr<GAppInfo>(
+            g_app_info_get_default_for_type(choices->mime.c_str(), FALSE),
+            g_object_unref
+        );
         GList* apps = g_app_info_get_all_for_type(choices->mime.c_str());
         for (GList* item = apps; item; item = item->next) {
           auto* app = G_APP_INFO(item->data);
@@ -191,7 +218,8 @@ namespace filemanager {
       bool selectionShared = false;
     };
     auto* task = g_task_new(
-        nullptr, nullptr,
+        nullptr,
+        nullptr,
         [](GObject*, GAsyncResult* result, gpointer data) {
           std::unique_ptr<SessionQueryData> request(static_cast<SessionQueryData*>(data));
           std::unique_ptr<MountData> metadata(
@@ -218,7 +246,10 @@ namespace filemanager {
     g_task_set_task_data(
         task,
         new MountData{
-            m_model.m_path, {PropertySectionId::Filesystem, "Filesystem", {}}, false, m_model.m_multipleSelection
+            m_model.m_path,
+            {PropertySectionId::Filesystem, "Filesystem", {}},
+            false,
+            m_model.m_multipleSelection
         },
         [](gpointer data) { delete static_cast<MountData*>(data); }
     );
@@ -229,25 +260,29 @@ namespace filemanager {
           if (value && *value)
             metadata->section.rows.push_back({id, key, value});
         };
-        metadata->mountTarget =
-            metadata->selectionShared || propertyMountTarget(metadata->path, g_unix_mount_entry_get_mount_path(entry));
+        metadata->mountTarget = metadata->selectionShared
+            || propertyMountTarget(metadata->path, g_unix_mount_entry_get_mount_path(entry));
         if (metadata->mountTarget) {
           const char* type = g_unix_mount_entry_get_fs_type(entry);
           const char* options = g_unix_mount_entry_get_options(entry);
           if (type && *type)
             metadata->section.rows.push_back(
-                {PropertyRowId::FilesystemType, "Filesystem type",
+                {PropertyRowId::FilesystemType,
+                 "Filesystem type",
                  propertyFilesystemTypeDescription(type, options ? options : "")}
             );
           add(PropertyRowId::MountPoint, "Mount point", g_unix_mount_entry_get_mount_path(entry));
-          add(PropertyRowId::CustomMetadata, "Mount options", g_unix_mount_entry_get_options(entry));
+          add(PropertyRowId::CustomMetadata,
+              "Mount options",
+              g_unix_mount_entry_get_options(entry));
         }
         g_unix_mount_entry_free(entry);
       }
       struct statvfs state{};
       if (metadata->mountTarget && statvfs(metadata->path.c_str(), &state) == 0)
         metadata->section.rows.push_back(
-            {PropertyRowId::CustomMetadata, "Block size",
+            {PropertyRowId::CustomMetadata,
+             "Block size",
              formatFixedByteSize(state.f_frsize, nythera::files::SizeUnitFormat::Binary)}
         );
       g_task_return_pointer(worker, new MountData(*metadata), [](gpointer value) {
@@ -265,8 +300,12 @@ namespace filemanager {
       if (auto* tab = activeAdministratorTab()) {
         (void)tab->adminSession.statVfsAsync(
             m_model.m_path,
-            [this, alive = std::weak_ptr<bool>(m_alive), generation,
-             path = m_model.m_path](bool ok, const AdminStatVfsRecord& record, auto, const std::string&) {
+            [this, alive = std::weak_ptr<bool>(m_alive), generation, path = m_model.m_path](
+                bool ok,
+                const AdminStatVfsRecord& record,
+                auto,
+                const std::string&
+            ) {
               const auto token = alive.lock();
               if (!token
                   || !*token
@@ -276,9 +315,21 @@ namespace filemanager {
                   || !activeAdministratorTab())
                 return;
               g_autoptr(GFileInfo) info = g_file_info_new();
-              g_file_info_set_attribute_boolean(info, G_FILE_ATTRIBUTE_FILESYSTEM_READONLY, record.readOnly);
-              g_file_info_set_attribute_uint64(info, G_FILE_ATTRIBUTE_FILESYSTEM_SIZE, record.totalBytes);
-              g_file_info_set_attribute_uint64(info, G_FILE_ATTRIBUTE_FILESYSTEM_FREE, record.freeBytes);
+              g_file_info_set_attribute_boolean(
+                  info,
+                  G_FILE_ATTRIBUTE_FILESYSTEM_READONLY,
+                  record.readOnly
+              );
+              g_file_info_set_attribute_uint64(
+                  info,
+                  G_FILE_ATTRIBUTE_FILESYSTEM_SIZE,
+                  record.totalBytes
+              );
+              g_file_info_set_attribute_uint64(
+                  info,
+                  G_FILE_ATTRIBUTE_FILESYSTEM_FREE,
+                  record.freeBytes
+              );
               filesystemReady(info);
             }
         );
@@ -289,11 +340,12 @@ namespace filemanager {
     auto* filesystemData = new SessionQueryData{this, m_alive, generation, m_model.m_path};
     g_file_query_filesystem_info_async(
         file,
-        m_model.m_mountTarget ? G_FILE_ATTRIBUTE_FILESYSTEM_SIZE "," G_FILE_ATTRIBUTE_FILESYSTEM_FREE
-                                                                 "," G_FILE_ATTRIBUTE_FILESYSTEM_TYPE
-                                                                 "," G_FILE_ATTRIBUTE_FILESYSTEM_READONLY
+        m_model.m_mountTarget ? G_FILE_ATTRIBUTE_FILESYSTEM_SIZE
+            "," G_FILE_ATTRIBUTE_FILESYSTEM_FREE "," G_FILE_ATTRIBUTE_FILESYSTEM_TYPE
+            "," G_FILE_ATTRIBUTE_FILESYSTEM_READONLY
                               : G_FILE_ATTRIBUTE_FILESYSTEM_READONLY,
-        G_PRIORITY_DEFAULT, nullptr,
+        G_PRIORITY_DEFAULT,
+        nullptr,
         [](GObject* source, GAsyncResult* result, gpointer data) {
           std::unique_ptr<SessionQueryData> request(static_cast<SessionQueryData*>(data));
           GError* error = nullptr;
@@ -319,7 +371,14 @@ namespace filemanager {
     if (refreshing)
       m_applying = false;
     bool replaced = false;
-    m_model.applyQueryResult(info, error, refreshing, static_cast<bool>(m_administratorTab), m_settings, replaced);
+    m_model.applyQueryResult(
+        info,
+        error,
+        refreshing,
+        static_cast<bool>(m_administratorTab),
+        m_settings,
+        replaced
+    );
     if (!info || replaced) {
       m_scanner.cancel();
     } else {
@@ -328,7 +387,10 @@ namespace filemanager {
         queryFilesystemMetadata();
       loadChoices();
       if (m_model.m_directory && !link)
-        m_scanner.ensureFolderSize({m_model.m_path, m_model.m_device, m_model.m_inode}, m_generation);
+        m_scanner.ensureFolderSize(
+            {m_model.m_path, m_model.m_device, m_model.m_inode},
+            m_generation
+        );
     }
     if (m_host.markDirtyAndRequestLayout)
       m_host.markDirtyAndRequestLayout();
@@ -363,7 +425,11 @@ namespace filemanager {
       return;
     }
     m_model.m_applySummary.clear();
-    if (propertyApplyStep(m_model.m_path.filename().string(), m_model.m_nameDraft, m_model.permissionsPending())
+    if (propertyApplyStep(
+            m_model.m_path.filename().string(),
+            m_model.m_nameDraft,
+            m_model.permissionsPending()
+        )
         == PropertyApplyStep::Rename)
       confirmRename(true);
     else
@@ -396,7 +462,10 @@ namespace filemanager {
     const auto alive = std::weak_ptr<bool>(m_alive);
     const auto generation = m_generation;
     m_operation = m_operations.renameChecked(
-        m_model.m_path.string(), destination.string(), m_model.m_device, m_model.m_inode,
+        m_model.m_path.string(),
+        destination.string(),
+        m_model.m_device,
+        m_model.m_inode,
         [this, alive, generation, destination](bool success, const std::string& message) {
           const auto token = alive.lock();
           if (!token || !*token || generation != m_generation)
@@ -419,7 +488,11 @@ namespace filemanager {
               m_host.onRenameCommitted();
             if (m_host.stopKeyRepeat)
               m_host.stopKeyRepeat();
-            auto identity = std::ranges::find(m_model.m_general, PropertySectionId::Identity, &PropertySection::id);
+            auto identity = std::ranges::find(
+                m_model.m_general,
+                PropertySectionId::Identity,
+                &PropertySection::id
+            );
             if (identity != m_model.m_general.end()) {
               auto name = std::ranges::find(identity->rows, PropertyRowId::Name, &PropertyRow::id);
               if (name != identity->rows.end())
@@ -452,8 +525,9 @@ namespace filemanager {
     if (m_applying || m_refreshing || !m_model.permissionsPending())
       return;
     const bool filesystemChange =
-        (m_model.m_multipleSelection ? m_model.m_selectionTouchedMode != 0
-                                     : ((m_model.m_originalMode ^ m_model.m_editedMode) & 0777) != 0)
+        (m_model.m_multipleSelection
+             ? m_model.m_selectionTouchedMode != 0
+             : ((m_model.m_originalMode ^ m_model.m_editedMode) & 0777) != 0)
         || !m_model.m_pendingOwner.empty()
         || !m_model.m_pendingGroup.empty();
     if (!filesystemChange) {
@@ -499,13 +573,15 @@ namespace filemanager {
     const auto alive = std::weak_ptr<bool>(m_alive);
     const auto generation = m_generation;
     m_operation = m_operations.modifyProperties(
-        request, m_model.m_uid,
+        request,
+        m_model.m_uid,
         [this, alive, generation](const auto& result) {
           const auto token = alive.lock();
           if (!token || !*token || generation != m_generation)
             return;
           m_operation = 0;
-          m_model.m_permissionError = result.needsFeedback() ? m_model.m_applySummary + result.summary() : "";
+          m_model.m_permissionError =
+              result.needsFeedback() ? m_model.m_applySummary + result.summary() : "";
           if (result.ok() && m_model.m_pendingApplication) {
             m_model.m_applySummary += result.summary() + " ";
             applyDefaultApplication();
@@ -556,12 +632,21 @@ namespace filemanager {
     const auto& item = m_model.m_selectionPermissionItems[m_selectionPermissionIndex];
     const auto touched = m_model.m_selectionTouchedMode;
     const auto edited = (item.mode & ~touched) | (m_model.m_editedMode & touched);
-    PropertyRequest request{item.path, item.device, item.inode, item.mode,
-                            edited,    {},          {},         m_model.m_recursive && item.directory};
+    PropertyRequest request{
+        item.path,
+        item.device,
+        item.inode,
+        item.mode,
+        edited,
+        {},
+        {},
+        m_model.m_recursive && item.directory
+    };
     const auto alive = std::weak_ptr<bool>(m_alive);
     const auto generation = m_generation;
     m_operation = m_operations.modifyProperties(
-        std::move(request), m_model.m_uid,
+        std::move(request),
+        m_model.m_uid,
         [this, alive, generation](const PropertyResult& result) {
           const auto token = alive.lock();
           if (!token || !*token || generation != m_generation)
@@ -608,7 +693,8 @@ namespace filemanager {
     if (m_host.updatePermissionControls)
       m_host.updatePermissionControls();
     auto* task = g_task_new(
-        nullptr, nullptr,
+        nullptr,
+        nullptr,
         [](GObject*, GAsyncResult* result, gpointer data) {
           std::unique_ptr<SessionQueryData> request(static_cast<SessionQueryData*>(data));
           GError* error = nullptr;
@@ -633,9 +719,11 @@ namespace filemanager {
         },
         new SessionQueryData{this, m_alive, m_generation, m_model.m_path}
     );
-    g_task_set_task_data(task, new ApplicationChange{m_model.m_pendingApplication, m_model.m_mime}, [](gpointer data) {
-      delete static_cast<ApplicationChange*>(data);
-    });
+    g_task_set_task_data(
+        task,
+        new ApplicationChange{m_model.m_pendingApplication, m_model.m_mime},
+        [](gpointer data) { delete static_cast<ApplicationChange*>(data); }
+    );
     g_task_run_in_thread(task, [](GTask* worker, gpointer, gpointer data, GCancellable*) {
       const auto* change = static_cast<ApplicationChange*>(data);
       GError* error = nullptr;
@@ -644,7 +732,12 @@ namespace filemanager {
       else if (error)
         g_task_return_error(worker, error);
       else
-        g_task_return_new_error(worker, G_IO_ERROR, G_IO_ERROR_FAILED, "Could not save default application");
+        g_task_return_new_error(
+            worker,
+            G_IO_ERROR,
+            G_IO_ERROR_FAILED,
+            "Could not save default application"
+        );
     });
     g_object_unref(task);
   }
@@ -685,12 +778,16 @@ namespace filemanager {
     return m_model.m_metadataEntry
         && !m_model.m_metadataEntry->isDir
         && !m_model.m_metadataEntry->isSymlink
-        && nythera::metadata::supportsExtendedMetadata(m_model.m_metadataEntry->absPath, m_model.m_metadataEntry->type);
+        && nythera::metadata::supportsExtendedMetadata(
+               m_model.m_metadataEntry->absPath,
+               m_model.m_metadataEntry->type
+        );
   }
 
   int PropertiesSessionController::adjacentTab(int currentTab, int tabCount, int delta) const {
     const int next = (currentTab + delta + tabCount) % tabCount;
-    return next == kMetadataTab && !metadataTabAvailable() ? (next + delta + tabCount) % tabCount : next;
+    return next == kMetadataTab && !metadataTabAvailable() ? (next + delta + tabCount) % tabCount
+                                                           : next;
   }
 
   void PropertiesSessionController::refreshExtendedMetadata(int& currentTab) {
@@ -713,7 +810,10 @@ namespace filemanager {
 
   void PropertiesSessionController::requestExtendedMetadata(int currentTab) {
     using namespace nythera::metadata;
-    if (currentTab != kMetadataTab || !metadataTabAvailable() || m_extendedMetadata || m_extendedMetadataClient)
+    if (currentTab != kMetadataTab
+        || !metadataTabAvailable()
+        || m_extendedMetadata
+        || m_extendedMetadataClient)
       return;
     const auto scope = m_settings.metadataScope();
     if (scope == Scope::Never) {
@@ -745,7 +845,11 @@ namespace filemanager {
     });
   }
 
-  bool PropertiesSessionController::handleDeferClose(bool discard, bool /*editingName*/, bool& outDiscardRequested) {
+  bool PropertiesSessionController::handleDeferClose(
+      bool discard,
+      bool /*editingName*/,
+      bool& outDiscardRequested
+  ) {
     if (m_continueAfterRename && m_refreshing) {
       m_continueAfterRename = false;
       m_model.m_permissionError = "Remaining changes cancelled; they remain staged.";
@@ -760,12 +864,14 @@ namespace filemanager {
         return false;
       m_continueAfterRename = false;
       m_operations.cancel(m_operation);
-      m_model.m_permissionError = "Cancellation requested. Previously applied changes are not rolled back.";
+      m_model.m_permissionError =
+          "Cancellation requested. Previously applied changes are not rolled back.";
       if (m_host.updatePermissionControls)
         m_host.updatePermissionControls();
       return false;
     }
-    if ((m_model.permissionsPending() || m_model.m_nameDraft != m_model.m_path.filename().string()) && !discard) {
+    if ((m_model.permissionsPending() || m_model.m_nameDraft != m_model.m_path.filename().string())
+        && !discard) {
       outDiscardRequested = true;
       if (m_host.updateFooter)
         m_host.updateFooter();

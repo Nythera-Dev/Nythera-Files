@@ -26,7 +26,8 @@ namespace filemanager {
     }
   };
 
-  [[nodiscard]] inline ExpandableSettingsCategory makeExpandableSettingsCategory(std::string_view label, float scale) {
+  [[nodiscard]] inline ExpandableSettingsCategory
+  makeExpandableSettingsCategory(std::string_view label, float scale) {
     ExpandableSettingsCategory category{
         ui::button({
             .text = std::string(label),
@@ -47,7 +48,10 @@ namespace filemanager {
   }
 
   [[nodiscard]] inline Flex* addPreferenceCard(
-      Flex& parent, std::string_view title, std::string_view glyph, float scale,
+      Flex& parent,
+      std::string_view title,
+      std::string_view glyph,
+      float scale,
       std::vector<std::pair<Flex*, Flex*>>* cards = nullptr
   ) {
     Flex* cardPtr = nullptr;
@@ -90,11 +94,15 @@ namespace filemanager {
     bool showSeparator = false;
   };
 
-  [[nodiscard]] inline bool
-  addCollapsibleHeader(Flex& parent, const CollapsibleHeaderOptions& options, const SettingsPageContext& ctx) {
+  [[nodiscard]] inline bool addCollapsibleHeader(
+      Flex& parent,
+      const CollapsibleHeaderOptions& options,
+      const SettingsPageContext& ctx
+  ) {
     const float scale = ctx.scale;
-    const bool expanded =
-        ctx.modifiedOnly || !ctx.collapsedSections || !ctx.collapsedSections->contains(std::string(options.sectionKey));
+    const bool expanded = ctx.modifiedOnly
+        || !ctx.collapsedSections
+        || !ctx.collapsedSections->contains(std::string(options.sectionKey));
 
     Flex* headerPtr = nullptr;
     auto hitArea = std::make_unique<InputArea>();
@@ -112,7 +120,8 @@ namespace filemanager {
     InputArea* hitPtr = hitArea.get();
 
     auto buildRow = [&] {
-      auto row = ui::row({.out = &headerPtr, .align = FlexAlign::Center, .gap = Style::spaceSm * scale});
+      auto row =
+          ui::row({.out = &headerPtr, .align = FlexAlign::Center, .gap = Style::spaceSm * scale});
       if (!options.glyph.empty()) {
         row->addChild(
             ui::glyph({
@@ -169,14 +178,19 @@ namespace filemanager {
   }
 
   [[nodiscard]] inline Flex* addPreferenceCard(
-      Flex& parent, std::string_view title, std::string_view glyph, const SettingsPageContext& ctx,
+      Flex& parent,
+      std::string_view title,
+      std::string_view glyph,
+      const SettingsPageContext& ctx,
       std::string_view sectionId = {}
   ) {
     const float scale = ctx.scale;
     const auto id = sectionId.empty() ? title : sectionId;
-    const std::string sectionKey =
-        ctx.categoryId.empty() ? std::string(id) : std::string(ctx.categoryId) + ":" + std::string(id);
-    const bool expanded = ctx.modifiedOnly || !ctx.collapsedSections || !ctx.collapsedSections->contains(sectionKey);
+    const std::string sectionKey = ctx.categoryId.empty()
+        ? std::string(id)
+        : std::string(ctx.categoryId) + ":" + std::string(id);
+    const bool expanded =
+        ctx.modifiedOnly || !ctx.collapsedSections || !ctx.collapsedSections->contains(sectionKey);
 
     Flex* cardPtr = nullptr;
     Flex* body = nullptr;
@@ -197,7 +211,9 @@ namespace filemanager {
          .textColor = colorSpecFromRole(ColorRole::Primary)},
         ctx
     );
-    cardPtr->addChild(ui::column({.out = &body, .align = FlexAlign::Stretch, .gap = Style::spaceSm * scale}));
+    cardPtr->addChild(
+        ui::column({.out = &body, .align = FlexAlign::Stretch, .gap = Style::spaceSm * scale})
+    );
     body->setVisible(expanded);
     body->setParticipatesInLayout(expanded);
     if (ctx.cards != nullptr)
@@ -206,7 +222,10 @@ namespace filemanager {
   }
 
   inline void addPreferenceRow(
-      Flex& parent, const SettingsPageContext& ctx, ui::SettingsRowProps props, float labelIndent = 0.F,
+      Flex& parent,
+      const SettingsPageContext& ctx,
+      ui::SettingsRowProps props,
+      float labelIndent = 0.F,
       bool modifiedWithoutReset = false
   ) {
     if (ctx.modifiedOnly && !props.showReset && !modifiedWithoutReset)

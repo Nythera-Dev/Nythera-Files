@@ -10,7 +10,10 @@ namespace filemanager {
 
   /// Opens the modal calendar picker for search modified-date filters.
   void showSearchDatePicker(
-      ModalDialogHost& host, SearchDate initial, bool second, std::function<void(std::optional<SearchDate>)> onSelected
+      ModalDialogHost& host,
+      SearchDate initial,
+      bool second,
+      std::function<void(std::optional<SearchDate>)> onSelected
   );
 
 } // namespace filemanager

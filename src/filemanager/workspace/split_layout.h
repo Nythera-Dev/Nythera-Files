@@ -31,8 +31,9 @@ namespace filemanager {
   };
 
   [[nodiscard]] constexpr SplitOrientation splitOrientationFor(SplitDirection dir) noexcept {
-    return (dir == SplitDirection::Left || dir == SplitDirection::Right) ? SplitOrientation::Horizontal
-                                                                         : SplitOrientation::Vertical;
+    return (dir == SplitDirection::Left || dir == SplitDirection::Right)
+        ? SplitOrientation::Horizontal
+        : SplitOrientation::Vertical;
   }
 
   [[nodiscard]] constexpr bool splitPlacesNewFirst(SplitDirection dir) noexcept {
@@ -85,7 +86,8 @@ namespace filemanager {
       return false;
     if (node->isLeaf())
       return node->paneId == paneId;
-    return splitContainsPane(node->first.get(), paneId) || splitContainsPane(node->second.get(), paneId);
+    return splitContainsPane(node->first.get(), paneId)
+        || splitContainsPane(node->second.get(), paneId);
   }
 
   [[nodiscard]] inline TabId firstSplitPane(const SplitNode* node) noexcept {
@@ -105,7 +107,9 @@ namespace filemanager {
   }
 
   inline bool splitLeafWithSubtreeImpl(
-      std::unique_ptr<SplitNode>& node, TabId targetPaneId, std::unique_ptr<SplitNode>& newSubtree,
+      std::unique_ptr<SplitNode>& node,
+      TabId targetPaneId,
+      std::unique_ptr<SplitNode>& newSubtree,
       SplitDirection direction
   ) {
     if (!node || !newSubtree || targetPaneId == kInvalidTabId)
@@ -132,28 +136,41 @@ namespace filemanager {
   }
 
   inline bool splitLeafWithSubtree(
-      std::unique_ptr<SplitNode>& node, TabId targetPaneId, std::unique_ptr<SplitNode> newSubtree,
+      std::unique_ptr<SplitNode>& node,
+      TabId targetPaneId,
+      std::unique_ptr<SplitNode> newSubtree,
       SplitDirection direction
   ) {
     return splitLeafWithSubtreeImpl(node, targetPaneId, newSubtree, direction);
   }
 
-  inline bool
-  splitLeafNode(std::unique_ptr<SplitNode>& node, TabId targetPaneId, TabId newPaneId, SplitDirection direction) {
+  inline bool splitLeafNode(
+      std::unique_ptr<SplitNode>& node,
+      TabId targetPaneId,
+      TabId newPaneId,
+      SplitDirection direction
+  ) {
     if (newPaneId == kInvalidTabId)
       return false;
     return splitLeafWithSubtree(node, targetPaneId, makeSplitLeaf(newPaneId), direction);
   }
 
-  inline bool
-  splitLeafNode(std::unique_ptr<SplitNode>& node, TabId targetPaneId, TabId newPaneId, SplitOrientation orientation) {
+  inline bool splitLeafNode(
+      std::unique_ptr<SplitNode>& node,
+      TabId targetPaneId,
+      TabId newPaneId,
+      SplitOrientation orientation
+  ) {
     return splitLeafNode(
-        node, targetPaneId, newPaneId,
+        node,
+        targetPaneId,
+        newPaneId,
         orientation == SplitOrientation::Horizontal ? SplitDirection::Right : SplitDirection::Down
     );
   }
 
-  inline bool removeSplitLeaf(std::unique_ptr<SplitNode>& node, TabId targetPaneId, TabId& outFallbackPaneId) {
+  inline bool
+  removeSplitLeaf(std::unique_ptr<SplitNode>& node, TabId targetPaneId, TabId& outFallbackPaneId) {
     if (!node || node->isLeaf())
       return false;
     if (node->first && node->first->isLeaf() && node->first->paneId == targetPaneId) {
@@ -190,12 +207,14 @@ namespace filemanager {
     return std::clamp(fraction, kMinSplitFraction, kMaxSplitFraction);
   }
 
-  [[nodiscard]] inline bool splitTreeContainsNode(const SplitNode* root, const SplitNode* target) noexcept {
+  [[nodiscard]] inline bool
+  splitTreeContainsNode(const SplitNode* root, const SplitNode* target) noexcept {
     if (root == nullptr || target == nullptr)
       return false;
     if (root == target)
       return true;
-    return splitTreeContainsNode(root->first.get(), target) || splitTreeContainsNode(root->second.get(), target);
+    return splitTreeContainsNode(root->first.get(), target)
+        || splitTreeContainsNode(root->second.get(), target);
   }
 
 } // namespace filemanager

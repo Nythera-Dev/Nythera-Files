@@ -78,14 +78,18 @@ namespace filemanager {
       std::function<void()> focusSearch;
       std::function<void()> closeSearch;
     };
-    InputRouter(Dependencies services, Callbacks callbacks) : m_services(services), m_callbacks(std::move(callbacks)) {}
+    InputRouter(Dependencies services, Callbacks callbacks)
+        : m_services(services), m_callbacks(std::move(callbacks)) {}
     void bindKeyboardFocus();
     void bindWindowEvents();
     [[nodiscard]] std::uint32_t keyboardModifiers() const { return m_keyboardModifiers; }
     [[nodiscard]] std::uint32_t pointerSerial() const { return m_pointerSerial; }
     [[nodiscard]] auto hoveredColumn() const { return m_hoveredFileColumn; }
-    [[nodiscard]] bool
-    hasActiveGesture(bool includeStatusResize = true, bool includeListHeader = true, bool includeTabBar = true) const;
+    [[nodiscard]] bool hasActiveGesture(
+        bool includeStatusResize = true,
+        bool includeListHeader = true,
+        bool includeTabBar = true
+    ) const;
     void handlePointer(const PointerEvent& event);
     void dispatchPointer(const PointerEvent& event);
     void syncTooltipHover();
@@ -99,7 +103,9 @@ namespace filemanager {
     friend class ::FileManagerTestAccess;
 
     bool dispatchApplicationShortcut(
-        const filemanager::shortcuts::Definition& shortcut, const KeyboardEvent& event, bool gridFocused
+        const filemanager::shortcuts::Definition& shortcut,
+        const KeyboardEvent& event,
+        bool gridFocused
     );
     std::uint32_t m_keyboardModifiers = 0;
     std::uint32_t m_pointerSerial = 0;

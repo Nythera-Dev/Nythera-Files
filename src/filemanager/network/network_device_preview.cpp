@@ -20,7 +20,13 @@ namespace filemanager::network {
 
     constexpr float kSectionInset = Style::spaceMd;
 
-    Label* appendLabel(Flex& box, std::string_view text, float fontSize, FontWeight weight, ColorRole role) {
+    Label* appendLabel(
+        Flex& box,
+        std::string_view text,
+        float fontSize,
+        FontWeight weight,
+        ColorRole role
+    ) {
       auto label = std::make_unique<Label>();
       label->setText(text);
       label->setUseMarkup(false);
@@ -55,7 +61,8 @@ namespace filemanager::network {
       box.addChild(std::move(row));
     }
 
-    [[nodiscard]] std::string joinStrings(const std::vector<std::string>& values, std::string_view sep = ", ") {
+    [[nodiscard]] std::string
+    joinStrings(const std::vector<std::string>& values, std::string_view sep = ", ") {
       std::string out;
       for (std::size_t i = 0; i < values.size(); ++i) {
         if (i > 0)
@@ -106,7 +113,13 @@ namespace filemanager::network {
       header->setMaxHeight(headerHeight);
       header->setGap(Style::spaceSm);
 
-      auto* heading = appendLabel(*header, "Device", Style::fontSizeTitle, FontWeight::SemiBold, ColorRole::OnSurface);
+      auto* heading = appendLabel(
+          *header,
+          "Device",
+          Style::fontSizeTitle,
+          FontWeight::SemiBold,
+          ColorRole::OnSurface
+      );
       heading->setFlexGrow(1.0F);
 
       auto button = std::make_unique<Button>();
@@ -143,8 +156,10 @@ namespace filemanager::network {
   }
 
   void NetworkDevicePreview::setDevice(
-      std::optional<net::discovery::DiscoveredDevice> device, const std::vector<net::discovery::AdapterInfo>& adapters,
-      bool enumeratingSmb, const std::string& statusMessage
+      std::optional<net::discovery::DiscoveredDevice> device,
+      const std::vector<net::discovery::AdapterInfo>& adapters,
+      bool enumeratingSmb,
+      const std::string& statusMessage
   ) {
     m_device = std::move(device);
     m_adapters = adapters;
@@ -163,7 +178,10 @@ namespace filemanager::network {
 
     if (!m_device.has_value()) {
       auto* empty = appendLabel(
-          *m_body, "Select a network device to inspect", Style::fontSizeBody, FontWeight::Normal,
+          *m_body,
+          "Select a network device to inspect",
+          Style::fontSizeBody,
+          FontWeight::Normal,
           ColorRole::OnSurfaceVariant
       );
       empty->setTextAlign(TextAlign::Center);
@@ -201,7 +219,11 @@ namespace filemanager::network {
     titleCol->setGap(2.0F);
 
     auto* title = appendLabel(
-        *titleCol, dev.displayName.empty() ? dev.id : dev.displayName, 14.0F, FontWeight::SemiBold, ColorRole::OnSurface
+        *titleCol,
+        dev.displayName.empty() ? dev.id : dev.displayName,
+        14.0F,
+        FontWeight::SemiBold,
+        ColorRole::OnSurface
     );
     title->setEllipsize(TextEllipsize::End);
 
@@ -209,7 +231,13 @@ namespace filemanager::network {
     if (dev.isGateway)
       subtitleText += " • Gateway";
     subtitleText += " • " + adapterBadgeText(dev, m_adapters);
-    auto* subtitle = appendLabel(*titleCol, subtitleText, 11.0F, FontWeight::Normal, ColorRole::OnSurfaceVariant);
+    auto* subtitle = appendLabel(
+        *titleCol,
+        subtitleText,
+        11.0F,
+        FontWeight::Normal,
+        ColorRole::OnSurfaceVariant
+    );
     subtitle->setEllipsize(TextEllipsize::End);
 
     titleRow->addChild(std::move(titleCol));
@@ -235,8 +263,9 @@ namespace filemanager::network {
     const bool hasSmbDest = std::ranges::any_of(dev.destinations, [](const auto& d) {
       return d.protocol == net::discovery::FilesystemProtocol::Smb;
     });
-    const bool canBrowseSmb =
-        !hasSmbDest && canBrowseSmbShares(dev) && (!dev.ipv4Addresses.empty() || !dev.hostnames.empty());
+    const bool canBrowseSmb = !hasSmbDest
+        && canBrowseSmbShares(dev)
+        && (!dev.ipv4Addresses.empty() || !dev.hostnames.empty());
     if (!dev.destinations.empty() || canBrowseSmb) {
       auto& content = appendSectionContent(*m_body, "Destinations");
       for (const auto& dest : dev.destinations) {
@@ -265,11 +294,17 @@ namespace filemanager::network {
         col->setGap(1.0F);
 
         auto* label = appendLabel(
-            *col, dest.label.empty() ? dest.uri : dest.label, 12.5F, FontWeight::Medium, ColorRole::OnSurface
+            *col,
+            dest.label.empty() ? dest.uri : dest.label,
+            12.5F,
+            FontWeight::Medium,
+            ColorRole::OnSurface
         );
         label->setEllipsize(TextEllipsize::End);
-        const std::string sub = dest.mountedPath.empty() ? dest.uri : ("Mounted: " + dest.mountedPath);
-        auto* subLabel = appendLabel(*col, sub, 10.5F, FontWeight::Normal, ColorRole::OnSurfaceVariant);
+        const std::string sub =
+            dest.mountedPath.empty() ? dest.uri : ("Mounted: " + dest.mountedPath);
+        auto* subLabel =
+            appendLabel(*col, sub, 10.5F, FontWeight::Normal, ColorRole::OnSurfaceVariant);
         subLabel->setEllipsize(TextEllipsize::End);
         row->addChild(std::move(col));
 
@@ -297,7 +332,13 @@ namespace filemanager::network {
     }
 
     if (!m_statusMessage.empty()) {
-      auto* status = appendLabel(*m_body, m_statusMessage, 11.0F, FontWeight::Normal, ColorRole::OnSurfaceVariant);
+      auto* status = appendLabel(
+          *m_body,
+          m_statusMessage,
+          11.0F,
+          FontWeight::Normal,
+          ColorRole::OnSurfaceVariant
+      );
       status->setEllipsize(TextEllipsize::End);
     }
 

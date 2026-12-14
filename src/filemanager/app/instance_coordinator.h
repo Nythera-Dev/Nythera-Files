@@ -20,7 +20,8 @@ namespace filemanager {
     InstanceCoordinator(const InstanceCoordinator&) = delete;
     InstanceCoordinator& operator=(const InstanceCoordinator&) = delete;
 
-    [[nodiscard]] bool start(std::filesystem::path socketPath, OpenDirectoryCallback onOpenDirectory);
+    [[nodiscard]] bool
+    start(std::filesystem::path socketPath, OpenDirectoryCallback onOpenDirectory);
     void stop();
 
     void dispatch(const std::vector<pollfd>& fds, std::size_t startIdx) override;
@@ -31,7 +32,8 @@ namespace filemanager {
     [[nodiscard]] static std::filesystem::path defaultSocketPath();
     [[nodiscard]] static bool isValidActivationToken(std::string_view token) noexcept;
     [[nodiscard]] static bool tryForwardOpenTab(
-        const std::filesystem::path& directory, const std::filesystem::path& socketPath = {},
+        const std::filesystem::path& directory,
+        const std::filesystem::path& socketPath = {},
         std::string_view activationToken = {}
     );
 

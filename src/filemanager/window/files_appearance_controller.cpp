@@ -16,12 +16,18 @@
 namespace filemanager {
 
   FilesAppearanceController::FilesAppearanceController(
-      const ConfigService& configService, const FileManagerSettings& settings,
-      nythera::theme::ThemeService& themeService, RenderContext& renderContext, FileWatcher& fileWatcher,
+      const ConfigService& configService,
+      const FileManagerSettings& settings,
+      nythera::theme::ThemeService& themeService,
+      RenderContext& renderContext,
+      FileWatcher& fileWatcher,
       std::function<void()> onThemeFileChanged
   )
-      : m_configService(configService), m_settings(settings), m_themeService(themeService),
-        m_renderContext(renderContext), m_fileWatcher(fileWatcher),
+      : m_configService(configService),
+        m_settings(settings),
+        m_themeService(themeService),
+        m_renderContext(renderContext),
+        m_fileWatcher(fileWatcher),
         m_onThemeFileChanged(std::move(onThemeFileChanged)) {}
 
   FilesAppearanceController::~FilesAppearanceController() {
@@ -29,7 +35,8 @@ namespace filemanager {
       m_fileWatcher.unwatch(std::exchange(m_themeFileWatch, 0));
   }
 
-  void FilesAppearanceController::applyFilesPalette(const nythera::theme::GeneratedPalette& inherited) {
+  void
+  FilesAppearanceController::applyFilesPalette(const nythera::theme::GeneratedPalette& inherited) {
     const bool inherit = m_settings.inheritShellTheme();
     const bool light = inherit && m_themeService.resolvedShellMode() == "light";
     auto dark = nythera::theme::mapGeneratedPaletteMode(inherited.dark);
@@ -54,7 +61,8 @@ namespace filemanager {
     setResolvedThemeLight(light);
     setPalette(light ? m_filesLightPalette : m_filesDarkPalette);
     if (inherit)
-      Logger("shell-inheritance").info("Files applied inherited Shell appearance ({} mode)", light ? "light" : "dark");
+      Logger("shell-inheritance")
+          .info("Files applied inherited Shell appearance ({} mode)", light ? "light" : "dark");
   }
 
   void FilesAppearanceController::watchThemeFile() {
@@ -92,14 +100,20 @@ namespace filemanager {
         || panel.hazeSurfaces.at("windows");
     const bool animated = !inherit || panel.hazeMode == PanelHazeMode::Animated;
     SurfaceHaze::instance().configure(
-        hazeOn && shellAllowsWindows, animated && m_settings.effectiveAnimationsEnabled(), {{"files-main", true}}, false
+        hazeOn && shellAllowsWindows,
+        animated && m_settings.effectiveAnimationsEnabled(),
+        {{"files-main", true}},
+        false
     );
     IconResolver::setOverrideTheme(m_settings.iconThemeOverride());
     m_renderContext.setTextFontFamily(m_settings.effectiveFontFamily());
     m_themeService.apply();
   }
 
-  bool FilesAppearanceController::exportTheme(const std::filesystem::path& path, std::string& error) const {
+  bool FilesAppearanceController::exportTheme(
+      const std::filesystem::path& path,
+      std::string& error
+  ) const {
     return nythera::theme::writePaletteFile(path, m_filesDarkPalette, m_filesLightPalette, &error);
   }
 

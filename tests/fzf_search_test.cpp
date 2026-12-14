@@ -25,7 +25,9 @@ namespace {
     TEST_CHECK(ready());
   }
 
-  void write(const fs::path& path) { TEST_CHECK(static_cast<bool>(std::ofstream(path) << "fixture")); }
+  void write(const fs::path& path) {
+    TEST_CHECK(static_cast<bool>(std::ofstream(path) << "fixture"));
+  }
 
   void testRecognition(const fs::path& folder) {
     TEST_CHECK(!manualSearchMode("two words"));
@@ -61,12 +63,23 @@ namespace {
 
   void testFzf(const std::string& fzf) {
     const std::array<std::string_view, 12> names{
-        "alpha",         "Alpha report",         "alphabet", "prefixalpha", "a-l-p-h-a",
-        "two words.txt", "new\nline\textra.txt", "^alpha",   "dollar$",     "bad\xff-unique",
-        "file|name",     "ordinary^name"
+        "alpha",
+        "Alpha report",
+        "alphabet",
+        "prefixalpha",
+        "a-l-p-h-a",
+        "two words.txt",
+        "new\nline\textra.txt",
+        "^alpha",
+        "dollar$",
+        "bad\xff-unique",
+        "file|name",
+        "ordinary^name"
     };
     g_autoptr(GCancellable) cancel = g_cancellable_new();
-    const auto expect = [&](SearchMode mode, std::string_view query, const std::vector<std::size_t>& indices,
+    const auto expect = [&](SearchMode mode,
+                            std::string_view query,
+                            const std::vector<std::size_t>& indices,
                             bool manual = false) {
       const auto result = filterWithFzf({fzf, mode, manual}, query, names, cancel);
       TEST_CHECK(result && *result == indices);
@@ -94,10 +107,19 @@ namespace {
     write(normal);
     write(root / "other.txt");
     using Status = FileSearchSession::Status;
-    constexpr FileSearchSession::Order order{FileDialogSortField::Name, FileDialogSortOrder::Ascending, true, true};
+    constexpr FileSearchSession::Order
+        order{FileDialogSortField::Name, FileDialogSortOrder::Ascending, true, true};
     FileSearchSession session;
     const auto begin = [&](std::string query, std::string backend) {
-      session.edit(root, std::move(query), false, order, [](bool) {}, [] { return true; }, {std::move(backend)});
+      session.edit(
+          root,
+          std::move(query),
+          false,
+          order,
+          [](bool) {},
+          [] { return true; },
+          {std::move(backend)}
+      );
       session.submit();
     };
     for (const auto& executable : {root / "missing-fzf", self}) {
@@ -116,7 +138,9 @@ namespace {
     begin("onlyneedle", self.string());
     waitFor([&] { return session.status() != Status::Searching; });
     TEST_CHECK(session.usingFallback());
-    TEST_CHECK(session.entries().size() == 1 && session.entries().front().absPath == partial / "onlyneedle");
+    TEST_CHECK(
+        session.entries().size() == 1 && session.entries().front().absPath == partial / "onlyneedle"
+    );
 
     const auto startedMarker = fs::path(g_get_user_runtime_dir()) / "fzf-test-started";
     begin("hang", self.string());
@@ -143,8 +167,13 @@ namespace {
     FileSearchSession session;
     std::size_t updates = 0;
     session.edit(
-        root, "match", false, {FileDialogSortField::Name, FileDialogSortOrder::Ascending, true, true},
-        [&](bool done) { updates += !done; }, [] { return true; }, {fzf}
+        root,
+        "match",
+        false,
+        {FileDialogSortField::Name, FileDialogSortOrder::Ascending, true, true},
+        [&](bool done) { updates += !done; },
+        [] { return true; },
+        {fzf}
     );
     session.submit();
     waitFor([&] { return session.status() == FileSearchSession::Status::Finished; });

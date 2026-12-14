@@ -27,8 +27,15 @@ namespace filemanager {
     ~FileSearchSession();
 
     void edit(
-        const std::filesystem::path& root, std::string query, bool showHidden, Order order, Changed changed,
-        std::function<bool()> canReorder, FzfSearch backend = {}, BuildPlan buildPlan = {}, SearchFilters filters = {}
+        const std::filesystem::path& root,
+        std::string query,
+        bool showHidden,
+        Order order,
+        Changed changed,
+        std::function<bool()> canReorder,
+        FzfSearch backend = {},
+        BuildPlan buildPlan = {},
+        SearchFilters filters = {}
     );
     void submit();
     void setOrder(Order order);
@@ -53,7 +60,9 @@ namespace filemanager {
   private:
     void start();
     void startLane(
-        const std::shared_ptr<SearchPlan>& plan, const std::shared_ptr<ContentSearch>& content, ContentLane lane,
+        const std::shared_ptr<SearchPlan>& plan,
+        const std::shared_ptr<ContentSearch>& content,
+        ContentLane lane,
         RecursiveFileDiscovery::Lane worker
     );
     [[nodiscard]] static RecursiveFileDiscovery::Publish

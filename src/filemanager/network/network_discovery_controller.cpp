@@ -13,8 +13,13 @@ namespace filemanager {
 
   namespace {
 
-    bool sameDevice(const net::discovery::DiscoveredDevice& previous, const net::discovery::DiscoveredDevice& current) {
-      const auto overlaps = [](const auto& a, const auto& b) { return std::ranges::find_first_of(a, b) != a.end(); };
+    bool sameDevice(
+        const net::discovery::DiscoveredDevice& previous,
+        const net::discovery::DiscoveredDevice& current
+    ) {
+      const auto overlaps = [](const auto& a, const auto& b) {
+        return std::ranges::find_first_of(a, b) != a.end();
+      };
       // A MAC address or another address learned during discovery can change the device ID.
       return previous.id == current.id
           || overlaps(previous.macAddresses, current.macAddresses)
@@ -27,7 +32,8 @@ namespace filemanager {
       if (service.ends_with('.'))
         service.remove_suffix(1);
       return std::ranges::any_of(types, [service](std::string_view type) {
-        return service.size() == type.size() && g_ascii_strncasecmp(service.data(), type.data(), type.size()) == 0;
+        return service.size() == type.size()
+            && g_ascii_strncasecmp(service.data(), type.data(), type.size()) == 0;
       });
     }
 
@@ -45,15 +51,19 @@ namespace filemanager {
           "_rtsp._tcp",
           "_daap._tcp",
       };
-      constexpr std::array<std::string_view, 2> hiddenServices{"_googcrossdevice._tcp", "_googlezone._tcp"};
+      constexpr std::array<std::string_view, 2> hiddenServices{
+          "_googcrossdevice._tcp",
+          "_googlezone._tcp"
+      };
 
       // These advertisements still discover the host. Only the service name is hidden.
       const auto hidden = std::erase_if(observation.avahiServices, [&](std::string_view service) {
         return matchesService(service, hiddenServices);
       });
-      const auto excludedCount = std::erase_if(observation.avahiServices, [&](std::string_view service) {
-        return matchesService(service, excluded);
-      });
+      const auto excludedCount =
+          std::erase_if(observation.avahiServices, [&](std::string_view service) {
+            return matchesService(service, excluded);
+          });
       return excludedCount == 0
           || hidden > 0
           || !observation.avahiServices.empty()
@@ -67,20 +77,22 @@ namespace filemanager {
     filesDiscoveryProviders(net::discovery::NetworkDiscoveryService::Providers providers) {
       if (providers.runAvahi) {
         // Apply both Files policies before any progressive snapshot is merged.
-        providers.runAvahi = [run = std::move(providers.runAvahi)](const auto& cancel, const auto& onObservation) {
-          auto result = run(cancel, [&onObservation](net::discovery::DiscoveryObservation observation) {
-            if (keepAvahiObservation(observation))
-              onObservation(std::move(observation));
-          });
-          std::vector<net::discovery::DiscoveryObservation> observations;
-          observations.reserve(result.observations.size());
-          for (auto& observation : result.observations) {
-            if (keepAvahiObservation(observation))
-              observations.push_back(std::move(observation));
-          }
-          result.observations = std::move(observations);
-          return result;
-        };
+        providers.runAvahi =
+            [run = std::move(providers.runAvahi)](const auto& cancel, const auto& onObservation) {
+              auto result =
+                  run(cancel, [&onObservation](net::discovery::DiscoveryObservation observation) {
+                    if (keepAvahiObservation(observation))
+                      onObservation(std::move(observation));
+                  });
+              std::vector<net::discovery::DiscoveryObservation> observations;
+              observations.reserve(result.observations.size());
+              for (auto& observation : result.observations) {
+                if (keepAvahiObservation(observation))
+                  observations.push_back(std::move(observation));
+              }
+              result.observations = std::move(observations);
+              return result;
+            };
       }
       return providers;
     }
@@ -90,7 +102,9 @@ namespace filemanager {
   NetworkDiscoveryController::NetworkDiscoveryController()
       : NetworkDiscoveryController(net::discovery::NetworkDiscoveryService::defaultProviders()) {}
 
-  NetworkDiscoveryController::NetworkDiscoveryController(net::discovery::NetworkDiscoveryService::Providers providers)
+  NetworkDiscoveryController::NetworkDiscoveryController(
+      net::discovery::NetworkDiscoveryService::Providers providers
+  )
       : m_service(filesDiscoveryProviders(std::move(providers))) {
     initSubscription();
   }
@@ -99,26 +113,28 @@ namespace filemanager {
 
   void NetworkDiscoveryController::initSubscription() {
     std::weak_ptr<bool> alive = m_alive;
-    m_subscriptionId = m_service.subscribe([this, alive](net::discovery::NetworkDiscoverySnapshot next) {
-      struct Delivery {
-        NetworkDiscoveryController* self;
-        std::weak_ptr<bool> alive;
-        net::discovery::NetworkDiscoverySnapshot snapshot;
-      };
-      auto* payload = new Delivery{this, alive, std::move(next)};
-      g_idle_add_full(
-          G_PRIORITY_DEFAULT_IDLE,
-          +[](gpointer data) -> gboolean {
-            std::unique_ptr<Delivery> d(static_cast<Delivery*>(data));
-            const auto locked = d->alive.lock();
-            if (!locked || !*locked)
-              return G_SOURCE_REMOVE;
-            d->self->applySnapshot(std::move(d->snapshot));
-            return G_SOURCE_REMOVE;
-          },
-          payload, nullptr
-      );
-    });
+    m_subscriptionId =
+        m_service.subscribe([this, alive](net::discovery::NetworkDiscoverySnapshot next) {
+          struct Delivery {
+            NetworkDiscoveryController* self;
+            std::weak_ptr<bool> alive;
+            net::discovery::NetworkDiscoverySnapshot snapshot;
+          };
+          auto* payload = new Delivery{this, alive, std::move(next)};
+          g_idle_add_full(
+              G_PRIORITY_DEFAULT_IDLE,
+              +[](gpointer data) -> gboolean {
+                std::unique_ptr<Delivery> d(static_cast<Delivery*>(data));
+                const auto locked = d->alive.lock();
+                if (!locked || !*locked)
+                  return G_SOURCE_REMOVE;
+                d->self->applySnapshot(std::move(d->snapshot));
+                return G_SOURCE_REMOVE;
+              },
+              payload,
+              nullptr
+          );
+        });
   }
 
   void NetworkDiscoveryController::setPlacesProvider(std::function<std::vector<Place>()> provider) {
@@ -162,7 +178,9 @@ namespace filemanager {
       next.devices.reserve(next.devices.size() + m_completedDevices.size());
       const std::span<const net::discovery::DiscoveredDevice> current = next.devices;
       for (const auto& previous : m_completedDevices) {
-        if (std::ranges::none_of(current, [&](const auto& device) { return sameDevice(previous, device); }))
+        if (std::ranges::none_of(current, [&](const auto& device) {
+              return sameDevice(previous, device);
+            }))
           next.devices.push_back(previous);
       }
     } else {

@@ -49,7 +49,10 @@ namespace filemanager {
       m_callbacks.setStatus(tabId, std::move(message));
   }
 
-  bool AdminModeController::enterAdministratorMode(TabId tabId, std::optional<std::filesystem::path> targetDirectory) {
+  bool AdminModeController::enterAdministratorMode(
+      TabId tabId,
+      std::optional<std::filesystem::path> targetDirectory
+  ) {
     auto* tab = m_tabs.findTab(tabId);
     if (tab == nullptr)
       return false;
@@ -87,7 +90,10 @@ namespace filemanager {
 
     const std::weak_ptr<bool> alive = m_alive;
     const bool started = tab->adminSession.startSessionAsync(
-        [this, alive, tabId, targetDirectory = std::move(targetDirectory)](bool, const AdminSessionStatus& status) {
+        [this,
+         alive,
+         tabId,
+         targetDirectory = std::move(targetDirectory)](bool, const AdminSessionStatus& status) {
           const auto locked = alive.lock();
           if (!locked || !*locked)
             return;
@@ -137,7 +143,11 @@ namespace filemanager {
     return started;
   }
 
-  void AdminModeController::finishAdministratorMode(TabId tabId, const std::string& statusMessage, bool modeDisabled) {
+  void AdminModeController::finishAdministratorMode(
+      TabId tabId,
+      const std::string& statusMessage,
+      bool modeDisabled
+  ) {
     auto* tab = m_tabs.findTab(tabId);
     if (tab == nullptr)
       return;
@@ -167,9 +177,13 @@ namespace filemanager {
       tab.adminSession.renewActivityAsync();
   }
 
-  bool AdminModeController::onSessionStatusChanged(BrowserTab& tab, const AdminSessionStatus& status) {
+  bool
+  AdminModeController::onSessionStatusChanged(BrowserTab& tab, const AdminSessionStatus& status) {
     if (status.state == AdminSessionState::Failed && tab.administratorBrowsing) {
-      finishAdministratorMode(tab.id, status.message.empty() ? "Administrator Mode ended." : status.message);
+      finishAdministratorMode(
+          tab.id,
+          status.message.empty() ? "Administrator Mode ended." : status.message
+      );
       return true;
     }
     if (m_callbacks.onSessionStateChanged)
@@ -206,13 +220,15 @@ namespace filemanager {
     m_unprivilegedDirectoryAccessibleHook = std::move(hook);
   }
 
-  void AdminModeController::recoverUnprivilegedLocation(TabId tabId, const std::string& statusMessage) {
+  void
+  AdminModeController::recoverUnprivilegedLocation(TabId tabId, const std::string& statusMessage) {
     auto* tab = m_tabs.findTab(tabId);
     if (tab == nullptr || !m_callbacks.defaultTabPath)
       return;
 
     GTask* task = g_task_new(
-        nullptr, nullptr,
+        nullptr,
+        nullptr,
         [](GObject*, GAsyncResult* result, gpointer) {
           auto* completed = G_TASK(result);
           const auto& recovery = *static_cast<Recovery*>(g_task_get_task_data(completed));
@@ -242,8 +258,14 @@ namespace filemanager {
     g_task_set_task_data(
         task,
         new Recovery{
-            this, m_alive, tabId, tab->session.enumerationGeneration(), tab->session.path(),
-            m_unprivilegedDirectoryAccessibleHook, m_callbacks.defaultTabPath, statusMessage
+            this,
+            m_alive,
+            tabId,
+            tab->session.enumerationGeneration(),
+            tab->session.path(),
+            m_unprivilegedDirectoryAccessibleHook,
+            m_callbacks.defaultTabPath,
+            statusMessage
         },
         [](gpointer data) { delete static_cast<Recovery*>(data); }
     );

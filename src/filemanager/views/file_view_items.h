@@ -9,7 +9,8 @@
 #include <memory>
 
 namespace filemanager {
-  inline std::unique_ptr<Node> makeFileViewItem(bool grid, float zoom, ThumbnailService* thumbnails) {
+  inline std::unique_ptr<Node>
+  makeFileViewItem(bool grid, float zoom, ThumbnailService* thumbnails) {
     const auto metrics = view_zoom::metrics(zoom);
     if (grid) {
       auto tile = std::make_unique<FileEntryTile>(1.F, thumbnails, metrics.gridIcon);
@@ -19,11 +20,17 @@ namespace filemanager {
         if (auto* frame = dynamic_cast<Box*>(children[1].get()))
           frame->setVisible(false);
       }
-      tile->setSelectionColors(colorSpecFromRole(ColorRole::PrimaryContainer), kFilledPrimarySelectionText);
+      tile->setSelectionColors(
+          colorSpecFromRole(ColorRole::PrimaryContainer),
+          kFilledPrimarySelectionText
+      );
       return tile;
     }
     auto row = std::make_unique<FileEntryRow>(1.F, metrics.listIcon, thumbnails);
-    row->setSelectionColors(colorSpecFromRole(ColorRole::PrimaryContainer), kFilledPrimarySelectionText);
+    row->setSelectionColors(
+        colorSpecFromRole(ColorRole::PrimaryContainer),
+        kFilledPrimarySelectionText
+    );
     return row;
   }
 } // namespace filemanager

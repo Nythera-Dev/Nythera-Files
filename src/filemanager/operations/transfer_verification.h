@@ -6,7 +6,14 @@
 
 namespace filemanager {
 
-  enum class VerificationOutcome { Verified, SizeMismatch, ChecksumMismatch, SourceModified, Error, Cancelled };
+  enum class VerificationOutcome {
+    Verified,
+    SizeMismatch,
+    ChecksumMismatch,
+    SourceModified,
+    Error,
+    Cancelled
+  };
 
   struct VerificationResult {
     VerificationOutcome outcome;

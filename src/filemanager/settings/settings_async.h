@@ -8,22 +8,35 @@
 
 namespace filemanager {
 
-  template <typename Work, typename Completion> void runSettingsWork(Work work, Completion complete) {
+  template <typename Work, typename Completion>
+  void runSettingsWork(Work work, Completion complete) {
     using Result = std::invoke_result_t<Work>;
     auto* task = g_task_new(
-        nullptr, nullptr,
+        nullptr,
+        nullptr,
         +[](GObject*, GAsyncResult* result, gpointer data) {
           const std::unique_ptr<Completion> callback(static_cast<Completion*>(data));
-          std::unique_ptr<Result> value(static_cast<Result*>(g_task_propagate_pointer(G_TASK(result), nullptr)));
+          std::unique_ptr<Result> value(
+              static_cast<Result*>(g_task_propagate_pointer(G_TASK(result), nullptr))
+          );
           (*callback)(std::move(*value));
         },
         new Completion(std::move(complete))
     );
-    g_task_set_task_data(task, new Work(std::move(work)), +[](gpointer data) { delete static_cast<Work*>(data); });
+    g_task_set_task_data(
+        task,
+        new Work(std::move(work)),
+        +[](gpointer data) { delete static_cast<Work*>(data); }
+    );
     g_task_run_in_thread(
-        task, +[](GTask* worker, gpointer, gpointer data, GCancellable*) {
+        task,
+        +[](GTask* worker, gpointer, gpointer data, GCancellable*) {
           auto* result = new Result((*static_cast<Work*>(data))());
-          g_task_return_pointer(worker, result, +[](gpointer value) { delete static_cast<Result*>(value); });
+          g_task_return_pointer(
+              worker,
+              result,
+              +[](gpointer value) { delete static_cast<Result*>(value); }
+          );
         }
     );
     g_object_unref(task);

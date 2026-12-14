@@ -28,7 +28,8 @@ namespace filemanager {
     const bool svg = DirectoryScanner::isSvgPath(entry.absPath)
         || entry.type == "image/svg+xml"
         || entry.type == "image/svg+xml-compressed";
-    const auto limit = svg ? ThumbnailService::kMaxSvgSourceBytes : ThumbnailService::kMaxSourceFileBytes;
+    const auto limit =
+        svg ? ThumbnailService::kMaxSvgSourceBytes : ThumbnailService::kMaxSourceFileBytes;
     return entry.size <= limit
         && (DirectoryScanner::isThumbnailPath(entry.absPath)
             || preview::imageThumbnail(entry.type)
@@ -56,10 +57,14 @@ namespace filemanager {
     m_policyInFlight = request.cancellable;
     g_autoptr(GFile) file = g_file_new_for_path(path.c_str());
     g_file_query_filesystem_info_async(
-        file, "filesystem::remote,filesystem::use-preview", G_PRIORITY_LOW, request.cancellable.get(),
+        file,
+        "filesystem::remote,filesystem::use-preview",
+        G_PRIORITY_LOW,
+        request.cancellable.get(),
         [](GObject* source, GAsyncResult* result, gpointer data) {
           const std::unique_ptr<Query> query(static_cast<Query*>(data));
-          g_autoptr(GFileInfo) filesystem = g_file_query_filesystem_info_finish(G_FILE(source), result, nullptr);
+          g_autoptr(GFileInfo) filesystem =
+              g_file_query_filesystem_info_finish(G_FILE(source), result, nullptr);
           if (query->alive.expired())
             return;
           auto& self = *query->owner;
@@ -77,7 +82,11 @@ namespace filemanager {
     );
   }
 
-  void SearchThumbnails::updateVisible(std::span<const std::string> paths, int targetPx, ThumbnailPolicy policy) {
+  void SearchThumbnails::updateVisible(
+      std::span<const std::string> paths,
+      int targetPx,
+      ThumbnailPolicy policy
+  ) {
     if (m_targetPx != targetPx || m_policy != policy) {
       clear();
       m_targetPx = targetPx;
@@ -111,7 +120,8 @@ namespace filemanager {
 
   TextureHandle SearchThumbnails::peek(const std::string& path) const {
     const auto entry = m_requests.find(path);
-    return entry != m_requests.end() && entry->second.acquired ? m_service.peek(path, m_targetPx) : TextureHandle{};
+    return entry != m_requests.end() && entry->second.acquired ? m_service.peek(path, m_targetPx)
+                                                               : TextureHandle{};
   }
 
   void SearchThumbnails::retire(const std::string& path, const Request& request) {

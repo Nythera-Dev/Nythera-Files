@@ -48,7 +48,12 @@ namespace {
     draft.sizeSecondUnit = SizeUnit::KiB;
     TEST_CHECK(!resolveSizeFilter(draft));
     draft.sizeSecond = "2";
-    TEST_CHECK(!size().matches(1499) && size().matches(1500) && size().matches(2048) && !size().matches(2049));
+    TEST_CHECK(
+        !size().matches(1499)
+        && size().matches(1500)
+        && size().matches(2048)
+        && !size().matches(2049)
+    );
     draft.sizeSecond = "1";
     TEST_CHECK(!resolveSizeFilter(draft));
     draft.sizeComparison = SizeComparison::Exactly;
@@ -57,8 +62,17 @@ namespace {
     draft.sizeFirstUnit = SizeUnit::Bytes;
     TEST_CHECK(size().matches(UINT64_MAX));
     draft.sizeFirst = "1";
-    constexpr std::array<std::uint64_t, 9> units{1,          1000,       1'000'000,  1'000'000'000, 1'000'000'000'000,
-                                                 1ULL << 10, 1ULL << 20, 1ULL << 30, 1ULL << 40};
+    constexpr std::array<std::uint64_t, 9> units{
+        1,
+        1000,
+        1'000'000,
+        1'000'000'000,
+        1'000'000'000'000,
+        1ULL << 10,
+        1ULL << 20,
+        1ULL << 30,
+        1ULL << 40
+    };
     for (std::size_t index = 0; index < units.size(); ++index) {
       draft.sizeFirstUnit = static_cast<SizeUnit>(index);
       TEST_CHECK(size().matches(units[index]));
@@ -76,7 +90,10 @@ namespace {
     draft.dateAmount = "1";
     draft.dateComparison = DateComparison::Within;
     const std::array cutoffs{
-        timestamp(2024, 3, 31, 11), timestamp(2024, 3, 30, 12), timestamp(2024, 3, 24, 12), timestamp(2024, 2, 29, 12),
+        timestamp(2024, 3, 31, 11),
+        timestamp(2024, 3, 30, 12),
+        timestamp(2024, 3, 24, 12),
+        timestamp(2024, 2, 29, 12),
         timestamp(2023, 3, 31, 12)
     };
     for (std::size_t index = 0; index < cutoffs.size(); ++index) {
@@ -89,7 +106,9 @@ namespace {
     draft.dateFirst = {2024, 3, 31};
     draft.dateSecond = draft.dateFirst;
     draft.dateComparison = DateComparison::Before;
-    TEST_CHECK(date().matches(timestamp(2024, 3, 31) - 1) && !date().matches(timestamp(2024, 3, 31)));
+    TEST_CHECK(
+        date().matches(timestamp(2024, 3, 31) - 1) && !date().matches(timestamp(2024, 3, 31))
+    );
     draft.dateComparison = DateComparison::After;
     TEST_CHECK(!date().matches(timestamp(2024, 4, 1) - 1) && date().matches(timestamp(2024, 4, 1)));
     draft.dateComparison = DateComparison::Between;
@@ -131,16 +150,30 @@ namespace {
 
   void archive(const fs::path& path, std::string_view text) { write(path, tar("entry.txt", text)); }
 
-  constexpr FileSearchSession::Order kOrder{FileDialogSortField::Name, FileDialogSortOrder::Ascending, false, false};
+  constexpr FileSearchSession::Order
+      kOrder{FileDialogSortField::Name, FileDialogSortOrder::Ascending, false, false};
 
   void begin(
-      FileSearchSession& session, const fs::path& root, std::string name, SearchFilters filters,
-      FileSearchSession::Changed notify = {}, FileSearchSession::BuildPlan plan = {}, FzfSearch fzf = {}
+      FileSearchSession& session,
+      const fs::path& root,
+      std::string name,
+      SearchFilters filters,
+      FileSearchSession::Changed notify = {},
+      FileSearchSession::BuildPlan plan = {},
+      FzfSearch fzf = {}
   ) {
     if (!notify)
       notify = [](bool) {};
     session.edit(
-        root, std::move(name), false, kOrder, std::move(notify), {}, std::move(fzf), std::move(plan), std::move(filters)
+        root,
+        std::move(name),
+        false,
+        kOrder,
+        std::move(notify),
+        {},
+        std::move(fzf),
+        std::move(plan),
+        std::move(filters)
     );
     session.submit();
   }
@@ -170,7 +203,10 @@ namespace {
     fs::create_symlink(root.parent_path() / "outside.txt", root / "outside-link");
     fs::create_symlink("pipe", root / "pipe-link");
     archive(root / "packed.tar", "Needle packed\n");
-    archive(root / (std::string("pack\n") + static_cast<char>(0xff) + ".TAR"), "Needle packed twice\n");
+    archive(
+        root / (std::string("pack\n") + static_cast<char>(0xff) + ".TAR"),
+        "Needle packed twice\n"
+    );
     write(root / "bad.tar", "malformed archive\n");
     const auto modification = static_cast<std::time_t>(1'700'000'000);
     const timespec dates[2]{{0, UTIME_OMIT}, {modification, 0}};
@@ -184,7 +220,14 @@ namespace {
     FileSearchSession session;
     begin(session, root, {}, {.size = SizeFilter{SizeComparison::Exactly, 14, 14}}, {}, plan);
     TEST_CHECK(results(session) == std::set{unusual});
-    begin(session, root, {}, {.modified = ModifiedFilter{modification, modification + 1}}, {}, plan);
+    begin(
+        session,
+        root,
+        {},
+        {.modified = ModifiedFilter{modification, modification + 1}},
+        {},
+        plan
+    );
     TEST_CHECK(results(session) == std::set{unusual});
 
     const auto backends = findContentBackends();
@@ -197,16 +240,24 @@ namespace {
       return results(session);
     };
     TEST_CHECK(run({"Needle", ContentMode::Plain, true}) == std::set{unusual});
-    TEST_CHECK((run({"^needle.*$", ContentMode::Plain, false, true}) == std::set{unusual, std::string("plain.txt")}));
+    TEST_CHECK(
+        (run({"^needle.*$", ContentMode::Plain, false, true})
+         == std::set{unusual, std::string("plain.txt")})
+    );
     TEST_CHECK(run({"[", ContentMode::Plain, false, true}).empty());
-    TEST_CHECK(session.contentIssues().backendError && session.contentNotice().contains("regular expression"));
+    TEST_CHECK(
+        session.contentIssues().backendError
+        && session.contentNotice().contains("regular expression")
+    );
     auto follow = [&] {
       auto resolved = plan();
       resolved.followSymlinks = true;
       return resolved;
     };
     begin(session, root, {}, {.content = ContentFilter{"Needle", ContentMode::Plain}}, {}, follow);
-    TEST_CHECK((results(session) == std::set{unusual, std::string("plain.txt"), std::string("link")}));
+    TEST_CHECK(
+        (results(session) == std::set{unusual, std::string("plain.txt"), std::string("link")})
+    );
     for (const auto& entry : session.entries()) {
       TEST_CHECK(entry.isSymlink == (entry.name == "link"));
       TEST_CHECK(entry.hasIdentity == !entry.isSymlink);
@@ -217,15 +268,26 @@ namespace {
       }
     }
     begin(
-        session, root, "weird",
+        session,
+        root,
+        "weird",
         {.size = SizeFilter{SizeComparison::Exactly, 14, 14},
          .modified = ModifiedFilter{modification, modification + 1},
          .content = ContentFilter{"Needle", ContentMode::Plain, true}},
-        {}, plan, FzfSearch{findFzf(), SearchMode::Contiguous, false}
+        {},
+        plan,
+        FzfSearch{findFzf(), SearchMode::Contiguous, false}
     );
     TEST_CHECK(results(session) == std::set{unusual});
     begin(session, root, {}, {.content = ContentFilter{"Needle", ContentMode::Plain}}, {}, plan);
-    begin(session, root, "plain", {.content = ContentFilter{"needle", ContentMode::Plain}}, {}, plan);
+    begin(
+        session,
+        root,
+        "plain",
+        {.content = ContentFilter{"needle", ContentMode::Plain}},
+        {},
+        plan
+    );
     TEST_CHECK(results(session) == std::set{std::string("plain.txt")});
 
     if (!backends.supports(ContentMode::Extracted)) {
@@ -238,24 +300,41 @@ namespace {
     archive(root / "too-large.tar", "Needle");
     fs::resize_file(root / "too-large.tar", 128ULL * 1024 * 1024 + 1);
     const auto unusualArchive = std::string("pack\n") + static_cast<char>(0xff) + ".TAR";
-    TEST_CHECK((run({"Needle", ContentMode::Extracted}) == std::set{unusualArchive, std::string("packed.tar")}));
-    TEST_CHECK(session.contentIssues().extractionFailed == 1 && !session.contentIssues().backendError);
+    TEST_CHECK(
+        (run({"Needle", ContentMode::Extracted})
+         == std::set{unusualArchive, std::string("packed.tar")})
+    );
+    TEST_CHECK(
+        session.contentIssues().extractionFailed == 1 && !session.contentIssues().backendError
+    );
     TEST_CHECK(
         (run({"Needle", ContentMode::All})
          == std::set{
-             unusual, unusualArchive, std::string("plain.txt"), std::string("packed.tar"), std::string("large.txt")
+             unusual,
+             unusualArchive,
+             std::string("plain.txt"),
+             std::string("packed.tar"),
+             std::string("large.txt")
          })
     );
     TEST_CHECK(session.contentIssues().sizeRestricted == 1);
     TEST_CHECK(session.contentIssues().unsupported == 2);
     TEST_CHECK(!session.contentIssues().backendError);
-    TEST_CHECK(nythera::test::isPathWithinRoot(searchExtractionCache(), root.parent_path().parent_path() / "cache"));
+    TEST_CHECK(
+        nythera::test::isPathWithinRoot(
+            searchExtractionCache(),
+            root.parent_path().parent_path() / "cache"
+        )
+    );
     TEST_CHECK(fs::is_directory(searchExtractionCache()));
     const auto oldMtime = fs::last_write_time(root / "packed.tar");
     archive(root / "packed.tar", "fresh content\n");
     fs::last_write_time(root / "packed.tar", oldMtime);
     TEST_CHECK(run({"Needle", ContentMode::Extracted}) == std::set{unusualArchive});
-    write(root / "nested.tar", tar("a.tar", tar("b.tar", tar("c.tar", tar("entry.txt", "DeepNeedle\n")))));
+    write(
+        root / "nested.tar",
+        tar("a.tar", tar("b.tar", tar("c.tar", tar("entry.txt", "DeepNeedle\n"))))
+    );
     TEST_CHECK(run({"archive recursion reached", ContentMode::Extracted}).empty());
     TEST_CHECK(session.contentIssues().archiveTruncated == 1);
     TEST_CHECK(run({"DeepNeedle", ContentMode::Extracted}).empty());
@@ -270,7 +349,10 @@ namespace {
     const auto file = root / "optional.txt";
     write(file, "Needle\n");
     std::vector<ContentCandidate> candidates;
-    candidates.emplace_back(FileEntry{.name = "optional.txt", .absPath = file}, open(file.c_str(), O_PATH | O_CLOEXEC));
+    candidates.emplace_back(
+        FileEntry{.name = "optional.txt", .absPath = file},
+        open(file.c_str(), O_PATH | O_CLOEXEC)
+    );
     TEST_CHECK(candidates.front().fd >= 0);
     g_autoptr(GCancellable) cancel = g_cancellable_new();
     ContentSearch neither({"Needle"}, {});
@@ -292,12 +374,21 @@ namespace {
     const auto document = root / "document.docx";
     write(document, "Needle\n");
     candidates.clear(); // A matching candidate is moved into the result.
-    candidates.emplace_back(FileEntry{.name = "optional.txt", .absPath = file}, open(file.c_str(), O_PATH | O_CLOEXEC));
-    candidates.emplace_back(FileEntry{.absPath = document}, open(document.c_str(), O_PATH | O_CLOEXEC));
+    candidates.emplace_back(
+        FileEntry{.name = "optional.txt", .absPath = file},
+        open(file.c_str(), O_PATH | O_CLOEXEC)
+    );
+    candidates.emplace_back(
+        FileEntry{.absPath = document},
+        open(document.c_str(), O_PATH | O_CLOEXEC)
+    );
     ContentSearch missing({"Needle", ContentMode::All}, {backends.rg, mockRga});
     const auto degraded = missing.match(candidates, cancel);
     TEST_CHECK(degraded.issues.extractionFailed == 1 && degraded.entries.size() == 1);
-    TEST_CHECK(degraded.entries.front().absPath == file && missing.notice().contains("pandoc (requires pandoc)"));
+    TEST_CHECK(
+        degraded.entries.front().absPath == file
+        && missing.notice().contains("pandoc (requires pandoc)")
+    );
   }
 
   void separatedExtraction(const fs::path& root) {
@@ -345,7 +436,8 @@ esac
     g_auto(GStrv) savedMimeDirs = g_strdupv(const_cast<char**>(g_content_type_get_mime_dirs()));
     const char* mimeDirs[] = {"/usr/share/mime", nullptr};
     g_content_type_set_mime_dirs(mimeDirs);
-    auto restoreMimeDirs = nythera::test::makeScopeExit([&] { g_content_type_set_mime_dirs(savedMimeDirs); });
+    auto restoreMimeDirs =
+        nythera::test::makeScopeExit([&] { g_content_type_set_mime_dirs(savedMimeDirs); });
 
     TEST_CHECK(inspectExtractionCache(true).error.empty());
     write(files / "plain.txt", "Nythera\n");
@@ -358,7 +450,8 @@ esac
     begin(session, files, {}, {.content = ContentFilter{"Nythera"}});
     waitFor([&] {
       return fs::exists(gate.native() + ".started")
-          && std::ranges::find(session.entries(), "plain.txt", &FileEntry::name) != session.entries().end();
+          && std::ranges::find(session.entries(), "plain.txt", &FileEntry::name)
+          != session.entries().end();
     });
     TEST_CHECK(session.status() == FileSearchSession::Status::Searching);
     const auto cache = searchExtractionCache();
@@ -373,7 +466,9 @@ esac
     write(gate, "");
     TEST_CHECK(waitedForExtraction && cacheStillPresent);
     const auto cleared = clear.get();
-    TEST_CHECK(cleared.error.empty() && cleared.bytes == 0 && !fs::exists(cache) && fs::exists(outside));
+    TEST_CHECK(
+        cleared.error.empty() && cleared.bytes == 0 && !fs::exists(cache) && fs::exists(outside)
+    );
     // An older Files instance holds only the input-shard lock.
     fs::create_directory(cache);
     write(cache / "legacy", "cached");
@@ -388,34 +483,50 @@ esac
     TEST_CHECK(legacyClear.get().error.empty() && !fs::exists(cache));
 
     fs::create_symlink(root, cache);
-    TEST_CHECK(!inspectExtractionCache(true).error.empty() && fs::is_symlink(cache) && fs::exists(outside));
+    TEST_CHECK(
+        !inspectExtractionCache(true).error.empty() && fs::is_symlink(cache) && fs::exists(outside)
+    );
     fs::remove(cache);
     TEST_CHECK((results(session) == std::set{std::string("plain.txt"), std::string("tagged.mp4")}));
     const auto video = std::ranges::find(session.entries(), "tagged.mp4", &FileEntry::name);
     TEST_CHECK(
-        video != session.entries().end() && video->type == "video/mp4" && video->hasIdentity && !video->isSymlink
+        video != session.entries().end()
+        && video->type == "video/mp4"
+        && video->hasIdentity
+        && !video->isSymlink
     );
     TEST_CHECK(session.contentIssues().extractionTimeouts == 1);
-    TEST_CHECK(!session.contentIssues().backendError && session.contentIssues().extractionFailed == 0);
+    TEST_CHECK(
+        !session.contentIssues().backendError && session.contentIssues().extractionFailed == 0
+    );
   }
 
   void partialPlainBatch(const fs::path& root) {
     const auto fake = root / "rg-timeout";
     write(
-        fake, "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\nshift\nprintf '%s\\000' \"$1\"\nkill -XCPU \"$$\"\n"
+        fake,
+        "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\nshift\nprintf '%s\\000' \"$1\"\nkill "
+        "-XCPU \"$$\"\n"
     );
     TEST_CHECK(chmod(fake.c_str(), 0700) == 0);
     std::vector<ContentCandidate> candidates;
     for (const auto* name : {"first.txt", "second.txt"}) {
       const auto file = root / name;
       write(file, "needle\n");
-      candidates.emplace_back(FileEntry{.name = name, .absPath = file}, open(file.c_str(), O_PATH | O_CLOEXEC));
+      candidates.emplace_back(
+          FileEntry{.name = name, .absPath = file},
+          open(file.c_str(), O_PATH | O_CLOEXEC)
+      );
     }
     g_autoptr(GCancellable) cancel = g_cancellable_new();
     ContentSearch content({"needle", ContentMode::Plain}, {fake, {}});
     const auto result = content.match(candidates, cancel);
     TEST_CHECK(result.entries.size() == 1 && result.entries.front().name == "first.txt");
-    TEST_CHECK(result.issues.plainTimeouts == 1 && result.issues.inaccessible == 0 && !result.issues.backendError);
+    TEST_CHECK(
+        result.issues.plainTimeouts == 1
+        && result.issues.inaccessible == 0
+        && !result.issues.backendError
+    );
   }
 
   void cancellation(const fs::path& root) {
@@ -423,7 +534,12 @@ esac
     write(file, "needle\n");
     const auto process = root / "pid";
     const auto fake = root / "rg";
-    write(fake, std::string("#!/bin/sh\nsleep 30 &\nprintf '%s\\n' \"$!\" > '") + process.native() + "'\nwait\n");
+    write(
+        fake,
+        std::string("#!/bin/sh\nsleep 30 &\nprintf '%s\\n' \"$!\" > '")
+            + process.native()
+            + "'\nwait\n"
+    );
     TEST_CHECK(chmod(fake.c_str(), 0700) == 0);
 
     ContentSearch content({"needle", ContentMode::Plain}, {fake, {}});

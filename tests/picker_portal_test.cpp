@@ -54,15 +54,28 @@ namespace {
   };
 
   void call(
-      GDBusConnection* connection, const char* path, const char* interface, const char* method, GVariant* parameters,
+      GDBusConnection* connection,
+      const char* path,
+      const char* interface,
+      const char* method,
+      GVariant* parameters,
       Reply& reply
   ) {
     g_dbus_connection_call(
-        connection, kBusName, path, interface, method, parameters, nullptr, G_DBUS_CALL_FLAGS_NO_AUTO_START, G_MAXINT,
+        connection,
+        kBusName,
+        path,
+        interface,
+        method,
+        parameters,
+        nullptr,
+        G_DBUS_CALL_FLAGS_NO_AUTO_START,
+        G_MAXINT,
         nullptr,
         [](GObject* source, GAsyncResult* result, gpointer data) {
           auto& reply = *static_cast<Reply*>(data);
-          reply.value = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &reply.error);
+          reply.value =
+              g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &reply.error);
           reply.done = true;
         },
         &reply
@@ -70,13 +83,27 @@ namespace {
   }
 
   GVariant* openFileParameters(const char* handle, GVariant* options) {
-    return g_variant_new("(osss@a{sv})", handle, "org.example.App", "wayland:abc", "Pick text", options);
+    return g_variant_new(
+        "(osss@a{sv})",
+        handle,
+        "org.example.App",
+        "wayland:abc",
+        "Pick text",
+        options
+    );
   }
 
   GVariant* emptyOptions() { return g_variant_new_array(G_VARIANT_TYPE("{sv}"), nullptr, 0); }
 
   void openFile(GDBusConnection* connection, const char* handle, GVariant* options, Reply& reply) {
-    call(connection, kObjectPath, kInterface, "OpenFile", openFileParameters(handle, options), reply);
+    call(
+        connection,
+        kObjectPath,
+        kInterface,
+        "OpenFile",
+        openFileParameters(handle, options),
+        reply
+    );
   }
 
   void closeRequest(GDBusConnection* connection, const char* handle, Reply& reply) {
@@ -97,9 +124,12 @@ namespace {
     GioPtr<GDBusConnection> connection(g_dbus_connection_new_for_address_sync(
         g_test_dbus_get_bus_address(bus),
         static_cast<GDBusConnectionFlags>(
-            G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT | G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION
+            G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT
+            | G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION
         ),
-        nullptr, nullptr, nullptr
+        nullptr,
+        nullptr,
+        nullptr
     ));
     TEST_CHECK(connection);
     return connection;
@@ -107,8 +137,17 @@ namespace {
 
   bool nameOwned(GDBusConnection* connection) {
     GVariant* reply = g_dbus_connection_call_sync(
-        connection, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner",
-        g_variant_new("(s)", kBusName), G_VARIANT_TYPE("(b)"), G_DBUS_CALL_FLAGS_NONE, -1, nullptr, nullptr
+        connection,
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "NameHasOwner",
+        g_variant_new("(s)", kBusName),
+        G_VARIANT_TYPE("(b)"),
+        G_DBUS_CALL_FLAGS_NONE,
+        -1,
+        nullptr,
+        nullptr
     );
     TEST_CHECK(reply);
     gboolean owned = FALSE;
@@ -122,21 +161,28 @@ namespace {
       GVariantBuilder options;
       g_variant_builder_init(&options, G_VARIANT_TYPE_VARDICT);
       g_variant_builder_add(&options, "{sv}", "accept_label", g_variant_new_string(text));
-      GVariant* parameters = g_variant_ref_sink(
-          openFileParameters("/org/freedesktop/portal/desktop/request/1_1/label", g_variant_builder_end(&options))
+      GVariant* parameters = g_variant_ref_sink(openFileParameters(
+          "/org/freedesktop/portal/desktop/request/1_1/label",
+          g_variant_builder_end(&options)
+      ));
+      auto request = filemanager::picker::parseFileChooserRequest(
+          filemanager::picker::FileChooserMode::Open,
+          parameters
       );
-      auto request =
-          filemanager::picker::parseFileChooserRequest(filemanager::picker::FileChooserMode::Open, parameters);
       g_variant_unref(parameters);
       return request.acceptLabel;
     };
     TEST_CHECK(label("_Open") == "Open");
     TEST_CHECK(label("Save__as_x") == "Save_asx");
     TEST_CHECK(label("Plain") == "Plain");
-    GVariant* foreign = g_variant_ref_sink(openFileParameters("/org/freedesktop/portal/desktop", emptyOptions()));
+    GVariant* foreign =
+        g_variant_ref_sink(openFileParameters("/org/freedesktop/portal/desktop", emptyOptions()));
     bool rejected = false;
     try {
-      filemanager::picker::parseFileChooserRequest(filemanager::picker::FileChooserMode::Open, foreign);
+      filemanager::picker::parseFileChooserRequest(
+          filemanager::picker::FileChooserMode::Open,
+          foreign
+      );
     } catch (const std::runtime_error&) {
       rejected = true;
     }
@@ -144,25 +190,31 @@ namespace {
     TEST_CHECK(rejected);
   }
 
-  // SaveFiles must name at least one file, and a name cut short at an embedded NUL must not reach the dialog.
+  // SaveFiles must name at least one file, and a name cut short at an embedded NUL must not reach
+  // the dialog.
   void checkSaveFilesNames() {
     const auto rejected = [](std::initializer_list<std::string_view> names) {
       GVariantBuilder files;
       g_variant_builder_init(&files, G_VARIANT_TYPE("aay"));
       for (const auto name : names) {
         g_variant_builder_add_value(
-            &files, g_variant_new_fixed_array(G_VARIANT_TYPE_BYTE, name.data(), name.size(), 1)
+            &files,
+            g_variant_new_fixed_array(G_VARIANT_TYPE_BYTE, name.data(), name.size(), 1)
         );
       }
       GVariantBuilder options;
       g_variant_builder_init(&options, G_VARIANT_TYPE_VARDICT);
       g_variant_builder_add(&options, "{sv}", "files", g_variant_builder_end(&files));
-      GVariant* parameters = g_variant_ref_sink(
-          openFileParameters("/org/freedesktop/portal/desktop/request/1_1/files", g_variant_builder_end(&options))
-      );
+      GVariant* parameters = g_variant_ref_sink(openFileParameters(
+          "/org/freedesktop/portal/desktop/request/1_1/files",
+          g_variant_builder_end(&options)
+      ));
       bool thrown = false;
       try {
-        filemanager::picker::parseFileChooserRequest(filemanager::picker::FileChooserMode::SaveFiles, parameters);
+        filemanager::picker::parseFileChooserRequest(
+            filemanager::picker::FileChooserMode::SaveFiles,
+            parameters
+        );
       } catch (const std::runtime_error&) {
         thrown = true;
       }
@@ -215,23 +267,35 @@ namespace {
       g_variant_builder_add(&options, "{sv}", "multiple", g_variant_new_boolean(TRUE));
       g_variant_builder_add(&options, "{sv}", "modal", g_variant_new_string("no"));
       g_variant_builder_add(
-          &options, "{sv}", "filters",
+          &options,
+          "{sv}",
+          "filters",
           g_variant_new_parsed(
               "[('Text', [(uint32 0, '*.txt'), (uint32 7, 'odd'), (uint32 1, 'text/plain')]), "
               "('Images', [(uint32 1, 'image/*')])]"
           )
       );
       g_variant_builder_add(
-          &options, "{sv}", "current_filter", g_variant_new_parsed("('Images', [(uint32 1, 'image/*')])")
+          &options,
+          "{sv}",
+          "current_filter",
+          g_variant_new_parsed("('Images', [(uint32 1, 'image/*')])")
       );
       g_variant_builder_add(
-          &options, "{sv}", "choices",
+          &options,
+          "{sv}",
+          "choices",
           g_variant_new_parsed(
               "[('encoding', 'Encoding', [('utf8', 'UTF-8'), ('latin1', 'Latin-1')], 'latin1'), "
               "('readonly', 'Read only', @a(ss) [], 'true')]"
           )
       );
-      g_variant_builder_add(&options, "{sv}", "current_folder", g_variant_new_bytestring(folder.c_str()));
+      g_variant_builder_add(
+          &options,
+          "{sv}",
+          "current_folder",
+          g_variant_new_bytestring(folder.c_str())
+      );
       const char* first = "/org/freedesktop/portal/desktop/request/1_1/first";
       Reply opened;
       openFile(client.get(), first, g_variant_builder_end(&options), opened);
@@ -257,7 +321,8 @@ namespace {
           }
       };
       const filemanager::picker::FileChooserFilter images{
-          .name = "Images", .patterns = {{.kind = FilePattern::Kind::MimeType, .pattern = "image/*"}}
+          .name = "Images",
+          .patterns = {{.kind = FilePattern::Kind::MimeType, .pattern = "image/*"}}
       };
       TEST_CHECK(request.filters.size() == 2);
       TEST_CHECK(request.filters[0] == text);
@@ -268,13 +333,18 @@ namespace {
       TEST_CHECK(request.choices[0].label == "Encoding");
       TEST_CHECK(request.choices[0].initial == "latin1");
       TEST_CHECK(request.choices[0].options.size() == 2);
-      TEST_CHECK(request.choices[0].options[1].first == "latin1" && request.choices[0].options[1].second == "Latin-1");
+      TEST_CHECK(
+          request.choices[0].options[1].first == "latin1"
+          && request.choices[0].options[1].second == "Latin-1"
+      );
       TEST_CHECK(request.choices[1].id == "readonly" && request.choices[1].options.empty());
       TEST_CHECK(request.choices[1].initial == "true");
       TEST_CHECK(request.currentFolder == std::filesystem::path(folder));
 
       state.call->complete(
-          {.uris = {"file:///tmp/a%20b"}, .currentFilter = std::nullopt, .choices = {{"encoding", "utf8"}}}
+          {.uris = {"file:///tmp/a%20b"},
+           .currentFilter = std::nullopt,
+           .choices = {{"encoding", "utf8"}}}
       );
       TEST_CHECK(state.call->finished());
       state.call->cancel();
@@ -350,7 +420,12 @@ namespace {
       // A call dropped unanswered replies 2.
       state.keep = false;
       Reply dropped;
-      openFile(client.get(), "/org/freedesktop/portal/desktop/request/1_1/third", emptyOptions(), dropped);
+      openFile(
+          client.get(),
+          "/org/freedesktop/portal/desktop/request/1_1/third",
+          emptyOptions(),
+          dropped
+      );
       until([&] { return dropped.done; });
       results = nullptr;
       TEST_CHECK(response(dropped, &results) == 2);
@@ -360,12 +435,28 @@ namespace {
       // SaveFile: current_file supplies the folder and the name, over current_name.
       GVariantBuilder saveOptions;
       g_variant_builder_init(&saveOptions, G_VARIANT_TYPE_VARDICT);
-      g_variant_builder_add(&saveOptions, "{sv}", "current_name", g_variant_new_string("ignored.txt"));
-      g_variant_builder_add(&saveOptions, "{sv}", "current_file", g_variant_new_bytestring("/tmp/docs/r\xe9port.odt"));
+      g_variant_builder_add(
+          &saveOptions,
+          "{sv}",
+          "current_name",
+          g_variant_new_string("ignored.txt")
+      );
+      g_variant_builder_add(
+          &saveOptions,
+          "{sv}",
+          "current_file",
+          g_variant_new_bytestring("/tmp/docs/r\xe9port.odt")
+      );
       Reply save;
       call(
-          client.get(), kObjectPath, kInterface, "SaveFile",
-          openFileParameters("/org/freedesktop/portal/desktop/request/1_1/fourth", g_variant_builder_end(&saveOptions)),
+          client.get(),
+          kObjectPath,
+          kInterface,
+          "SaveFile",
+          openFileParameters(
+              "/org/freedesktop/portal/desktop/request/1_1/fourth",
+              g_variant_builder_end(&saveOptions)
+          ),
           save
       );
       until([&] { return save.done; });
@@ -378,11 +469,22 @@ namespace {
       GVariantBuilder filesOptions;
       g_variant_builder_init(&filesOptions, G_VARIANT_TYPE_VARDICT);
       const char* names[] = {"b.txt", "a\xff.png", nullptr};
-      g_variant_builder_add(&filesOptions, "{sv}", "files", g_variant_new_bytestring_array(names, -1));
+      g_variant_builder_add(
+          &filesOptions,
+          "{sv}",
+          "files",
+          g_variant_new_bytestring_array(names, -1)
+      );
       Reply saveFiles;
       call(
-          client.get(), kObjectPath, kInterface, "SaveFiles",
-          openFileParameters("/org/freedesktop/portal/desktop/request/1_1/fifth", g_variant_builder_end(&filesOptions)),
+          client.get(),
+          kObjectPath,
+          kInterface,
+          "SaveFiles",
+          openFileParameters(
+              "/org/freedesktop/portal/desktop/request/1_1/fifth",
+              g_variant_builder_end(&filesOptions)
+          ),
           saveFiles
       );
       until([&] { return saveFiles.done; });
@@ -390,11 +492,13 @@ namespace {
       TEST_CHECK(state.request->mode == filemanager::picker::FileChooserMode::SaveFiles);
       TEST_CHECK((state.request->files == std::vector<std::string>{"b.txt", "a\xff.png"}));
 
-      // Every result, including Request.Close and its acknowledgment, waits for modal cleanup. The queued
-      // reply outlives both the call and the handler; a second result or continuation cannot answer twice.
+      // Every result, including Request.Close and its acknowledgment, waits for modal cleanup. The
+      // queued reply outlives both the call and the handler; a second result or continuation cannot
+      // answer twice.
       state.keep = true;
       for (unsigned kind = 0; kind < 4; ++kind) {
-        const auto handle = "/org/freedesktop/portal/desktop/request/1_1/deferred" + std::to_string(kind);
+        const auto handle =
+            "/org/freedesktop/portal/desktop/request/1_1/deferred" + std::to_string(kind);
         const auto requests = state.requests;
         Reply deferred, closeReply;
         openFile(client.get(), handle.c_str(), emptyOptions(), deferred);
@@ -403,7 +507,9 @@ namespace {
         state.call->setReplyBarrier([&](auto callback) { ready = std::move(callback); });
         state.call->setCloseCallback([&] { state.call.reset(); });
         if (kind == 0) {
-          state.call->complete({.uris = {"file:///tmp/chosen"}, .currentFilter = {}, .choices = {}});
+          state.call->complete(
+              {.uris = {"file:///tmp/chosen"}, .currentFilter = {}, .choices = {}}
+          );
         } else if (kind == 1) {
           state.call->cancel();
         } else if (kind == 2) {
@@ -436,7 +542,8 @@ namespace {
 
       // Failed or abandoned cleanup answers Other rather than reporting an unacknowledged success.
       for (unsigned kind = 0; kind < 3; ++kind) {
-        const auto handle = "/org/freedesktop/portal/desktop/request/1_1/failed" + std::to_string(kind);
+        const auto handle =
+            "/org/freedesktop/portal/desktop/request/1_1/failed" + std::to_string(kind);
         const auto requests = state.requests;
         Reply deferred;
         openFile(client.get(), handle.c_str(), emptyOptions(), deferred);
@@ -448,7 +555,9 @@ namespace {
           }
           ready = std::move(callback);
         });
-        state.call->complete({.uris = {"file:///tmp/never-confirmed"}, .currentFilter = {}, .choices = {}});
+        state.call->complete(
+            {.uris = {"file:///tmp/never-confirmed"}, .currentFilter = {}, .choices = {}}
+        );
         state.call.reset();
         if (kind == 0) {
           ready(false);

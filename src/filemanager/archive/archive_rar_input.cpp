@@ -8,10 +8,15 @@
 namespace {
   using namespace filemanager::archive_backend::detail;
   [[noreturn]] void invalid() {
-    throwFileError(FileErrorKind::InvalidArgument, "RAR archive has an invalid or truncated header.");
+    throwFileError(
+        FileErrorKind::InvalidArgument,
+        "RAR archive has an invalid or truncated header."
+    );
   }
   [[noreturn]] void multipart() {
-    throw filemanager::archive_backend::UnsupportedArchive("Multipart RAR archives are not supported yet.");
+    throw filemanager::archive_backend::UnsupportedArchive(
+        "Multipart RAR archives are not supported yet."
+    );
   }
   [[noreturn]] void encrypted() {
     throw filemanager::archive_backend::UnsupportedArchive(
@@ -66,7 +71,8 @@ namespace {
   }
 } // namespace
 
-filemanager::archive_backend::detail::RarInput filemanager::archive_backend::detail::validateRarInput(Input& input) {
+filemanager::archive_backend::detail::RarInput
+filemanager::archive_backend::detail::validateRarInput(Input& input) {
   std::array<unsigned char, 96> prefix{};
   auto count = input.read(std::span(reinterpret_cast<char*>(prefix.data()), 8));
   constexpr std::array<unsigned char, 6> magic{'R', 'a', 'r', '!', 0x1A, 0x07};
@@ -74,7 +80,8 @@ filemanager::archive_backend::detail::RarInput filemanager::archive_backend::det
     input.seek(0, SEEK_SET);
     return RarInput::None;
   }
-  count += input.read(std::span(reinterpret_cast<char*>(prefix.data() + count), prefix.size() - count));
+  count +=
+      input.read(std::span(reinterpret_cast<char*>(prefix.data() + count), prefix.size() - count));
   input.seek(0, SEEK_SET);
   const std::span<const unsigned char> bytes(prefix.data(), count);
   if (prefix[6] == 0) {
@@ -138,7 +145,8 @@ namespace {
     const auto total = count + static_cast<std::size_t>(size);
     std::vector<unsigned char> header(total);
     std::copy_n(prefix.begin(), count, header.begin());
-    if (input.read(std::span(reinterpret_cast<char*>(header.data() + count), header.size() - count)) != size) {
+    if (input.read(std::span(reinterpret_cast<char*>(header.data() + count), header.size() - count))
+        != size) {
       invalid();
     }
     std::uint32_t expected = 0;
@@ -152,7 +160,11 @@ namespace {
   }
 } // namespace
 
-void filemanager::archive_backend::detail::validateRar5End(Input& input, std::int64_t offset, Work& work) {
+void filemanager::archive_backend::detail::validateRar5End(
+    Input& input,
+    std::int64_t offset,
+    Work& work
+) {
   input.seek(offset, SEEK_SET);
   for (;;) {
     work.check();
@@ -183,7 +195,11 @@ void filemanager::archive_backend::detail::validateRar5End(Input& input, std::in
   }
 }
 
-void filemanager::archive_backend::detail::verifyRar4Stored(Input& input, std::int64_t offset, Work& work) {
+void filemanager::archive_backend::detail::verifyRar4Stored(
+    Input& input,
+    std::int64_t offset,
+    Work& work
+) {
   const auto saved = input.seek(0, SEEK_CUR);
   input.seek(offset, SEEK_SET);
   for (;;) {
@@ -227,7 +243,8 @@ void filemanager::archive_backend::detail::verifyRar4Stored(Input& input, std::i
         auto remaining = packed;
         while (remaining) {
           work.check();
-          const auto wanted = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
+          const auto wanted =
+              static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
           if (input.read(std::span(reinterpret_cast<char*>(buffer.data()), wanted)) != wanted) {
             invalid();
           }

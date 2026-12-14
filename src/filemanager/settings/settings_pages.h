@@ -55,7 +55,8 @@ namespace filemanager {
     bool dependencyRefreshPending = false;
     std::function<void()> refreshDependencies;
     Flex** optionalDependenciesSection = nullptr;
-    std::function<void(FileDialogOptions, std::function<void(const std::filesystem::path&)>)> chooseFile;
+    std::function<void(FileDialogOptions, std::function<void(const std::filesystem::path&)>)>
+        chooseFile;
     std::function<bool(const std::filesystem::path&, std::string&)> exportTheme;
     std::function<void(std::string, Color, std::function<void(Color)>)> pickColor;
     std::function<bool()> clearRecentHistory;
@@ -84,7 +85,11 @@ namespace filemanager {
   void buildAppearanceSettingsPage(Flex& parent, const SettingsPageContext& ctx);
   void buildNavigationSettingsPage(Flex& parent, const SettingsPageContext& ctx);
   void buildFilesFoldersSettingsPage(Flex& parent, const SettingsPageContext& ctx);
-  void buildFolderViewEditor(Flex& parent, const SettingsPageContext& ctx, const FolderViewTarget& folder);
+  void buildFolderViewEditor(
+      Flex& parent,
+      const SettingsPageContext& ctx,
+      const FolderViewTarget& folder
+  );
   void buildSearchSettingsPage(Flex& parent, const SettingsPageContext& ctx);
   void buildIntegrationsSettingsPage(Flex& parent, const SettingsPageContext& ctx);
   void buildCustomisationSettingsPage(Flex& parent, const SettingsPageContext& ctx);

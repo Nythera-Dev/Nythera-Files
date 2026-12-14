@@ -26,8 +26,10 @@ namespace filemanager {
     const auto dialogAlive = std::make_shared<bool>(true);
     const auto pickerOwned = std::make_shared<bool>(false);
     return {
-        .onSubmit = [context, request, admin,
-                     generation](const std::string& name, const std::string& target) -> std::optional<SymlinkError> {
+        .onSubmit = [context, request, admin, generation](
+                        const std::string& name,
+                        const std::string& target
+                    ) -> std::optional<SymlinkError> {
           if (context.places.hasActiveDeviceOperations() || context.operations.replaying())
             return SymlinkError{"Wait for the current operation to finish.", SymlinkField::None};
           auto* currentTab = context.tabs.findTab(request.tabId);
@@ -39,7 +41,8 @@ namespace filemanager {
               || currentTab->session.browsingTrash()
               || !currentTab->capabilities().canCreate)
             return SymlinkError{
-                "The displayed folder changed. Reopen the dialog in the destination folder.", SymlinkField::None
+                "The displayed folder changed. Reopen the dialog in the destination folder.",
+                SymlinkField::None
             };
           if (name.empty())
             return SymlinkError{"Enter a symlink name.", SymlinkField::Name};
@@ -56,10 +59,16 @@ namespace filemanager {
             if (error && error != std::errc::no_such_file_or_directory)
               return SymlinkError{error.message(), SymlinkField::Name};
           }
-          if (request.destination == currentTab->session.path() && !currentTab->session.currentDirectoryWritable())
-            return SymlinkError{"The destination folder does not support file creation.", SymlinkField::None};
+          if (request.destination == currentTab->session.path()
+              && !currentTab->session.currentDirectoryWritable())
+            return SymlinkError{
+                "The destination folder does not support file creation.",
+                SymlinkField::None
+            };
           const auto id = context.operations.createSymlink(
-              expandHomePath(target, g_get_home_dir()), destination.string(), false,
+              expandHomePath(target, g_get_home_dir()),
+              destination.string(),
+              false,
               adminOperationContext(admin ? currentTab : nullptr)
           );
           if (id == 0)
@@ -68,22 +77,33 @@ namespace filemanager {
           return std::nullopt;
         },
         .onBrowseTarget =
-            [context, dialogAlive, pickerOwned, baseDirectory = request.destination](const std::string& currentTarget) {
+            [context, dialogAlive, pickerOwned, baseDirectory = request.destination](
+                const std::string& currentTarget
+            ) {
               if (!*dialogAlive || context.modalDialog.closeQueued())
                 return;
               FileDialogOptions options{
                   .mode = FileDialogMode::SelectFileOrFolder,
-                  .startDirectory =
-                      resolveSymlinkTargetPickerStartDirectory(currentTarget, baseDirectory, g_get_home_dir()),
+                  .startDirectory = resolveSymlinkTargetPickerStartDirectory(
+                      currentTarget,
+                      baseDirectory,
+                      g_get_home_dir()
+                  ),
                   .title = "Choose Symlink Target",
               };
               *pickerOwned = true;
               if (!FileDialog::open(
                       std::move(options),
-                      [context, dialogAlive, pickerOwned](std::optional<std::filesystem::path> path) {
+                      [context,
+                       dialogAlive,
+                       pickerOwned](std::optional<std::filesystem::path> path) {
                         *pickerOwned = false;
                         const auto locked = context.alive.lock();
-                        if (!locked || !*locked || !*dialogAlive || context.modalDialog.closeQueued() || !path)
+                        if (!locked
+                            || !*locked
+                            || !*dialogAlive
+                            || context.modalDialog.closeQueued()
+                            || !path)
                           return;
                         context.modalDialog.setSymlinkTargetPath(path->string());
                       }
@@ -114,13 +134,16 @@ namespace filemanager {
       return;
     auto handlers = makeHandlers(context);
     context.modalDialog.showSymlinkDialog(
-        std::move(handlers.onSubmit), std::move(handlers.onBrowseTarget), std::move(handlers.onDismiss)
+        std::move(handlers.onSubmit),
+        std::move(handlers.onBrowseTarget),
+        std::move(handlers.onDismiss)
     );
   }
 
   void SymlinkDialogController::show(
       std::function<std::optional<SymlinkError>(const std::string&, const std::string&)> onSubmit,
-      std::function<void(const std::string&)> onBrowseTarget, std::function<void()> onDismiss
+      std::function<void(const std::string&)> onBrowseTarget,
+      std::function<void()> onDismiss
   ) {
     if (m_host.isOpen())
       return;
@@ -128,9 +151,12 @@ namespace filemanager {
     m_symlinkBrowseCallback = std::move(onBrowseTarget);
     m_symlinkDismissCallback = std::move(onDismiss);
     m_host.showDialog(
-        "Create Symlink", "Enter a name and target path. Relative targets are resolved from this folder.",
-        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Create Symlink", 1, DialogChoiceStyle::Primary}},
-        [this](int) { dismiss(); }, nullptr,
+        "Create Symlink",
+        "Enter a name and target path. Relative targets are resolved from this folder.",
+        {{"Cancel", 0, DialogChoiceStyle::Cancel},
+         {"Create Symlink", 1, DialogChoiceStyle::Primary}},
+        [this](int) { dismiss(); },
+        nullptr,
         ModalDialogHost::CustomContent{
             .buildFields = [this](Flex& root, float width) { buildFields(root, width); },
             .initialFocus = [this] { return m_symlinkName->inputArea(); },
@@ -188,7 +214,8 @@ namespace filemanager {
     };
     if (!m_symlinkSubmitCallback)
       return true;
-    if (const auto error = m_symlinkSubmitCallback(m_symlinkName->value(), m_symlinkTarget->value())) {
+    if (const auto error =
+            m_symlinkSubmitCallback(m_symlinkName->value(), m_symlinkTarget->value())) {
       Input* field = error->field == SymlinkField::Name ? m_symlinkName
           : error->field == SymlinkField::Target        ? m_symlinkTarget
                                                         : nullptr;
@@ -198,7 +225,9 @@ namespace filemanager {
   }
 
   bool SymlinkDialogController::onKeyEvent(const KeyboardEvent& event) {
-    if (!event.repeat && event.modifiers == 0U && (event.sym == XKB_KEY_Return || event.sym == XKB_KEY_KP_Enter)) {
+    if (!event.repeat
+        && event.modifiers == 0U
+        && (event.sym == XKB_KEY_Return || event.sym == XKB_KEY_KP_Enter)) {
       auto* focus = m_host.focusedArea();
       if (focus == m_symlinkTarget->inputArea()) {
         m_host.closeDialog(1);
@@ -268,7 +297,9 @@ namespace filemanager {
     targetField->addChild(std::move(targetRow));
     root.addChild(std::move(targetField));
 
-    m_symlinkName->setOnSubmit([this](const std::string&) { m_host.setFocus(m_symlinkTarget->inputArea()); });
+    m_symlinkName->setOnSubmit([this](const std::string&) {
+      m_host.setFocus(m_symlinkTarget->inputArea());
+    });
     m_symlinkTarget->setOnSubmit([this](const std::string&) { m_host.closeDialog(1); });
     auto error = std::make_unique<Label>();
     error->setText(" ");

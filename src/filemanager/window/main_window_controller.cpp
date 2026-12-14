@@ -77,7 +77,8 @@ namespace filemanager {
     return isNodeDescendantOf(m_dispatcher.focusedArea(), m_sidebar);
   }
 
-  std::optional<MainWindowController::HistoryButton> MainWindowController::historyButtonAt(float x, float y) const {
+  std::optional<MainWindowController::HistoryButton>
+  MainWindowController::historyButtonAt(float x, float y) const {
     for (Button* button : {m_backButton, m_forwardButton}) {
       if (!button)
         continue;
@@ -90,8 +91,12 @@ namespace filemanager {
   }
 
   std::unique_ptr<Flex> MainWindowController::buildToolbar(
-      NavigationController& nav, ViewPreferencesController& views, FileMenuController& menus,
-      SearchBarController& search, bool split, std::function<void()> toggleSearch
+      NavigationController& nav,
+      ViewPreferencesController& views,
+      FileMenuController& menus,
+      SearchBarController& search,
+      bool split,
+      std::function<void()> toggleSearch
   ) {
     constexpr float locationGap = Style::spaceSm;
     auto navigation = std::make_unique<Flex>();
@@ -100,16 +105,24 @@ namespace filemanager {
     auto navigationButtons = std::make_unique<Flex>();
     navigationButtons->setAlign(FlexAlign::Center);
     navigationButtons->setGap(12.0F);
-    navigationButtons->addChild(makeNavigationGlyphButton("arrow-left", [&nav] { nav.navigateBack(); }, &m_backButton));
     navigationButtons->addChild(
-        makeNavigationGlyphButton("arrow-right", [&nav] { nav.navigateForward(); }, &m_forwardButton)
+        makeNavigationGlyphButton("arrow-left", [&nav] { nav.navigateBack(); }, &m_backButton)
     );
-    navigationButtons->addChild(makeNavigationGlyphButton("arrow-up", [&nav] { nav.navigateUp(); }, &m_upButton));
+    navigationButtons->addChild(makeNavigationGlyphButton(
+        "arrow-right",
+        [&nav] { nav.navigateForward(); },
+        &m_forwardButton
+    ));
+    navigationButtons->addChild(
+        makeNavigationGlyphButton("arrow-up", [&nav] { nav.navigateUp(); }, &m_upButton)
+    );
     navigation->addChild(std::move(navigationButtons));
 
     navigation->addChild(nav.buildAddressBar());
     auto refreshButton = makeToolbarButton(
-        "↻", [&menus] { menus.activateEntry({.id = filemanager::menu_id::kRefresh}); }, &m_refreshButton
+        "↻",
+        [&menus] { menus.activateEntry({.id = filemanager::menu_id::kRefresh}); },
+        &m_refreshButton
     );
     filemanager::chrome::sizeSquareToolbarButton(*refreshButton, kFileToolbarButtonSize);
     // Refresh uses a text symbol. Give it the full label width to avoid ellipsising it.
@@ -129,12 +142,15 @@ namespace filemanager {
       dividerContainer->setAlign(FlexAlign::Center);
       dividerContainer->setPadding(0.0F, dividerInset, 0.0F, leadingInset);
       dividerContainer->setHitTestVisible(false);
-      dividerContainer->addChild(filemanager::makeColumnMarker(colorSpecFromRole(ColorRole::OutlineVariant)));
+      dividerContainer->addChild(
+          filemanager::makeColumnMarker(colorSpecFromRole(ColorRole::OutlineVariant))
+      );
       fileControls->addChild(std::move(dividerContainer));
     };
     addDivider(Style::spaceSm);
     auto viewSelector = filemanager::chrome::buildSegmentedViewSelector(
-        m_viewButtons, [&views](filemanager::BrowseViewMode mode) { views.setViewMode(mode); },
+        m_viewButtons,
+        [&views](filemanager::BrowseViewMode mode) { views.setViewMode(mode); },
         {.glyphSizes = kFileViewGlyphSizes,
          .buttonSize = kFileToolbarButtonSize,
          .listGlyph = "list",
@@ -162,7 +178,12 @@ namespace filemanager {
           float sx = 0.0F;
           float sy = 0.0F;
           Node::absolutePosition(m_splitButton, sx, sy);
-          menus.openColumnHeaderMenu(menus.splitViewMenuEntries(), sx, sy + m_splitButton->height() + 4.0F, false);
+          menus.openColumnHeaderMenu(
+              menus.splitViewMenuEntries(),
+              sx,
+              sy + m_splitButton->height() + 4.0F,
+              false
+          );
         },
         &m_splitButton
     );
@@ -173,8 +194,10 @@ namespace filemanager {
     splitButton->setSelectedForeground(filemanager::kFilledPrimarySelectionText);
     splitButton->setSelected(split);
     fileControls->addChild(std::move(splitButton));
-    auto fileControlsReveal =
-        std::make_unique<ActionReveal>(std::move(fileControls), !m_callbacks.activeTab().session.browsingNetwork());
+    auto fileControlsReveal = std::make_unique<ActionReveal>(
+        std::move(fileControls),
+        !m_callbacks.activeTab().session.browsingNetwork()
+    );
     m_fileControlsReveal = fileControlsReveal.get();
     navigation->setChildGapExcluded(navigation->addChild(std::move(fileControlsReveal)), true);
     return navigation;
@@ -185,7 +208,8 @@ namespace filemanager {
     if (m_fileControlsReveal != nullptr) {
       const bool showFileControls = !session.browsingNetwork();
       m_fileControlsReveal->setRevealed(showFileControls);
-      if (!showFileControls && isNodeDescendantOf(m_dispatcher.focusedArea(), m_fileControlsReveal)) {
+      if (!showFileControls
+          && isNodeDescendantOf(m_dispatcher.focusedArea(), m_fileControlsReveal)) {
         m_dispatcher.setFocus(m_refreshButton->inputArea());
       }
     }
@@ -203,8 +227,11 @@ namespace filemanager {
     // Keep the navigation buttons as wide as their original text-based controls.
     constexpr float padding = filemanager::chrome::kToolbarButtonPadding;
     for (const auto& [button, symbol] :
-         {std::pair{m_backButton, "‹"}, std::pair{m_forwardButton, "›"}, std::pair{m_upButton, "↑"}}) {
-      const float width = std::ceil(renderer.measureText(symbol, Style::fontSizeBody).width) + 2.0F * padding;
+         {std::pair{m_backButton, "‹"},
+          std::pair{m_forwardButton, "›"},
+          std::pair{m_upButton, "↑"}}) {
+      const float width =
+          std::ceil(renderer.measureText(symbol, Style::fontSizeBody).width) + 2.0F * padding;
       button->setSize(width, kToolbarHeight);
     }
   }
@@ -212,13 +239,17 @@ namespace filemanager {
   void MainWindowController::centerRefreshLabel(Renderer& renderer) {
     // The text advance can be asymmetric around the Refresh symbol's ink.
     auto& refreshLabel = *m_refreshButton->label();
-    const auto ink = renderer.measureText(refreshLabel.text(), refreshLabel.fontSize(), refreshLabel.font());
-    const float inkCenter = refreshLabel.x() + refreshLabel.textOriginX() + (ink.inkLeft + ink.inkRight) * 0.5F;
+    const auto ink =
+        renderer.measureText(refreshLabel.text(), refreshLabel.fontSize(), refreshLabel.font());
+    const float inkCenter =
+        refreshLabel.x() + refreshLabel.textOriginX() + (ink.inkLeft + ink.inkRight) * 0.5F;
     refreshLabel.setTranslate(m_refreshButton->width() * 0.5F - inkCenter, 0.0F);
   }
 
   void MainWindowController::initialize(
-      std::function<bool()> closeRequest, std::function<void()> closed, std::function<void(bool, bool)> prepareFrame
+      std::function<bool()> closeRequest,
+      std::function<void()> closed,
+      std::function<void(bool, bool)> prepareFrame
   ) {
     m_surface = std::make_unique<ToplevelSurface>(m_wayland);
     m_surface->setRenderContext(&m_renderContext);
@@ -226,17 +257,25 @@ namespace filemanager {
     m_surface->setCloseRequestCallback(std::move(closeRequest));
     m_surface->setHazeProfile("files-main");
     m_surface->setClosedCallback(std::move(closed));
-    m_surface->setConfigureCallback([this](std::uint32_t, std::uint32_t) { m_surface->requestLayout(); });
+    m_surface->setConfigureCallback([this](std::uint32_t, std::uint32_t) {
+      m_surface->requestLayout();
+    });
     m_surface->setPrepareFrameCallback(std::move(prepareFrame));
     m_windowTitle = filemanager::windowTitleForPath(
-        m_callbacks.activeTab().session.path(), g_get_home_dir(), m_callbacks.activeTab().hasActiveAdminSession()
+        m_callbacks.activeTab().session.path(),
+        g_get_home_dir(),
+        m_callbacks.activeTab().hasActiveAdminSession()
     );
-    const auto geometry = (m_settings.rememberWindowGeometry() ? m_runtimeState.loadMainWindowGeometry() : std::nullopt)
-                              .value_or(filemanager::WindowGeometryState{});
+    const auto geometry =
+        (m_settings.rememberWindowGeometry() ? m_runtimeState.loadMainWindowGeometry()
+                                             : std::nullopt)
+            .value_or(filemanager::WindowGeometryState{});
     m_desktopDecorationPolicy =
         filemanager::detectDesktopDecorationPolicy(filemanager::currentDesktopEnvironmentInfo());
     const auto initialDecorations = filemanager::resolveWindowDecorations(
-        m_settings.windowDecorationsMode(), m_desktopDecorationPolicy, ToplevelDecorationMode::Unknown
+        m_settings.windowDecorationsMode(),
+        m_desktopDecorationPolicy,
+        ToplevelDecorationMode::Unknown
     );
     ToplevelSurfaceConfig config{
         .width = geometry.width,
@@ -251,7 +290,9 @@ namespace filemanager {
         .enableDecorationNegotiation = true,
         .decorationPreference = initialDecorations.requestedPreference,
     };
-    m_surface->setDecorationModeCallback([this](ToplevelDecorationMode) { syncWindowDecorations(false); });
+    m_surface->setDecorationModeCallback([this](ToplevelDecorationMode) {
+      syncWindowDecorations(false);
+    });
     wl_output* output = m_wayland.outputs().empty() ? nullptr : m_wayland.outputs().front().output;
     if (!m_surface->initialize(output, config))
       throw std::runtime_error("could not create xdg_toplevel");
@@ -283,7 +324,8 @@ namespace filemanager {
   void MainWindowController::buildSidebar(Flex& contentRow, PlacesSidebarController& places) {
     auto sidebar = std::make_unique<Flex>();
     filemanager::chrome::styleSidebar(*sidebar);
-    m_sidebarWidth = m_runtimeState.loadSidebarWidth(m_sidebarWidth, kSidebarMinWidth, kSidebarMaxWidth);
+    m_sidebarWidth =
+        m_runtimeState.loadSidebarWidth(m_sidebarWidth, kSidebarMinWidth, kSidebarMaxWidth);
     sidebar->setMinWidth(m_sidebarWidth);
     sidebar->setMaxWidth(m_sidebarWidth);
     auto placesScroll = std::make_unique<ScrollView>();
@@ -306,8 +348,10 @@ namespace filemanager {
   }
 
   float MainWindowController::layoutSidebar(PlacesSidebarController& places, bool showSidebar) {
-    const float maxSidebar =
-        std::min(kSidebarMaxWidth, std::max(kSidebarMinWidth, static_cast<float>(m_surface->width()) - 300.0F));
+    const float maxSidebar = std::min(
+        kSidebarMaxWidth,
+        std::max(kSidebarMinWidth, static_cast<float>(m_surface->width()) - 300.0F)
+    );
     const float effectiveSidebar = std::clamp(m_sidebarWidth, kSidebarMinWidth, maxSidebar);
     if (m_sidebar) {
       m_sidebar->setMinWidth(effectiveSidebar);
@@ -322,7 +366,11 @@ namespace filemanager {
   }
 
   bool MainWindowController::handleSidebarDivider(
-      const PointerEvent& event, float x, float y, std::uint32_t pointerSerial, PlacesSidebarController& places
+      const PointerEvent& event,
+      float x,
+      float y,
+      std::uint32_t pointerSerial,
+      PlacesSidebarController& places
   ) {
     if (m_sidebarDivider != nullptr && m_sidebar != nullptr && m_sidebarDivider->visible()) {
       float dividerX = 0, dividerY = 0;
@@ -334,26 +382,36 @@ namespace filemanager {
       const bool feedback = overDivider || m_resizingSidebar;
       if (overDivider
           && !m_resizingSidebar
-          && (event.type == PointerEvent::Type::Motion || event.type == PointerEvent::Type::Enter)) {
+          && (event.type == PointerEvent::Type::Motion
+              || event.type == PointerEvent::Type::Enter)) {
         m_dispatcher.pointerLeave();
-        m_sidebarDivider->setFill(colorSpecFromRole(ColorRole::Primary, kResizeDividerHoverOpacity));
+        m_sidebarDivider->setFill(
+            colorSpecFromRole(ColorRole::Primary, kResizeDividerHoverOpacity)
+        );
         if (pointerSerial)
           m_wayland.setCursorShape(pointerSerial, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE);
         m_surface->requestRedraw();
         return true;
       }
       m_sidebarDivider->setFill(
-          feedback ? colorSpecFromRole(ColorRole::Primary, m_resizingSidebar ? 1.0F : kResizeDividerHoverOpacity)
+          feedback ? colorSpecFromRole(
+                         ColorRole::Primary,
+                         m_resizingSidebar ? 1.0F : kResizeDividerHoverOpacity
+                     )
                    : clearColorSpec()
       );
       if (m_resizingSidebar || overDivider) {
-        m_sidebarDivider->setFill(
-            colorSpecFromRole(ColorRole::Primary, m_resizingSidebar ? 1.0F : kResizeDividerHoverOpacity)
-        );
+        m_sidebarDivider->setFill(colorSpecFromRole(
+            ColorRole::Primary,
+            m_resizingSidebar ? 1.0F : kResizeDividerHoverOpacity
+        ));
         if (pointerSerial)
           m_wayland.setCursorShape(pointerSerial, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE);
       }
-      if (event.type == PointerEvent::Type::Button && event.button == BTN_LEFT && event.pressed && overDivider) {
+      if (event.type == PointerEvent::Type::Button
+          && event.button == BTN_LEFT
+          && event.pressed
+          && overDivider) {
         m_dispatcher.cancelPointerCapture();
         m_resizingSidebar = true;
         m_sidebarDragOffset = x;
@@ -361,18 +419,24 @@ namespace filemanager {
         return true;
       }
       if (m_resizingSidebar && event.type == PointerEvent::Type::Motion) {
-        const float maxWidth =
-            std::min(kSidebarMaxWidth, std::max(kSidebarMinWidth, static_cast<float>(m_surface->width()) - 300));
+        const float maxWidth = std::min(
+            kSidebarMaxWidth,
+            std::max(kSidebarMinWidth, static_cast<float>(m_surface->width()) - 300)
+        );
         // Both coordinates are surface-local logical pixels. Apply one delta from
         // the press, independent of layout origin, render scale and intermediate clamps.
-        m_sidebarWidth = std::clamp(m_sidebarDragWidth + x - m_sidebarDragOffset, kSidebarMinWidth, maxWidth);
+        m_sidebarWidth =
+            std::clamp(m_sidebarDragWidth + x - m_sidebarDragOffset, kSidebarMinWidth, maxWidth);
         m_sidebar->setMinWidth(m_sidebarWidth);
         m_sidebar->setMaxWidth(m_sidebarWidth);
         places.updateCapacityBarWidths(m_sidebarWidth);
         m_surface->requestLayout();
         return true;
       }
-      if (m_resizingSidebar && event.type == PointerEvent::Type::Button && event.button == BTN_LEFT && !event.pressed) {
+      if (m_resizingSidebar
+          && event.type == PointerEvent::Type::Button
+          && event.button == BTN_LEFT
+          && !event.pressed) {
         m_resizingSidebar = false;
         (void)m_runtimeState.saveSidebarWidth(m_sidebarWidth);
         m_dispatcher.cancelPointerCapture();
@@ -384,7 +448,9 @@ namespace filemanager {
 
   void MainWindowController::updateWindowTitle() {
     m_windowTitle = filemanager::windowTitleForPath(
-        m_callbacks.activeTab().session.path(), g_get_home_dir(), m_callbacks.activeTab().hasActiveAdminSession()
+        m_callbacks.activeTab().session.path(),
+        g_get_home_dir(),
+        m_callbacks.activeTab().hasActiveAdminSession()
     );
     if (m_surface)
       m_surface->setTitle(m_windowTitle);
@@ -456,7 +522,10 @@ namespace filemanager {
 
   void MainWindowController::addWindowResizeAreas(Flex& root) {
     filemanager::chrome::addWindowResizeAreas(
-        root, m_windowResizeAreas, m_dispatcher, [this] { return m_surface ? m_surface->xdgToplevel() : nullptr; },
+        root,
+        m_windowResizeAreas,
+        m_dispatcher,
+        [this] { return m_surface ? m_surface->xdgToplevel() : nullptr; },
         m_wayland
     );
   }
@@ -477,7 +546,9 @@ namespace filemanager {
     spacer->setHitTestVisible(false);
     strip->addChild(std::move(spacer));
 
-    auto makeWindowControlButton = [](std::string_view glyph, std::string_view tooltip, std::function<void()> action,
+    auto makeWindowControlButton = [](std::string_view glyph,
+                                      std::string_view tooltip,
+                                      std::function<void()> action,
                                       Button** out) {
       auto button = std::make_unique<Button>();
       button->setGlyph(glyph);
@@ -497,18 +568,34 @@ namespace filemanager {
       return button;
     };
 
-    strip->addChild(makeWindowControlButton("minus", "Minimise", [this] { minimizeMainWindow(); }, &m_minimizeButton));
-    strip->addChild(
-        makeWindowControlButton("square", "Maximise", [this] { toggleMaximizeMainWindow(); }, &m_maximizeButton)
-    );
-    strip->addChild(makeWindowControlButton("x", "Close", [this] { closeMainWindowFromDecoration(); }, &m_closeButton));
+    strip->addChild(makeWindowControlButton(
+        "minus",
+        "Minimise",
+        [this] { minimizeMainWindow(); },
+        &m_minimizeButton
+    ));
+    strip->addChild(makeWindowControlButton(
+        "square",
+        "Maximise",
+        [this] { toggleMaximizeMainWindow(); },
+        &m_maximizeButton
+    ));
+    strip->addChild(makeWindowControlButton(
+        "x",
+        "Close",
+        [this] { closeMainWindowFromDecoration(); },
+        &m_closeButton
+    ));
     return strip;
   }
 
   void MainWindowController::syncWindowDecorations(bool sendPreference) {
-    const auto negotiatedMode = m_surface ? m_surface->decorationMode() : ToplevelDecorationMode::Unknown;
+    const auto negotiatedMode =
+        m_surface ? m_surface->decorationMode() : ToplevelDecorationMode::Unknown;
     const auto resolved = filemanager::resolveWindowDecorations(
-        m_settings.windowDecorationsMode(), m_desktopDecorationPolicy, negotiatedMode
+        m_settings.windowDecorationsMode(),
+        m_desktopDecorationPolicy,
+        negotiatedMode
     );
     if (sendPreference && m_surface)
       m_surface->setDecorationPreference(resolved.requestedPreference);
@@ -545,7 +632,9 @@ namespace filemanager {
   }
 
   void MainWindowController::layoutWindowDragAreas(Renderer& renderer, float width, float height) {
-    if (m_decorationMoveArea != nullptr && m_decorationStrip != nullptr && m_decorationStrip->visible()) {
+    if (m_decorationMoveArea != nullptr
+        && m_decorationStrip != nullptr
+        && m_decorationStrip->visible()) {
       m_decorationMoveArea->setSize(m_decorationStrip->width(), m_decorationStrip->height());
       m_decorationMoveArea->layout(renderer);
     }
@@ -558,7 +647,8 @@ namespace filemanager {
     if (headerWidth > 0)
       m_lastHeaderWidth = headerWidth;
     const bool adminActive = m_callbacks.activeTab().hasActiveAdminSession();
-    // At narrow header widths, prioritise the administrator status and Finish control over branding.
+    // At narrow header widths, prioritise the administrator status and Finish control over
+    // branding.
     const bool compactNarrowAdmin = adminActive && m_lastHeaderWidth < 760;
 
     const auto branding = m_settings.brandingMode();

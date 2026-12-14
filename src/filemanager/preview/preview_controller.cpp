@@ -34,13 +34,25 @@
 namespace filemanager {
 
   PreviewController::PreviewController(
-      FileManagerSettings& settings, FilesRuntimeState& runtimeState, TabManager& tabs, WorkspaceController& workspace,
-      ProtectedFileManager& protectedFiles, ThumbnailService& thumbnails, ModalDialogHost& modalDialog,
-      RenderContext& renderContext, Callbacks callbacks
+      FileManagerSettings& settings,
+      FilesRuntimeState& runtimeState,
+      TabManager& tabs,
+      WorkspaceController& workspace,
+      ProtectedFileManager& protectedFiles,
+      ThumbnailService& thumbnails,
+      ModalDialogHost& modalDialog,
+      RenderContext& renderContext,
+      Callbacks callbacks
   )
-      : m_settings(settings), m_runtimeState(runtimeState), m_tabs(tabs), m_workspace(workspace),
-        m_protectedFiles(protectedFiles), m_thumbnails(thumbnails), m_modalDialog(modalDialog),
-        m_renderContext(renderContext), m_callbacks(std::move(callbacks)),
+      : m_settings(settings),
+        m_runtimeState(runtimeState),
+        m_tabs(tabs),
+        m_workspace(workspace),
+        m_protectedFiles(protectedFiles),
+        m_thumbnails(thumbnails),
+        m_modalDialog(modalDialog),
+        m_renderContext(renderContext),
+        m_callbacks(std::move(callbacks)),
         m_selectionPreview(m_thumbnails, m_callbacks.requestLayout),
         m_quickLook(m_thumbnails, [this] { m_modalDialog.requestLayout(); }) {}
 
@@ -93,13 +105,22 @@ namespace filemanager {
       } else if (policy != ThumbnailPolicy::Never) {
         const auto& entries = tab.session.entries();
         const auto index = static_cast<std::size_t>(entry - entries.data());
-        if (auto copy = m_protectedFiles.thumbnailPath(tab, *entry, index); copy && !copy->empty()) {
+        if (auto copy = m_protectedFiles.thumbnailPath(tab, *entry, index);
+            copy && !copy->empty()) {
           source = std::move(*copy);
           protectedCopy = true;
         }
       }
     }
-    preview.select(entry, std::move(source), protectedCopy, mode, policy, side, m_settings.displayFormat());
+    preview.select(
+        entry,
+        std::move(source),
+        protectedCopy,
+        mode,
+        policy,
+        side,
+        m_settings.displayFormat()
+    );
   }
 
   void PreviewController::syncSelectionDependencyHint() {
@@ -110,7 +131,8 @@ namespace filemanager {
     if (const auto* entry = selectedPreviewEntry(); entry && !entry->isDir) {
 #ifdef NYTHERA_FILES_ARCHIVES
       if (filemanager::canRouteArchive(m_tabs.activeTab(), *entry)
-          && filemanager::archive_backend::formatFromName(entry->name) == filemanager::archive_backend::Format::SevenZip
+          && filemanager::archive_backend::formatFromName(entry->name)
+              == filemanager::archive_backend::Format::SevenZip
           && !filemanager::hasOptionalDependency(OptionalDependency::SevenZip))
         message = "Encrypted 7z unavailable —";
 #endif
@@ -160,11 +182,16 @@ namespace filemanager {
     previewPane->setAlign(FlexAlign::Stretch);
 
     auto filePreview = m_selectionPreview.build(
-        [this] { setPreviewMode(PreviewMode::Hidden); }, [this] { openPreviewed(false); },
-        [this] { openPreviewed(true); }, filemanager::kFileListHeaderHeight
+        [this] { setPreviewMode(PreviewMode::Hidden); },
+        [this] { openPreviewed(false); },
+        [this] { openPreviewed(true); },
+        filemanager::kFileListHeaderHeight
     );
     const auto* entry = selectedPreviewEntry();
-    m_selectionPreview.setActionsEnabled(canOpenPreviewed(entry, false), canOpenPreviewed(entry, true));
+    m_selectionPreview.setActionsEnabled(
+        canOpenPreviewed(entry, false),
+        canOpenPreviewed(entry, true)
+    );
     filePreview->setFlexGrow(1.0F);
     m_filePreviewRoot = static_cast<Flex*>(previewPane->addChild(std::move(filePreview)));
 
@@ -232,7 +259,11 @@ namespace filemanager {
       const int pixels = mode == PreviewMode::Information
           ? ThumbnailService::kDefaultTargetPx
           : std::clamp(
-                static_cast<int>(std::ceil(std::max(width, height) * renderer.renderScale() / 64.0F)) * 64, 128, 2048
+                static_cast<int>(
+                    std::ceil(std::max(width, height) * renderer.renderScale() / 64.0F)
+                ) * 64,
+                128,
+                2048
             );
       syncFilePreview(m_selectionPreview, mode, pixels);
       m_selectionPreview.render(renderer, *m_previewPane);
@@ -251,7 +282,9 @@ namespace filemanager {
         && x <= dividerX + m_previewDivider->width() + 2.0F
         && y >= dividerY
         && y <= dividerY + m_previewDivider->height();
-    m_previewDivider->setFill(hovered || m_previewResize ? colorSpecFromRole(ColorRole::Primary) : clearColorSpec());
+    m_previewDivider->setFill(
+        hovered || m_previewResize ? colorSpecFromRole(ColorRole::Primary) : clearColorSpec()
+    );
     if (event.type == PointerEvent::Type::Button && event.button == BTN_LEFT) {
       if (event.pressed && hovered) {
         if (m_callbacks.cancelPointerCapture)
@@ -307,12 +340,17 @@ namespace filemanager {
       const float width = m_quickLookContent->width();
       const auto height = static_cast<float>(m_modalDialog.normalHeight());
       const int pixels = std::clamp(
-          static_cast<int>(std::ceil(std::max(width, height) * renderer.renderScale() / 128.0F)) * 128, 256, 2048
+          static_cast<int>(std::ceil(std::max(width, height) * renderer.renderScale() / 128.0F))
+              * 128,
+          256,
+          2048
       );
       syncFilePreview(m_quickLook, PreviewMode::Full, pixels);
       (void)m_thumbnails.uploadPending(renderer.textureManager());
       const auto* selected = selectedPreviewEntry();
-      m_modalDialog.setTitle(selected ? filemanager::sanitizeFilenameForDisplay(selected->name) : "Quick Look");
+      m_modalDialog.setTitle(
+          selected ? filemanager::sanitizeFilenameForDisplay(selected->name) : "Quick Look"
+      );
       auto layout = m_quickLook.render(renderer, *m_quickLookContent, initialLayout);
       if (layout.compactHeight)
         *layout.compactHeight += dialogHeight - m_quickLookContent->height();
@@ -320,7 +358,8 @@ namespace filemanager {
     };
     m_quickLookOpen = true;
     m_modalDialog.showDialog(
-        filemanager::sanitizeFilenameForDisplay(entry->name), "",
+        filemanager::sanitizeFilenameForDisplay(entry->name),
+        "",
         {{"Open With…", 2}, {"Open", 1, filemanager::DialogChoiceStyle::Primary}},
         [this](int result) {
           if (result == 1 || result == 2)
@@ -334,21 +373,34 @@ namespace filemanager {
                   content->setFlexGrow(1.0F);
                   m_quickLookContent = static_cast<Flex*>(root.addChild(std::move(content)));
                 },
-            .bindChoiceButton = [this](int result, Button* button) { m_quickLook.bindOpenAction(result == 2, button); },
+            .bindChoiceButton =
+                [this](int result, Button* button) {
+                  m_quickLook.bindOpenAction(result == 2, button);
+                },
             .afterBuild =
                 [this] {
                   const auto* selected = selectedPreviewEntry();
-                  m_quickLook.setActionsEnabled(canOpenPreviewed(selected, false), canOpenPreviewed(selected, true));
+                  m_quickLook.setActionsEnabled(
+                      canOpenPreviewed(selected, false),
+                      canOpenPreviewed(selected, true)
+                  );
                 },
             .onPrepareLayout =
                 [this, layoutPreview](Renderer& renderer) {
-                  const auto layout =
-                      layoutPreview(renderer, static_cast<float>(m_modalDialog.surface()->height()), false);
+                  const auto layout = layoutPreview(
+                      renderer,
+                      static_cast<float>(m_modalDialog.surface()->height()),
+                      false
+                  );
                   if (!layout.pending)
                     m_modalDialog.setCompactHeight(layout.compactHeight);
                 },
             .onInitialLayout =
-                [layoutPreview](Renderer& renderer, float height, std::optional<float>& compactHeight) {
+                [layoutPreview](
+                    Renderer& renderer,
+                    float height,
+                    std::optional<float>& compactHeight
+                ) {
                   const auto layout = layoutPreview(renderer, height, true);
                   compactHeight = layout.compactHeight;
                   return !layout.pending;
@@ -369,16 +421,22 @@ namespace filemanager {
                     const auto& entries = m_tabs.activeTab().session.entries();
                     const auto current = selected - entries.data();
                     const auto stride = vertical
-                        ? static_cast<std::ptrdiff_t>(
-                              std::max<std::size_t>(1, m_workspace.activeGrid()->layoutColumnCount())
-                          )
+                        ? static_cast<std::ptrdiff_t>(std::max<std::size_t>(
+                              1,
+                              m_workspace.activeGrid()->layoutColumnCount()
+                          ))
                         : 1;
-                    const bool previous = KeySymbol::isLeft(event.sym) || KeySymbol::isUp(event.sym);
+                    const bool previous =
+                        KeySymbol::isLeft(event.sym) || KeySymbol::isUp(event.sym);
                     const auto next = std::clamp(
-                        current + (previous ? -stride : stride), std::ptrdiff_t{0},
+                        current + (previous ? -stride : stride),
+                        std::ptrdiff_t{0},
                         static_cast<std::ptrdiff_t>(entries.size() - 1)
                     );
-                    m_workspace.activeGrid()->setSelectedIndex(static_cast<std::size_t>(next), true);
+                    m_workspace.activeGrid()->setSelectedIndex(
+                        static_cast<std::size_t>(next),
+                        true
+                    );
                     m_modalDialog.requestLayout();
                   }
                   return true;
@@ -410,13 +468,14 @@ namespace filemanager {
   }
 
   void PreviewController::subscribeToThumbnails(std::function<void()> updateProperties) {
-    m_thumbnailPendingSub = m_thumbnails.subscribePendingUpload([this, updateProperties = std::move(updateProperties)] {
-      if (auto* surface = m_callbacks.surface())
-        surface->requestUpdate();
-      if (m_quickLookOpen)
-        m_modalDialog.requestLayout();
-      updateProperties();
-    });
+    m_thumbnailPendingSub =
+        m_thumbnails.subscribePendingUpload([this, updateProperties = std::move(updateProperties)] {
+          if (auto* surface = m_callbacks.surface())
+            surface->requestUpdate();
+          if (m_quickLookOpen)
+            m_modalDialog.requestLayout();
+          updateProperties();
+        });
   }
   void PreviewController::detach() {
     m_thumbnailPendingSub.disconnect();
@@ -438,8 +497,12 @@ namespace filemanager {
 
   void PreviewController::applyThumbnailLimits() {
     constexpr std::size_t mib = 1024 * 1024;
-    m_thumbnails.setSourceFileLimit(static_cast<std::size_t>(m_settings.thumbnailMaxFileMiB()) * mib);
-    m_thumbnails.setFreedesktopCacheBudget(static_cast<std::size_t>(m_settings.thumbnailCacheMiB()) * mib);
+    m_thumbnails.setSourceFileLimit(
+        static_cast<std::size_t>(m_settings.thumbnailMaxFileMiB()) * mib
+    );
+    m_thumbnails.setFreedesktopCacheBudget(
+        static_cast<std::size_t>(m_settings.thumbnailCacheMiB()) * mib
+    );
   }
 
   void PreviewController::setThumbnailPolicy(ThumbnailPolicy policy) {
@@ -465,7 +528,8 @@ namespace filemanager {
     };
     if (clear) {
       m_modalDialog.showDialog(
-          "Clear Thumbnail Cache", "Remove thumbnails saved by Nythera Files from the shared cache?",
+          "Clear Thumbnail Cache",
+          "Remove thumbnails saved by Nythera Files from the shared cache?",
           {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Clear", 1}},
           [run](int response) {
             if (response == 1)
@@ -478,7 +542,11 @@ namespace filemanager {
     }
   }
 
-  void PreviewController::manageCache(FilesCache cache, bool clear, std::function<void(std::string)> onResult) {
+  void PreviewController::manageCache(
+      FilesCache cache,
+      bool clear,
+      std::function<void(std::string)> onResult
+  ) {
     using enum FilesCache;
     const auto size = [](std::uintmax_t bytes) {
       g_autofree char* text = g_format_size_full(bytes, G_FORMAT_SIZE_IEC_UNITS);
@@ -486,27 +554,36 @@ namespace filemanager {
     };
     switch (cache) {
     case Thumbnails:
-      m_thumbnails.requestFreedesktopCacheDetails(clear, [clear, reply = std::move(onResult), size](auto info) {
-        const auto result = std::format(
-            "{} Files thumbnails · {} owned · {} shared", info.owned.thumbnails, size(info.owned.bytes),
-            size(info.shared.bytes)
-        );
-        reply(
-            (info.failures ? (clear ? "Clear incomplete. " : "Usage incomplete. ")
-                 : clear   ? "Cleared. "
-                           : "")
-            + result
-        );
-      });
+      m_thumbnails.requestFreedesktopCacheDetails(
+          clear,
+          [clear, reply = std::move(onResult), size](auto info) {
+            const auto result = std::format(
+                "{} Files thumbnails · {} owned · {} shared",
+                info.owned.thumbnails,
+                size(info.owned.bytes),
+                size(info.shared.bytes)
+            );
+            reply(
+                (info.failures ? (clear ? "Clear incomplete. " : "Usage incomplete. ")
+                     : clear   ? "Cleared. "
+                               : "")
+                + result
+            );
+          }
+      );
       break;
     case Metadata:
       if (m_callbacks.requestMetadataCacheInfo) {
         m_callbacks.requestMetadataCacheInfo(
-            clear, [clear, reply = std::move(onResult), size](std::uintmax_t bytes, bool complete) mutable {
+            clear,
+            [clear,
+             reply = std::move(onResult),
+             size](std::uintmax_t bytes, bool complete) mutable {
               postSettingsResult([clear, reply = std::move(reply), size, bytes, complete] {
-                const auto* const prefix = !complete ? (clear ? "Clear incomplete. " : "Usage incomplete. ")
-                    : clear                          ? "Cleared. "
-                                                     : "";
+                const auto* const prefix = !complete
+                    ? (clear ? "Clear incomplete. " : "Usage incomplete. ")
+                    : clear ? "Cleared. "
+                            : "";
                 reply(prefix + size(bytes) + " on disk");
               });
             }

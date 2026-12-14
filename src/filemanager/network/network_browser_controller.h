@@ -24,9 +24,15 @@ namespace filemanager {
       std::function<void(std::string, GvfsShareOpener::SharesCallback)> enumerateShares;
     };
     NetworkBrowserController(
-        TabManager& tabs, WorkspaceController& workspace, FileManagerSettings& settings,
-        FilesRuntimeState& runtimeState, FileMenuController& menus, ModalDialogHost& modalDialog,
-        NavigationController& navigation, PreviewController& preview, NetworkDiscoveryController& discovery,
+        TabManager& tabs,
+        WorkspaceController& workspace,
+        FileManagerSettings& settings,
+        FilesRuntimeState& runtimeState,
+        FileMenuController& menus,
+        ModalDialogHost& modalDialog,
+        NavigationController& navigation,
+        PreviewController& preview,
+        NetworkDiscoveryController& discovery,
         Callbacks callbacks
     );
     void initialize();

@@ -6,7 +6,9 @@
 namespace filemanager {
   namespace {
     bool isTransferKind(FileOperationKind kind) {
-      return kind == FileOperationKind::Copy || kind == FileOperationKind::Duplicate || kind == FileOperationKind::Move;
+      return kind == FileOperationKind::Copy
+          || kind == FileOperationKind::Duplicate
+          || kind == FileOperationKind::Move;
     }
   } // namespace
 
@@ -29,7 +31,11 @@ namespace filemanager {
         case AdminServerFrameKind::OpProgress:
           if (context.transferCallbacks.report) {
             context.transferCallbacks.report(
-                frame.completedBytes, frame.totalBytes, frame.completedItems, frame.totalItems, frame.speed
+                frame.completedBytes,
+                frame.totalBytes,
+                frame.completedItems,
+                frame.totalItems,
+                frame.speed
             );
           }
           result.completedMeasure = {frame.completedBytes, frame.completedItems};
@@ -37,7 +43,8 @@ namespace filemanager {
           break;
         case AdminServerFrameKind::OpVerificationProgress:
           if (context.transferCallbacks.verificationProgress)
-            context.transferCallbacks.verificationProgress(frame.verifying, frame.completedBytes, frame.totalBytes);
+            context.transferCallbacks
+                .verificationProgress(frame.verifying, frame.completedBytes, frame.totalBytes);
           break;
         case AdminServerFrameKind::OpVerificationResult:
           result.verification.push_back(std::move(frame.verification));
@@ -55,7 +62,10 @@ namespace filemanager {
           if (!g_cancellable_is_cancelled(context.cancellable)) {
             const auto decision = context.conflictResolver
                 ? context.conflictResolver(
-                      frame.sourcePath, frame.destinationPath, frame.hasRemaining, frame.conflictMetadata,
+                      frame.sourcePath,
+                      frame.destinationPath,
+                      frame.hasRemaining,
+                      frame.conflictMetadata,
                       context.cancellable
                   )
                 : file_operation_engine::ConflictDecision{};
@@ -76,7 +86,10 @@ namespace filemanager {
         case AdminServerFrameKind::OpResult:
           if (context.kind == FileOperationKind::Properties) {
             result.metadata = frame.properties.value_or(
-                PropertyResult{.cancelled = frame.status == AdminStatusCode::Cancelled, .error = frame.detail}
+                PropertyResult{
+                    .cancelled = frame.status == AdminStatusCode::Cancelled,
+                    .error = frame.detail
+                }
             );
           }
           result.ok = frame.status == AdminStatusCode::Ok;
@@ -96,8 +109,11 @@ namespace filemanager {
             if (context.kind == FileOperationKind::Delete
                 && result.completedMeasure.items != context.sources.size()
                 && (result.ok || result.completedMeasure.items > 0)) {
-              result.customDescription =
-                  std::format("{} of {} selected items deleted", result.completedMeasure.items, context.sources.size());
+              result.customDescription = std::format(
+                  "{} of {} selected items deleted",
+                  result.completedMeasure.items,
+                  context.sources.size()
+              );
               if (!result.message.empty())
                 result.customDescription += ". " + result.message;
             } else if (result.cancelled && !isTransferKind(context.kind)) {

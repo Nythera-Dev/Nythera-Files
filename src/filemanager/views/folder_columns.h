@@ -20,10 +20,16 @@ namespace filemanager {
 
   class FolderColumns {
   public:
-    using SelectEntry = std::function<void(const std::filesystem::path&, const std::filesystem::path&)>;
+    using SelectEntry =
+        std::function<void(const std::filesystem::path&, const std::filesystem::path&)>;
 
     using EntryFilter = std::function<bool(const FileEntry&)>;
-    FolderColumns(Flex& row, SelectEntry select, std::function<void()> requestLayout, EntryFilter filter = {});
+    FolderColumns(
+        Flex& row,
+        SelectEntry select,
+        std::function<void()> requestLayout,
+        EntryFilter filter = {}
+    );
     void refreshFilter();
     ~FolderColumns();
     void attachPreview(Flex& row);

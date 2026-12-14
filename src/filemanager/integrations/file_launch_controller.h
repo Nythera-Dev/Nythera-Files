@@ -40,8 +40,12 @@ namespace filemanager {
     };
 
     FileLaunchController(
-        WaylandConnection& wayland, RenderContext& renderContext, TabManager& tabs,
-        ProtectedFileManager& protectedFiles, FileManagerSettings& settings, Callbacks callbacks
+        WaylandConnection& wayland,
+        RenderContext& renderContext,
+        TabManager& tabs,
+        ProtectedFileManager& protectedFiles,
+        FileManagerSettings& settings,
+        Callbacks callbacks
     );
     ~FileLaunchController();
 
@@ -53,7 +57,8 @@ namespace filemanager {
     bool handleKeyboard(const KeyboardEvent& event);
 
     void clearOpenWithApplications();
-    void appendOpenWithEntries(const FileEntry& target, std::vector<ContextMenuControlEntry>& entries);
+    void
+    appendOpenWithEntries(const FileEntry& target, std::vector<ContextMenuControlEntry>& entries);
     void openApplicationChooser(const std::filesystem::path& target);
     bool launchOpenWithApp(std::size_t index, const std::filesystem::path& target);
 
@@ -61,10 +66,18 @@ namespace filemanager {
     bool launchExternalTool(std::size_t index);
     void openTerminalHere(const std::filesystem::path& directory);
     bool openArchiveExternally(
-        const BrowserTab& tab, const FileEntry& entry, bool nativeAvailable, bool afterNativeFailure = false
+        const BrowserTab& tab,
+        const FileEntry& entry,
+        bool nativeAvailable,
+        bool afterNativeFailure = false
     );
 
-    void launchFileUri(TabId tabId, GFile* target, std::string success = {}, std::function<void()> onSuccess = {});
+    void launchFileUri(
+        TabId tabId,
+        GFile* target,
+        std::string success = {},
+        std::function<void()> onSuccess = {}
+    );
     void openProtectedFileWithDefault(TabId tabId, const std::filesystem::path& path);
 
     [[nodiscard]] static bool
@@ -75,7 +88,11 @@ namespace filemanager {
   private:
     void recordLocalOpen(const BrowserTab& tab, const std::filesystem::path& path);
     void showApplicationChooser(std::string mime, const std::filesystem::path& target);
-    bool launchProtectedApplication(const BrowserTab& tab, GAppInfo* app, const std::filesystem::path& path);
+    bool launchProtectedApplication(
+        const BrowserTab& tab,
+        GAppInfo* app,
+        const std::filesystem::path& path
+    );
     [[nodiscard]] std::vector<std::string> externalToolTargets(external_tools::Tool tool) const;
     [[nodiscard]] std::pair<external_tools::Choice, external_tools::Choice>
     primaryToolChoices(external_tools::Tool tool, const std::string& mime = {}) const;

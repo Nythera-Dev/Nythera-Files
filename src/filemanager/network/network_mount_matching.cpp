@@ -139,7 +139,9 @@ namespace filemanager {
     }
 
     bool hostMatches(
-        const std::string& targetHost, const std::string& sourceHost, std::span<const std::string> deviceAddresses,
+        const std::string& targetHost,
+        const std::string& sourceHost,
+        std::span<const std::string> deviceAddresses,
         std::span<const std::string> deviceHostnames
     ) {
       if (targetHost.empty() || sourceHost.empty())
@@ -181,8 +183,10 @@ namespace filemanager {
     }
 
     const auto slashPos = uri.find('/');
-    const std::string_view authority = slashPos == std::string_view::npos ? uri : uri.substr(0, slashPos);
-    const std::string_view path = slashPos == std::string_view::npos ? std::string_view{} : uri.substr(slashPos);
+    const std::string_view authority =
+        slashPos == std::string_view::npos ? uri : uri.substr(0, slashPos);
+    const std::string_view path =
+        slashPos == std::string_view::npos ? std::string_view{} : uri.substr(slashPos);
     if (authority.empty())
       return std::nullopt;
 
@@ -228,7 +232,9 @@ namespace filemanager {
   }
 
   std::optional<std::filesystem::path> matchMountedPlace(
-      std::string_view uri, const std::vector<Place>& places, std::span<const std::string> deviceAddresses,
+      std::string_view uri,
+      const std::vector<Place>& places,
+      std::span<const std::string> deviceAddresses,
       std::span<const std::string> deviceHostnames
   ) {
     const auto parsed = parseNetworkUri(uri);
@@ -261,7 +267,8 @@ namespace filemanager {
   }
 
   void enrichDevicesWithMountedPlaces(
-      std::vector<net::discovery::DiscoveredDevice>& devices, const std::vector<Place>& places
+      std::vector<net::discovery::DiscoveredDevice>& devices,
+      const std::vector<Place>& places
   ) {
     for (auto& device : devices) {
       std::vector<std::string> allIps = device.ipv4Addresses;
@@ -296,9 +303,10 @@ namespace filemanager {
         if (!matchesDevice)
           continue;
 
-        const bool alreadyRepresented = std::ranges::any_of(device.destinations, [&](const auto& d) {
-          return d.mountedPath == place.path.string();
-        });
+        const bool alreadyRepresented =
+            std::ranges::any_of(device.destinations, [&](const auto& d) {
+              return d.mountedPath == place.path.string();
+            });
         if (!alreadyRepresented) {
           device.destinations.push_back(
               net::discovery::FilesystemDestination{

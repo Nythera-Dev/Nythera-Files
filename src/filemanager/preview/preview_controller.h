@@ -50,9 +50,15 @@ namespace filemanager {
     };
 
     PreviewController(
-        FileManagerSettings& settings, FilesRuntimeState& runtimeState, TabManager& tabs,
-        WorkspaceController& workspace, ProtectedFileManager& protectedFiles, ThumbnailService& thumbnails,
-        ModalDialogHost& modalDialog, RenderContext& renderContext, Callbacks callbacks
+        FileManagerSettings& settings,
+        FilesRuntimeState& runtimeState,
+        TabManager& tabs,
+        WorkspaceController& workspace,
+        ProtectedFileManager& protectedFiles,
+        ThumbnailService& thumbnails,
+        ModalDialogHost& modalDialog,
+        RenderContext& renderContext,
+        Callbacks callbacks
     );
     ~PreviewController();
 
@@ -75,10 +81,16 @@ namespace filemanager {
 
     [[nodiscard]] bool quickLookOpen() const noexcept { return m_quickLookOpen; }
     [[nodiscard]] bool resizing() const noexcept { return m_previewResize.has_value(); }
-    [[nodiscard]] bool paneVisible() const noexcept { return m_previewPane && m_previewPane->visible(); }
-    [[nodiscard]] bool dividerVisible() const noexcept { return m_previewDivider && m_previewDivider->visible(); }
+    [[nodiscard]] bool paneVisible() const noexcept {
+      return m_previewPane && m_previewPane->visible();
+    }
+    [[nodiscard]] bool dividerVisible() const noexcept {
+      return m_previewDivider && m_previewDivider->visible();
+    }
     [[nodiscard]] PreviewMode lastVisibleMode() const noexcept { return m_lastVisiblePreviewMode; }
-    [[nodiscard]] network::NetworkDevicePreview& networkDevicePreview() noexcept { return m_networkDevicePreview; }
+    [[nodiscard]] network::NetworkDevicePreview& networkDevicePreview() noexcept {
+      return m_networkDevicePreview;
+    }
     void rememberMode(PreviewMode mode) noexcept {
       if (mode != PreviewMode::Hidden)
         m_lastVisiblePreviewMode = mode;

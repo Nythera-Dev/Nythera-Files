@@ -36,7 +36,8 @@ namespace filemanager {
     struct Actions {
       std::function<void(const BrowserLocation&)> navigate;
       std::function<void()> edit;
-      // Pointer activation carries the press serial. Keyboard activation uses the current key serial.
+      // Pointer activation carries the press serial. Keyboard activation uses the current key
+      // serial.
       std::function<void(std::optional<std::size_t>, std::optional<std::uint32_t>)> openMenu;
     };
 
@@ -74,7 +75,11 @@ namespace filemanager {
     Button* addSeparator(std::size_t index);
     void startTrail(std::size_t first, bool entering);
     void finishTrail();
-    Button* addMenuButton(std::string_view glyph, const std::string& tooltip, std::optional<std::size_t> parent);
+    Button* addMenuButton(
+        std::string_view glyph,
+        const std::string& tooltip,
+        std::optional<std::size_t> parent
+    );
 
     Actions m_actions;
     AddressBarStyle m_style;

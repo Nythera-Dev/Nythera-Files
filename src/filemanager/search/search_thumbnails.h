@@ -26,8 +26,11 @@ namespace filemanager {
     [[nodiscard]] static bool eligible(const FileEntry& entry);
     [[nodiscard]] static bool permitsAutomaticPreview(GFileInfo* filesystem);
 
-    void
-    updateVisible(std::span<const std::string> paths, int targetPx, ThumbnailPolicy policy = ThumbnailPolicy::Local);
+    void updateVisible(
+        std::span<const std::string> paths,
+        int targetPx,
+        ThumbnailPolicy policy = ThumbnailPolicy::Local
+    );
     [[nodiscard]] TextureHandle peek(const std::string& path) const;
 
     // Cancel outstanding work immediately. Ready textures are released with

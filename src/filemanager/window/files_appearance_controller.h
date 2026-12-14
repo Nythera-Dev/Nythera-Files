@@ -24,8 +24,11 @@ namespace filemanager {
   class FilesAppearanceController {
   public:
     FilesAppearanceController(
-        const ConfigService& configService, const FileManagerSettings& settings,
-        nythera::theme::ThemeService& themeService, RenderContext& renderContext, FileWatcher& fileWatcher,
+        const ConfigService& configService,
+        const FileManagerSettings& settings,
+        nythera::theme::ThemeService& themeService,
+        RenderContext& renderContext,
+        FileWatcher& fileWatcher,
         std::function<void()> onThemeFileChanged
     );
     ~FilesAppearanceController();

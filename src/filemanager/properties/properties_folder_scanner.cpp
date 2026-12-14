@@ -7,7 +7,8 @@
 #include <utility>
 
 namespace filemanager {
-  PropertiesFolderScanner::PropertiesFolderScanner(Callbacks callbacks) : m_callbacks(std::move(callbacks)) {}
+  PropertiesFolderScanner::PropertiesFolderScanner(Callbacks callbacks)
+      : m_callbacks(std::move(callbacks)) {}
 
   PropertiesFolderScanner::~PropertiesFolderScanner() {
     *m_alive = false;
@@ -37,8 +38,11 @@ namespace filemanager {
   }
 
   void PropertiesFolderScanner::ensureSelectionSize(
-      const std::filesystem::path& primaryPath, const std::vector<std::filesystem::path>& selectionPaths,
-      std::vector<SelectionPermissionItem>& permissionItems, bool& sameFilesystem, std::uint64_t& filesystemDevice,
+      const std::filesystem::path& primaryPath,
+      const std::vector<std::filesystem::path>& selectionPaths,
+      std::vector<SelectionPermissionItem>& permissionItems,
+      bool& sameFilesystem,
+      std::uint64_t& filesystemDevice,
       std::uint64_t generation
   ) {
     const FolderSizeRequest target{primaryPath, 0, 0};
@@ -55,19 +59,28 @@ namespace filemanager {
       m_callbacks.onRowsChanged();
     if (m_callbacks.hasAdministratorTab && m_callbacks.hasAdministratorTab()) {
       if (!m_callbacks.activeAdministratorTab || !m_callbacks.activeAdministratorTab()) {
-        auto failed = FolderSizeResult{.failed = true, .reason = "The Administrator session has ended."};
+        auto failed =
+            FolderSizeResult{.failed = true, .reason = "The Administrator session has ended."};
         finishSelectionSize(std::move(failed));
       } else {
         scanAdministratorSelectionItem(
-            0, std::make_shared<FolderSizeResult>(), selectionPaths, permissionItems, sameFilesystem, filesystemDevice,
+            0,
+            std::make_shared<FolderSizeResult>(),
+            selectionPaths,
+            permissionItems,
+            sameFilesystem,
+            filesystemDevice,
             generation
         );
       }
       return;
     }
     calculateSelectionSizeAsync(
-        selectionPaths, m_folderCancel,
-        [this, alive = std::weak_ptr<bool>(m_alive), generation, revision = m_folderRevision](FolderSizeResult size) {
+        selectionPaths,
+        m_folderCancel,
+        [this, alive = std::weak_ptr<bool>(m_alive), generation, revision = m_folderRevision](
+            FolderSizeResult size
+        ) {
           const auto token = alive.lock();
           if (token
               && *token
@@ -90,9 +103,13 @@ namespace filemanager {
   }
 
   void PropertiesFolderScanner::scanAdministratorSelectionItem(
-      std::size_t index, std::shared_ptr<FolderSizeResult> total,
-      const std::vector<std::filesystem::path>& selectionPaths, std::vector<SelectionPermissionItem>& permissionItems,
-      bool& sameFilesystem, std::uint64_t& filesystemDevice, std::uint64_t generation
+      std::size_t index,
+      std::shared_ptr<FolderSizeResult> total,
+      const std::vector<std::filesystem::path>& selectionPaths,
+      std::vector<SelectionPermissionItem>& permissionItems,
+      bool& sameFilesystem,
+      std::uint64_t& filesystemDevice,
+      std::uint64_t generation
   ) {
     if (m_folderCancel && g_cancellable_is_cancelled(m_folderCancel)) {
       total->cancelled = true;
@@ -115,8 +132,18 @@ namespace filemanager {
     const auto& path = selectionPaths[index];
     const auto alive = std::weak_ptr<bool>(m_alive);
     if (!tab->adminSession.statInfoAsync(
-            path, true,
-            [this, alive, generation, revision, index, path, total, &selectionPaths, &permissionItems, &sameFilesystem,
+            path,
+            true,
+            [this,
+             alive,
+             generation,
+             revision,
+             index,
+             path,
+             total,
+             &selectionPaths,
+             &permissionItems,
+             &sameFilesystem,
              &filesystemDevice](bool ok, const auto& record, auto, const std::string& detail) {
               const auto token = alive.lock();
               if (!token
@@ -127,24 +154,37 @@ namespace filemanager {
                   || index >= selectionPaths.size()
                   || path != selectionPaths[index])
                 return;
-              auto* currentTab = m_callbacks.activeAdministratorTab ? m_callbacks.activeAdministratorTab() : nullptr;
+              auto* currentTab = m_callbacks.activeAdministratorTab
+                  ? m_callbacks.activeAdministratorTab()
+                  : nullptr;
               g_autoptr(GFileInfo) info = ok ? decodePropertyInfo(record.properties) : nullptr;
               if (!currentTab || !info) {
                 total->failed = true;
                 total->allocatedSizeAvailable = false;
                 ++total->errors;
                 if (total->reason.empty())
-                  total->reason = detail.empty() ? "Administrator metadata is unavailable." : detail;
+                  total->reason =
+                      detail.empty() ? "Administrator metadata is unavailable." : detail;
                 if (total->diagnostics.size() < 16)
-                  total->diagnostics.push_back({path.string(), "inspect selected item", 0, true, total->reason});
+                  total->diagnostics.push_back(
+                      {path.string(), "inspect selected item", 0, true, total->reason}
+                  );
                 scanAdministratorSelectionItem(
-                    index + 1, total, selectionPaths, permissionItems, sameFilesystem, filesystemDevice, generation
+                    index + 1,
+                    total,
+                    selectionPaths,
+                    permissionItems,
+                    sameFilesystem,
+                    filesystemDevice,
+                    generation
                 );
                 return;
               }
               const auto mode = g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_MODE);
-              const auto device = g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_DEVICE);
-              const auto inode = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_UNIX_INODE);
+              const auto device =
+                  g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_DEVICE);
+              const auto inode =
+                  g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_UNIX_INODE);
               const auto uid = g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_UID);
               const auto gid = g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_GID);
               const auto type = g_file_info_get_file_type(info);
@@ -179,7 +219,8 @@ namespace filemanager {
                 if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_STANDARD_SIZE))
                   itemResult.bytes = g_file_info_get_size(info);
                 if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_BLOCKS)) {
-                  const auto blocks = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_UNIX_BLOCKS);
+                  const auto blocks =
+                      g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_UNIX_BLOCKS);
                   if (blocks <= std::numeric_limits<std::uint64_t>::max() / 512ULL)
                     itemResult.allocatedBytes = blocks * 512ULL;
                   else {
@@ -191,7 +232,13 @@ namespace filemanager {
                   itemResult.allocatedSizeAvailable = false;
                 PropertiesModel::mergeSelectionScan(*total, itemResult, path);
                 scanAdministratorSelectionItem(
-                    index + 1, total, selectionPaths, permissionItems, sameFilesystem, filesystemDevice, generation
+                    index + 1,
+                    total,
+                    selectionPaths,
+                    permissionItems,
+                    sameFilesystem,
+                    filesystemDevice,
+                    generation
                 );
                 return;
               }
@@ -199,9 +246,19 @@ namespace filemanager {
                   {.kind = file_operation_engine::Kind::ProtectedFolderSize,
                    .destination = path.string(),
                    .renameIdentity = {{device, inode}}},
-                  currentTab->adminSession.sessionGeneration(), nullptr,
-                  [this, alive, generation, revision, index, path, total, &selectionPaths, &permissionItems,
-                   &sameFilesystem, &filesystemDevice](const AdminServerFrame& frame) {
+                  currentTab->adminSession.sessionGeneration(),
+                  nullptr,
+                  [this,
+                   alive,
+                   generation,
+                   revision,
+                   index,
+                   path,
+                   total,
+                   &selectionPaths,
+                   &permissionItems,
+                   &sameFilesystem,
+                   &filesystemDevice](const AdminServerFrame& frame) {
                     const auto frameToken = alive.lock();
                     if (!frameToken
                         || !*frameToken
@@ -212,16 +269,23 @@ namespace filemanager {
                         || path != selectionPaths[index])
                       return;
                     m_cancelProtectedFolderSize = {};
-                    const auto folder =
-                        decodeFolderSizeResult(frame.customDescription)
-                            .value_or(
-                                FolderSizeResult{
-                                    .allocatedSizeAvailable = false, .failed = true, .reason = frame.detail
-                                }
-                            );
+                    const auto folder = decodeFolderSizeResult(frame.customDescription)
+                                            .value_or(
+                                                FolderSizeResult{
+                                                    .allocatedSizeAvailable = false,
+                                                    .failed = true,
+                                                    .reason = frame.detail
+                                                }
+                                            );
                     PropertiesModel::mergeSelectionScan(*total, folder, path);
                     scanAdministratorSelectionItem(
-                        index + 1, total, selectionPaths, permissionItems, sameFilesystem, filesystemDevice, generation
+                        index + 1,
+                        total,
+                        selectionPaths,
+                        permissionItems,
+                        sameFilesystem,
+                        filesystemDevice,
+                        generation
                     );
                   }
               );
@@ -235,12 +299,21 @@ namespace filemanager {
       if (total->reason.empty())
         total->reason = "Could not request Administrator metadata.";
       scanAdministratorSelectionItem(
-          index + 1, std::move(total), selectionPaths, permissionItems, sameFilesystem, filesystemDevice, generation
+          index + 1,
+          std::move(total),
+          selectionPaths,
+          permissionItems,
+          sameFilesystem,
+          filesystemDevice,
+          generation
       );
     }
   }
 
-  void PropertiesFolderScanner::ensureFolderSize(const FolderSizeRequest& target, std::uint64_t generation) {
+  void PropertiesFolderScanner::ensureFolderSize(
+      const FolderSizeRequest& target,
+      std::uint64_t generation
+  ) {
     if (target == m_folderRequest && (m_folderScanning || m_folderComplete)) {
       if (m_callbacks.onRowsChanged)
         m_callbacks.onRowsChanged();
@@ -253,7 +326,8 @@ namespace filemanager {
     if (m_callbacks.onRowsChanged)
       m_callbacks.onRowsChanged();
     if (m_callbacks.hasAdministratorTab && m_callbacks.hasAdministratorTab()) {
-      auto* tab = m_callbacks.activeAdministratorTab ? m_callbacks.activeAdministratorTab() : nullptr;
+      auto* tab =
+          m_callbacks.activeAdministratorTab ? m_callbacks.activeAdministratorTab() : nullptr;
       if (!tab) {
         m_folderResult = {.failed = true, .reason = "The originating Administrator session ended."};
         m_folderScanning = false;
@@ -267,14 +341,18 @@ namespace filemanager {
           {.kind = file_operation_engine::Kind::ProtectedFolderSize,
            .destination = target.path.string(),
            .renameIdentity = {{target.device, target.inode}}},
-          tab->adminSession.sessionGeneration(), nullptr,
-          [this, alive = std::weak_ptr<bool>(m_alive), revision = m_folderRevision](const AdminServerFrame& frame) {
+          tab->adminSession.sessionGeneration(),
+          nullptr,
+          [this,
+           alive = std::weak_ptr<bool>(m_alive),
+           revision = m_folderRevision](const AdminServerFrame& frame) {
             const auto token = alive.lock();
             if (!token || !*token || revision != m_folderRevision)
               return;
             m_cancelProtectedFolderSize = {};
-            m_folderResult = decodeFolderSizeResult(frame.customDescription)
-                                 .value_or(FolderSizeResult{.failed = true, .reason = frame.detail});
+            m_folderResult =
+                decodeFolderSizeResult(frame.customDescription)
+                    .value_or(FolderSizeResult{.failed = true, .reason = frame.detail});
             m_folderScanning = false;
             m_folderComplete = true;
             g_clear_object(&m_folderCancel);
@@ -297,7 +375,8 @@ namespace filemanager {
       GCancellable* cancel;
     };
     auto* task = g_task_new(
-        nullptr, nullptr,
+        nullptr,
+        nullptr,
         [](GObject*, GAsyncResult* result, gpointer data) {
           std::unique_ptr<Completion> request(static_cast<Completion*>(data));
           std::unique_ptr<FolderSizeResult> size(
@@ -307,9 +386,11 @@ namespace filemanager {
           if (!alive || !*alive)
             return;
           auto* scanner = request->scanner;
-          const auto currentGen = scanner->m_callbacks.currentGeneration ? scanner->m_callbacks.currentGeneration() : 0;
-          const auto currentPath =
-              scanner->m_callbacks.currentPath ? scanner->m_callbacks.currentPath() : std::filesystem::path{};
+          const auto currentGen =
+              scanner->m_callbacks.currentGeneration ? scanner->m_callbacks.currentGeneration() : 0;
+          const auto currentPath = scanner->m_callbacks.currentPath
+              ? scanner->m_callbacks.currentPath()
+              : std::filesystem::path{};
           if (request->generation != currentGen
               || request->revision != scanner->m_folderRevision
               || request->target != scanner->m_folderRequest
@@ -324,17 +405,23 @@ namespace filemanager {
         },
         new Completion{this, m_alive, generation, m_folderRevision, target}
     );
-    g_task_set_task_data(task, new Work{target, G_CANCELLABLE(g_object_ref(m_folderCancel))}, [](gpointer data) {
-      auto* work = static_cast<Work*>(data);
-      g_object_unref(work->cancel);
-      delete work;
-    });
+    g_task_set_task_data(
+        task,
+        new Work{target, G_CANCELLABLE(g_object_ref(m_folderCancel))},
+        [](gpointer data) {
+          auto* work = static_cast<Work*>(data);
+          g_object_unref(work->cancel);
+          delete work;
+        }
+    );
     g_task_run_in_thread(task, [](GTask* worker, gpointer, gpointer data, GCancellable*) {
       auto* work = static_cast<Work*>(data);
       auto* result = new FolderSizeResult(calculateFolderSize(work->target, [work] {
         return g_cancellable_is_cancelled(work->cancel);
       }));
-      g_task_return_pointer(worker, result, [](gpointer value) { delete static_cast<FolderSizeResult*>(value); });
+      g_task_return_pointer(worker, result, [](gpointer value) {
+        delete static_cast<FolderSizeResult*>(value);
+      });
     });
     g_object_unref(task);
   }

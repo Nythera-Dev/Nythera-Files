@@ -26,9 +26,12 @@ bool filemanager::archive_backend::detail::XzInput::recognizes(Input& input) {
   constexpr std::array<char, 6> magic{static_cast<char>(0xFD), '7', 'z', 'X', 'Z', 0};
   return count == signature.size() && signature == magic;
 }
-filemanager::archive_backend::detail::XzInput::XzInput(Input& input, Work& work) : m_input(input), m_work(work) {
+filemanager::archive_backend::detail::XzInput::XzInput(Input& input, Work& work)
+    : m_input(input), m_work(work) {
   const auto status = lzma_stream_decoder(
-      &m_stream, std::numeric_limits<std::uint64_t>::max(), LZMA_CONCATENATED | LZMA_TELL_UNSUPPORTED_CHECK
+      &m_stream,
+      std::numeric_limits<std::uint64_t>::max(),
+      LZMA_CONCATENATED | LZMA_TELL_UNSUPPORTED_CHECK
   );
   if (status != LZMA_OK) {
     lzma_end(&m_stream);

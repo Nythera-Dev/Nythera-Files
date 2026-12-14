@@ -36,11 +36,20 @@ namespace filemanager {
       for (const auto label : kSearchScopeLabels)
         scopeLabels.emplace_back(label);
       choicePreference(
-          defaultsCard, ctx, "Default search scope", "Initial scope selected when opening Search in a folder.",
-          {"files", "search_default_scope"}, scopeLabels,
-          {SearchScope::Recursive, SearchScope::Folder, SearchScope::Home, SearchScope::Local, SearchScope::All,
+          defaultsCard,
+          ctx,
+          "Default search scope",
+          "Initial scope selected when opening Search in a folder.",
+          {"files", "search_default_scope"},
+          scopeLabels,
+          {SearchScope::Recursive,
+           SearchScope::Folder,
+           SearchScope::Home,
+           SearchScope::Local,
+           SearchScope::All,
            SearchScope::Custom},
-          ctx.settings.searchDefaultScope(), &FileManagerSettings::setSearchDefaultScope
+          ctx.settings.searchDefaultScope(),
+          &FileManagerSettings::setSearchDefaultScope
       );
 
       if (ctx.settings.searchDefaultScope() == SearchScope::Custom
@@ -48,7 +57,10 @@ namespace filemanager {
         const auto currentCustom = ctx.settings.searchDefaultCustomScope();
         if (searchSettings.profiles.empty()) {
           preferenceRow(
-              defaultsCard, ctx, "Default custom scope", "Create a custom search scope below to use it as the default.",
+              defaultsCard,
+              ctx,
+              "Default custom scope",
+              "Create a custom search scope below to use it as the default.",
               {"files", "search_default_custom_scope"},
               ui::label({
                   .text = currentCustom.empty() ? "No custom scopes" : currentCustom,
@@ -62,10 +74,13 @@ namespace filemanager {
           for (const auto& profile : searchSettings.profiles)
             profileNames.push_back(profile.name);
           const auto found = std::ranges::find(profileNames, currentCustom);
-          const std::size_t selected =
-              found != profileNames.end() ? static_cast<std::size_t>(found - profileNames.begin()) : 0;
+          const std::size_t selected = found != profileNames.end()
+              ? static_cast<std::size_t>(found - profileNames.begin())
+              : 0;
           preferenceRow(
-              defaultsCard, ctx, "Default custom scope",
+              defaultsCard,
+              ctx,
+              "Default custom scope",
               "Saved custom scope selected when opening Search with Custom scopes as default.",
               {"files", "search_default_custom_scope"},
               ui::select({
@@ -89,17 +104,30 @@ namespace filemanager {
       for (const auto label : kSearchModeLabels)
         modeLabels.emplace_back(label);
       choicePreference(
-          defaultsCard, ctx, "Default matching mode",
+          defaultsCard,
+          ctx,
+          "Default matching mode",
           "Matching strategy used when fzf search starts without an explicit prefix operator.",
-          {"files", "search_default_mode"}, modeLabels,
-          {SearchMode::Contiguous, SearchMode::Fuzzy, SearchMode::StartsWith, SearchMode::EndsWith, SearchMode::Exclude,
-           SearchMode::Exact, SearchMode::None},
-          ctx.settings.searchDefaultMode(), &FileManagerSettings::setSearchDefaultMode
+          {"files", "search_default_mode"},
+          modeLabels,
+          {SearchMode::Contiguous,
+           SearchMode::Fuzzy,
+           SearchMode::StartsWith,
+           SearchMode::EndsWith,
+           SearchMode::Exclude,
+           SearchMode::Exact,
+           SearchMode::None},
+          ctx.settings.searchDefaultMode(),
+          &FileManagerSettings::setSearchDefaultMode
       );
       togglePreference(
-          defaultsCard, ctx, "Enable fzf matching",
-          "Use fzf for fast interactive filtering and ranked search results when installed.", {"files", "fzf_search"},
-          ctx.settings.fzfSearchEnabled(), &FileManagerSettings::setFzfSearchEnabled
+          defaultsCard,
+          ctx,
+          "Enable fzf matching",
+          "Use fzf for fast interactive filtering and ranked search results when installed.",
+          {"files", "fzf_search"},
+          ctx.settings.fzfSearchEnabled(),
+          &FileManagerSettings::setFzfSearchEnabled
       );
     }
 
@@ -112,27 +140,40 @@ namespace filemanager {
     if (showGlobalCard) {
       auto& globalCard = *addPreferenceCard(parent, "Global Search", "world", ctx);
       togglePreference(
-          globalCard, ctx, "Include root and system paths",
+          globalCard,
+          ctx,
+          "Include root and system paths",
           "Include the root filesystem (/) when searching Local drives or All drives.",
-          {"files", "search_global_include_system"}, ctx.settings.searchGlobalIncludeSystem(),
+          {"files", "search_global_include_system"},
+          ctx.settings.searchGlobalIncludeSystem(),
           &FileManagerSettings::setSearchGlobalIncludeSystem
       );
       togglePreference(
-          globalCard, ctx, "Include mounted internal filesystems",
+          globalCard,
+          ctx,
+          "Include mounted internal filesystems",
           "Include mounted internal partitions when searching Local drives or All drives.",
-          {"files", "search_global_include_internal"}, ctx.settings.searchGlobalIncludeInternal(),
+          {"files", "search_global_include_internal"},
+          ctx.settings.searchGlobalIncludeInternal(),
           &FileManagerSettings::setSearchGlobalIncludeInternal
       );
       togglePreference(
-          globalCard, ctx, "Include mounted removable filesystems",
-          "Include mounted USB drives, SD cards, and optical media when searching Local drives or All drives.",
-          {"files", "search_global_include_removable"}, ctx.settings.searchGlobalIncludeRemovable(),
+          globalCard,
+          ctx,
+          "Include mounted removable filesystems",
+          "Include mounted USB drives, SD cards, and optical media when searching Local drives or "
+          "All drives.",
+          {"files", "search_global_include_removable"},
+          ctx.settings.searchGlobalIncludeRemovable(),
           &FileManagerSettings::setSearchGlobalIncludeRemovable
       );
       togglePreference(
-          globalCard, ctx, "Include mounted network filesystems",
+          globalCard,
+          ctx,
+          "Include mounted network filesystems",
           "Include mounted SMB, NFS, SSHFS, and GVfs network locations when searching All drives.",
-          {"files", "search_global_include_network"}, ctx.settings.searchGlobalIncludeNetwork(),
+          {"files", "search_global_include_network"},
+          ctx.settings.searchGlobalIncludeNetwork(),
           &FileManagerSettings::setSearchGlobalIncludeNetwork
       );
     }
@@ -158,7 +199,8 @@ namespace filemanager {
       editor->setScale(ctx.scale);
       editor->setAddPlaceholder("/path/to/exclude");
       editor->setItems(exclusionItems);
-      editor->setOnAddRequested([mutateSearch = ctx.mutateSearch, showStatus = ctx.showStatus,
+      editor->setOnAddRequested([mutateSearch = ctx.mutateSearch,
+                                 showStatus = ctx.showStatus,
                                  exclusions = searchSettings.exclusions](const std::string& text) {
         if (!validSearchLocation(text)) {
           if (showStatus)
@@ -191,7 +233,8 @@ namespace filemanager {
 
       if (!searchSettings.exclusions.empty()) {
         addPreferenceRow(
-            *exclusionsCard, ctx,
+            *exclusionsCard,
+            ctx,
             {
                 .title = "Clear global exclusions",
                 .subtitle = "Remove all globally excluded search paths.",
@@ -205,12 +248,15 @@ namespace filemanager {
                     .radius = Style::scaledRadiusSm(ctx.scale),
                     .onClick =
                         [mutateSearch = ctx.mutateSearch] {
-                          mutateSearch([](FileManagerSettings& settings) { return settings.saveSearchExclusions({}); });
+                          mutateSearch([](FileManagerSettings& settings) {
+                            return settings.saveSearchExclusions({});
+                          });
                         },
                 }),
                 .scale = ctx.scale,
             },
-            0.F, true
+            0.F,
+            true
         );
       }
     }
@@ -218,10 +264,12 @@ namespace filemanager {
     // 4. Custom Search Scopes
     auto* profilesCard = addPreferenceCard(parent, "Custom Search Scopes", "folder-search", ctx);
     addPreferenceRow(
-        *profilesCard, ctx,
+        *profilesCard,
+        ctx,
         {
             .title = "Named search scopes",
-            .subtitle = "Configure custom included paths, per-scope exclusions, and root cross-mount options.",
+            .subtitle = "Configure custom included paths, per-scope exclusions, and root "
+                        "cross-mount options.",
             .control = ui::row(
                 {.align = FlexAlign::Center, .gap = Style::spaceXs * ctx.scale},
                 ui::button({
@@ -255,7 +303,8 @@ namespace filemanager {
             ),
             .scale = ctx.scale,
         },
-        0.F, !searchSettings.profiles.empty()
+        0.F,
+        !searchSettings.profiles.empty()
     );
 
     if (!ctx.modifiedOnly || !searchSettings.profiles.empty()) {
@@ -270,13 +319,17 @@ namespace filemanager {
       } else {
         for (const auto& profile : searchSettings.profiles) {
           std::string subtitle = std::format(
-              "{} included path{} · {} excluded", profile.included.size(), profile.included.size() == 1 ? "" : "s",
+              "{} included path{} · {} excluded",
+              profile.included.size(),
+              profile.included.size() == 1 ? "" : "s",
               profile.excluded.size()
           );
           if (explicitlyIncludesRoot(profile.included))
-            subtitle += profile.includeMounts ? " · Crosses mounts from /" : " · Single filesystem from /";
+            subtitle +=
+                profile.includeMounts ? " · Crosses mounts from /" : " · Single filesystem from /";
           addPreferenceRow(
-              *profilesCard, ctx,
+              *profilesCard,
+              ctx,
               {
                   .title = profile.name,
                   .subtitle = std::move(subtitle),
@@ -318,7 +371,8 @@ namespace filemanager {
                   ),
                   .scale = ctx.scale,
               },
-              0.F, true
+              0.F,
+              true
           );
         }
       }
@@ -334,7 +388,8 @@ namespace filemanager {
     }();
     const auto searchView = ctx.settings.loadSearchView();
     buildConfigureView(
-        parent, ctx,
+        parent,
+        ctx,
         {
             .view = searchView,
             .sortFields = availableViewSortFields(true),
@@ -342,7 +397,8 @@ namespace filemanager {
             .availableColumns = searchColumns,
             .includeShowHidden = false,
             .includeColumnView = false,
-            .extraViewModified = ctx.settings.hasPreferenceKey({"files", "search_thumbnail_policy"}),
+            .extraViewModified =
+                ctx.settings.hasPreferenceKey({"files", "search_thumbnail_policy"}),
             .keyPath = [](std::string_view key) { return FileManagerSettings::searchViewKey(key); },
             .edit =
                 [mutate = ctx.mutate](auto update) {
@@ -372,10 +428,15 @@ namespace filemanager {
             .appendViewRows =
                 [&ctx](Flex& card) {
                   choicePreference(
-                      card, ctx, "Generate thumbnails", "Control where thumbnails are generated for search results.",
-                      {"files", "search_thumbnail_policy"}, {"Never", "Local Filesystems Only", "All Filesystems"},
+                      card,
+                      ctx,
+                      "Generate thumbnails",
+                      "Control where thumbnails are generated for search results.",
+                      {"files", "search_thumbnail_policy"},
+                      {"Never", "Local Filesystems Only", "All Filesystems"},
                       {ThumbnailPolicy::Never, ThumbnailPolicy::Local, ThumbnailPolicy::All},
-                      ctx.settings.searchThumbnailPolicy(), &FileManagerSettings::setSearchThumbnailPolicy
+                      ctx.settings.searchThumbnailPolicy(),
+                      &FileManagerSettings::setSearchThumbnailPolicy
                   );
                 },
         },
@@ -385,15 +446,20 @@ namespace filemanager {
     if (ctx.settings.hasPreferenceKey({"files", "search_view_scale"})) {
       auto& legacyCard = *addPreferenceCard(parent, "Legacy Search Scale", "zoom-in", ctx);
       addPreferenceRow(
-          legacyCard, ctx,
+          legacyCard,
+          ctx,
           {
               .title = "Shared search fallback scale",
               .subtitle = "Used when a search list or grid scale has no separate default.",
-              .control = ui::label({.text = std::format("{:.0f}%", ctx.settings.loadViewScale(1.0F, true) * 100.0F)}),
+              .control = ui::label(
+                  {.text = std::format("{:.0f}%", ctx.settings.loadViewScale(1.0F, true) * 100.0F)}
+              ),
               .scale = ctx.scale,
               .showReset = true,
               .onReset = [mutate = ctx.mutate] {
-                mutate([](FileManagerSettings& settings) { return settings.reset({"files", "search_view_scale"}); });
+                mutate([](FileManagerSettings& settings) {
+                  return settings.reset({"files", "search_view_scale"});
+                });
               },
           }
       );
@@ -407,18 +473,33 @@ namespace filemanager {
       auto& historyCard = *addPreferenceCard(parent, "Search History", "history", ctx);
       const bool historyEnabled = ctx.settings.searchHistoryEnabled();
       togglePreference(
-          historyCard, ctx, "Record search history",
-          "Remember recent search queries for quick recall. Administrator Mode searches are never recorded.",
-          {"files", "search_history_enabled"}, historyEnabled, &FileManagerSettings::setSearchHistoryEnabled
+          historyCard,
+          ctx,
+          "Record search history",
+          "Remember recent search queries for quick recall. Administrator Mode searches are never "
+          "recorded.",
+          {"files", "search_history_enabled"},
+          historyEnabled,
+          &FileManagerSettings::setSearchHistoryEnabled
       );
       choicePreference(
-          historyCard, ctx, "Keep search history for", {}, {"files", "search_history_retention"},
+          historyCard,
+          ctx,
+          "Keep search history for",
+          {},
+          {"files", "search_history_retention"},
           {"7 days", "30 days", "90 days", "Indefinitely"},
-          {RecentRetention::Days7, RecentRetention::Days30, RecentRetention::Days90, RecentRetention::Indefinite},
-          ctx.settings.searchHistoryRetention(), &FileManagerSettings::setSearchHistoryRetention, historyEnabled
+          {RecentRetention::Days7,
+           RecentRetention::Days30,
+           RecentRetention::Days90,
+           RecentRetention::Indefinite},
+          ctx.settings.searchHistoryRetention(),
+          &FileManagerSettings::setSearchHistoryRetention,
+          historyEnabled
       );
       addPreferenceRow(
-          historyCard, ctx,
+          historyCard,
+          ctx,
           {
               .title = "Clear search history",
               .subtitle = "Remove all saved search queries across Files windows.",
@@ -434,7 +515,10 @@ namespace filemanager {
                       [clear = ctx.clearSearchHistory, status = ctx.showStatus] {
                         const bool ok = clear && clear();
                         if (status)
-                          status(ok ? "Search history cleared" : "Could not clear search history", !ok);
+                          status(
+                              ok ? "Search history cleared" : "Could not clear search history",
+                              !ok
+                          );
                       },
               }),
               .scale = ctx.scale,

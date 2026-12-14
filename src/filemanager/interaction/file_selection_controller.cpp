@@ -17,7 +17,11 @@
 
 namespace filemanager {
 
-  FileSelectionController::FileSelectionController(TabManager& tabs, InputDispatcher& dispatcher, Callbacks callbacks)
+  FileSelectionController::FileSelectionController(
+      TabManager& tabs,
+      InputDispatcher& dispatcher,
+      Callbacks callbacks
+  )
       : m_tabs(tabs), m_dispatcher(dispatcher), m_callbacks(std::move(callbacks)) {}
 
   FileSelectionController::~FileSelectionController() { shutdown(); }
@@ -27,7 +31,8 @@ namespace filemanager {
   void FileSelectionController::clearTypeahead() { m_typeaheadQuery.clear(); }
 
   bool FileSelectionController::isTypeaheadActive(std::chrono::milliseconds timeout) const {
-    return !m_typeaheadQuery.empty() && (std::chrono::steady_clock::now() - m_typeaheadLastTime <= timeout);
+    return !m_typeaheadQuery.empty()
+        && (std::chrono::steady_clock::now() - m_typeaheadLastTime <= timeout);
   }
 
   void FileSelectionController::resetForTabSwitch() {
@@ -104,11 +109,14 @@ namespace filemanager {
     };
     if (tab.selectedPath().has_value()) {
       const auto index = grid->selectedIndex();
-      if (index && *index < session.entries().size() && session.entries()[*index].absPath == *tab.selectedPath()) {
+      if (index
+          && *index < session.entries().size()
+          && session.entries()[*index].absPath == *tab.selectedPath()) {
         setGridSelection(index);
         return;
       }
-      const auto selected = std::ranges::find(session.entries(), *tab.selectedPath(), &FileEntry::absPath);
+      const auto selected =
+          std::ranges::find(session.entries(), *tab.selectedPath(), &FileEntry::absPath);
       if (selected != session.entries().end()) {
         setGridSelection(static_cast<std::size_t>(selected - session.entries().begin()));
         return;
@@ -164,7 +172,9 @@ namespace filemanager {
   }
 
   void FileSelectionController::handleRubberBandSelection(
-      const std::vector<std::size_t>& hits, bool finished, bool cancelled
+      const std::vector<std::size_t>& hits,
+      bool finished,
+      bool cancelled
   ) {
     auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr;
     if (!grid)
@@ -177,7 +187,8 @@ namespace filemanager {
       beginManualSelection();
       const bool ctrl = (m_rubberModifiers & KeyMod::Ctrl) != 0U;
       const bool shift = (m_rubberModifiers & KeyMod::Shift) != 0U;
-      std::unordered_set<std::string> paths = (ctrl || shift) ? m_rubberBaseline : std::unordered_set<std::string>{};
+      std::unordered_set<std::string> paths =
+          (ctrl || shift) ? m_rubberBaseline : std::unordered_set<std::string>{};
       for (const auto index : hits) {
         if (index >= entries.size())
           continue;
@@ -192,7 +203,9 @@ namespace filemanager {
         if (anchor != entries.end()) {
           const auto index = static_cast<std::size_t>(anchor - entries.begin());
           const auto endpoint = hits.back();
-          for (auto i = std::min(index, endpoint); i <= std::max(index, endpoint) && i < entries.size(); ++i)
+          for (auto i = std::min(index, endpoint);
+               i <= std::max(index, endpoint) && i < entries.size();
+               ++i)
             paths.insert(entries[i].absPath.string());
         }
       }
@@ -205,10 +218,13 @@ namespace filemanager {
       tab.setSelection(std::move(paths), std::move(primary), anchor);
     }
     m_restoringSelection = true;
-    const auto selected =
-        tab.selectedPath() ? std::ranges::find(entries, *tab.selectedPath(), &FileEntry::absPath) : entries.end();
+    const auto selected = tab.selectedPath()
+        ? std::ranges::find(entries, *tab.selectedPath(), &FileEntry::absPath)
+        : entries.end();
     grid->setSelectedIndex(
-        selected == entries.end() ? std::nullopt : std::optional<std::size_t>(selected - entries.begin()), false
+        selected == entries.end() ? std::nullopt
+                                  : std::optional<std::size_t>(selected - entries.begin()),
+        false
     );
     m_restoringSelection = false;
     grid->notifyDataChanged();
@@ -251,7 +267,11 @@ namespace filemanager {
     return true;
   }
 
-  bool FileSelectionController::handleActiveRubberBandPointer(const PointerEvent& event, float x, float y) {
+  bool FileSelectionController::handleActiveRubberBandPointer(
+      const PointerEvent& event,
+      float x,
+      float y
+  ) {
     auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr;
     if (!grid || !grid->rubberBandActive())
       return false;
@@ -261,7 +281,14 @@ namespace filemanager {
       grid->endRubberBand();
     else if (event.type == PointerEvent::Type::Axis)
       m_dispatcher.pointerAxis(
-          x, y, event.axis, event.axisSource, event.axisValue, event.axisDiscrete, event.axisValue120, event.axisLines,
+          x,
+          y,
+          event.axis,
+          event.axisSource,
+          event.axisValue,
+          event.axisDiscrete,
+          event.axisValue120,
+          event.axisLines,
           event.axisGestureSerial
       );
     return true;
@@ -272,15 +299,16 @@ namespace filemanager {
     const auto& session = tab.session;
     auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr;
     const bool renaming = m_callbacks.isRenaming && m_callbacks.isRenaming();
-    const bool deviceBusy = m_callbacks.hasActiveDeviceOperations && m_callbacks.hasActiveDeviceOperations();
+    const bool deviceBusy =
+        m_callbacks.hasActiveDeviceOperations && m_callbacks.hasActiveDeviceOperations();
     if (!tab.capabilities().canDragSource || !grid || renaming || deviceBusy)
       return false;
     const auto index = grid->indexAtSurface(x, y);
     if (!index)
       return false;
     const auto mods = m_callbacks.keyboardModifiers ? m_callbacks.keyboardModifiers() : 0U;
-    const bool preserve =
-        tab.isPathSelected(session.entries()[*index].absPath.string()) && !(mods & (KeyMod::Ctrl | KeyMod::Shift));
+    const bool preserve = tab.isPathSelected(session.entries()[*index].absPath.string())
+        && !(mods & (KeyMod::Ctrl | KeyMod::Shift));
     if (m_callbacks.onBeginFileDragPress)
       m_callbacks.onBeginFileDragPress(*index, x, y, serial);
     m_restoringSelection = true;
@@ -318,7 +346,8 @@ namespace filemanager {
     beginManualSelection();
     const auto mods = m_callbacks.keyboardModifiers ? m_callbacks.keyboardModifiers() : 0U;
     const bool renaming = m_callbacks.isRenaming && m_callbacks.isRenaming();
-    const bool deviceBusy = m_callbacks.hasActiveDeviceOperations && m_callbacks.hasActiveDeviceOperations();
+    const bool deviceBusy =
+        m_callbacks.hasActiveDeviceOperations && m_callbacks.hasActiveDeviceOperations();
     if ((mods & (KeyMod::Ctrl | KeyMod::Shift)) || renaming || deviceBusy) {
       m_lastPointerIndex.reset();
       return;
@@ -370,7 +399,9 @@ namespace filemanager {
   }
 
   void FileSelectionController::applyPasteSelection(
-      TabId tabId, std::unordered_set<std::string> paths, const std::filesystem::path& primary
+      TabId tabId,
+      std::unordered_set<std::string> paths,
+      const std::filesystem::path& primary
   ) {
     if (auto* tab = m_tabs.findTab(tabId)) {
       tab->setSelectionWithAnchor(std::move(paths), primary);
@@ -394,7 +425,10 @@ namespace filemanager {
     std::size_t target = 0;
 
     if (!current.has_value()) {
-      if (KeySymbol::isDown(sym) || KeySymbol::isRight(sym) || KeySymbol::isHome(sym) || KeySymbol::isPageDown(sym))
+      if (KeySymbol::isDown(sym)
+          || KeySymbol::isRight(sym)
+          || KeySymbol::isHome(sym)
+          || KeySymbol::isPageDown(sym))
         target = 0;
       else
         target = entries.size() - 1;
@@ -436,8 +470,9 @@ namespace filemanager {
     if (!ctrl || shift)
       beginManualSelection();
     if (shift) {
-      const auto fallback =
-          (current.has_value() && *current < entries.size()) ? entries[*current].absPath : entries[target].absPath;
+      const auto fallback = (current.has_value() && *current < entries.size())
+          ? entries[*current].absPath
+          : entries[target].absPath;
       tab.selectRange(target, ctrl, fallback);
     } else if (ctrl) {
       // Ctrl+Arrow moves focus cursor independently while keeping existing selection intact.
@@ -499,7 +534,8 @@ namespace filemanager {
     const std::string chRaw = StringUtils::utf32ToUtf8(utf32);
     if (chRaw.empty())
       return false;
-    g_autofree gchar* chFoldedRaw = g_utf8_casefold(chRaw.c_str(), static_cast<gssize>(chRaw.size()));
+    g_autofree gchar* chFoldedRaw =
+        g_utf8_casefold(chRaw.c_str(), static_cast<gssize>(chRaw.size()));
     const std::string ch = chFoldedRaw ? chFoldedRaw : StringUtils::toLower(chRaw);
     if (ch.empty())
       return false;
@@ -516,12 +552,15 @@ namespace filemanager {
     }
     m_typeaheadLastTime = now;
 
-    const auto findMatch = [&entries](std::string_view prefix, std::size_t startIndex) -> std::optional<std::size_t> {
+    const auto findMatch =
+        [&entries](std::string_view prefix, std::size_t startIndex) -> std::optional<std::size_t> {
       const std::size_t count = entries.size();
       for (std::size_t offset = 0; offset < count; ++offset) {
         const std::size_t idx = (startIndex + offset) % count;
-        g_autofree gchar* foldedNameRaw =
-            g_utf8_casefold(entries[idx].name.c_str(), static_cast<gssize>(entries[idx].name.size()));
+        g_autofree gchar* foldedNameRaw = g_utf8_casefold(
+            entries[idx].name.c_str(),
+            static_cast<gssize>(entries[idx].name.size())
+        );
         const std::string_view foldedName =
             foldedNameRaw ? std::string_view(foldedNameRaw) : std::string_view(entries[idx].name);
         if (foldedName.starts_with(prefix))
@@ -536,7 +575,8 @@ namespace filemanager {
     std::optional<std::size_t> match = findMatch(m_typeaheadQuery, startIdx);
     if (!match.has_value() && m_typeaheadQuery.size() > ch.size()) {
       m_typeaheadQuery = ch;
-      match = findMatch(m_typeaheadQuery, current.has_value() ? (*current + 1) % entries.size() : 0);
+      match =
+          findMatch(m_typeaheadQuery, current.has_value() ? (*current + 1) % entries.size() : 0);
     }
     if (!match.has_value())
       return false;

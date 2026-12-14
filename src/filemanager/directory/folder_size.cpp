@@ -17,10 +17,15 @@
 #include <vector>
 
 namespace filemanager {
-  std::optional<std::uint64_t> countImmediateFolderItems(GFile* directory, GCancellable* cancellable) {
+  std::optional<std::uint64_t>
+  countImmediateFolderItems(GFile* directory, GCancellable* cancellable) {
     g_autoptr(GError) error = nullptr;
     g_autoptr(GFileEnumerator) entries = g_file_enumerate_children(
-        directory, G_FILE_ATTRIBUTE_STANDARD_NAME, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, &error
+        directory,
+        G_FILE_ATTRIBUTE_STANDARD_NAME,
+        G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+        cancellable,
+        &error
     );
     if (!entries)
       return std::nullopt;
@@ -34,8 +39,11 @@ namespace filemanager {
     return count;
   }
 
-  FolderSizeResult
-  calculateFolderSize(const FolderSizeRequest& request, std::function<bool()> cancelled, FolderSizeOptions options) {
+  FolderSizeResult calculateFolderSize(
+      const FolderSizeRequest& request,
+      std::function<bool()> cancelled,
+      FolderSizeOptions options
+  ) {
     FolderSizeResult result;
     // The same bounded debug channel carries the terminal state, including
     // early returns and cancellation. No UI path/error dump is needed.
@@ -45,13 +53,21 @@ namespace filemanager {
       ~Summary() {
         gchar* root = g_strescape(request.path.c_str(), nullptr);
         g_log(
-            "folder-size", G_LOG_LEVEL_DEBUG,
-            "Folder size result: root=\"%s\" state=%s files=%" G_GUINT64_FORMAT " folders=%" G_GUINT64_FORMAT
-            " links=%" G_GUINT64_FORMAT " other=%" G_GUINT64_FORMAT " bytes=%" G_GUINT64_FORMAT
-            " errors=%" G_GUINT64_FORMAT " excluded-mounts=%" G_GUINT64_FORMAT,
-            root, folderSizeStatus(result), static_cast<guint64>(result.files), static_cast<guint64>(result.folders),
-            static_cast<guint64>(result.links), static_cast<guint64>(result.other), static_cast<guint64>(result.bytes),
-            static_cast<guint64>(result.errors), static_cast<guint64>(result.excludedMounts)
+            "folder-size",
+            G_LOG_LEVEL_DEBUG,
+            "Folder size result: root=\"%s\" state=%s files=%" G_GUINT64_FORMAT
+            " folders=%" G_GUINT64_FORMAT " links=%" G_GUINT64_FORMAT " other=%" G_GUINT64_FORMAT
+            " bytes=%" G_GUINT64_FORMAT " errors=%" G_GUINT64_FORMAT
+            " excluded-mounts=%" G_GUINT64_FORMAT,
+            root,
+            folderSizeStatus(result),
+            static_cast<guint64>(result.files),
+            static_cast<guint64>(result.folders),
+            static_cast<guint64>(result.links),
+            static_cast<guint64>(result.other),
+            static_cast<guint64>(result.bytes),
+            static_cast<guint64>(result.errors),
+            static_cast<guint64>(result.excludedMounts)
         );
         g_free(root);
       }
@@ -61,25 +77,39 @@ namespace filemanager {
         result.cancelled = true;
       return result.cancelled;
     };
-    const auto diagnose = [&](const std::string& path, const std::string& operation, int error, bool subtree,
+    const auto diagnose = [&](const std::string& path,
+                              const std::string& operation,
+                              int error,
+                              bool subtree,
                               const std::string& detail = "") {
       if (result.diagnostics.size() < 16) {
         const std::string description = error ? g_strerror(error)
             : detail.empty()                  ? "Traversal safeguard or identity check"
                                               : detail.substr(0, 512);
-        result.diagnostics.push_back({path.substr(0, 4096), operation, error, subtree, description});
+        result.diagnostics.push_back(
+            {path.substr(0, 4096), operation, error, subtree, description}
+        );
         gchar* root = g_strescape(request.path.c_str(), nullptr);
         gchar* relative = g_strescape(path.c_str(), nullptr);
         g_log(
-            "folder-size", G_LOG_LEVEL_DEBUG,
-            R"(Folder size diagnostic: root="%s" path="%s" operation="%s" errno=%d (%s) subtree=%s)", root, relative,
-            operation.c_str(), error, description.c_str(), subtree ? "yes/possible" : "no"
+            "folder-size",
+            G_LOG_LEVEL_DEBUG,
+            R"(Folder size diagnostic: root="%s" path="%s" operation="%s" errno=%d (%s) subtree=%s)",
+            root,
+            relative,
+            operation.c_str(),
+            error,
+            description.c_str(),
+            subtree ? "yes/possible" : "no"
         );
         g_free(relative);
         g_free(root);
       }
     };
-    const auto fail = [&](const std::string& reason, const std::string& path = "", int error = 0, bool subtree = false,
+    const auto fail = [&](const std::string& reason,
+                          const std::string& path = "",
+                          int error = 0,
+                          bool subtree = false,
                           const std::string& operation = "scan") {
       ++result.errors;
       if (error == EACCES || error == EPERM)
@@ -112,7 +142,8 @@ namespace filemanager {
       fail(std::strerror(errno), "", errno, true, "stat root");
       return result;
     }
-    if (static_cast<std::uint64_t>(rootState.st_dev) != request.device || rootState.st_ino != request.inode) {
+    if (static_cast<std::uint64_t>(rootState.st_dev) != request.device
+        || rootState.st_ino != request.inode) {
       result.failed = true;
       fail("The folder was replaced before calculation started.");
       return result;
@@ -141,7 +172,9 @@ namespace filemanager {
       return true;
     };
     const auto addBytes = [&](off_t bytes) {
-      if (bytes < 0 || static_cast<std::uint64_t>(bytes) > std::numeric_limits<std::uint64_t>::max() - result.bytes)
+      if (bytes < 0
+          || static_cast<std::uint64_t>(bytes)
+              > std::numeric_limits<std::uint64_t>::max() - result.bytes)
         fail("Logical byte total exceeds the supported range.");
       else
         result.bytes += static_cast<std::uint64_t>(bytes);
@@ -181,7 +214,8 @@ namespace filemanager {
         fail("The entry limit was reached.", frame.relative, 0, true, "entry limit");
         break;
       }
-      const std::string relative = frame.relative.empty() ? entry->d_name : frame.relative + "/" + entry->d_name;
+      const std::string relative =
+          frame.relative.empty() ? entry->d_name : frame.relative + "/" + entry->d_name;
       if (relative.size() > 4096) {
         fail("A path exceeded the traversal limit.", relative, 0, true, "path limit");
         continue;
@@ -199,16 +233,22 @@ namespace filemanager {
           diagnose(relative, "child mount excluded", openError, true);
         } else
           fail(
-              "An entry could not be opened.", relative, openError,
-              (entry->d_type == DT_DIR || entry->d_type == DT_UNKNOWN), "open entry"
+              "An entry could not be opened.",
+              relative,
+              openError,
+              (entry->d_type == DT_DIR || entry->d_type == DT_UNKNOWN),
+              "open entry"
           );
         continue;
       }
       struct stat state{};
       if (fstat(fd, &state))
         fail(
-            "An entry could not be inspected.", relative, errno,
-            (entry->d_type == DT_DIR || entry->d_type == DT_UNKNOWN), "stat entry"
+            "An entry could not be inspected.",
+            relative,
+            errno,
+            (entry->d_type == DT_DIR || entry->d_type == DT_UNKNOWN),
+            "stat entry"
         );
       else if (state.st_dev != rootState.st_dev) {
         ++result.excludedMounts;
@@ -251,8 +291,10 @@ namespace filemanager {
     return result;
   }
 
-  FolderSizeResult
-  calculateSelectionSize(const std::vector<std::filesystem::path>& paths, std::function<bool()> cancelled) {
+  FolderSizeResult calculateSelectionSize(
+      const std::vector<std::filesystem::path>& paths,
+      std::function<bool()> cancelled
+  ) {
     FolderSizeResult total;
     const auto stop = [&] {
       if (cancelled && cancelled())
@@ -308,13 +350,18 @@ namespace filemanager {
         if (total.reason.empty())
           total.reason = std::strerror(errno);
         if (total.diagnostics.size() < 16)
-          total.diagnostics.push_back({path.string(), "inspect selected item", errno, true, total.reason});
+          total.diagnostics.push_back(
+              {path.string(), "inspect selected item", errno, true, total.reason}
+          );
         continue;
       }
       if (S_ISDIR(state.st_mode)) {
         merge(
             calculateFolderSize(
-                {path, static_cast<std::uint64_t>(state.st_dev), static_cast<std::uint64_t>(state.st_ino)}, cancelled
+                {path,
+                 static_cast<std::uint64_t>(state.st_dev),
+                 static_cast<std::uint64_t>(state.st_ino)},
+                cancelled
             ),
             path
         );
@@ -329,7 +376,8 @@ namespace filemanager {
       if (state.st_size > 0)
         add(total.bytes, static_cast<std::uint64_t>(state.st_size));
       if (state.st_blocks >= 0
-          && static_cast<std::uint64_t>(state.st_blocks) <= std::numeric_limits<std::uint64_t>::max() / 512ULL)
+          && static_cast<std::uint64_t>(state.st_blocks)
+              <= std::numeric_limits<std::uint64_t>::max() / 512ULL)
         add(total.allocatedBytes, static_cast<std::uint64_t>(state.st_blocks) * 512ULL);
       else {
         ++total.errors;
@@ -342,12 +390,15 @@ namespace filemanager {
   }
 
   void calculateSelectionSizeAsync(
-      std::vector<std::filesystem::path> paths, GCancellable* cancel, std::function<void(FolderSizeResult)> complete
+      std::vector<std::filesystem::path> paths,
+      GCancellable* cancel,
+      std::function<void(FolderSizeResult)> complete
   ) {
     using Completion = std::function<void(FolderSizeResult)>;
     using Paths = std::vector<std::filesystem::path>;
     auto* task = g_task_new(
-        nullptr, cancel,
+        nullptr,
+        cancel,
         [](GObject*, GAsyncResult* result, gpointer data) {
           std::unique_ptr<Completion> callback(static_cast<Completion*>(data));
           auto* finished = G_TASK(result);
@@ -362,10 +413,13 @@ namespace filemanager {
     );
     // Return the scan's partial result when Properties explicitly stops a calculation.
     g_task_set_check_cancellable(task, false);
-    g_task_set_task_data(task, new Paths(std::move(paths)), [](gpointer data) { delete static_cast<Paths*>(data); });
+    g_task_set_task_data(task, new Paths(std::move(paths)), [](gpointer data) {
+      delete static_cast<Paths*>(data);
+    });
     g_task_run_in_thread(task, [](GTask* worker, gpointer, gpointer data, GCancellable* stop) {
-      auto result =
-          calculateSelectionSize(*static_cast<Paths*>(data), [stop] { return g_cancellable_is_cancelled(stop); });
+      auto result = calculateSelectionSize(*static_cast<Paths*>(data), [stop] {
+        return g_cancellable_is_cancelled(stop);
+      });
       g_task_return_pointer(worker, new FolderSizeResult(std::move(result)), [](gpointer value) {
         delete static_cast<FolderSizeResult*>(value);
       });

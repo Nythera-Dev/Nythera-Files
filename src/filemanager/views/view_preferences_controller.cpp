@@ -15,27 +15,45 @@ namespace filemanager {
   namespace {
 
     bool isSpecialLocation(const std::filesystem::path& path) {
-      return path.empty() || isTrashTabPath(path) || isRecentTabPath(path) || isNetworkTabPath(path);
+      return path.empty()
+          || isTrashTabPath(path)
+          || isRecentTabPath(path)
+          || isNetworkTabPath(path);
     }
 
   } // namespace
 
   ViewPreferencesController::ViewPreferencesController(
-      TabManager& tabs, WorkspaceController& workspace, FileManagerSettings& settings, FilesRuntimeState& runtimeState,
-      InputDispatcher& dispatcher, std::array<Button*, 3>& viewButtons, std::weak_ptr<bool> alive, Callbacks callbacks
+      TabManager& tabs,
+      WorkspaceController& workspace,
+      FileManagerSettings& settings,
+      FilesRuntimeState& runtimeState,
+      InputDispatcher& dispatcher,
+      std::array<Button*, 3>& viewButtons,
+      std::weak_ptr<bool> alive,
+      Callbacks callbacks
   )
-      : m_tabs(tabs), m_workspace(workspace), m_settings(settings), m_runtimeState(runtimeState),
-        m_dispatcher(dispatcher), m_viewButtons(viewButtons), m_alive(std::move(alive)),
+      : m_tabs(tabs),
+        m_workspace(workspace),
+        m_settings(settings),
+        m_runtimeState(runtimeState),
+        m_dispatcher(dispatcher),
+        m_viewButtons(viewButtons),
+        m_alive(std::move(alive)),
         m_callbacks(std::move(callbacks)) {}
 
   toml::table ViewPreferencesController::rememberedFolderView(
-      const FileManagerSettings& settings, const FilesRuntimeState& runtimeState, const std::filesystem::path& path
+      const FileManagerSettings& settings,
+      const FilesRuntimeState& runtimeState,
+      const std::filesystem::path& path
   ) {
     return settings.autoSaveFolderView() ? runtimeState.loadFolderView(path) : toml::table{};
   }
 
   TabViewState ViewPreferencesController::directoryViewForPath(
-      const FileManagerSettings& settings, const FilesRuntimeState& runtimeState, const std::filesystem::path& path
+      const FileManagerSettings& settings,
+      const FilesRuntimeState& runtimeState,
+      const std::filesystem::path& path
   ) {
     if (isSpecialLocation(path))
       return settings.loadDirectoryView();
@@ -43,22 +61,28 @@ namespace filemanager {
     const auto absolute = std::filesystem::absolute(path, error);
     const auto directory = error ? path : absolute;
     return FileManagerSettings::resolveDirectoryView(
-        settings.preferences(), directory, rememberedFolderView(settings, runtimeState, directory)
+        settings.preferences(),
+        directory,
+        rememberedFolderView(settings, runtimeState, directory)
     );
   }
 
-  TabViewState ViewPreferencesController::directoryViewForPath(const std::filesystem::path& path) const {
+  TabViewState
+  ViewPreferencesController::directoryViewForPath(const std::filesystem::path& path) const {
     return directoryViewForPath(m_settings, m_runtimeState, path);
   }
 
-  bool ViewPreferencesController::hasSavedDirectoryViewMode(const std::filesystem::path& path) const {
+  bool
+  ViewPreferencesController::hasSavedDirectoryViewMode(const std::filesystem::path& path) const {
     if (isSpecialLocation(path))
       return false;
     std::error_code error;
     const auto absolute = std::filesystem::absolute(path, error);
     const auto directory = error ? path : absolute;
     return FileManagerSettings::hasSavedDirectoryViewMode(
-        m_settings.preferences(), directory, rememberedFolderView(m_settings, m_runtimeState, directory)
+        m_settings.preferences(),
+        directory,
+        rememberedFolderView(m_settings, m_runtimeState, directory)
     );
   }
 
@@ -81,9 +105,14 @@ namespace filemanager {
       m_workspace.applyBoundView(tab.id);
   }
 
-  void ViewPreferencesController::applyFileViewPreferences(const toml::table& previous, bool resetActiveFolder) {
+  void ViewPreferencesController::applyFileViewPreferences(
+      const toml::table& previous,
+      bool resetActiveFolder
+  ) {
     const auto& current = m_settings.preferences();
-    const auto changed = [&](std::string_view key) { return previous["files"][key] != current["files"][key]; };
+    const auto changed = [&](std::string_view key) {
+      return previous["files"][key] != current["files"][key];
+    };
 
     bool directoryChanged = changed("view_mode")
         || changed("grid_view")
@@ -97,8 +126,9 @@ namespace filemanager {
     });
     const bool searchColumns = changed("search_column_widths") || changed("search_column_layout");
     const bool searchGrid = changed("search_grid_view");
-    const bool searchScale =
-        changed("search_view_scale") || changed("search_list_view_scale") || changed("search_grid_view_scale");
+    const bool searchScale = changed("search_view_scale")
+        || changed("search_list_view_scale")
+        || changed("search_grid_view_scale");
     const bool searchSortField = changed("search_sort_field");
     const bool searchSortOrder = changed("search_sort_descending");
     const bool searchFoldersFirst = changed("search_folders_first");
@@ -151,10 +181,14 @@ namespace filemanager {
         const auto path = tab.viewDirectory();
         const auto remembered = m_runtimeState.loadFolderView(path);
         const auto oldDefaults = FileManagerSettings::resolveDirectoryView(
-            previous, path, previous["files"]["auto_save_folder_view"].value_or(true) ? remembered : toml::table{}
+            previous,
+            path,
+            previous["files"]["auto_save_folder_view"].value_or(true) ? remembered : toml::table{}
         );
         const auto newDefaults = FileManagerSettings::resolveDirectoryView(
-            current, path, m_settings.autoSaveFolderView() ? remembered : toml::table{}
+            current,
+            path,
+            m_settings.autoSaveFolderView() ? remembered : toml::table{}
         );
         const auto oldExplicit = FileManagerSettings::resolveDirectoryView(previous, path);
         const auto newExplicit = FileManagerSettings::resolveDirectoryView(current, path);
@@ -181,7 +215,8 @@ namespace filemanager {
       if (!active && (visibilityChanged || sortingChanged))
         tab.needsRefresh = true;
 
-      const bool searchSortChanged = searchSortField || searchSortOrder || searchFoldersFirst || searchHiddenLast;
+      const bool searchSortChanged =
+          searchSortField || searchSortOrder || searchFoldersFirst || searchHiddenLast;
       if (active) {
         updateActiveView = searching ? searchBefore != searchState : before != state;
         activeVisibilityChanged = visibilityChanged;
@@ -224,7 +259,10 @@ namespace filemanager {
     persistFileViewStateForTab(m_tabs.activeTab(), m_workspace.activeListHeader());
   }
 
-  void ViewPreferencesController::persistFileViewStateForTab(BrowserTab& tab, FileListHeaderController& header) {
+  void ViewPreferencesController::persistFileViewStateForTab(
+      BrowserTab& tab,
+      FileListHeaderController& header
+  ) {
     auto& state = tab.displayedViewState();
     const auto previous = state;
     state.setMode(header.mode());
@@ -245,7 +283,8 @@ namespace filemanager {
     if (previous == state || !m_settings.autoSaveFolderView() || tab.viewDirectory().empty())
       return;
     const auto path = tab.viewDirectory();
-    if (!m_runtimeState.saveFolderView(path, FileManagerSettings::directoryViewPatch(state, previous))) {
+    if (!m_runtimeState
+             .saveFolderView(path, FileManagerSettings::directoryViewPatch(state, previous))) {
       m_callbacks.setStatus("Unable to remember folder view");
       return;
     }
@@ -294,7 +333,8 @@ namespace filemanager {
     if (id.empty())
       return;
     const auto defaults = m_settings.loadDirectoryView(id);
-    const bool ok = reset ? m_settings.resetFolderView(id) : m_settings.saveDirectoryView(id, tab.viewState, defaults);
+    const bool ok = reset ? m_settings.resetFolderView(id)
+                          : m_settings.saveDirectoryView(id, tab.viewState, defaults);
     if (!ok) {
       m_callbacks.setStatus(m_settings.lastSaveError());
       return;
@@ -323,14 +363,18 @@ namespace filemanager {
     constexpr std::array modes{BrowseViewMode::Grid, BrowseViewMode::List, BrowseViewMode::Column};
     for (std::size_t i = 0; i < modes.size(); ++i) {
       if (auto* button = m_viewButtons[i]) {
-        button->setEnabled(modes[i] != BrowseViewMode::Column || !m_tabs.activeTab().session.search().active());
+        button->setEnabled(
+            modes[i] != BrowseViewMode::Column || !m_tabs.activeTab().session.search().active()
+        );
         button->setSelected(m_workspace.activeListHeader().mode() == modes[i]);
       }
     }
   }
 
   void ViewPreferencesController::selectColumnEntryNow(
-      std::size_t slot, const std::filesystem::path& directory, const std::filesystem::path& entry
+      std::size_t slot,
+      const std::filesystem::path& directory,
+      const std::filesystem::path& entry
   ) {
     auto* target = m_workspace.paneForSlot(slot);
     if (target == nullptr || !target->displayedViewState().columnMode)
@@ -349,7 +393,9 @@ namespace filemanager {
   }
 
   void ViewPreferencesController::selectColumnEntry(
-      std::size_t slot, const std::filesystem::path& directory, const std::filesystem::path& entry
+      std::size_t slot,
+      const std::filesystem::path& directory,
+      const std::filesystem::path& entry
   ) {
     const auto* pane = m_workspace.paneForSlot(slot);
     if (pane == nullptr)
@@ -380,8 +426,9 @@ namespace filemanager {
     const auto& state = tab.displayedViewState();
     const bool search = tab.session.search().active();
     auto& header = m_workspace.activeListHeader();
-    const bool geometryChanged =
-        header.mode() != state.mode() || header.viewScale() != state.scale() || header.searchView() != search;
+    const bool geometryChanged = header.mode() != state.mode()
+        || header.viewScale() != state.scale()
+        || header.searchView() != search;
     if (search)
       tab.applySearchViewOptions();
     else
@@ -411,9 +458,13 @@ namespace filemanager {
     m_workspace.activeListHeader().setSortField(field);
   }
 
-  void ViewPreferencesController::toggleSortOrder() { m_workspace.activeListHeader().toggleSortOrder(); }
+  void ViewPreferencesController::toggleSortOrder() {
+    m_workspace.activeListHeader().toggleSortOrder();
+  }
 
-  void ViewPreferencesController::syncSortControls() { m_workspace.activeListHeader().syncSortControls(); }
+  void ViewPreferencesController::syncSortControls() {
+    m_workspace.activeListHeader().syncSortControls();
+  }
 
   void ViewPreferencesController::sortEntries() { m_tabs.activeTab().session.sortEntries(); }
 

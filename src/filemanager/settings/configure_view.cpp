@@ -43,23 +43,30 @@ namespace filemanager {
       const SettingsPageContext& ctx;
       const ConfigureViewContext& target;
 
-      bool modified(std::string_view key) const { return ctx.settings.hasPreferenceKey(target.keyPath(key)); }
+      bool modified(std::string_view key) const {
+        return ctx.settings.hasPreferenceKey(target.keyPath(key));
+      }
 
       void
-      row(Flex& card, std::string_view key, std::string title, std::unique_ptr<Node> control,
+      row(Flex& card,
+          std::string_view key,
+          std::string title,
+          std::unique_ptr<Node> control,
           std::string subtitle = {}) const {
         const auto path = target.keyPath(key);
         const bool directoryMode = key == "view_mode";
-        const auto legacyMode = directoryMode ? target.keyPath("grid_view") : nythera::config::ConfigKeyPath{};
-        const bool changed =
-            ctx.settings.hasPreferenceKey(path) || (directoryMode && ctx.settings.hasPreferenceKey(legacyMode));
+        const auto legacyMode =
+            directoryMode ? target.keyPath("grid_view") : nythera::config::ConfigKeyPath{};
+        const bool changed = ctx.settings.hasPreferenceKey(path)
+            || (directoryMode && ctx.settings.hasPreferenceKey(legacyMode));
         if (target.inherited && !changed) {
           if (!subtitle.empty())
             subtitle += ' ';
           subtitle += "Inherits the applicable default.";
         }
         addPreferenceRow(
-            card, ctx,
+            card,
+            ctx,
             {
                 .title = std::move(title),
                 .subtitle = std::move(subtitle),
@@ -89,26 +96,39 @@ namespace filemanager {
         };
       }
 
-      std::unique_ptr<Node>
-      choice(std::vector<std::string> options, std::size_t index, std::function<void(std::size_t)> change) const {
+      std::unique_ptr<Node> choice(
+          std::vector<std::string> options,
+          std::size_t index,
+          std::function<void(std::size_t)> change
+      ) const {
         return ui::select({
             .options = std::move(options),
             .selectedIndex = index,
             .fontSize = Style::fontSizeCaption * ctx.scale,
             .controlHeight = Style::controlHeightSm * ctx.scale,
             .width = 160.0F * ctx.scale,
-            .onSelectionChanged = [change = std::move(change)](std::size_t selected, std::string_view) {
+            .onSelectionChanged = [change =
+                                       std::move(change)](std::size_t selected, std::string_view) {
               change(selected);
             },
         });
       }
 
-      std::unique_ptr<Node> toggle(bool value, std::function<void(bool)> change, bool enabled = true) const {
-        return makeStandardToggle({.checked = value, .enabled = enabled, .onChange = std::move(change)});
+      std::unique_ptr<Node>
+      toggle(bool value, std::function<void(bool)> change, bool enabled = true) const {
+        return makeStandardToggle(
+            {.checked = value, .enabled = enabled, .onChange = std::move(change)}
+        );
       }
 
-      std::unique_ptr<Stepper>
-      number(int min, int max, int step, int value, std::string suffix, std::function<void(int)> change) const {
+      std::unique_ptr<Stepper> number(
+          int min,
+          int max,
+          int step,
+          int value,
+          std::string suffix,
+          std::function<void(int)> change
+      ) const {
         return ui::stepper({
             .minValue = min,
             .maxValue = max,
@@ -125,7 +145,11 @@ namespace filemanager {
         constexpr int maxWidth = 10000;
         const int minWidth = column == ViewColumn::Name ? 0 : 32;
         const float scale = ctx.scale;
-        const auto start = std::clamp(static_cast<int>(std::lround(target.view.widths[column])), minWidth, maxWidth);
+        const auto start = std::clamp(
+            static_cast<int>(std::lround(target.view.widths[column])),
+            minWidth,
+            maxWidth
+        );
         Input* input = nullptr;
         auto field = ui::input({
             .out = &input,
@@ -167,8 +191,12 @@ namespace filemanager {
         input->setOnSubmit([slider, input, commit, minWidth](const std::string& text) {
           const auto trimmed = StringUtils::trimRightView(StringUtils::trimLeftView(text));
           int value = 0;
-          const auto [end, error] = std::from_chars(trimmed.data(), trimmed.data() + trimmed.size(), value);
-          if (error != std::errc{} || end != trimmed.data() + trimmed.size() || value < minWidth || value > maxWidth) {
+          const auto [end, error] =
+              std::from_chars(trimmed.data(), trimmed.data() + trimmed.size(), value);
+          if (error != std::errc{}
+              || end != trimmed.data() + trimmed.size()
+              || value < minWidth
+              || value > maxWidth) {
             input->setInvalid(true);
             return;
           }
@@ -180,7 +208,9 @@ namespace filemanager {
             commit(value);
         });
         return ui::row(
-            {.align = FlexAlign::Center, .gap = Style::spaceSm * scale}, std::move(track), std::move(field),
+            {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
+            std::move(track),
+            std::move(field),
             ui::label(
                 {.text = "px",
                  .fontSize = Style::fontSizeCaption * scale,
@@ -189,7 +219,8 @@ namespace filemanager {
         );
       }
 
-      std::unique_ptr<Node> moveButton(ViewColumn column, std::size_t to, bool up, bool enabled) const {
+      std::unique_ptr<Node>
+      moveButton(ViewColumn column, std::size_t to, bool up, bool enabled) const {
         return ui::button({
             .glyph = up ? "arrow-up" : "arrow-down",
             .enabled = enabled,
@@ -197,7 +228,8 @@ namespace filemanager {
             .tooltip = up ? "Move column up" : "Move column down",
             .minHeight = Style::controlHeightSm * ctx.scale,
             .padding = Style::spaceXs * ctx.scale,
-            .onClick = [edit = target.edit, column,
+            .onClick = [edit = target.edit,
+                        column,
                         to] { edit([=](TabViewState& next) { next.columns.move(column, to); }); },
             .configure = &Button::useForegroundHover,
         });
@@ -206,12 +238,22 @@ namespace filemanager {
   } // namespace
 
   void buildConfigureView(
-      Flex& parent, const SettingsPageContext& ctx, const ConfigureViewContext& target, std::string_view title
+      Flex& parent,
+      const SettingsPageContext& ctx,
+      const ConfigureViewContext& target,
+      std::string_view title
   ) {
     const Editor ui{ctx, target};
     const auto& view = target.view;
-    constexpr std::array viewKeys{"grid_view",   "sort_field",      "sort_descending", "folders_first",
-                                  "hidden_last", "list_view_scale", "grid_view_scale"};
+    constexpr std::array viewKeys{
+        "grid_view",
+        "sort_field",
+        "sort_descending",
+        "folders_first",
+        "hidden_last",
+        "list_view_scale",
+        "grid_view_scale"
+    };
     const bool anyViewModified = target.extraViewModified
         || (target.includeColumnView && ui.modified("view_mode"))
         || (target.includeShowHidden && ui.modified("show_hidden"))
@@ -220,17 +262,24 @@ namespace filemanager {
       auto& card = *addPreferenceCard(parent, title, "layout-grid", ctx.scale, ctx.cards);
       if (target.includeColumnView) {
         ui.row(
-            card, "view_mode", "Default view",
+            card,
+            "view_mode",
+            "Default view",
             ui.choice(
-                {"List", "Grid", "Column"}, static_cast<std::size_t>(view.mode()),
+                {"List", "Grid", "Column"},
+                static_cast<std::size_t>(view.mode()),
                 [edit = target.edit](std::size_t selected) {
-                  edit([mode = static_cast<BrowseViewMode>(selected)](TabViewState& next) { next.setMode(mode); });
+                  edit([mode = static_cast<BrowseViewMode>(selected)](TabViewState& next) {
+                    next.setMode(mode);
+                  });
                 }
             )
         );
       } else {
         ui.row(
-            card, "grid_view", "Default view",
+            card,
+            "grid_view",
+            "Default view",
             ui.choice({"List", "Grid"}, view.gridMode, ui.setter(&TabViewState::gridMode))
         );
       }
@@ -238,41 +287,63 @@ namespace filemanager {
       std::ranges::transform(target.sortFields, std::back_inserter(sorts), sortLabel);
       const auto selected = std::ranges::find(target.sortFields, view.sortField);
       ui.row(
-          card, "sort_field", "Sort by",
+          card,
+          "sort_field",
+          "Sort by",
           ui.choice(
-              std::move(sorts), selected - target.sortFields.begin(),
-              [fields = target.sortFields, set = ui.setter(&TabViewState::sortField)](std::size_t index) {
+              std::move(sorts),
+              selected - target.sortFields.begin(),
+              [fields = target.sortFields,
+               set = ui.setter(&TabViewState::sortField)](std::size_t index) {
                 set(fields.at(index));
               }
           )
       );
       ui.row(
-          card, "sort_descending", "Sort direction",
+          card,
+          "sort_descending",
+          "Sort direction",
           ui.choice(
-              {"Ascending", "Descending"}, view.sortOrder == FileDialogSortOrder::Descending,
+              {"Ascending", "Descending"},
+              view.sortOrder == FileDialogSortOrder::Descending,
               [set = ui.setter(&TabViewState::sortOrder)](std::size_t index) {
                 set(index == 0 ? FileDialogSortOrder::Ascending : FileDialogSortOrder::Descending);
               }
           )
       );
       ui.row(
-          card, "folders_first", "Folders first", ui.toggle(view.foldersFirst, ui.setter(&TabViewState::foldersFirst))
+          card,
+          "folders_first",
+          "Folders first",
+          ui.toggle(view.foldersFirst, ui.setter(&TabViewState::foldersFirst))
       );
       ui.row(
-          card, "hidden_last", "Hidden items last", ui.toggle(view.hiddenLast, ui.setter(&TabViewState::hiddenLast))
+          card,
+          "hidden_last",
+          "Hidden items last",
+          ui.toggle(view.hiddenLast, ui.setter(&TabViewState::hiddenLast))
       );
       if (target.includeShowHidden) {
         ui.row(
-            card, "show_hidden", "Show hidden items", ui.toggle(view.showHidden, ui.setter(&TabViewState::showHidden))
+            card,
+            "show_hidden",
+            "Show hidden items",
+            ui.toggle(view.showHidden, ui.setter(&TabViewState::showHidden))
         );
       }
-      const auto scale = [&](std::string_view key, std::string label, float TabViewState::* member) {
+      const auto scale = [&](std::string_view key,
+                             std::string label,
+                             float TabViewState::* member) {
         ui.row(
-            card, key, std::move(label),
+            card,
+            key,
+            std::move(label),
             ui.number(
                 static_cast<int>(std::lround(view_zoom::kMinScale * 100.0F)),
-                static_cast<int>(std::lround(view_zoom::kMaxScale * 100.0F)), 5,
-                static_cast<int>(std::lround(view_zoom::clamp(view.*member) * 100.0F)), "%",
+                static_cast<int>(std::lround(view_zoom::kMaxScale * 100.0F)),
+                5,
+                static_cast<int>(std::lround(view_zoom::clamp(view.*member) * 100.0F)),
+                "%",
                 [set = ui.setter(member)](int value) { set(static_cast<float>(value) / 100.0F); }
             )
         );
@@ -289,9 +360,17 @@ namespace filemanager {
       return;
     auto& card = *addPreferenceCard(parent, "List Columns", "columns", ctx.scale, ctx.cards);
     if (!ctx.modifiedOnly || layoutModified) {
-      ui.row(card, "list_column_layout", "Enabled columns", nullptr, "Use the arrows to reorder enabled columns.");
+      ui.row(
+          card,
+          "list_column_layout",
+          "Enabled columns",
+          nullptr,
+          "Use the arrows to reorder enabled columns."
+      );
       const auto displayed = view.columns.displayed();
-      const auto appendColumn = [&](Flex& section, ViewColumn column, std::optional<std::size_t> position) {
+      const auto appendColumn = [&](Flex& section,
+                                    ViewColumn column,
+                                    std::optional<std::size_t> position) {
         const auto index = viewColumnIndex(column);
         auto controls = ::ui::row({.align = FlexAlign::Center, .gap = Style::spaceXs * ctx.scale});
         if (position) {
@@ -303,9 +382,10 @@ namespace filemanager {
             .checked = position.has_value(),
             .enabled = column != ViewColumn::Name,
             .size = StandardToggleSize::Compact,
-            .onChange = [edit = target.edit, index](
-                            bool checked
-                        ) { edit([=](TabViewState& next) { next.columns.visible[index] = checked; }); },
+            .onChange =
+                [edit = target.edit, index](bool checked) {
+                  edit([=](TabViewState& next) { next.columns.visible[index] = checked; });
+                },
             .tabFocusKey = "list-column:" + std::to_string(index),
         }));
         (void)::ui::makeSettingsRow(
@@ -345,7 +425,9 @@ namespace filemanager {
 
       const auto appendCategory = [&](const ColumnGroup& group) {
         const auto belongs = [&](ViewColumn column) {
-          return column >= group.first && column <= group.last && !view.columns.visible[viewColumnIndex(column)];
+          return column >= group.first
+              && column <= group.last
+              && !view.columns.visible[viewColumnIndex(column)];
         };
         if (std::ranges::none_of(target.availableColumns, belongs))
           return;
@@ -356,7 +438,11 @@ namespace filemanager {
         toggle->setFontSize(Style::fontSizeBody * ctx.scale);
         toggle->inputArea()->setTabFocusKey("list-column-category:" + std::string(group.label));
         auto* expanded = ctx.expandedColumnCategories;
-        ExpandableSettingsCategory::setExpanded(*toggle, *content, expanded && expanded->contains(group.label));
+        ExpandableSettingsCategory::setExpanded(
+            *toggle,
+            *content,
+            expanded && expanded->contains(group.label)
+        );
         toggle->setOnClick([toggle, content, expanded, label = group.label] {
           const bool open = !content->visible();
           if (expanded) {
@@ -378,16 +464,26 @@ namespace filemanager {
         appendCategory(group);
     }
     ui.row(
-        card, "list_side_padding", "Side padding",
+        card,
+        "list_side_padding",
+        "Side padding",
         ui.number(
-            0, 48, 1, static_cast<int>(std::lround(view.sidePadding)), " px", ui.setter(&TabViewState::sidePadding)
+            0,
+            48,
+            1,
+            static_cast<int>(std::lround(view.sidePadding)),
+            " px",
+            ui.setter(&TabViewState::sidePadding)
         )
     );
     const bool custom = !sameViewField(view.widths, ViewColumns{});
     ui.row(
-        card, "list_column_widths", "Column widths",
+        card,
+        "list_column_widths",
+        "Column widths",
         ui.choice(
-            {"Automatic", "Custom"}, custom,
+            {"Automatic", "Custom"},
+            custom,
             [edit = target.editWidths, reset = target.resetWidths](std::size_t index) {
               if (index == 0 && reset) {
                 reset();
@@ -407,12 +503,14 @@ namespace filemanager {
         if (!std::ranges::contains(target.availableColumns, column))
           continue;
         addPreferenceRow(
-            card, ctx,
+            card,
+            ctx,
             {.title = std::string(target.columnLabels[viewColumnIndex(column)]),
              .subtitle = column == ViewColumn::Name ? "0 lets Name stretch to fill the list." : "",
              .control = ui.columnWidth(column),
              .scale = ctx.scale},
-            1.F, widthsModified
+            1.F,
+            widthsModified
         );
       }
     }

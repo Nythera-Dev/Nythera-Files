@@ -16,8 +16,13 @@ namespace filemanager {
   enum class UnixUnmountBackend { None, Fuse, UserMount };
   // Pure capability policy, also used by fixture tests. No privileged fallback.
   [[nodiscard]] UnixUnmountBackend unixUnmountBackend(
-      const std::filesystem::path& path, std::string_view type, std::string_view options,
-      std::string_view configuredOptions, unsigned userId, bool fuseAvailable, bool umountAvailable
+      const std::filesystem::path& path,
+      std::string_view type,
+      std::string_view options,
+      std::string_view configuredOptions,
+      unsigned userId,
+      bool fuseAvailable,
+      bool umountAvailable
   );
   struct Place {
     std::string label;
@@ -42,18 +47,26 @@ namespace filemanager {
     ManagedMount managedMount;
   };
 
-  void
-  applyMountSafety(Place& place, const std::vector<MountRecord>& records, const std::vector<ManagedMount>& backends);
+  void applyMountSafety(
+      Place& place,
+      const std::vector<MountRecord>& records,
+      const std::vector<ManagedMount>& backends
+  );
 
   // KIO-FUSE exposes remote KIO URLs through a private runtime mount. Keep
   // this narrow so ordinary user-managed FUSE mounts remain visible.
   [[nodiscard]] bool internalKioFuseMount(
-      const std::filesystem::path& path, std::string_view filesystemType = {}, std::string_view source = {}
+      const std::filesystem::path& path,
+      std::string_view filesystemType = {},
+      std::string_view source = {}
   );
 
   // Presentation only: uses discovered metadata and already-cached capacity.
   [[nodiscard]] std::string placeTooltip(
-      const Place& place, std::string_view filesystemType = {}, std::uint64_t free = 0, std::uint64_t total = 0
+      const Place& place,
+      std::string_view filesystemType = {},
+      std::uint64_t free = 0,
+      std::uint64_t total = 0
   );
 
   [[nodiscard]] std::string_view placeGroup(const Place& place);
@@ -61,7 +74,9 @@ namespace filemanager {
   // Unknown resources are alphabetic; saved identities keep their relative order.
   void orderPlaces(std::vector<Place>& places, const std::vector<std::string>& order);
   [[nodiscard]] std::vector<std::string> reorderedPlaces(
-      const std::vector<Place>& places, std::vector<std::string> order, const std::string& identity,
+      const std::vector<Place>& places,
+      std::vector<std::string> order,
+      const std::string& identity,
       const std::string& before
   );
 
@@ -79,26 +94,40 @@ namespace filemanager {
     // The operation owns its GIO references until completion. A caller may safely
     // rebuild the sidebar while it runs; completion must guard its own owner.
     void operateDevice(
-        const Place& place, PlaceOperation operation, GMountOperation* prompts, GCancellable* cancellable,
+        const Place& place,
+        PlaceOperation operation,
+        GMountOperation* prompts,
+        GCancellable* cancellable,
         std::function<void(std::string)> completion
     );
     static void operate(
-        const Place& place, PlaceOperation operation, GMountOperation* prompts, GCancellable* cancellable,
+        const Place& place,
+        PlaceOperation operation,
+        GMountOperation* prompts,
+        GCancellable* cancellable,
         std::function<void(std::string)> completion
     );
     static void queryCapacity(
-        const std::filesystem::path& path, GCancellable* cancellable, GAsyncReadyCallback callback, gpointer userData
+        const std::filesystem::path& path,
+        GCancellable* cancellable,
+        GAsyncReadyCallback callback,
+        gpointer userData
     );
 
   private:
     friend class PlacesModelTestAccess;
     struct OperationState;
     static void operateWithState(
-        std::shared_ptr<OperationState> state, const Place& place, PlaceOperation operation, GMountOperation* prompts,
-        GCancellable* cancellable, std::function<void(std::string)> completion
+        std::shared_ptr<OperationState> state,
+        const Place& place,
+        PlaceOperation operation,
+        GMountOperation* prompts,
+        GCancellable* cancellable,
+        std::function<void(std::string)> completion
     );
     static void setOperationActiveForTesting(PlacesModel& model, bool active);
-    static std::vector<std::string> unmountArguments(UnixUnmountBackend backend, const std::filesystem::path& path);
+    static std::vector<std::string>
+    unmountArguments(UnixUnmountBackend backend, const std::filesystem::path& path);
     static void waitForUnmount(GSubprocess* process, std::function<void(std::string)> completion);
     void scheduleChanged();
     void refreshBackends();

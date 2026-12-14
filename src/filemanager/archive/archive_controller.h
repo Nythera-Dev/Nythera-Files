@@ -36,9 +36,16 @@ namespace filemanager {
     };
 
     ArchiveController(
-        FileOperationManager& operations, TabManager& tabs, NativeDataTransfer& transfer, WaylandConnection& wayland,
-        FileManagerSettings& settings, PlacesSidebarController& places, FileMenuController& menus,
-        FileLaunchController& launcher, ModalDialogHost& modalDialog, CompressionDialogController& compressionDialog,
+        FileOperationManager& operations,
+        TabManager& tabs,
+        NativeDataTransfer& transfer,
+        WaylandConnection& wayland,
+        FileManagerSettings& settings,
+        PlacesSidebarController& places,
+        FileMenuController& menus,
+        FileLaunchController& launcher,
+        ModalDialogHost& modalDialog,
+        CompressionDialogController& compressionDialog,
         Callbacks callbacks
     );
 
@@ -47,7 +54,8 @@ namespace filemanager {
     void extractArchiveMembersTo();
     void showArchiveMemberProperties(const std::filesystem::path& member);
     void materialiseArchiveSelection(
-        std::vector<std::string> members, std::function<void(const FileOperationManager::Operation&)> ready
+        std::vector<std::string> members,
+        std::function<void(const FileOperationManager::Operation&)> ready
     );
     bool activateArchiveAction(int id);
     void shutdown() noexcept;

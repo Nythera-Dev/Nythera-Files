@@ -13,7 +13,9 @@
 namespace filemanager {
 
   inline std::unique_ptr<InputArea> makeWindowMoveArea(
-      InputDispatcher& dispatcher, ToplevelSurface& surface, const WaylandConnection& wayland,
+      InputDispatcher& dispatcher,
+      ToplevelSurface& surface,
+      const WaylandConnection& wayland,
       std::uint32_t cursor = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRAB
   ) {
     auto area = std::make_unique<InputArea>();
@@ -30,7 +32,9 @@ namespace filemanager {
   }
 
   inline std::unique_ptr<InputArea> makeWindowMoveArea(
-      InputDispatcher& dispatcher, const std::unique_ptr<ToplevelSurface>& surface, const WaylandConnection& wayland,
+      InputDispatcher& dispatcher,
+      const std::unique_ptr<ToplevelSurface>& surface,
+      const WaylandConnection& wayland,
       std::uint32_t cursor = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRAB
   ) {
     auto area = std::make_unique<InputArea>();

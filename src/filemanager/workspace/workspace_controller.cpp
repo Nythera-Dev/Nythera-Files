@@ -64,16 +64,30 @@ namespace {
 using filemanager::WorkspaceController;
 
 WorkspaceController::WorkspaceController(
-    TabManager& tabs, FileManagerSettings& settings, WaylandConnection& wayland, InputDispatcher& dispatcher,
-    AnimationManager& animations, ThumbnailService& thumbnails, Callbacks callbacks
+    TabManager& tabs,
+    FileManagerSettings& settings,
+    WaylandConnection& wayland,
+    InputDispatcher& dispatcher,
+    AnimationManager& animations,
+    ThumbnailService& thumbnails,
+    Callbacks callbacks
 )
-    : m_tabs(tabs), m_settings(settings), m_wayland(wayland), m_dispatcher(dispatcher), m_menuAnimations(animations),
+    : m_tabs(tabs),
+      m_settings(settings),
+      m_wayland(wayland),
+      m_dispatcher(dispatcher),
+      m_menuAnimations(animations),
       m_callbacks(std::move(callbacks)) {
   for (std::size_t i = 0; i < m_paneSlots.size(); ++i) {
     auto& slot = m_paneSlots[i];
     slot.listHeader = makeListHeaderController(i);
     slot.adapter = std::make_unique<PaneViewAdapter>(
-        m_tabs, m_settings, thumbnails, *slot.listHeader, slot.grid, [this, i] { return paneForSlot(i); },
+        m_tabs,
+        m_settings,
+        thumbnails,
+        *slot.listHeader,
+        slot.grid,
+        [this, i] { return paneForSlot(i); },
         m_callbacks.adapter
     );
   }
@@ -84,7 +98,9 @@ void WorkspaceController::setPaneAdapterRenderers(Renderer* renderer) {
     slot.adapter->setRenderer(renderer);
 }
 
-VirtualGridView* WorkspaceController::activeGrid() const noexcept { return m_paneSlots[activePaneSlotIndex()].grid; }
+VirtualGridView* WorkspaceController::activeGrid() const noexcept {
+  return m_paneSlots[activePaneSlotIndex()].grid;
+}
 
 VirtualGridView* WorkspaceController::gridForPane(TabId id) const noexcept {
   if (id == kInvalidTabId)
@@ -95,7 +111,9 @@ VirtualGridView* WorkspaceController::gridForPane(TabId id) const noexcept {
 }
 
 bool WorkspaceController::headerGestureActive() const {
-  return std::ranges::any_of(m_paneSlots, [](const PaneSlot& slot) { return slot.listHeader->gestureActive(); });
+  return std::ranges::any_of(m_paneSlots, [](const PaneSlot& slot) {
+    return slot.listHeader->gestureActive();
+  });
 }
 
 void WorkspaceController::cancelAllListHeaderGestures() {
@@ -149,7 +167,8 @@ void WorkspaceController::configureGrid(PaneSlot& slot) {
   slot.grid->setColumns(slot.listHeader->gridMode() ? 0 : 1);
   slot.grid->setMinCellWidth(metrics.gridCellWidth);
   slot.grid->setCellHeight(
-      slot.listHeader->gridMode() ? metrics.gridHeight(slot.listHeader->searchView()) : metrics.listRowHeight
+      slot.listHeader->gridMode() ? metrics.gridHeight(slot.listHeader->searchView())
+                                  : metrics.listRowHeight
   );
   slot.grid->setRowGap(slot.listHeader->gridMode() ? 3.0F : 1.0F);
 }
@@ -159,7 +178,12 @@ void WorkspaceController::applyBoundView(TabId id) {
     applyPaneViewState(*index);
 }
 
-bool WorkspaceController::handlePanePointer(const PointerEvent& event, float x, float y, std::uint32_t modifiers) {
+bool WorkspaceController::handlePanePointer(
+    const PointerEvent& event,
+    float x,
+    float y,
+    std::uint32_t modifiers
+) {
   for (const auto& slot : m_paneSlots) {
     auto* explorer = slot.networkExplorer;
     if (!explorer || !explorer->visible() || !slot.container || !slot.container->visible())
@@ -167,7 +191,10 @@ bool WorkspaceController::handlePanePointer(const PointerEvent& event, float x, 
     const bool overDivider = explorer->overListDivider(x, y);
     if (explorer->handlePointer(event, (modifiers & KeyMod::Ctrl) != 0, m_dispatcher)) {
       if (overDivider && m_callbacks.pointerSerial())
-        m_wayland.setCursorShape(m_callbacks.pointerSerial(), WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE);
+        m_wayland.setCursorShape(
+            m_callbacks.pointerSerial(),
+            WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE
+        );
       return true;
     }
   }
@@ -204,7 +231,8 @@ bool WorkspaceController::handlePanePointer(const PointerEvent& event, float x, 
   return false;
 }
 
-filemanager::FileListHeaderController::Callbacks WorkspaceController::makeListHeaderCallbacks(std::size_t slotIndex) {
+filemanager::FileListHeaderController::Callbacks
+WorkspaceController::makeListHeaderCallbacks(std::size_t slotIndex) {
   return filemanager::FileListHeaderController::Callbacks{
       .onViewStateChanged =
           [this, slotIndex] {
@@ -251,12 +279,17 @@ filemanager::FileListHeaderController::Callbacks WorkspaceController::makeListHe
             auto* pane = paneForSlot(slotIndex);
             const auto& session = pane ? pane->session : m_tabs.activeTab().session;
             return filemanager::measureFileColumn(
-                renderer, session, column, m_settings.displayFormat(), m_settings.showFolderItemCount()
+                renderer,
+                session,
+                column,
+                m_settings.displayFormat(),
+                m_settings.showFolderItemCount()
             );
           },
       .openHeaderMenu =
           [this, slotIndex](std::optional<filemanager::ViewColumn> column, float x, float y) {
-            if (auto* pane = paneForSlot(slotIndex); pane != nullptr && pane->id != m_tabs.activeTab().id)
+            if (auto* pane = paneForSlot(slotIndex);
+                pane != nullptr && pane->id != m_tabs.activeTab().id)
               (void)m_tabs.focusPane(pane->id);
             m_callbacks.headerMenu(column, x, y);
           },
@@ -266,7 +299,10 @@ filemanager::FileListHeaderController::Callbacks WorkspaceController::makeListHe
 std::unique_ptr<filemanager::FileListHeaderController>
 WorkspaceController::makeListHeaderController(std::size_t slotIndex) {
   return std::make_unique<filemanager::FileListHeaderController>(
-      m_settings, m_wayland, m_dispatcher, makeListHeaderCallbacks(slotIndex)
+      m_settings,
+      m_wayland,
+      m_dispatcher,
+      makeListHeaderCallbacks(slotIndex)
   );
 }
 
@@ -301,7 +337,10 @@ void WorkspaceController::buildSplitWorkspace(Flex& fileViewRow) {
     adminBadge->setJustify(FlexJustify::Center);
     adminBadge->setRadius(Style::scaledRadiusSm(1.0F));
     adminBadge->setFill(colorSpecFromRole(ColorRole::ErrorContainer, 0.88F));
-    adminBadge->setBorder(colorSpecFromRole(filemanager::kAdminWarningColorRole), Style::borderWidth);
+    adminBadge->setBorder(
+        colorSpecFromRole(filemanager::kAdminWarningColorRole),
+        Style::borderWidth
+    );
     adminBadge->setHitTestVisible(false);
     adminBadge->setVisible(false);
     adminBadge->setParticipatesInLayout(false);
@@ -347,8 +386,9 @@ void WorkspaceController::buildSplitWorkspace(Flex& fileViewRow) {
         ui::separator({
             .color = colorSpecFromRole(
                 ColorRole::OutlineVariant,
-                filemanager::chrome::kHeaderDividerOpacity /* palette-alpha-exception: The list divider is deliberately
-                                                              softer than the opaque palette outline. */
+                filemanager::chrome::kHeaderDividerOpacity /* palette-alpha-exception: The list
+                                                              divider is deliberately softer than
+                                                              the opaque palette outline. */
             ),
             .gradientEdges = false,
         })
@@ -362,14 +402,16 @@ void WorkspaceController::buildSplitWorkspace(Flex& fileViewRow) {
     slot.grid->setSquareCells(false);
     slot.listHeader->ensureViewScaleLoaded();
     configureGrid(slot);
-    slot.grid->setOnRubberBandSelection([this, i](const std::vector<std::size_t>& hits, bool finished, bool cancelled) {
-      if (auto* pane = paneForSlot(i); pane != nullptr
-          && pane->id != m_tabs.activeTab().id
-          && m_tabs.logicalTabIdFor(pane->id) == m_tabs.activeLogicalTabId()) {
-        (void)m_tabs.focusPane(pane->id);
-      }
-      m_callbacks.rubberBand(hits, finished, cancelled);
-    });
+    slot.grid->setOnRubberBandSelection(
+        [this, i](const std::vector<std::size_t>& hits, bool finished, bool cancelled) {
+          if (auto* pane = paneForSlot(i); pane != nullptr
+              && pane->id != m_tabs.activeTab().id
+              && m_tabs.logicalTabIdFor(pane->id) == m_tabs.activeLogicalTabId()) {
+            (void)m_tabs.focusPane(pane->id);
+          }
+          m_callbacks.rubberBand(hits, finished, cancelled);
+        }
+    );
     slot.grid->setOnSelectionChanged([this, i](std::optional<std::size_t> index) {
       if (m_callbacks.restoringSelection())
         return;
@@ -386,7 +428,9 @@ void WorkspaceController::buildSplitWorkspace(Flex& fileViewRow) {
     listingRow->setFlexGrow(1.0F);
     slot.folderColumns = std::make_unique<filemanager::FolderColumns>(
         *listingRow,
-        [this, i](const auto& directory, const auto& entry) { m_callbacks.selectColumnEntry(i, directory, entry); },
+        [this, i](const auto& directory, const auto& entry) {
+          m_callbacks.selectColumnEntry(i, directory, entry);
+        },
         [this] { m_callbacks.requestLayout(); }
     );
     listingRow->addChild(std::move(grid));
@@ -394,11 +438,13 @@ void WorkspaceController::buildSplitWorkspace(Flex& fileViewRow) {
     slot.listingRow = static_cast<Flex*>(container->addChild(std::move(listingRow)));
     slot.horizontalScrollbar = container->addChild(slot.listHeader->buildHorizontalScrollbar());
 
-    auto explorer = std::make_unique<filemanager::network::NetworkExplorerView>(m_callbacks.network);
+    auto explorer =
+        std::make_unique<filemanager::network::NetworkExplorerView>(m_callbacks.network);
     explorer->setAnimationManager(&m_menuAnimations);
     explorer->setNetworkVisible(false);
-    slot.networkExplorer =
-        static_cast<filemanager::network::NetworkExplorerView*>(container->addChild(std::move(explorer)));
+    slot.networkExplorer = static_cast<filemanager::network::NetworkExplorerView*>(
+        container->addChild(std::move(explorer))
+    );
 
     slot.container = static_cast<Flex*>(m_splitContainer->addChild(std::move(container)));
   }
@@ -434,8 +480,10 @@ void WorkspaceController::buildSplitWorkspace(Flex& fileViewRow) {
       const bool isDoubleClick = m_lastSplitDividerClick
           && m_lastSplitDividerClick->dividerIndex == d
           && (data.time - m_lastSplitDividerClick->timeMs) <= kSplitDividerDoubleClickMs
-          && std::hypot(data.sceneX - m_lastSplitDividerClick->x, data.sceneY - m_lastSplitDividerClick->y)
-              < Style::dragStartThreshold;
+          && std::hypot(
+                 data.sceneX - m_lastSplitDividerClick->x,
+                 data.sceneY - m_lastSplitDividerClick->y
+             ) < Style::dragStartThreshold;
       if (isDoubleClick) {
         m_lastSplitDividerClick.reset();
         m_activeSplitResize.reset();
@@ -518,7 +566,9 @@ void WorkspaceController::notifyPaneGrids(PaneGridScope scope) {
     slot.grid->notifyDataChanged();
     notified = true;
   }
-  if (!notified && activeGrid() && (scope == PaneGridScope::Bound || m_tabs.activeTab().hasActiveAdminSession()))
+  if (!notified
+      && activeGrid()
+      && (scope == PaneGridScope::Bound || m_tabs.activeTab().hasActiveAdminSession()))
     activeGrid()->notifyDataChanged();
 }
 
@@ -555,7 +605,8 @@ filemanager::FileListHeaderController& WorkspaceController::activeListHeader() n
   return *m_paneSlots[activePaneSlotIndex()].listHeader;
 }
 
-const filemanager::FileListHeaderController& WorkspaceController::activeListHeader() const noexcept {
+const filemanager::FileListHeaderController&
+WorkspaceController::activeListHeader() const noexcept {
   return *m_paneSlots[activePaneSlotIndex()].listHeader;
 }
 
@@ -605,7 +656,11 @@ void WorkspaceController::applyPaneViewState(std::size_t slotIndex) {
   slot.grid->notifyDataChanged();
 }
 
-void WorkspaceController::setPaneCloseButtonVisible(std::size_t slotIndex, bool show, bool animate) {
+void WorkspaceController::setPaneCloseButtonVisible(
+    std::size_t slotIndex,
+    bool show,
+    bool animate
+) {
   if (slotIndex >= m_paneSlots.size())
     return;
   auto& slot = m_paneSlots[slotIndex];
@@ -642,7 +697,10 @@ void WorkspaceController::setPaneCloseButtonVisible(std::size_t slotIndex, bool 
   }
 
   slot.closeButtonAnimId = m_menuAnimations.animate(
-      slot.closeButtonOpacity, target, kPaneCloseFadeMs, Easing::EaseOutCubic,
+      slot.closeButtonOpacity,
+      target,
+      kPaneCloseFadeMs,
+      Easing::EaseOutCubic,
       [this, slotIndex](float value) {
         auto& s = m_paneSlots[slotIndex];
         s.closeButtonOpacity = value;
@@ -672,8 +730,8 @@ void WorkspaceController::updateSplitPaneHover(filemanager::TabId hoveredPaneId)
     return;
   m_hoveredSplitPaneId = hoveredPaneId;
   for (std::size_t i = 0; i < m_paneSlots.size(); ++i) {
-    const bool show =
-        m_paneSlots[i].paneId != filemanager::kInvalidTabId && m_paneSlots[i].paneId == m_hoveredSplitPaneId;
+    const bool show = m_paneSlots[i].paneId != filemanager::kInvalidTabId
+        && m_paneSlots[i].paneId == m_hoveredSplitPaneId;
     setPaneCloseButtonVisible(i, show, true);
   }
 }
@@ -720,26 +778,35 @@ void WorkspaceController::updateSplitPaneHeaderStyles() {
     }
     if (slot.activeBar != nullptr) {
       slot.activeBar->setVisible(split && focused);
-      slot.activeBar->setFill(colorSpecFromRole(admin ? filemanager::kAdminWarningColorRole : ColorRole::Primary));
+      slot.activeBar->setFill(
+          colorSpecFromRole(admin ? filemanager::kAdminWarningColorRole : ColorRole::Primary)
+      );
     }
     if (slot.adminBadge != nullptr) {
       slot.adminBadge->setVisible(admin);
       slot.adminBadge->setFill(colorSpecFromRole(ColorRole::ErrorContainer, 0.88F));
-      slot.adminBadge->setBorder(colorSpecFromRole(filemanager::kAdminWarningColorRole), Style::borderWidth);
+      slot.adminBadge->setBorder(
+          colorSpecFromRole(filemanager::kAdminWarningColorRole),
+          Style::borderWidth
+      );
     }
     if (slot.adminShield != nullptr) {
       slot.adminShield->setColor(colorSpecFromRole(filemanager::kAdminWarningColorRole));
     }
     if (slot.grid != nullptr) {
       if (split && admin) {
-        slot.grid->setBorder(colorSpecFromRole(filemanager::kAdminWarningColorRole, 0.65F), Style::borderWidth);
+        slot.grid->setBorder(
+            colorSpecFromRole(filemanager::kAdminWarningColorRole, 0.65F),
+            Style::borderWidth
+        );
       } else if (split && focused) {
         slot.grid->setBorder(colorSpecFromRole(ColorRole::Primary, 0.55F), Style::borderWidth);
       } else {
         slot.grid->setBorder(
             colorSpecFromRole(
-                ColorRole::OutlineVariant, 0.26F /* palette-alpha-exception: The grid rim is layered over a translucent
-                                                    pane. An opaque outline changes the bevel. */
+                ColorRole::OutlineVariant,
+                0.26F /* palette-alpha-exception: The grid rim is layered over a translucent
+                         pane. An opaque outline changes the bevel. */
             ),
             Style::borderWidth
         );
@@ -797,7 +864,8 @@ void WorkspaceController::syncSplitLayout(Renderer& renderer) {
     if (node == nullptr)
       return;
     if (node->isLeaf()) {
-      if (const auto* slot = findPaneSlot(node->paneId); slot != nullptr && slot->container != nullptr) {
+      if (const auto* slot = findPaneSlot(node->paneId);
+          slot != nullptr && slot->container != nullptr) {
         auto* pane = m_tabs.findTab(node->paneId);
         const bool isNetwork = pane != nullptr && pane->session.browsingNetwork();
         if (!isNetwork && pane != nullptr && slot->folderColumns != nullptr)
@@ -815,15 +883,23 @@ void WorkspaceController::syncSplitLayout(Renderer& renderer) {
         }
         if (slot->activeBar != nullptr && slot->activeBar->visible())
           slot->activeBar->arrange(renderer, {0.0F, 0.0F, rect.width, 2.0F});
-        const float listingTop = slot->grid != nullptr ? slot->grid->parent()->y() + slot->grid->y() : 0.0F;
+        const float listingTop =
+            slot->grid != nullptr ? slot->grid->parent()->y() + slot->grid->y() : 0.0F;
         const float overlayY = listingTop + kPaneOverlayTopInset;
         const float closeX = std::max(4.0F, rect.width - kPaneOverlaySize - kPaneOverlayRightInset);
         if (slot->closeButton != nullptr && slot->closeButton->visible())
-          slot->closeButton->arrange(renderer, {closeX, overlayY, kPaneOverlaySize, kPaneOverlaySize});
+          slot->closeButton->arrange(
+              renderer,
+              {closeX, overlayY, kPaneOverlaySize, kPaneOverlaySize}
+          );
         if (slot->adminBadge != nullptr && slot->adminBadge->visible()) {
           const bool split = m_tabs.isSplit(m_tabs.activeTabId());
-          const float adminX = split ? std::max(4.0F, closeX - kPaneOverlaySize - kPaneOverlayGap) : closeX;
-          slot->adminBadge->arrange(renderer, {adminX, overlayY, kPaneOverlaySize, kPaneOverlaySize});
+          const float adminX =
+              split ? std::max(4.0F, closeX - kPaneOverlaySize - kPaneOverlayGap) : closeX;
+          slot->adminBadge->arrange(
+              renderer,
+              {adminX, overlayY, kPaneOverlaySize, kPaneOverlaySize}
+          );
         }
       }
       return;
@@ -843,33 +919,52 @@ void WorkspaceController::syncSplitLayout(Renderer& renderer) {
     if (horizontal) {
       const float minPane = std::min(kMinSplitPaneWidth, rect.width * 0.45F);
       const float maxFirst = std::max(minPane, rect.width - minPane - kSplitDividerGap);
-      const float firstW = std::clamp(rect.width * node->fraction - kSplitDividerGap * 0.5F, minPane, maxFirst);
+      const float firstW =
+          std::clamp(rect.width * node->fraction - kSplitDividerGap * 0.5F, minPane, maxFirst);
       const float secondW = std::max(1.0F, rect.width - firstW - kSplitDividerGap);
       firstRect = {rect.x, rect.y, firstW, rect.height};
       secondRect = {rect.x + firstW + kSplitDividerGap, rect.y, secondW, rect.height};
       const float centerX = rect.x + firstW + kSplitDividerGap * 0.5F;
-      hitRect = {centerX - kSplitDividerHitThickness * 0.5F, rect.y, kSplitDividerHitThickness, rect.height};
+      hitRect = {
+          centerX - kSplitDividerHitThickness * 0.5F,
+          rect.y,
+          kSplitDividerHitThickness,
+          rect.height
+      };
       lineRect = {
-          (kSplitDividerHitThickness - kSplitDividerLineThickness) * 0.5F, 0.0F, kSplitDividerLineThickness, rect.height
+          (kSplitDividerHitThickness - kSplitDividerLineThickness) * 0.5F,
+          0.0F,
+          kSplitDividerLineThickness,
+          rect.height
       };
     } else {
       const float minPane = std::min(kMinSplitPaneHeight, rect.height * 0.45F);
       const float maxFirst = std::max(minPane, rect.height - minPane - kSplitDividerGap);
-      const float firstH = std::clamp(rect.height * node->fraction - kSplitDividerGap * 0.5F, minPane, maxFirst);
+      const float firstH =
+          std::clamp(rect.height * node->fraction - kSplitDividerGap * 0.5F, minPane, maxFirst);
       const float secondH = std::max(1.0F, rect.height - firstH - kSplitDividerGap);
       firstRect = {rect.x, rect.y, rect.width, firstH};
       secondRect = {rect.x, rect.y + firstH + kSplitDividerGap, rect.width, secondH};
       const float centerY = rect.y + firstH + kSplitDividerGap * 0.5F;
-      hitRect = {rect.x, centerY - kSplitDividerHitThickness * 0.5F, rect.width, kSplitDividerHitThickness};
+      hitRect = {
+          rect.x,
+          centerY - kSplitDividerHitThickness * 0.5F,
+          rect.width,
+          kSplitDividerHitThickness
+      };
       lineRect = {
-          0.0F, (kSplitDividerHitThickness - kSplitDividerLineThickness) * 0.5F, rect.width, kSplitDividerLineThickness
+          0.0F,
+          (kSplitDividerHitThickness - kSplitDividerLineThickness) * 0.5F,
+          rect.width,
+          kSplitDividerLineThickness
       };
     }
 
     if (div.area != nullptr) {
       div.area->setVisible(true);
       div.area->setCursorShape(
-          horizontal ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_COL_RESIZE : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_ROW_RESIZE
+          horizontal ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_COL_RESIZE
+                     : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_ROW_RESIZE
       );
       div.area->arrange(renderer, hitRect);
       if (div.line != nullptr) {
@@ -883,7 +978,11 @@ void WorkspaceController::syncSplitLayout(Renderer& renderer) {
     self(self, node->second.get(), secondRect);
   };
 
-  arrangeNode(arrangeNode, logical->root.get(), {0.0F, 0.0F, m_splitContainer->width(), m_splitContainer->height()});
+  arrangeNode(
+      arrangeNode,
+      logical->root.get(),
+      {0.0F, 0.0F, m_splitContainer->width(), m_splitContainer->height()}
+  );
 
   for (std::size_t d = nextDivider; d < m_splitDividers.size(); ++d) {
     m_splitDividers[d].node = nullptr;
@@ -896,7 +995,9 @@ filemanager::PaneHit WorkspaceController::paneAt(float x, float y) const {
   if (m_splitContainer == nullptr)
     return {m_tabs.activeTabId(), activeGrid()};
   for (const auto& slot : m_paneSlots) {
-    if (slot.paneId == filemanager::kInvalidTabId || slot.container == nullptr || !slot.container->visible())
+    if (slot.paneId == filemanager::kInvalidTabId
+        || slot.container == nullptr
+        || !slot.container->visible())
       continue;
     if (slot.container->containsScenePoint(x, y))
       return {slot.paneId, slot.grid};
@@ -908,7 +1009,8 @@ bool WorkspaceController::handleSplitPointer(const PointerEvent& event, float x,
   if (m_activeSplitResize) {
     if (event.type == PointerEvent::Type::Motion) {
       const auto* logical = m_tabs.activeLogicalTab();
-      if (logical != nullptr && filemanager::splitTreeContainsNode(logical->root.get(), m_activeSplitResize->node)) {
+      if (logical != nullptr
+          && filemanager::splitTreeContainsNode(logical->root.get(), m_activeSplitResize->node)) {
         const auto& bounds = m_activeSplitResize->bounds;
         float originX = 0.0F;
         float originY = 0.0F;
@@ -916,7 +1018,8 @@ bool WorkspaceController::handleSplitPointer(const PointerEvent& event, float x,
           Node::absolutePosition(m_splitContainer, originX, originY);
         const float localX = x - originX;
         const float localY = y - originY;
-        const float fraction = m_activeSplitResize->node->orientation == filemanager::SplitOrientation::Horizontal
+        const float fraction =
+            m_activeSplitResize->node->orientation == filemanager::SplitOrientation::Horizontal
             ? (bounds.width > 0.0F ? (localX - bounds.x) / bounds.width : 0.5F)
             : (bounds.height > 0.0F ? (localY - bounds.y) / bounds.height : 0.5F);
         if (m_tabs.resizeSplit(m_activeSplitResize->node, fraction))
@@ -942,7 +1045,10 @@ bool WorkspaceController::handleSplitPointer(const PointerEvent& event, float x,
     } else {
       bool overDivider = false;
       for (const auto& div : m_splitDividers) {
-        if (div.node != nullptr && div.area != nullptr && div.area->visible() && div.area->containsScenePoint(x, y)) {
+        if (div.node != nullptr
+            && div.area != nullptr
+            && div.area->visible()
+            && div.area->containsScenePoint(x, y)) {
           overDivider = true;
           break;
         }
@@ -980,7 +1086,8 @@ void WorkspaceController::splitActivePane(filemanager::SplitDirection direction)
   }
   if (m_callbacks.renaming())
     m_callbacks.cancelRename();
-  const auto newPaneId = m_tabs.splitPane(m_tabs.activeTabId(), direction, std::nullopt, std::nullopt, true);
+  const auto newPaneId =
+      m_tabs.splitPane(m_tabs.activeTabId(), direction, std::nullopt, std::nullopt, true);
   if (newPaneId != filemanager::kInvalidTabId) {
     syncPaneBindings();
     m_callbacks.requestLayout();
@@ -988,7 +1095,8 @@ void WorkspaceController::splitActivePane(filemanager::SplitDirection direction)
 }
 
 void WorkspaceController::openLocationInSplit(
-    const filemanager::BrowserLocation& location, filemanager::SplitDirection direction
+    const filemanager::BrowserLocation& location,
+    filemanager::SplitDirection direction
 ) {
   if (!m_tabs.canSplit(m_tabs.activeTabId())) {
     m_callbacks.status("Maximum of 4 panes per tab reached");
@@ -996,15 +1104,21 @@ void WorkspaceController::openLocationInSplit(
   }
   if (m_callbacks.renaming())
     m_callbacks.cancelRename();
-  const auto viewState = m_callbacks.directoryView(location.archiveDirectory ? std::filesystem::path{} : location.path);
-  const auto newPaneId = m_tabs.splitPane(m_tabs.activeTabId(), direction, location, viewState, true);
+  const auto viewState = m_callbacks.directoryView(
+      location.archiveDirectory ? std::filesystem::path{} : location.path
+  );
+  const auto newPaneId =
+      m_tabs.splitPane(m_tabs.activeTabId(), direction, location, viewState, true);
   if (newPaneId != filemanager::kInvalidTabId) {
     syncPaneBindings();
     m_callbacks.requestLayout();
   }
 }
 
-void WorkspaceController::moveTabToActiveSplit(filemanager::TabId sourceTabId, filemanager::SplitDirection direction) {
+void WorkspaceController::moveTabToActiveSplit(
+    filemanager::TabId sourceTabId,
+    filemanager::SplitDirection direction
+) {
   if (!m_tabs.canMoveTabToSplit(sourceTabId, m_tabs.activeTabId())) {
     if (m_tabs.logicalTabIdFor(sourceTabId) != m_tabs.activeLogicalTabId())
       m_callbacks.status("Maximum of 4 panes per tab reached");

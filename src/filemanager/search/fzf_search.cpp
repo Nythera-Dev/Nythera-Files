@@ -30,8 +30,11 @@ namespace {
     }
   }
 
-  void
-  preserveRawLiterals(std::string_view query, const std::map<char, std::string>& markers, std::vector<bool>& literal) {
+  void preserveRawLiterals(
+      std::string_view query,
+      const std::map<char, std::string>& markers,
+      std::vector<bool>& literal
+  ) {
     visitTerms(query, [&](std::size_t start, std::string_view term) {
       if (term == "|")
         return;
@@ -42,12 +45,17 @@ namespace {
       if (end > begin + 1 && term.back() == '$' && !escaped(term, end - 1))
         --end;
       if (begin < end && (term[begin] == '^' || term[begin] == '\'')) {
-        if (term[begin] == '\'' && end > begin + 2 && term[end - 1] == '\'' && !escaped(term, end - 1))
+        if (term[begin] == '\''
+            && end > begin + 2
+            && term[end - 1] == '\''
+            && !escaped(term, end - 1))
           --end;
         ++begin;
       }
       for (std::size_t i = begin; i < end; ++i) {
-        if (term[i] == '\\' && i + 1 < end && (kOperators.contains(term[i + 1]) || term[i + 1] == ' ')) {
+        if (term[i] == '\\'
+            && i + 1 < end
+            && (kOperators.contains(term[i + 1]) || term[i + 1] == ' ')) {
           ++i;
         } else if (markers.contains(term[i])) {
           literal[start + i] = true;
@@ -67,7 +75,9 @@ namespace {
     case '!':
       return suffix || term[1] == '^' || term[1] == '\'' ? None : Exclude;
     case '\'':
-      return suffix || (term.size() > 2 && term.back() == '\'' && !escaped(term, term.size() - 1)) ? None : Contiguous;
+      return suffix || (term.size() > 2 && term.back() == '\'' && !escaped(term, term.size() - 1))
+          ? None
+          : Contiguous;
     case '^':
       return suffix ? Exact : StartsWith;
     default:
@@ -80,8 +90,11 @@ namespace {
     std::string records;
   };
 
-  FilterInput
-  frameInput(const filemanager::FzfSearch& options, std::string_view query, std::span<const std::string_view> names) {
+  FilterInput frameInput(
+      const filemanager::FzfSearch& options,
+      std::string_view query,
+      std::span<const std::string_view> names
+  ) {
     using enum filemanager::SearchMode;
     const bool raw = options.manual || options.mode == None;
     const bool unchanged = options.mode == None && !options.manual;
@@ -91,7 +104,9 @@ namespace {
     std::vector<bool> literal(query.size(), false);
     gunichar nextMarker = 0xf0000;
     for (std::size_t i = 0; !unchanged && i < query.size(); ++i) {
-      if (query[i] == '\\' && i + 1 < query.size() && (kOperators.contains(query[i + 1]) || query[i + 1] == ' ')) {
+      if (query[i] == '\\'
+          && i + 1 < query.size()
+          && (kOperators.contains(query[i + 1]) || query[i + 1] == ' ')) {
         ++i;
         literal[i] = true;
       } else {
@@ -106,7 +121,8 @@ namespace {
         if (length <= 0 || static_cast<std::size_t>(length) > encoded.size())
           break;
         marker.assign(encoded.data(), static_cast<std::size_t>(length));
-        if (!query.contains(marker) && std::ranges::none_of(names, [&](auto name) { return name.contains(marker); }))
+        if (!query.contains(marker)
+            && std::ranges::none_of(names, [&](auto name) { return name.contains(marker); }))
           break;
         marker.clear();
       }
@@ -189,15 +205,16 @@ namespace {
 namespace filemanager {
 
   SearchMode searchModeFromConfig(std::string_view value) {
-    constexpr std::array<std::string_view, 7> keys{"contiguous", "fuzzy", "starts_with", "ends_with",
-                                                   "exclude",    "exact", "none"};
+    constexpr std::array<std::string_view, 7>
+        keys{"contiguous", "fuzzy", "starts_with", "ends_with", "exclude", "exact", "none"};
     const auto* const found = std::ranges::find(keys, value);
-    return found == keys.end() ? SearchMode::Contiguous : static_cast<SearchMode>(found - keys.begin());
+    return found == keys.end() ? SearchMode::Contiguous
+                               : static_cast<SearchMode>(found - keys.begin());
   }
 
   std::string_view searchModeToConfig(SearchMode mode) noexcept {
-    constexpr std::array<std::string_view, 7> keys{"contiguous", "fuzzy", "starts_with", "ends_with",
-                                                   "exclude",    "exact", "none"};
+    constexpr std::array<std::string_view, 7>
+        keys{"contiguous", "fuzzy", "starts_with", "ends_with", "exclude", "exact", "none"};
     const auto index = static_cast<std::size_t>(mode);
     return index < keys.size() ? keys[index] : "contiguous";
   }
@@ -219,20 +236,35 @@ namespace filemanager {
   }
 
   std::optional<std::vector<std::size_t>> filterWithFzf(
-      const FzfSearch& options, std::string_view query, std::span<const std::string_view> names, GCancellable* cancel
+      const FzfSearch& options,
+      std::string_view query,
+      std::span<const std::string_view> names,
+      GCancellable* cancel
   ) {
     if (options.executable.empty() || query.contains('\0') || g_cancellable_is_cancelled(cancel))
       return std::nullopt;
     auto input = frameInput(options, query, names);
     const std::string filter = "--filter=" + input.pattern;
-    const char* argv[]{options.executable.c_str(), "--read0",   "--print0",     "--no-sort", "--ignore-case",
-                       "--delimiter=^[0-9]+\\t",   "--nth=2..", filter.c_str(), nullptr};
+    const char* argv[]{
+        options.executable.c_str(),
+        "--read0",
+        "--print0",
+        "--no-sort",
+        "--ignore-case",
+        "--delimiter=^[0-9]+\\t",
+        "--nth=2..",
+        filter.c_str(),
+        nullptr
+    };
     g_autoptr(GSubprocessLauncher) launcher = g_subprocess_launcher_new(
         static_cast<GSubprocessFlags>(
-            G_SUBPROCESS_FLAGS_STDIN_PIPE | G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE
+            G_SUBPROCESS_FLAGS_STDIN_PIPE
+            | G_SUBPROCESS_FLAGS_STDOUT_PIPE
+            | G_SUBPROCESS_FLAGS_STDERR_SILENCE
         )
     );
-    for (const char* variable : {"FZF_DEFAULT_OPTS", "FZF_DEFAULT_OPTS_FILE", "FZF_DEFAULT_COMMAND"})
+    for (const char* variable :
+         {"FZF_DEFAULT_OPTS", "FZF_DEFAULT_OPTS_FILE", "FZF_DEFAULT_COMMAND"})
       g_subprocess_launcher_unsetenv(launcher, variable);
     g_autoptr(GSubprocess) child = g_subprocess_launcher_spawnv(launcher, argv, nullptr);
     if (!child)
@@ -241,13 +273,21 @@ namespace filemanager {
     // Run the cancellable pipe pump on this worker's private GLib context. On
     // cancellation or timeout, kill and reap the direct child before returning.
     const auto killOnCancel = g_cancellable_connect(
-        cancel, G_CALLBACK(+[](GCancellable*, gpointer data) { g_subprocess_force_exit(G_SUBPROCESS(data)); }), child,
+        cancel,
+        G_CALLBACK(+[](GCancellable*, gpointer data) {
+          g_subprocess_force_exit(G_SUBPROCESS(data));
+        }),
+        child,
         nullptr
     );
     g_autoptr(GMainContext) context = g_main_context_new();
     g_autoptr(GCancellable) io = g_cancellable_new();
     const auto cancelIo = g_cancellable_connect(
-        cancel, G_CALLBACK(+[](GCancellable*, gpointer data) { g_cancellable_cancel(G_CANCELLABLE(data)); }), io,
+        cancel,
+        G_CALLBACK(+[](GCancellable*, gpointer data) {
+          g_cancellable_cancel(G_CANCELLABLE(data));
+        }),
+        io,
         nullptr
     );
     g_autoptr(GSource) deadline = g_timeout_source_new(2000);
@@ -257,7 +297,8 @@ namespace filemanager {
           g_cancellable_cancel(G_CANCELLABLE(data));
           return G_SOURCE_REMOVE;
         },
-        io, nullptr
+        io,
+        nullptr
     );
     g_source_attach(deadline, context);
 
@@ -265,10 +306,18 @@ namespace filemanager {
     g_autoptr(GBytes) bytes = g_bytes_new_static(input.records.data(), input.records.size());
     g_main_context_push_thread_default(context);
     g_subprocess_communicate_async(
-        child, bytes, io,
+        child,
+        bytes,
+        io,
         [](GObject* source, GAsyncResult* async, gpointer data) {
           auto& state = *static_cast<ProcessResult*>(data);
-          state.success = g_subprocess_communicate_finish(G_SUBPROCESS(source), async, &state.output, nullptr, nullptr);
+          state.success = g_subprocess_communicate_finish(
+              G_SUBPROCESS(source),
+              async,
+              &state.output,
+              nullptr,
+              nullptr
+          );
           state.done = true;
         },
         &result
@@ -301,7 +350,10 @@ namespace filemanager {
         return std::nullopt;
       std::size_t index = 0;
       const auto [ptr, error] = std::from_chars(output.data(), output.data() + field, index);
-      if (error != std::errc{} || ptr != output.data() + field || index >= names.size() || matched[index])
+      if (error != std::errc{}
+          || ptr != output.data() + field
+          || index >= names.size()
+          || matched[index])
         return std::nullopt;
       matched[index] = true;
       output.remove_prefix(end + 1);

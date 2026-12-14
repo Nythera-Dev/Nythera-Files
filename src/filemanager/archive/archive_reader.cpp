@@ -1,4 +1,5 @@
-// Reader, sparse extent accounting and catalogue validation adapted from Luciole archive_reader.cpp.
+// Reader, sparse extent accounting and catalogue validation adapted from Luciole
+// archive_reader.cpp.
 #include "archive_rar_input.h"
 #include "archive_xz_input.h"
 
@@ -54,7 +55,10 @@ namespace {
         if (status == Z_STREAM_END)
           m_atEnd = true;
         else if (status != Z_OK)
-          throwFileError(FileErrorKind::InvalidArgument, "Corrupt gzip stream or invalid CRC/ISIZE.");
+          throwFileError(
+              FileErrorKind::InvalidArgument,
+              "Corrupt gzip stream or invalid CRC/ISIZE."
+          );
       }
       return out.size() - m_stream.avail_out;
     }
@@ -120,7 +124,10 @@ namespace {
         const auto rar = validateRarInput(input);
         if (rar != RarInput::None) {
           requireArchive(
-              rar == RarInput::Rar4 ? archive_read_support_format_rar(a) : archive_read_support_format_rar5(a), a, work
+              rar == RarInput::Rar4 ? archive_read_support_format_rar(a)
+                                    : archive_read_support_format_rar5(a),
+              a,
+              work
           );
         } else {
           requireArchive(archive_read_support_format_zip_seekable(a), a, work);
@@ -132,7 +139,8 @@ namespace {
       if (work.callbacks.password) {
         requireArchive(
             archive_read_set_passphrase_callback(
-                a, this,
+                a,
+                this,
                 [](Archive*, void* context) -> const char* {
                   auto& reader = *static_cast<Reader*>(context);
                   try {
@@ -141,7 +149,10 @@ namespace {
                     if (!answer || answer->empty())
                       throwFileError(FileErrorKind::Cancelled, "Archive password entry cancelled.");
                     if (answer->contains('\0'))
-                      throwFileError(FileErrorKind::InvalidArgument, "Archive passwords cannot contain a NUL byte.");
+                      throwFileError(
+                          FileErrorKind::InvalidArgument,
+                          "Archive passwords cannot contain a NUL byte."
+                      );
                     explicit_bzero(reader.passphrase.data(), reader.passphrase.size());
                     reader.passphrase = std::move(*answer);
                     return reader.passphrase.c_str();
@@ -151,7 +162,8 @@ namespace {
                   }
                 }
             ),
-            a, work
+            a,
+            work
         );
       }
       requireArchive(archive_read_support_filter_none(a), a, work);
@@ -229,8 +241,12 @@ namespace {
       const int format = archive_format(value.get()) & ARCHIVE_FORMAT_BASE_MASK;
       if (archive_read_has_encrypted_entries(value.get()) > 0
           || (status == ARCHIVE_OK && archive_entry_is_encrypted(entry) > 0)) {
-        if ((format == ARCHIVE_FORMAT_7ZIP || sevenZipSignature) && (!expected || *expected == Format::SevenZip))
-          throwFileError(FileErrorKind::EncryptedSevenZip, "Encrypted 7z requires the optional 7-Zip executable.");
+        if ((format == ARCHIVE_FORMAT_7ZIP || sevenZipSignature)
+            && (!expected || *expected == Format::SevenZip))
+          throwFileError(
+              FileErrorKind::EncryptedSevenZip,
+              "Encrypted 7z requires the optional 7-Zip executable."
+          );
         if (format != ARCHIVE_FORMAT_ZIP || !work.callbacks.password)
           throw UnsupportedArchive("Encrypted archives are unsupported.");
       }
@@ -266,7 +282,8 @@ namespace {
         }
         if (!detected || (expected && detected != expected))
           throwFileError(
-              FileErrorKind::Unsupported, "Archive content does not match its format or compression filter."
+              FileErrorKind::Unsupported,
+              "Archive content does not match its format or compression filter."
           );
         const auto all = capabilities();
         const auto cap = std::ranges::find(all, *detected, &Capability::format);
@@ -279,7 +296,10 @@ namespace {
         if (base == ARCHIVE_FORMAT_RAR
             && archive_filter_bytes(value.get(), -1) == before
             && input.seek(0, SEEK_END) != before)
-          throwFileError(FileErrorKind::InvalidArgument, "RAR archive has a truncated trailing header.");
+          throwFileError(
+              FileErrorKind::InvalidArgument,
+              "RAR archive has a truncated trailing header."
+          );
         return false;
       }
       headerOffset = before;
@@ -315,15 +335,24 @@ namespace {
       if (offset < 0
           || static_cast<std::uint64_t>(offset) < end
           || size > static_cast<std::uint64_t>(INT64_MAX) - static_cast<std::uint64_t>(offset)) {
-        throwFileError(FileErrorKind::InvalidArgument, "Archive member has an invalid data extent.");
+        throwFileError(
+            FileErrorKind::InvalidArgument,
+            "Archive member has an invalid data extent."
+        );
       }
       if (!sparse && static_cast<std::uint64_t>(offset) != end)
-        throwFileError(FileErrorKind::InvalidArgument, "Archive member data has an unexpected gap.");
+        throwFileError(
+            FileErrorKind::InvalidArgument,
+            "Archive member data has an unexpected gap."
+        );
       end = static_cast<std::uint64_t>(offset) + size;
       std::size_t done = 0;
       while (done < size) {
         const auto count = ::pwrite(
-            output, static_cast<const char*>(data) + done, size - done, offset + static_cast<la_int64_t>(done)
+            output,
+            static_cast<const char*>(data) + done,
+            size - done,
+            offset + static_cast<la_int64_t>(done)
         );
         if (count < 0 && errno == EINTR) {
           continue;
@@ -336,7 +365,9 @@ namespace {
       reader.work.report(size);
     }
     const auto length = expected.value_or(end);
-    if ((!sparse && length != end) || length < end || length > static_cast<std::uint64_t>(INT64_MAX))
+    if ((!sparse && length != end)
+        || length < end
+        || length > static_cast<std::uint64_t>(INT64_MAX))
       throwFileError(FileErrorKind::InvalidArgument, "Archive member size is inconsistent.");
     if (length != end && ::ftruncate(output, static_cast<off_t>(length)) != 0)
       systemError("Could not finish extracted sparse data");
@@ -365,7 +396,8 @@ namespace {
   }
 
   // Luciole's space estimate uses only stored extents for sparse members.
-  std::uint64_t storageSize(archive_entry* entry, std::optional<std::uint64_t> length, int extents) {
+  std::uint64_t
+  storageSize(archive_entry* entry, std::optional<std::uint64_t> length, int extents) {
     if (!length || extents <= 0)
       return length.value_or(0);
     std::uint64_t total = 0, end = 0;
@@ -384,9 +416,15 @@ namespace {
     return total;
   }
 
-  void
-  stageBody(Reader& reader, const fs::path& path, unsigned mode, std::optional<std::uint64_t> expected, bool sparse) {
-    auto output = opened(::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600));
+  void stageBody(
+      Reader& reader,
+      const fs::path& path,
+      unsigned mode,
+      std::optional<std::uint64_t> expected,
+      bool sparse
+  ) {
+    auto output =
+        opened(::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600));
     if (archive_format(reader.value.get()) != ARCHIVE_FORMAT_EMPTY)
       extractData(reader, output.get(), expected, sparse);
     if (::fchmod(output.get(), static_cast<mode_t>(mode)) != 0 || output.close() != 0)
@@ -406,7 +444,10 @@ namespace {
         break;
       target = found->second.link;
     }
-    throwFileError(FileErrorKind::InvalidArgument, "Archive hard link does not resolve to a regular archive member.");
+    throwFileError(
+        FileErrorKind::InvalidArgument,
+        "Archive hard link does not resolve to a regular archive member."
+    );
   }
 } // namespace
 
@@ -420,15 +461,17 @@ namespace filemanager::archive_backend::detail {
     while (reader.next(header)) {
       work.item();
       const auto type = archive_entry_filetype(header);
-      const auto name = reader.detected == Format::Gzip ? safePath(fs::path(source.name).stem().native())
-                                                        : safePath(bounded(archive_entry_pathname(header)));
+      const auto name = reader.detected == Format::Gzip
+          ? safePath(fs::path(source.name).stem().native())
+          : safePath(bounded(archive_entry_pathname(header)));
       if (name.empty()) {
         if (type == AE_IFDIR)
           continue;
         throwFileError(FileErrorKind::InvalidArgument, "Archive member has an empty name.");
       }
       for (auto parent = parentName(name); !parent.empty(); parent = parentName(parent)) {
-        if (entries.try_emplace(parent, Entry{.kind = EntryKind::Directory, .mode = 0755}).first->second.kind
+        if (entries.try_emplace(parent, Entry{.kind = EntryKind::Directory, .mode = 0755})
+                .first->second.kind
             != EntryKind::Directory)
           throwFileError(FileErrorKind::InvalidArgument, "Archive entry traverses a file or link.");
       }
@@ -456,7 +499,8 @@ namespace filemanager::archive_backend::detail {
       if (archive_entry_mtime_is_set(header))
         entry.modified = archive_entry_mtime(header);
       const auto [existing, inserted] = entries.try_emplace(name, entry);
-      if (!inserted && (existing->second.kind != EntryKind::Directory || entry.kind != EntryKind::Directory))
+      if (!inserted
+          && (existing->second.kind != EntryKind::Directory || entry.kind != EntryKind::Directory))
         throwFileError(FileErrorKind::InvalidArgument, "Duplicate or conflicting archive member.");
       existing->second = std::move(entry);
       requireArchive(archive_read_data_skip(reader.value.get()), reader.value.get(), work);
@@ -471,8 +515,13 @@ namespace filemanager::archive_backend::detail {
     return entries;
   }
 
-  void
-  readSelected(const Source& source, const Catalogue& catalogue, const Projection& items, Stage& stage, Work& work) {
+  void readSelected(
+      const Source& source,
+      const Catalogue& catalogue,
+      const Projection& items,
+      Stage& stage,
+      Work& work
+  ) {
     std::map<std::string, std::vector<std::string>, std::less<>> bodies;
     std::map<std::string, std::string> links;
     for (const auto& [name, output] : items) {
@@ -500,7 +549,8 @@ namespace filemanager::archive_backend::detail {
     const auto write = [&](const std::string& name, auto found, bool sparse) {
       const auto& entry = catalogue.entries.at(name);
       const auto saved = stage.path / found->second.front();
-      const auto estimate = header ? storageSize(header, entry.size, archive_entry_sparse_reset(header)) : 0;
+      const auto estimate =
+          header ? storageSize(header, entry.size, archive_entry_sparse_reset(header)) : 0;
       if (estimate > remaining && estimate > (remaining = availableSpace(stage.directory.get())))
         throwFileError(FileErrorKind::NoSpace, "Not enough space for the staged archive member.");
       const auto before = work.bytes;
@@ -512,8 +562,9 @@ namespace filemanager::archive_backend::detail {
       bodies.erase(found);
     };
     while (reader.next(header)) {
-      const auto name = reader.detected == Format::Gzip ? safePath(fs::path(source.name).stem().native())
-                                                        : safePath(bounded(archive_entry_pathname(header)));
+      const auto name = reader.detected == Format::Gzip
+          ? safePath(fs::path(source.name).stem().native())
+          : safePath(bounded(archive_entry_pathname(header)));
       const auto found = bodies.find(name);
       if (found != bodies.end())
         write(name, found, archive_entry_sparse_reset(header) > 0);
@@ -532,12 +583,14 @@ namespace filemanager::archive_backend::detail {
         systemError("Could not stage an archive symbolic link");
     for (const auto& item : std::views::reverse(items)) {
       const auto& entry = catalogue.entries.at(item.first);
-      if (entry.kind == EntryKind::Directory && ::chmod((stage.path / item.second).c_str(), entry.mode) != 0)
+      if (entry.kind == EntryKind::Directory
+          && ::chmod((stage.path / item.second).c_str(), entry.mode) != 0)
         systemError("Could not set staged archive directory permissions");
     }
   }
 
-  void readArchive(const std::filesystem::path& path, const Source& source, Stage& stage, Work& work) {
+  void
+  readArchive(const std::filesystem::path& path, const Source& source, Stage& stage, Work& work) {
     Entries entries;
     std::map<std::string, std::string> links;
     Reader reader(source, work);
@@ -547,8 +600,9 @@ namespace filemanager::archive_backend::detail {
     while (reader.next(header)) {
       work.item();
       const auto type = archive_entry_filetype(header);
-      const auto name = reader.detected == Format::Gzip ? safePath(path.stem().native())
-                                                        : safePath(bounded(archive_entry_pathname(header)));
+      const auto name = reader.detected == Format::Gzip
+          ? safePath(path.stem().native())
+          : safePath(bounded(archive_entry_pathname(header)));
       if (name.empty()) {
         if (type == AE_IFDIR)
           continue;
@@ -572,7 +626,8 @@ namespace filemanager::archive_backend::detail {
         throwFileError(FileErrorKind::Unsupported, "Archive contains an unsafe special file.");
       }
       auto [position, inserted] = entries.try_emplace(name, entry);
-      if (!inserted && (entry.kind != EntryKind::Directory || position->second.kind != EntryKind::Directory))
+      if (!inserted
+          && (entry.kind != EntryKind::Directory || position->second.kind != EntryKind::Directory))
         throwFileError(FileErrorKind::InvalidArgument, "Duplicate or conflicting archive member.");
       if (entry.kind == EntryKind::Directory && inserted)
         makeDirectory(root / name);
@@ -589,7 +644,10 @@ namespace filemanager::archive_backend::detail {
         if (estimate > space) {
           space = availableSpace(stage.directory.get());
           if (estimate > space)
-            throwFileError(FileErrorKind::NoSpace, "Not enough space for the staged archive member.");
+            throwFileError(
+                FileErrorKind::NoSpace,
+                "Not enough space for the staged archive member."
+            );
         }
         const auto before = work.bytes;
         stageBody(reader, root / name, entry.mode, expected, extents > 0);

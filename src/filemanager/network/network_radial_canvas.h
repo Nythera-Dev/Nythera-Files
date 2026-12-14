@@ -23,7 +23,8 @@ namespace filemanager::network {
   class NetworkRadialCanvas : public Flex {
   public:
     using DeviceCallback = std::function<void(const std::string& deviceId)>;
-    using DeviceContextCallback = std::function<void(const std::string& deviceId, float x, float y)>;
+    using DeviceContextCallback =
+        std::function<void(const std::string& deviceId, float x, float y)>;
 
     NetworkRadialCanvas();
     ~NetworkRadialCanvas() override;
@@ -32,10 +33,15 @@ namespace filemanager::network {
     void setOnDeviceActivated(DeviceCallback cb);
     void setOnDeviceContextMenu(DeviceContextCallback cb);
 
-    void setSnapshot(const net::discovery::NetworkDiscoverySnapshot& snapshot, const DeviceLabels& labels);
+    void setSnapshot(
+        const net::discovery::NetworkDiscoverySnapshot& snapshot,
+        const DeviceLabels& labels
+    );
     void setMapZoom(float zoom);
     void setSelectedDeviceId(const std::string& deviceId);
-    [[nodiscard]] const std::string& selectedDeviceId() const noexcept { return m_selectedDeviceId; }
+    [[nodiscard]] const std::string& selectedDeviceId() const noexcept {
+      return m_selectedDeviceId;
+    }
 
   protected:
     LayoutSize doMeasure(Renderer& renderer, const LayoutConstraints& constraints) override;
@@ -61,9 +67,18 @@ namespace filemanager::network {
     void rebuildDeviceNodes(const DeviceLabels& labels);
     void updateZoomMetrics();
     void updateNodeSelectionStyles();
-    void ensureBackdropTexture(Renderer& renderer, float width, float height, const RadialLayoutResult& layout);
+    void ensureBackdropTexture(
+        Renderer& renderer,
+        float width,
+        float height,
+        const RadialLayoutResult& layout
+    );
     bool rasterizeBackdrop(
-        int pixelWidth, int pixelHeight, float logicalWidth, float logicalHeight, const RadialLayoutResult& layout
+        int pixelWidth,
+        int pixelHeight,
+        float logicalWidth,
+        float logicalHeight,
+        const RadialLayoutResult& layout
     );
 
     std::vector<net::discovery::DiscoveredDevice> m_devices;

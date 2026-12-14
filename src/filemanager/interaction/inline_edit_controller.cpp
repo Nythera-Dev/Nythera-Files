@@ -24,10 +24,18 @@
 namespace filemanager {
 
   InlineEditController::InlineEditController(
-      TabManager& tabs, WorkspaceController& workspace, FileOperationManager& operations, InputDispatcher& dispatcher,
-      WaylandConnection& wayland, Callbacks callbacks
+      TabManager& tabs,
+      WorkspaceController& workspace,
+      FileOperationManager& operations,
+      InputDispatcher& dispatcher,
+      WaylandConnection& wayland,
+      Callbacks callbacks
   )
-      : m_tabs(tabs), m_workspace(workspace), m_operations(operations), m_dispatcher(dispatcher), m_wayland(wayland),
+      : m_tabs(tabs),
+        m_workspace(workspace),
+        m_operations(operations),
+        m_dispatcher(dispatcher),
+        m_wayland(wayland),
         m_callbacks(std::move(callbacks)) {}
 
   void InlineEditController::setStatus(std::string text) const {
@@ -48,7 +56,8 @@ namespace filemanager {
         setStatus("This action is currently unavailable");
       return;
     }
-    const auto paths = m_callbacks.selectedPaths ? m_callbacks.selectedPaths() : std::vector<std::string>{};
+    const auto paths =
+        m_callbacks.selectedPaths ? m_callbacks.selectedPaths() : std::vector<std::string>{};
     if (!paths.empty())
       beginRenamePath(paths.front());
   }
@@ -110,11 +119,23 @@ namespace filemanager {
     m_renamePath = path;
     const auto stablePath = path.string();
     InputArea* editArea = grid->beginInlineEdit(
-        index, stablePath, path.filename().string(),
-        [this, path, tabId, isAdminTab, adminSessionGen, navGen, entryHasIdentity, entryIsDirectory, entryDevice,
+        index,
+        stablePath,
+        path.filename().string(),
+        [this,
+         path,
+         tabId,
+         isAdminTab,
+         adminSessionGen,
+         navGen,
+         entryHasIdentity,
+         entryIsDirectory,
+         entryDevice,
          entryInode](const std::string& newName) {
           if (newName.empty()) {
-            setStatus(entryIsDirectory ? "A folder name cannot be empty." : "A file name cannot be empty.");
+            setStatus(
+                entryIsDirectory ? "A folder name cannot be empty." : "A file name cannot be empty."
+            );
             cancelRename();
             return;
           }
@@ -147,7 +168,12 @@ namespace filemanager {
               return;
             }
             if (const auto id = m_operations.renameChecked(
-                    path.string(), destination.string(), entryDevice, entryInode, {}, adminOperationContext(originTab)
+                    path.string(),
+                    destination.string(),
+                    entryDevice,
+                    entryInode,
+                    {},
+                    adminOperationContext(originTab)
                 ))
               m_inlineRenameTarget = RenameTarget{id, tabId, path};
             else
@@ -165,8 +191,13 @@ namespace filemanager {
           }
           // Keep the editor and proposed name until success. Checked rename
           // rejects collisions without offering to overwrite another item.
-          if (const auto id =
-                  m_operations.renameChecked(path.string(), destination.string(), state.st_dev, state.st_ino, {}))
+          if (const auto id = m_operations.renameChecked(
+                  path.string(),
+                  destination.string(),
+                  state.st_dev,
+                  state.st_ino,
+                  {}
+              ))
             m_inlineRenameTarget = RenameTarget{id, tabId, path};
         },
         [this] { cancelRename(); }
@@ -232,27 +263,33 @@ namespace filemanager {
         setStatus("This directory does not support file creation");
         return;
       }
-      const auto entry = m_callbacks.documentTemplate ? m_callbacks.documentTemplate(id) : std::nullopt;
+      const auto entry =
+          m_callbacks.documentTemplate ? m_callbacks.documentTemplate(id) : std::nullopt;
       if (!entry) {
         setStatus("This template is no longer available");
         return;
       }
       if (tab.administratorBrowsing) {
         if (!m_operations.createFileFromTemplate(
-                entry->source.string(), (session.path() / entry->defaultName).string(), adminOperationContext(&tab)
+                entry->source.string(),
+                (session.path() / entry->defaultName).string(),
+                adminOperationContext(&tab)
             ))
           setStatus("Wait for the current Administrator operation to finish");
         return;
       }
       std::error_code destinationError;
-      auto destination = creationDestination(session.path(), entry->defaultName, false, destinationError);
+      auto destination =
+          creationDestination(session.path(), entry->defaultName, false, destinationError);
       if (!destination) {
         setStatus(destinationError ? destinationError.message() : "Could not choose a filename");
         return;
       }
-      if (const auto opId = m_operations.createFileFromTemplate(entry->source.string(), destination->string());
+      if (const auto opId =
+              m_operations.createFileFromTemplate(entry->source.string(), destination->string());
           opId != 0)
-        m_createRequests[opId] = CreateRequest{tab.id, session.navigationGeneration(), *destination};
+        m_createRequests[opId] =
+            CreateRequest{tab.id, session.navigationGeneration(), *destination};
       return;
     }
     if (tab.administratorBrowsing) {
@@ -265,9 +302,13 @@ namespace filemanager {
       }
       const auto directory = session.path();
       const auto opId = id == menu_id::kCreateFolder
-          ? m_operations.createFolder((directory / "New Folder").string(), adminOperationContext(&tab))
+          ? m_operations.createFolder(
+                (directory / "New Folder").string(),
+                adminOperationContext(&tab)
+            )
           : m_operations.createFile(
-                (directory / (id == menu_id::kCreateTextFile ? "New File.txt" : "New File")).string(),
+                (directory / (id == menu_id::kCreateTextFile ? "New File.txt" : "New File"))
+                    .string(),
                 adminOperationContext(&tab)
             );
       if (!opId)
@@ -278,25 +319,31 @@ namespace filemanager {
       setStatus(tab.mutationUnavailableMessage());
       return;
     }
-    if (session.browsingTrash() || !m_callbacks.currentDirectoryWritable || !m_callbacks.currentDirectoryWritable()) {
+    if (session.browsingTrash()
+        || !m_callbacks.currentDirectoryWritable
+        || !m_callbacks.currentDirectoryWritable()) {
       setStatus("This directory does not support file creation");
       return;
     }
     const std::string defaultName = id == menu_id::kCreateFolder ? "New Folder" : "New File";
     std::error_code error;
-    auto destination = creationDestination(session.path(), defaultName, id == menu_id::kCreateTextFile, error);
+    auto destination =
+        creationDestination(session.path(), defaultName, id == menu_id::kCreateTextFile, error);
     if (!destination) {
       setStatus(error ? error.message() : "Could not choose a filename");
       return;
     }
-    const auto opId = id == menu_id::kCreateFolder ? m_operations.createFolder(destination->string())
-                                                   : m_operations.createFile(destination->string());
+    const auto opId = id == menu_id::kCreateFolder
+        ? m_operations.createFolder(destination->string())
+        : m_operations.createFile(destination->string());
     if (opId != 0)
       m_createRequests[opId] = CreateRequest{tab.id, session.navigationGeneration(), *destination};
   }
 
-  void
-  InlineEditController::operationFinished(const FileOperationManager::Operation& operation, bool adminContextCurrent) {
+  void InlineEditController::operationFinished(
+      const FileOperationManager::Operation& operation,
+      bool adminContextCurrent
+  ) {
     if (!operation.finished)
       return;
     if (operation.adminOrigin) {
@@ -304,7 +351,11 @@ namespace filemanager {
         const auto target = *m_inlineRenameTarget;
         m_inlineRenameTarget.reset();
         auto* tab = m_tabs.findTab(target.tabId);
-        if (adminContextCurrent && tab && tab->active && operation.succeeded && m_renamePath == operation.source) {
+        if (adminContextCurrent
+            && tab
+            && tab->active
+            && operation.succeeded
+            && m_renamePath == operation.source) {
           m_refreshAfterRename = false;
           cancelRename();
         }
@@ -333,7 +384,8 @@ namespace filemanager {
       return;
     if (auto* originTab = m_tabs.findTab(request.tabId); originTab
         && originTab->session.navigationGeneration() == request.navigation
-        && std::filesystem::path(operation.destination).parent_path() == originTab->session.path()) {
+        && std::filesystem::path(operation.destination).parent_path()
+            == originTab->session.path()) {
       originTab->selectSingle(operation.destination, false);
       if (originTab->id == m_tabs.activeTabId())
         m_pendingInlineRenamePath = operation.destination;
@@ -392,7 +444,14 @@ namespace filemanager {
     float editorX = 0.0F;
     float editorY = 0.0F;
     Node::absolutePosition(m_inlineEditArea, editorX, editorY);
-    if (!pointerOutsideRect(x, y, editorX, editorY, m_inlineEditArea->width(), m_inlineEditArea->height()))
+    if (!pointerOutsideRect(
+            x,
+            y,
+            editorX,
+            editorY,
+            m_inlineEditArea->width(),
+            m_inlineEditArea->height()
+        ))
       return false;
     m_dispatcher.setFocus(m_inlineEditArea);
     m_dispatcher.keyEvent(XKB_KEY_Return, 0, 0, true, false);

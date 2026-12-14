@@ -22,7 +22,9 @@ namespace filemanager {
     };
 
     WastebinMaintenanceController(
-        FileManagerSettings& settings, FilesRuntimeState& runtimeState, FileOperationManager& operations,
+        FileManagerSettings& settings,
+        FilesRuntimeState& runtimeState,
+        FileOperationManager& operations,
         Callbacks callbacks
     );
     ~WastebinMaintenanceController();

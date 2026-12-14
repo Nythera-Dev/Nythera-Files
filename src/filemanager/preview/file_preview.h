@@ -35,14 +35,21 @@ namespace filemanager {
     FilePreview& operator=(const FilePreview&) = delete;
 
     std::unique_ptr<Flex> build(
-        std::function<void()> close = {}, std::function<void()> open = {}, std::function<void()> openWith = {},
+        std::function<void()> close = {},
+        std::function<void()> open = {},
+        std::function<void()> openWith = {},
         float headerHeight = 0.0F
     );
     void bindOpenAction(bool with, Button* button);
     void setActionsEnabled(bool open, bool openWith);
     void select(
-        const FileEntry* entry, std::string source, bool protectedCopy, PreviewMode mode, ThumbnailPolicy policy,
-        int side, const nythera::files::FileDisplayFormat& displayFormat = {}
+        const FileEntry* entry,
+        std::string source,
+        bool protectedCopy,
+        PreviewMode mode,
+        ThumbnailPolicy policy,
+        int side,
+        const nythera::files::FileDisplayFormat& displayFormat = {}
     );
     struct Layout {
       bool pending = false;

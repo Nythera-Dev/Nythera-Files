@@ -13,8 +13,10 @@ namespace filemanager::network {
     ShowInfoInPreview,
   };
 
-  /// Determines how activating a device should behave based on its destinations and management metadata.
-  [[nodiscard]] inline DeviceActivationAction decideDeviceActivation(const net::discovery::DiscoveredDevice& device) {
+  /// Determines how activating a device should behave based on its destinations and management
+  /// metadata.
+  [[nodiscard]] inline DeviceActivationAction
+  decideDeviceActivation(const net::discovery::DiscoveredDevice& device) {
     if (device.destinations.size() == 1)
       return DeviceActivationAction::OpenSingleDestination;
     if (device.destinations.size() > 1)
@@ -48,7 +50,8 @@ namespace filemanager::network {
   }
 
   /// Returns a Tabler icon name appropriate for a device kind.
-  [[nodiscard]] inline const char* deviceKindIcon(net::discovery::DeviceKind kind, bool isGateway = false) {
+  [[nodiscard]] inline const char*
+  deviceKindIcon(net::discovery::DeviceKind kind, bool isGateway = false) {
     if (isGateway && kind == net::discovery::DeviceKind::Unknown)
       return "router";
     switch (kind) {

@@ -43,9 +43,15 @@ namespace filemanager {
     void clearRedo() { m_redo.clear(); }
     void append(std::vector<Entry> entries);
     static void record(
-        std::vector<Entry>& entries, Kind kind, const std::string& source, const std::string& destination,
-        const std::optional<Revision>& sourceRevision, const std::optional<Revision>& resultRevision,
-        FileIdentity sourceParent, FileIdentity destinationParent, std::string linkTarget,
+        std::vector<Entry>& entries,
+        Kind kind,
+        const std::string& source,
+        const std::string& destination,
+        const std::optional<Revision>& sourceRevision,
+        const std::optional<Revision>& resultRevision,
+        FileIdentity sourceParent,
+        FileIdentity destinationParent,
+        std::string linkTarget,
         std::optional<std::vector<std::uint8_t>> createdContent
     );
 

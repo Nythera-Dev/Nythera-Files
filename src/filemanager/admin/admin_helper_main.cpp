@@ -14,8 +14,15 @@ int main(int argc, char** argv) {
   (void)argv;
   std::uint32_t invokingUid = 0;
   std::string error;
-  // This binary has no setuid bit. Only pkexec grants privilege through its dedicated Polkit action.
-  if (!filemanager::validateAdminHelperInvocation(argc, geteuid(), std::getenv("PKEXEC_UID"), invokingUid, error))
+  // This binary has no setuid bit. Only pkexec grants privilege through its dedicated Polkit
+  // action.
+  if (!filemanager::validateAdminHelperInvocation(
+          argc,
+          geteuid(),
+          std::getenv("PKEXEC_UID"),
+          invokingUid,
+          error
+      ))
     return 1;
   if (!filemanager::applyAdminHelperProcessHardening(error))
     return 1;

@@ -8,25 +8,40 @@
 namespace filemanager {
 
   BrowserTab::BrowserTab(
-      TabId tabId, std::filesystem::path initialPath, TabViewState initialViewState,
-      DirectorySession::Callbacks sessionCallbacks, std::function<void(TabId)> onStatusInfoChanged
+      TabId tabId,
+      std::filesystem::path initialPath,
+      TabViewState initialViewState,
+      DirectorySession::Callbacks sessionCallbacks,
+      std::function<void(TabId)> onStatusInfoChanged
   )
-      : id(tabId), session(std::move(initialPath), std::move(sessionCallbacks)), adminSession(tabId, alive),
-        viewState(initialViewState), m_onStatusInfoChanged(std::move(onStatusInfoChanged)) {
+      : id(tabId),
+        session(std::move(initialPath), std::move(sessionCallbacks)),
+        adminSession(tabId, alive),
+        viewState(initialViewState),
+        m_onStatusInfoChanged(std::move(onStatusInfoChanged)) {
     applyBrowsingViewOptions();
     session.setPrivilegedBackend(
         DirectorySession::PrivilegedBackend{
             .isActive = [this] { return adminSession.isActive(); },
             .enumerateDirectory =
                 [this](
-                    const std::filesystem::path& path, bool userInitiated,
+                    const std::filesystem::path& path,
+                    bool userInitiated,
                     std::function<void(const std::vector<AdminDirEntryRecord>&)> onBatch,
-                    std::function<void(bool ok, bool writable, const std::string& errorDetail)> onComplete
+                    std::function<void(bool ok, bool writable, const std::string& errorDetail)>
+                        onComplete
                 ) {
                   return adminSession.listDirectoryAsync(
-                      path, userInitiated, kAdminDefaultDirBatchEntries, std::move(onBatch),
+                      path,
+                      userInitiated,
+                      kAdminDefaultDirBatchEntries,
+                      std::move(onBatch),
                       [onComplete = std::move(onComplete)](
-                          bool ok, bool writable, std::uint64_t, AdminStatusCode, const std::string& detail
+                          bool ok,
+                          bool writable,
+                          std::uint64_t,
+                          AdminStatusCode,
+                          const std::string& detail
                       ) {
                         if (onComplete)
                           onComplete(ok, writable, detail);
@@ -34,11 +49,18 @@ namespace filemanager {
                   );
                 },
             .queryWritable =
-                [this](const std::filesystem::path& path, std::function<void(bool writable)> onComplete) {
+                [this](
+                    const std::filesystem::path& path,
+                    std::function<void(bool writable)> onComplete
+                ) {
                   return adminSession.statInfoAsync(
-                      path, false,
+                      path,
+                      false,
                       [onComplete = std::move(onComplete)](
-                          bool ok, const AdminStatRecord& rec, AdminStatusCode, const std::string&
+                          bool ok,
+                          const AdminStatRecord& rec,
+                          AdminStatusCode,
+                          const std::string&
                       ) {
                         if (onComplete)
                           onComplete(ok && rec.exists && rec.writable);
@@ -47,12 +69,14 @@ namespace filemanager {
                 },
             .countFolderItems =
                 [this](
-                    const std::filesystem::path& path, std::function<void(std::optional<std::uint64_t>)> onComplete
+                    const std::filesystem::path& path,
+                    std::function<void(std::optional<std::uint64_t>)> onComplete
                 ) {
                   return adminSession.countDirectoryItemsAsync(
                       path,
-                      [onComplete =
-                           std::move(onComplete)](bool ok, std::uint64_t count, AdminStatusCode, const std::string&) {
+                      [onComplete = std::move(
+                           onComplete
+                       )](bool ok, std::uint64_t count, AdminStatusCode, const std::string&) {
                         if (onComplete)
                           onComplete(ok ? std::optional<std::uint64_t>(count) : std::nullopt);
                       }
@@ -138,7 +162,10 @@ namespace filemanager {
   }
 
   std::optional<std::pair<std::filesystem::path, bool>> BrowserTab::symlinkSelection() const {
-    if (session.browsingTrash() || session.browsingArchive() || session.loading() || m_selectedPaths.size() != 1)
+    if (session.browsingTrash()
+        || session.browsingArchive()
+        || session.loading()
+        || m_selectedPaths.size() != 1)
       return std::nullopt;
     const auto selected = std::ranges::find_if(session.entries(), [this](const auto& entry) {
       return m_selectedPaths.contains(entry.absPath.string());
@@ -195,7 +222,8 @@ namespace filemanager {
   }
 
   void BrowserTab::setSelection(
-      std::unordered_set<std::string> paths, std::optional<std::filesystem::path> primary,
+      std::unordered_set<std::string> paths,
+      std::optional<std::filesystem::path> primary,
       std::optional<std::filesystem::path> anchor
   ) {
     m_selectedPaths = std::move(paths);
@@ -204,7 +232,8 @@ namespace filemanager {
   }
 
   void BrowserTab::setSelectionWithAnchor(
-      std::unordered_set<std::string> paths, std::optional<std::filesystem::path> primary
+      std::unordered_set<std::string> paths,
+      std::optional<std::filesystem::path> primary
   ) {
     m_selectedPaths = std::move(paths);
     m_selectedPath = std::move(primary);
@@ -220,7 +249,9 @@ namespace filemanager {
   }
 
   void BrowserTab::selectRange(
-      std::size_t targetIndex, bool keepExisting, const std::optional<std::filesystem::path>& fallbackAnchor
+      std::size_t targetIndex,
+      bool keepExisting,
+      const std::optional<std::filesystem::path>& fallbackAnchor
   ) {
     const auto& entries = session.entries();
     if (targetIndex >= entries.size())
@@ -247,7 +278,10 @@ namespace filemanager {
 
   void BrowserTab::moveSelectionFocus(const std::filesystem::path& path) { m_selectedPath = path; }
 
-  void BrowserTab::renameSelectedPath(const std::filesystem::path& oldPath, const std::filesystem::path& newPath) {
+  void BrowserTab::renameSelectedPath(
+      const std::filesystem::path& oldPath,
+      const std::filesystem::path& newPath
+  ) {
     if (m_selectedPath == oldPath)
       m_selectedPath = newPath;
     if (m_selectionAnchor == oldPath)
@@ -271,11 +305,13 @@ namespace filemanager {
       m_selectedPaths = std::unordered_set<std::string>(selected.begin(), selected.end());
     }
     if (m_selectedPath
-        && std::ranges::find(session.entries(), *m_selectedPath, &FileEntry::absPath) == session.entries().end()) {
+        && std::ranges::find(session.entries(), *m_selectedPath, &FileEntry::absPath)
+            == session.entries().end()) {
       m_selectedPath.reset();
     }
     if (m_selectionAnchor
-        && std::ranges::find(session.entries(), *m_selectionAnchor, &FileEntry::absPath) == session.entries().end()) {
+        && std::ranges::find(session.entries(), *m_selectionAnchor, &FileEntry::absPath)
+            == session.entries().end()) {
       m_selectionAnchor.reset();
     }
   }
@@ -307,7 +343,9 @@ namespace filemanager {
       g_clear_object(&m_statusFreeSpaceCancellable);
     }
     if (m_statusFreeSpaceAdminReqId != kInvalidAdminRequestId && adminSession.isActive()) {
-      (void)adminSession.cancelRequestAsync(std::exchange(m_statusFreeSpaceAdminReqId, kInvalidAdminRequestId));
+      (void)adminSession.cancelRequestAsync(
+          std::exchange(m_statusFreeSpaceAdminReqId, kInvalidAdminRequestId)
+      );
     } else {
       m_statusFreeSpaceAdminReqId = kInvalidAdminRequestId;
     }
@@ -325,7 +363,10 @@ namespace filemanager {
     if (m_freeSpaceQueryHook) {
       auto complete = [this, weakAlive, generation, path](std::optional<std::uint64_t> freeBytes) {
         const auto locked = weakAlive.lock();
-        if (!locked || !*locked || m_statusFreeSpaceGeneration != generation || session.path() != path)
+        if (!locked
+            || !*locked
+            || m_statusFreeSpaceGeneration != generation
+            || session.path() != path)
           return;
         m_statusFreeSpaceBytes = freeBytes;
         if (m_onStatusInfoChanged)
@@ -338,10 +379,15 @@ namespace filemanager {
     if (hasActiveAdminSession()) {
       m_statusFreeSpaceAdminReqId = adminSession.statVfsAsync(
           path,
-          [this, weakAlive, generation,
+          [this,
+           weakAlive,
+           generation,
            path](bool ok, const AdminStatVfsRecord& rec, AdminStatusCode, const std::string&) {
             const auto locked = weakAlive.lock();
-            if (!locked || !*locked || m_statusFreeSpaceGeneration != generation || session.path() != path)
+            if (!locked
+                || !*locked
+                || m_statusFreeSpaceGeneration != generation
+                || session.path() != path)
               return;
             m_statusFreeSpaceAdminReqId = kInvalidAdminRequestId;
             if (ok)
@@ -364,7 +410,10 @@ namespace filemanager {
     m_statusFreeSpaceCancellable = g_cancellable_new();
     GFile* file = g_file_new_for_path(path.c_str());
     g_file_query_filesystem_info_async(
-        file, G_FILE_ATTRIBUTE_FILESYSTEM_FREE, G_PRIORITY_DEFAULT, m_statusFreeSpaceCancellable,
+        file,
+        G_FILE_ATTRIBUTE_FILESYSTEM_FREE,
+        G_PRIORITY_DEFAULT,
+        m_statusFreeSpaceCancellable,
         [](GObject* source, GAsyncResult* result, gpointer data) {
           std::unique_ptr<FreeSpaceRequest> req(static_cast<FreeSpaceRequest*>(data));
           GError* error = nullptr;
@@ -400,7 +449,9 @@ namespace filemanager {
       g_clear_object(&m_selectionInfoCancellable);
     }
     if (m_selectionInfoAdminReqId != kInvalidAdminRequestId && adminSession.isActive()) {
-      (void)adminSession.cancelRequestAsync(std::exchange(m_selectionInfoAdminReqId, kInvalidAdminRequestId));
+      (void)adminSession.cancelRequestAsync(
+          std::exchange(m_selectionInfoAdminReqId, kInvalidAdminRequestId)
+      );
     } else {
       m_selectionInfoAdminReqId = kInvalidAdminRequestId;
     }
@@ -435,8 +486,11 @@ namespace filemanager {
 
     if (hasActiveAdminSession()) {
       m_selectionInfoAdminReqId = adminSession.statInfoAsync(
-          path, false,
-          [this, weakAlive, generation,
+          path,
+          false,
+          [this,
+           weakAlive,
+           generation,
            path](bool ok, const AdminStatRecord& rec, AdminStatusCode, const std::string&) {
             const auto locked = weakAlive.lock();
             if (!locked
@@ -451,7 +505,8 @@ namespace filemanager {
               return;
             std::string mime = rec.contentType;
             if (mime.empty() && !rec.isDir) {
-              if (gchar* guessed = g_content_type_guess(path.filename().c_str(), nullptr, 0, nullptr)) {
+              if (gchar* guessed =
+                      g_content_type_guess(path.filename().c_str(), nullptr, 0, nullptr)) {
                 mime = guessed;
                 g_free(guessed);
               }
@@ -499,14 +554,21 @@ namespace filemanager {
     };
     auto cancel = std::shared_ptr<GCancellable>(g_cancellable_new(), g_object_unref);
     m_selectionInfoCancellable = G_CANCELLABLE(g_object_ref(cancel.get()));
-    GFile* file = isTrashTabPath(path) ? g_file_new_for_uri(path.c_str()) : g_file_new_for_path(path.c_str());
+    GFile* file =
+        isTrashTabPath(path) ? g_file_new_for_uri(path.c_str()) : g_file_new_for_path(path.c_str());
     const bool useFastType = session.search().active();
-    const char* attributes = useFastType
-        ? "standard::type,standard::is-symlink,standard::symlink-target,standard::fast-content-type,standard::size"
-        : "standard::type,standard::is-symlink,standard::symlink-target,standard::content-type,standard::size";
-    auto* initialReq = new SelectionInfoRequest{this, weakAlive, generation, path, std::move(cancel), useFastType};
+    const char* attributes = useFastType ? "standard::type,standard::is-symlink,standard::symlink-"
+                                           "target,standard::fast-content-type,standard::size"
+                                         : "standard::type,standard::is-symlink,standard::symlink-"
+                                           "target,standard::content-type,standard::size";
+    auto* initialReq =
+        new SelectionInfoRequest{this, weakAlive, generation, path, std::move(cancel), useFastType};
     g_file_query_info_async(
-        file, attributes, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, G_PRIORITY_DEFAULT, initialReq->cancel.get(),
+        file,
+        attributes,
+        G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+        G_PRIORITY_DEFAULT,
+        initialReq->cancel.get(),
         [](GObject* source, GAsyncResult* result, gpointer data) {
           std::unique_ptr<SelectionInfoRequest> req(static_cast<SelectionInfoRequest*>(data));
           GError* error = nullptr;
@@ -541,7 +603,8 @@ namespace filemanager {
                   req->useFastType ? G_FILE_ATTRIBUTE_STANDARD_FAST_CONTENT_TYPE
                                    : G_FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE
               );
-              gchar* typeName = contentType == nullptr ? nullptr : g_content_type_get_description(contentType);
+              gchar* typeName =
+                  contentType == nullptr ? nullptr : g_content_type_get_description(contentType);
               description = gFileInfoTypeOrUnknown(info) == G_FILE_TYPE_DIRECTORY ? "Folder"
                   : typeName != nullptr                                           ? typeName
                                                                                   : "File";
@@ -562,9 +625,12 @@ namespace filemanager {
           }
 
           req->symlink = true;
-          if (const char* value = g_file_info_get_symlink_target(info); value != nullptr && *value != '\0') {
+          if (const char* value = g_file_info_get_symlink_target(info);
+              value != nullptr && *value != '\0') {
             const std::filesystem::path raw(value);
-            req->target = (raw.is_absolute() ? raw : req->path.parent_path() / raw).lexically_normal().string();
+            req->target = (raw.is_absolute() ? raw : req->path.parent_path() / raw)
+                              .lexically_normal()
+                              .string();
           }
           g_clear_object(&info);
           auto* followReq = req.release();
@@ -572,12 +638,18 @@ namespace filemanager {
               G_FILE(source),
               followReq->useFastType ? "standard::type,standard::fast-content-type"
                                      : "standard::type,standard::content-type",
-              G_FILE_QUERY_INFO_NONE, G_PRIORITY_DEFAULT, followReq->cancel.get(),
+              G_FILE_QUERY_INFO_NONE,
+              G_PRIORITY_DEFAULT,
+              followReq->cancel.get(),
               [](GObject* followSource, GAsyncResult* followResult, gpointer followData) {
-                std::unique_ptr<SelectionInfoRequest> follow(static_cast<SelectionInfoRequest*>(followData));
+                std::unique_ptr<SelectionInfoRequest> follow(
+                    static_cast<SelectionInfoRequest*>(followData)
+                );
                 GError* followError = nullptr;
-                GFileInfo* targetInfo = g_file_query_info_finish(G_FILE(followSource), followResult, &followError);
-                const bool followCancelled = g_error_matches(followError, G_IO_ERROR, G_IO_ERROR_CANCELLED) != FALSE;
+                GFileInfo* targetInfo =
+                    g_file_query_info_finish(G_FILE(followSource), followResult, &followError);
+                const bool followCancelled =
+                    g_error_matches(followError, G_IO_ERROR, G_IO_ERROR_CANCELLED) != FALSE;
                 g_clear_error(&followError);
                 const auto followLocked = follow->alive.lock();
                 if (followCancelled
@@ -589,8 +661,8 @@ namespace filemanager {
                   g_clear_object(&targetInfo);
                   return;
                 }
-                const bool broken =
-                    targetInfo == nullptr || gFileInfoTypeOrUnknown(targetInfo) == G_FILE_TYPE_SYMBOLIC_LINK;
+                const bool broken = targetInfo == nullptr
+                    || gFileInfoTypeOrUnknown(targetInfo) == G_FILE_TYPE_SYMBOLIC_LINK;
                 std::string description = broken ? "Broken symbolic link" : "File";
                 if (targetInfo != nullptr && !broken) {
                   const char* contentType = g_file_info_get_attribute_string(
@@ -598,10 +670,13 @@ namespace filemanager {
                       follow->useFastType ? G_FILE_ATTRIBUTE_STANDARD_FAST_CONTENT_TYPE
                                           : G_FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE
                   );
-                  gchar* typeName = contentType == nullptr ? nullptr : g_content_type_get_description(contentType);
-                  description = gFileInfoTypeOrUnknown(targetInfo) == G_FILE_TYPE_DIRECTORY ? "Folder"
-                      : typeName != nullptr                                                 ? typeName
-                                                                                            : "File";
+                  gchar* typeName = contentType == nullptr
+                      ? nullptr
+                      : g_content_type_get_description(contentType);
+                  description = gFileInfoTypeOrUnknown(targetInfo) == G_FILE_TYPE_DIRECTORY
+                      ? "Folder"
+                      : typeName != nullptr ? typeName
+                                            : "File";
                   g_free(typeName);
                 }
                 g_clear_object(&targetInfo);
@@ -625,11 +700,15 @@ namespace filemanager {
     g_object_unref(file);
   }
 
-  std::optional<FileOperationManager::AdminOperationContext> adminOperationContext(BrowserTab* tab) {
+  std::optional<FileOperationManager::AdminOperationContext>
+  adminOperationContext(BrowserTab* tab) {
     if (!tab)
       return std::nullopt;
     return FileOperationManager::AdminOperationContext{
-        {tab->id, tab->adminSession.sessionGeneration(), tab->session.navigationGeneration(), tab->session.path()},
+        {tab->id,
+         tab->adminSession.sessionGeneration(),
+         tab->session.navigationGeneration(),
+         tab->session.path()},
         tab->adminSession,
         tab->hasActiveAdminSession(),
         tab->capabilities().canMutate

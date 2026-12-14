@@ -20,14 +20,29 @@
 namespace filemanager {
 
   ArchiveController::ArchiveController(
-      FileOperationManager& operations, TabManager& tabs, NativeDataTransfer& transfer, WaylandConnection& wayland,
-      FileManagerSettings& settings, PlacesSidebarController& places, FileMenuController& menus,
-      FileLaunchController& launcher, ModalDialogHost& modalDialog, CompressionDialogController& compressionDialog,
+      FileOperationManager& operations,
+      TabManager& tabs,
+      NativeDataTransfer& transfer,
+      WaylandConnection& wayland,
+      FileManagerSettings& settings,
+      PlacesSidebarController& places,
+      FileMenuController& menus,
+      FileLaunchController& launcher,
+      ModalDialogHost& modalDialog,
+      CompressionDialogController& compressionDialog,
       Callbacks callbacks
   )
-      : m_operations(operations), m_tabs(tabs), m_transfer(transfer), m_wayland(wayland), m_settings(settings),
-        m_places(places), m_menus(menus), m_launcher(launcher), m_modalDialog(modalDialog),
-        m_compressionDialog(compressionDialog), m_callbacks(std::move(callbacks)) {}
+      : m_operations(operations),
+        m_tabs(tabs),
+        m_transfer(transfer),
+        m_wayland(wayland),
+        m_settings(settings),
+        m_places(places),
+        m_menus(menus),
+        m_launcher(launcher),
+        m_modalDialog(modalDialog),
+        m_compressionDialog(compressionDialog),
+        m_callbacks(std::move(callbacks)) {}
 
   void ArchiveController::shutdown() noexcept {
     m_shutdown = true;
@@ -36,8 +51,9 @@ namespace filemanager {
 
   bool canRouteArchive(const BrowserTab& tab, const FileEntry& entry, bool afterNativeFailure) {
     const auto& session = tab.session;
-    const bool externalAccess = session.browsingArchive() ? afterNativeFailure && session.path() == entry.absPath
-                                                          : tab.capabilities().canRunExternalTools;
+    const bool externalAccess = session.browsingArchive()
+        ? afterNativeFailure && session.path() == entry.absPath
+        : tab.capabilities().canRunExternalTools;
     return externalAccess
         && !entry.isDir
         && !entry.isSymlink
@@ -80,13 +96,17 @@ namespace filemanager {
     for (const auto& path : paths) {
       if (!std::filesystem::path(path).is_absolute())
         return {};
-      const auto found = std::ranges::find(session.entries(), std::filesystem::path(path), &FileEntry::absPath);
-      if (found == session.entries().end() || found->isSymlink || (!found->isDir && found->type.starts_with("inode/")))
+      const auto found =
+          std::ranges::find(session.entries(), std::filesystem::path(path), &FileEntry::absPath);
+      if (found == session.entries().end()
+          || found->isSymlink
+          || (!found->isDir && found->type.starts_with("inode/")))
         return {};
       const auto name = found->absPath.filename().native();
       const auto format = archive_backend::formatFromName(name);
-      const auto capability =
-          format ? std::ranges::find(available, *format, &archive_backend::Capability::format) : available.end();
+      const auto capability = format
+          ? std::ranges::find(available, *format, &archive_backend::Capability::format)
+          : available.end();
       extraction &= !found->isDir && capability != available.end() && capability->extract;
       if (paths.size() == 1) {
         result.baseName = found->isDir ? name : archive_backend::archiveStem(name);
@@ -111,7 +131,8 @@ namespace filemanager {
     return result;
   }
   void ArchiveController::materialiseArchiveSelection(
-      std::vector<std::string> members, std::function<void(const FileOperationManager::Operation&)> ready
+      std::vector<std::string> members,
+      std::function<void(const FileOperationManager::Operation&)> ready
   ) {
     const auto catalogue = m_tabs.activeTab().session.archiveCatalogue();
     if (!catalogue || members.empty())
@@ -119,11 +140,14 @@ namespace filemanager {
     g_autoptr(GError) error = nullptr;
     g_autofree gchar* path = g_dir_make_tmp("nythera-archive-members-XXXXXX", &error);
     if (!path) {
-      m_callbacks.onStatus(error ? error->message : "Could not create a temporary archive directory.");
+      m_callbacks.onStatus(
+          error ? error->message : "Could not create a temporary archive directory."
+      );
       return;
     }
     const auto temporary = std::shared_ptr<const std::filesystem::path>(
-        new std::filesystem::path(path), [](const std::filesystem::path* owned) {
+        new std::filesystem::path(path),
+        [](const std::filesystem::path* owned) {
           std::error_code cleanupError;
           std::filesystem::remove_all(*owned, cleanupError);
           delete owned;
@@ -131,10 +155,16 @@ namespace filemanager {
     );
     const std::weak_ptr<bool> alive = m_callbacks.alive;
     if (!m_operations.extractSelected(
-            {catalogue, std::move(members)}, temporary->native(), m_tabs.activeTab().session.archivePassword(),
+            {catalogue, std::move(members)},
+            temporary->native(),
+            m_tabs.activeTab().session.archivePassword(),
             [this, alive, temporary, ready = std::move(ready)](const auto& operation) {
               const auto life = alive.lock();
-              if (!life || !*life || m_shutdown || !operation.succeeded || operation.completedEntries.empty())
+              if (!life
+                  || !*life
+                  || m_shutdown
+                  || !operation.succeeded
+                  || operation.completedEntries.empty())
                 return;
               m_temporary.push_back(temporary);
               ready(operation);
@@ -143,7 +173,8 @@ namespace filemanager {
       m_callbacks.onStatus("Could not start extracting the archive selection.");
   }
 
-  void ArchiveController::openArchiveMember(const std::filesystem::path& member, bool withApplication) {
+  void
+  ArchiveController::openArchiveMember(const std::filesystem::path& member, bool withApplication) {
     const auto catalogue = m_tabs.activeTab().session.archiveCatalogue();
     if (!catalogue)
       return;
@@ -155,21 +186,24 @@ namespace filemanager {
       return;
     const auto tabId = m_tabs.activeTab().id;
     const auto navigation = m_tabs.activeTab().session.navigationGeneration();
-    materialiseArchiveSelection({member.native()}, [this, tabId, navigation, withApplication](const auto& operation) {
-      const auto* tab = m_tabs.findTab(tabId);
-      if (!tab || tab->session.navigationGeneration() != navigation)
-        return;
-      const auto& path = operation.completedEntries.front().path;
-      if (withApplication) {
-        if (tabId == m_tabs.activeTabId()) {
-          m_menus.setContextMenuTarget(path);
-          m_launcher.openApplicationChooser(path);
+    materialiseArchiveSelection(
+        {member.native()},
+        [this, tabId, navigation, withApplication](const auto& operation) {
+          const auto* tab = m_tabs.findTab(tabId);
+          if (!tab || tab->session.navigationGeneration() != navigation)
+            return;
+          const auto& path = operation.completedEntries.front().path;
+          if (withApplication) {
+            if (tabId == m_tabs.activeTabId()) {
+              m_menus.setContextMenuTarget(path);
+              m_launcher.openApplicationChooser(path);
+            }
+          } else {
+            g_autoptr(GFile) file = g_file_new_for_path(path.c_str());
+            m_launcher.launchFileUri(tabId, file);
+          }
         }
-      } else {
-        g_autoptr(GFile) file = g_file_new_for_path(path.c_str());
-        m_launcher.launchFileUri(tabId, file);
-      }
-    });
+    );
   }
 
   void ArchiveController::copyArchiveMembers() {
@@ -177,7 +211,8 @@ namespace filemanager {
     const auto generation = m_transfer.selectionGeneration();
     const auto serial = m_wayland.lastInputSerial();
     materialiseArchiveSelection(
-        m_callbacks.selectedPaths(), [this, request, generation, serial](const auto& operation) {
+        m_callbacks.selectedPaths(),
+        [this, request, generation, serial](const auto& operation) {
           if (request != m_copyGeneration || generation != m_transfer.selectionGeneration())
             return;
           std::vector<std::string> paths;
@@ -204,9 +239,15 @@ namespace filemanager {
     const auto navigation = m_tabs.activeTab().session.navigationGeneration();
     const auto startDirectory = catalogue->source.parent_path();
     if (!FileDialog::open(
-            {.mode = FileDialogMode::SelectFolder, .startDirectory = startDirectory, .title = "Extract Selected…"},
-            [this, alive, tabId, navigation,
-             selection = filemanager::archive_backend::Selection{std::move(catalogue), std::move(members)}](
+            {.mode = FileDialogMode::SelectFolder,
+             .startDirectory = startDirectory,
+             .title = "Extract Selected…"},
+            [this,
+             alive,
+             tabId,
+             navigation,
+             selection =
+                 filemanager::archive_backend::Selection{std::move(catalogue), std::move(members)}](
                 auto destination
             ) mutable {
               const auto life = alive.lock();
@@ -216,7 +257,9 @@ namespace filemanager {
               if (!tab || tab->session.navigationGeneration() != navigation)
                 return;
               if (!m_operations.extractSelected(
-                      std::move(selection), destination->native(), tab->session.archivePassword()
+                      std::move(selection),
+                      destination->native(),
+                      tab->session.archivePassword()
                   ))
                 m_callbacks.onStatus("Could not start extracting the archive selection.");
             }
@@ -252,7 +295,10 @@ namespace filemanager {
       }
     }
     m_modalDialog.showDialog(
-        filemanager::sanitizeFilenameForDisplay(member.filename().native()), std::move(summary), {{"Close", 0}}, {}
+        filemanager::sanitizeFilenameForDisplay(member.filename().native()),
+        std::move(summary),
+        {{"Close", 0}},
+        {}
     );
   }
 
@@ -275,7 +321,9 @@ namespace filemanager {
 #ifdef NYTHERA_FILES_ARCHIVES
     using namespace filemanager::archive_backend;
     if (id == kAvoidRedundantExtractionFolders) {
-      if (!m_settings.setAvoidRedundantExtractionFolders(!m_settings.avoidRedundantExtractionFolders()))
+      if (!m_settings.setAvoidRedundantExtractionFolders(
+              !m_settings.avoidRedundantExtractionFolders()
+          ))
         m_callbacks.onStatus("Could not save the extraction preference.");
       return true;
     }
@@ -286,13 +334,21 @@ namespace filemanager {
     const auto directory = m_tabs.activeTab().session.path();
     if (id == kCompressTo && selection.canCompress) {
       m_compressionDialog.show(std::move(sources), selection.baseName, selection.canGzip);
-    } else if ((id == kCompressTarGzip || id == kCompressZip) && selection.canCompress && selection.canWriteHere) {
+    } else if (
+        (id == kCompressTarGzip || id == kCompressZip)
+        && selection.canCompress
+        && selection.canWriteHere
+    ) {
       if (id == kCompressZip ? !selection.canZip : !selection.canTarGzip)
         return true;
       const auto format = id == kCompressZip ? Format::Zip : Format::TarGzip;
       const auto output = directory / (selection.baseName + std::string(extension(format)));
       m_operations.compress(std::move(sources), output.native(), format, Level::Balanced);
-    } else if ((id == kExtractHere || id == kExtractFolder) && selection.canExtract && selection.canWriteHere) {
+    } else if (
+        (id == kExtractHere || id == kExtractFolder)
+        && selection.canExtract
+        && selection.canWriteHere
+    ) {
       const auto mode = id == kExtractHere               ? Extraction::Direct
           : m_settings.avoidRedundantExtractionFolders() ? Extraction::SmartFolder
                                                          : Extraction::Folder;
@@ -303,13 +359,19 @@ namespace filemanager {
       const auto tabId = m_tabs.activeTab().id;
       const auto navigation = m_tabs.activeTab().session.navigationGeneration();
       if (!FileDialog::open(
-              {.mode = FileDialogMode::SelectFolder, .startDirectory = directory, .title = "Extract To…"},
-              [this, alive, tabId, navigation, sources = std::move(sources)](auto destination) mutable {
+              {.mode = FileDialogMode::SelectFolder,
+               .startDirectory = directory,
+               .title = "Extract To…"},
+              [this, alive, tabId, navigation, sources = std::move(sources)](
+                  auto destination
+              ) mutable {
                 const auto life = alive.lock();
                 if (!life || !*life || !m_callbacks.isWindowOpen() || !destination)
                   return;
                 const auto* tab = m_tabs.findTab(tabId);
-                if (!tab || tab->session.navigationGeneration() != navigation || tab->hasActiveAdminSession())
+                if (!tab
+                    || tab->session.navigationGeneration() != navigation
+                    || tab->hasActiveAdminSession())
                   return;
                 for (auto& source : sources)
                   m_operations.extract(std::move(source), destination->native());

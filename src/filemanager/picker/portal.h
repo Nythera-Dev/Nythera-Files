@@ -55,14 +55,15 @@ namespace filemanager::picker {
     std::vector<std::pair<std::string, std::string>> choices;
   };
 
-  // Parses the (o s s s a{sv}) body of a `mode` call; wrong-typed options are ignored, unknown pattern kinds skipped.
+  // Parses the (o s s s a{sv}) body of a `mode` call; wrong-typed options are ignored, unknown
+  // pattern kinds skipped.
   FileChooserRequest parseFileChooserRequest(FileChooserMode mode, GVariant* parameters);
   // Floating a{sv}: "uris" always; "current_filter" and "choices" only when present/non-empty.
   GVariant* fileChooserResults(const FileChooserResult& result);
 
-  // One pending FileChooser invocation plus its exported org.freedesktop.impl.portal.Request object.
-  // Only FileChooserService creates calls. A call holds its own connection reference, so it may
-  // outlive the service.
+  // One pending FileChooser invocation plus its exported org.freedesktop.impl.portal.Request
+  // object. Only FileChooserService creates calls. A call holds its own connection reference, so it
+  // may outlive the service.
   class FileChooserCall {
   public:
     ~FileChooserCall(); // answers 2 if still pending
@@ -73,20 +74,31 @@ namespace filemanager::picker {
     void cancel();                                  // response 1
     void fail();                                    // response 2, empty results
     bool finished() const;
-    // Delays all results until modal cleanup is acknowledged. The continuation owns the reply independently
-    // of this call; invoke it exactly once, with false when cleanup cannot complete. Empty means no barrier.
+    // Delays all results until modal cleanup is acknowledged. The continuation owns the reply
+    // independently of this call; invoke it exactly once, with false when cleanup cannot complete.
+    // Empty means no barrier.
     void setReplyBarrier(std::function<void(std::function<void(bool)>)> barrier);
     // Runs after a Close from the original sender has queued response 2 through the reply barrier.
     void setCloseCallback(std::function<void()> callback);
 
   private:
     friend class FileChooserService;
-    FileChooserCall(GDBusMethodInvocation* invocation, GDBusConnection* connection, std::string sender);
+    FileChooserCall(
+        GDBusMethodInvocation* invocation,
+        GDBusConnection* connection,
+        std::string sender
+    );
     bool exportRequest(const std::string& handle, GDBusNodeInfo* node);
     void finish(unsigned response, GVariant* results, GDBusMethodInvocation* close = nullptr);
     static void closeCall(
-        GDBusConnection* connection, const char* sender, const char* path, const char* interface, const char* method,
-        GVariant* parameters, GDBusMethodInvocation* invocation, void* data
+        GDBusConnection* connection,
+        const char* sender,
+        const char* path,
+        const char* interface,
+        const char* method,
+        GVariant* parameters,
+        GDBusMethodInvocation* invocation,
+        void* data
     );
 
     GDBusMethodInvocation* m_invocation = nullptr;
@@ -116,8 +128,14 @@ namespace filemanager::picker {
     static void busAcquired(GDBusConnection* connection, const char* name, void* data);
     static void nameLost(GDBusConnection* connection, const char* name, void* data);
     static void methodCall(
-        GDBusConnection* connection, const char* sender, const char* path, const char* interface, const char* method,
-        GVariant* parameters, GDBusMethodInvocation* invocation, void* data
+        GDBusConnection* connection,
+        const char* sender,
+        const char* path,
+        const char* interface,
+        const char* method,
+        GVariant* parameters,
+        GDBusMethodInvocation* invocation,
+        void* data
     );
     void stopAwaiting();
 

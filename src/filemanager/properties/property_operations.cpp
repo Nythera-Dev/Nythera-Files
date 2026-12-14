@@ -65,7 +65,9 @@ namespace filemanager {
     std::string pinned(int fd) { return "/proc/self/fd/" + std::to_string(fd); }
   } // namespace
 
-  int openPropertyDescendant(int root, const char* relative) { return scopedOpen(root, relative, true); }
+  int openPropertyDescendant(int root, const char* relative) {
+    return scopedOpen(root, relative, true);
+  }
 
   bool resolvePropertyIdentity(const std::string& name, bool group, std::uint32_t& id) {
     if (name.empty() || name.size() > 256 || name.contains('\0'))
@@ -124,7 +126,9 @@ namespace filemanager {
       struct group entry{};
       struct group* found = nullptr;
       while (fgetgrent_r(groups, &entry, buffer.data(), buffer.size(), &found) == 0 && found)
-        result.groups.push_back({found->gr_name, found->gr_gid, propertyGroupEligible(found->gr_gid)});
+        result.groups.push_back(
+            {found->gr_name, found->gr_gid, propertyGroupEligible(found->gr_gid)}
+        );
       fclose(groups);
     }
     std::uint32_t minimum = 1000, maximum = 60000;
@@ -161,7 +165,9 @@ namespace filemanager {
         || request.path.lexically_normal() != request.path
         || !request.inode)
       return "Invalid absolute path or file identity.";
-    if (request.original > 07777 || request.edited > 07777 || ((request.original ^ request.edited) & ~0777U))
+    if (request.original > 07777
+        || request.edited > 07777
+        || ((request.original ^ request.edited) & ~0777U))
       return "Only standard R/W/X changes are supported.";
     if (request.recursive && (!request.owner.empty() || !request.group.empty()))
       return "Recursive ownership changes are not supported.";
@@ -230,7 +236,10 @@ namespace filemanager {
   }
 
   PropertyResult executePropertyRequest(
-      const PropertyRequest& request, PropertyCancelled cancelled, PropertyProgress progress, PropertyLimits limits
+      const PropertyRequest& request,
+      PropertyCancelled cancelled,
+      PropertyProgress progress,
+      PropertyLimits limits
   ) {
     PropertyResult result;
     if (const auto error = validatePropertyRequest(request); !error.empty()) {
@@ -271,7 +280,9 @@ namespace filemanager {
       return result;
     }
     // Root-owned helpers also exclude duplicate helper processes through an inode lock.
-    Fd lockFd(geteuid() == 0 ? open(pinned(root.value).c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC) : -1);
+    Fd lockFd(
+        geteuid() == 0 ? open(pinned(root.value).c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC) : -1
+    );
     if (geteuid() == 0 && (lockFd.value < 0 || flock(lockFd.value, LOCK_EX | LOCK_NB) != 0)) {
       fail("Another operation holds this item, or the item cannot be locked.");
       return result;
@@ -329,7 +340,11 @@ namespace filemanager {
       // Recursive execute edits affect directories only. Existing file execute bits stay intact.
       const auto excluded = !selected && S_ISREG(state.st_mode) ? 0111U : 0U;
       const auto permissions = applyPropertyPermissionsFd(
-          fd, state.st_dev, state.st_ino, request.original & ~excluded, request.edited & ~excluded
+          fd,
+          state.st_dev,
+          state.st_ino,
+          request.original & ~excluded,
+          request.edited & ~excluded
       );
       if (!permissions.error.empty()) {
         fail(permissions.error);
@@ -399,7 +414,8 @@ namespace filemanager {
         fail("Traversal entry limit reached; remaining contents were not changed.");
         break;
       }
-      const auto relative = frame.relative.empty() ? std::string(child->d_name) : frame.relative + "/" + child->d_name;
+      const auto relative = frame.relative.empty() ? std::string(child->d_name)
+                                                   : frame.relative + "/" + child->d_name;
       currentEntry = relative;
       Fd fd(openPropertyDescendant(root.value, relative.c_str()));
       if (fd.value < 0) {
@@ -439,10 +455,12 @@ namespace filemanager {
   }
   bool propertyNeedsAuthorization(const PropertyRequest& request, std::uint32_t uid) {
     // One authorisation covers the bounded recursive operation, never one prompt per child.
-    return geteuid() != 0 && (uid != geteuid() || !request.owner.empty() || (!request.group.empty() && [&] {
-                                std::uint32_t id;
-                                return !resolvePropertyIdentity(request.group, true, id) || !propertyGroupEligible(id);
-                              }()));
+    return geteuid() != 0
+        && (uid != geteuid() || !request.owner.empty() || (!request.group.empty() && [&] {
+              std::uint32_t id;
+              return !resolvePropertyIdentity(request.group, true, id)
+                  || !propertyGroupEligible(id);
+            }()));
   }
   PropertyResult propertyAuthorizationFailure(int code, bool cancelled) {
     PropertyResult result;

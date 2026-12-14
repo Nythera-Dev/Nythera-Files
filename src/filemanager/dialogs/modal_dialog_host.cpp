@@ -54,10 +54,16 @@ namespace filemanager {
   } // namespace
 
   ModalDialogHost::ModalDialogHost(
-      WaylandConnection& wayland, RenderContext& renderContext, FileManagerSettings& settings,
-      FilesRuntimeState& runtimeState, Callbacks callbacks
+      WaylandConnection& wayland,
+      RenderContext& renderContext,
+      FileManagerSettings& settings,
+      FilesRuntimeState& runtimeState,
+      Callbacks callbacks
   )
-      : m_wayland(wayland), m_renderContext(renderContext), m_settings(settings), m_runtimeState(runtimeState),
+      : m_wayland(wayland),
+        m_renderContext(renderContext),
+        m_settings(settings),
+        m_runtimeState(runtimeState),
         m_callbacks(std::move(callbacks)) {
     m_conflictController = std::make_unique<ConflictDialogController>(*this, m_callbacks, m_alive);
     m_symlinkController = std::make_unique<SymlinkDialogController>(*this);
@@ -141,7 +147,10 @@ namespace filemanager {
   }
 
   void ModalDialogHost::textPrompt(
-      std::string title, std::string message, bool password, std::function<void(std::optional<std::string>)> response
+      std::string title,
+      std::string message,
+      bool password,
+      std::function<void(std::optional<std::string>)> response
   ) {
     if (m_surface) {
       response(std::nullopt);
@@ -149,7 +158,8 @@ namespace filemanager {
     }
     m_passwordPrompt = password;
     showDialog(
-        std::move(title), std::move(message),
+        std::move(title),
+        std::move(message),
         {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Continue", 1, DialogChoiceStyle::Primary}},
         [this, response = std::move(response)](int choice) mutable {
           auto value = m_promptValue;
@@ -160,127 +170,142 @@ namespace filemanager {
           else
             response(std::nullopt);
         },
-        nullptr, std::nullopt, DialogStyle::TextPrompt
+        nullptr,
+        std::nullopt,
+        DialogStyle::TextPrompt
     );
   }
 
   std::function<std::optional<std::string>(const std::string&, bool, GCancellable*)>
   ModalDialogHost::makeArchivePasswordResolver() {
-    return [this, alive = std::weak_ptr<bool>(m_alive), mutex = m_conflictController->serialMutex()](
-               const std::string& source, bool retry, GCancellable* cancellable
-           ) -> std::optional<std::string> {
-      const auto active = [&] {
-        const auto life = alive.lock();
-        return life && *life && !g_cancellable_is_cancelled(cancellable);
-      };
-      std::unique_lock lock(*mutex, std::defer_lock);
-      while (active() && !lock.try_lock_for(std::chrono::milliseconds(20))) {
-      }
-      if (!active())
-        return std::nullopt;
-      struct Prompt {
-        ModalDialogHost* host;
-        std::weak_ptr<bool> alive;
-        std::shared_ptr<GCancellable> cancellable;
-        std::promise<std::optional<std::string>> reply;
-        std::string name;
-        bool retry;
-        bool shown = false;
-        bool finished = false;
-      };
-      auto pending = std::make_shared<Prompt>(Prompt{
-          this,
-          alive,
-          {G_CANCELLABLE(g_object_ref(cancellable)), g_object_unref},
-          {},
-          sanitizeFilenameForDisplay(std::filesystem::path(source).filename().native()),
-          retry
-      });
-      auto result = pending->reply.get_future();
-      g_timeout_add_full(
-          G_PRIORITY_DEFAULT, 20,
-          [](gpointer data) -> gboolean {
-            const auto request = *static_cast<std::shared_ptr<Prompt>*>(data);
-            auto* self = request->host;
-            const auto life = request->alive.lock();
-            if (!life || !*life || request->finished)
-              return G_SOURCE_REMOVE;
-            if (g_cancellable_is_cancelled(request->cancellable.get())) {
-              if (request->shown && self->m_style == DialogStyle::TextPrompt && self->isOpen())
-                self->closeDialog(0);
-              return G_SOURCE_REMOVE;
-            }
-            if (request->shown || self->isOpen())
-              return G_SOURCE_CONTINUE;
-            request->shown = true;
-            if (self->m_callbacks.isMainWindowOpen && !self->m_callbacks.isMainWindowOpen()) {
-              self->m_backgroundArchivePasswordPending = true;
-              if (self->m_callbacks.syncProgressWindow)
-                self->m_callbacks.syncProgressWindow();
-            }
-            self->m_cancelArchivePassword = [request] {
-              request->finished = true;
-              request->host->m_passwordPrompt = false;
-              request->host->m_backgroundArchivePasswordPending = false;
-              request->reply.set_value(std::nullopt);
-            };
-            self->textPrompt(
-                "Archive password for " + request->name,
-                request->retry ? "The password was rejected or the encrypted data is damaged. Try again."
-                               : "Enter the password for this archive.",
-                true, [request](std::optional<std::string> password) {
-                  if (request->finished)
-                    return;
-                  request->finished = true;
-                  auto* host = request->host;
-                  host->m_cancelArchivePassword = {};
-                  host->m_backgroundArchivePasswordPending = false;
-                  if (host->m_callbacks.syncProgressWindow)
-                    host->m_callbacks.syncProgressWindow();
-                  request->reply.set_value(std::move(password));
+    return
+        [this, alive = std::weak_ptr<bool>(m_alive), mutex = m_conflictController->serialMutex()](
+            const std::string& source,
+            bool retry,
+            GCancellable* cancellable
+        ) -> std::optional<std::string> {
+          const auto active = [&] {
+            const auto life = alive.lock();
+            return life && *life && !g_cancellable_is_cancelled(cancellable);
+          };
+          std::unique_lock lock(*mutex, std::defer_lock);
+          while (active() && !lock.try_lock_for(std::chrono::milliseconds(20))) {
+          }
+          if (!active())
+            return std::nullopt;
+          struct Prompt {
+            ModalDialogHost* host;
+            std::weak_ptr<bool> alive;
+            std::shared_ptr<GCancellable> cancellable;
+            std::promise<std::optional<std::string>> reply;
+            std::string name;
+            bool retry;
+            bool shown = false;
+            bool finished = false;
+          };
+          auto pending = std::make_shared<Prompt>(Prompt{
+              this,
+              alive,
+              {G_CANCELLABLE(g_object_ref(cancellable)), g_object_unref},
+              {},
+              sanitizeFilenameForDisplay(std::filesystem::path(source).filename().native()),
+              retry
+          });
+          auto result = pending->reply.get_future();
+          g_timeout_add_full(
+              G_PRIORITY_DEFAULT,
+              20,
+              [](gpointer data) -> gboolean {
+                const auto request = *static_cast<std::shared_ptr<Prompt>*>(data);
+                auto* self = request->host;
+                const auto life = request->alive.lock();
+                if (!life || !*life || request->finished)
+                  return G_SOURCE_REMOVE;
+                if (g_cancellable_is_cancelled(request->cancellable.get())) {
+                  if (request->shown && self->m_style == DialogStyle::TextPrompt && self->isOpen())
+                    self->closeDialog(0);
+                  return G_SOURCE_REMOVE;
                 }
-            );
-            return G_SOURCE_CONTINUE;
-          },
-          new std::shared_ptr<Prompt>(pending),
-          [](gpointer data) { delete static_cast<std::shared_ptr<Prompt>*>(data); }
-      );
-      while (active()) {
-        if (result.wait_for(std::chrono::milliseconds(20)) == std::future_status::ready) {
-          auto password = result.get();
-          if (!password || !password->empty())
-            return password;
-          // An empty confirmation is treated as dismissal by the archive backend.
+                if (request->shown || self->isOpen())
+                  return G_SOURCE_CONTINUE;
+                request->shown = true;
+                if (self->m_callbacks.isMainWindowOpen && !self->m_callbacks.isMainWindowOpen()) {
+                  self->m_backgroundArchivePasswordPending = true;
+                  if (self->m_callbacks.syncProgressWindow)
+                    self->m_callbacks.syncProgressWindow();
+                }
+                self->m_cancelArchivePassword = [request] {
+                  request->finished = true;
+                  request->host->m_passwordPrompt = false;
+                  request->host->m_backgroundArchivePasswordPending = false;
+                  request->reply.set_value(std::nullopt);
+                };
+                self->textPrompt(
+                    "Archive password for " + request->name,
+                    request->retry
+                        ? "The password was rejected or the encrypted data is damaged. Try again."
+                        : "Enter the password for this archive.",
+                    true,
+                    [request](std::optional<std::string> password) {
+                      if (request->finished)
+                        return;
+                      request->finished = true;
+                      auto* host = request->host;
+                      host->m_cancelArchivePassword = {};
+                      host->m_backgroundArchivePasswordPending = false;
+                      if (host->m_callbacks.syncProgressWindow)
+                        host->m_callbacks.syncProgressWindow();
+                      request->reply.set_value(std::move(password));
+                    }
+                );
+                return G_SOURCE_CONTINUE;
+              },
+              new std::shared_ptr<Prompt>(pending),
+              [](gpointer data) { delete static_cast<std::shared_ptr<Prompt>*>(data); }
+          );
+          while (active()) {
+            if (result.wait_for(std::chrono::milliseconds(20)) == std::future_status::ready) {
+              auto password = result.get();
+              if (!password || !password->empty())
+                return password;
+              // An empty confirmation is treated as dismissal by the archive backend.
+              return std::nullopt;
+            }
+          }
           return std::nullopt;
-        }
-      }
-      return std::nullopt;
-    };
+        };
   }
 
   bool ModalDialogHost::backgroundConflictPending() const noexcept {
     return m_backgroundArchivePasswordPending || m_conflictController->backgroundPending();
   }
 
-  FileOperationManager::ConflictResolver ModalDialogHost::makeConflictResolver(ConflictPathAccess pathAccess) {
+  FileOperationManager::ConflictResolver
+  ModalDialogHost::makeConflictResolver(ConflictPathAccess pathAccess) {
     return m_conflictController->makeResolver(pathAccess);
   }
 
   void ModalDialogHost::showSymlinkDialog(
       std::function<std::optional<SymlinkError>(const std::string&, const std::string&)> onSubmit,
-      std::function<void(const std::string&)> onBrowseTarget, std::function<void()> onDismiss
+      std::function<void(const std::string&)> onBrowseTarget,
+      std::function<void()> onDismiss
   ) {
     m_symlinkController->show(std::move(onSubmit), std::move(onBrowseTarget), std::move(onDismiss));
   }
 
-  void ModalDialogHost::setSymlinkTargetPath(std::string_view path) { m_symlinkController->setTargetPath(path); }
+  void ModalDialogHost::setSymlinkTargetPath(std::string_view path) {
+    m_symlinkController->setTargetPath(path);
+  }
 
   void ModalDialogHost::showSymlinkTargetError(std::string_view message) {
     m_symlinkController->showTargetError(message);
   }
 
   std::uint32_t ModalDialogHost::initialExtent(
-      std::uint32_t saved, std::uint32_t fallback, std::uint32_t minimum, std::uint32_t available
+      std::uint32_t saved,
+      std::uint32_t fallback,
+      std::uint32_t minimum,
+      std::uint32_t available
   ) {
     return std::clamp(saved > 0 ? saved : fallback, std::min(minimum, available), available);
   }
@@ -291,7 +316,11 @@ namespace filemanager {
     const DialogSize size{width, height};
     const auto previous = std::exchange(m_configuredDialogSize, size);
     if (m_fitScroll) {
-      if (m_applyingDialogSize || !previous || *previous == size || !m_surface || m_surface->isMaximized())
+      if (m_applyingDialogSize
+          || !previous
+          || *previous == size
+          || !m_surface
+          || m_surface->isMaximized())
         return;
       cancelDialogHeightAnimation();
       m_fitSizeManuallySet = true;
@@ -304,7 +333,10 @@ namespace filemanager {
       if (std::exchange(*m_normalDialogSize, size) == size)
         return;
     }
-    if (m_customContent && !m_customContent->sizeStateKey.empty() && previous && *previous != size) {
+    if (m_customContent
+        && !m_customContent->sizeStateKey.empty()
+        && previous
+        && *previous != size) {
       m_pendingDialogSize = size;
       m_dialogSizeSave.start(std::chrono::milliseconds(250), [this] { savePendingDialogSize(); });
     }
@@ -316,11 +348,14 @@ namespace filemanager {
 
   std::optional<std::uint32_t> ModalDialogHost::compactExtent(std::optional<float> height) const {
     const auto normal = normalHeight();
-    return height
-        ? std::optional{static_cast<std::uint32_t>(std::ceil(
-              std::clamp(*height, static_cast<float>(std::min(m_dialogMinHeight, normal)), static_cast<float>(normal))
-          ))}
-        : std::nullopt;
+    return height ? std::optional{static_cast<std::uint32_t>(std::ceil(
+                        std::clamp(
+                            *height,
+                            static_cast<float>(std::min(m_dialogMinHeight, normal)),
+                            static_cast<float>(normal)
+                        )
+                    ))}
+                  : std::nullopt;
   }
 
   void ModalDialogHost::setCompactHeight(std::optional<float> height) {
@@ -339,7 +374,10 @@ namespace filemanager {
     if (m_surface->height() == height && m_surface->width() == width)
       return;
     m_dialogHeightAnimationId = m_dialogHeightAnimation.animate(
-        static_cast<float>(m_surface->height()), static_cast<float>(height), 175.0F, Easing::EaseInOutCubic,
+        static_cast<float>(m_surface->height()),
+        static_cast<float>(height),
+        175.0F,
+        Easing::EaseInOutCubic,
         [this, width](float value) {
           m_applyingDialogSize = true;
           m_surface->resizeClient(width, static_cast<std::uint32_t>(std::lround(value)));
@@ -365,8 +403,13 @@ namespace filemanager {
   }
 
   void ModalDialogHost::showDialog(
-      std::string title, std::string message, std::vector<DialogChoice> choices, std::function<void(int)> response,
-      ToplevelSurface* parent, std::optional<CustomContent> customContent, DialogStyle style
+      std::string title,
+      std::string message,
+      std::vector<DialogChoice> choices,
+      std::function<void(int)> response,
+      ToplevelSurface* parent,
+      std::optional<CustomContent> customContent,
+      DialogStyle style
   ) {
     if (isOpen() || (!m_wayland.isConnected() && !m_presentToplevelForTest)) {
       if (response)
@@ -408,44 +451,63 @@ namespace filemanager {
     m_promptInput = nullptr;
     m_response = std::move(response);
     m_closeQueued = false;
-    const bool usePreferredInitialHeight = m_customContent && m_customContent->usePreferredInitialHeight;
+    const bool usePreferredInitialHeight =
+        m_customContent && m_customContent->usePreferredInitialHeight;
     const auto& outputs = m_wayland.outputs();
     const auto* parentOutput = parent ? m_wayland.outputForSurface(parent->wlSurface()) : nullptr;
     const auto onParent = std::ranges::find(outputs, parentOutput, &WaylandOutput::output);
-    const auto* outputInfo = onParent != outputs.end() ? &*onParent : outputs.empty() ? nullptr : &outputs.front();
+    const auto* outputInfo = onParent != outputs.end() ? &*onParent
+        : outputs.empty()                              ? nullptr
+                                                       : &outputs.front();
     const auto displayLimit = [&](int logical, int margin, int legacyLimit) {
       if (logical <= 0)
         return usePreferredInitialHeight ? UINT32_MAX : static_cast<std::uint32_t>(legacyLimit);
       const int available = std::max(1, logical - margin);
-      return static_cast<std::uint32_t>(usePreferredInitialHeight ? available : std::min(legacyLimit, available));
+      return static_cast<std::uint32_t>(
+          usePreferredInitialHeight ? available : std::min(legacyLimit, available)
+      );
     };
-    const auto maxWidth = displayLimit(outputInfo ? outputInfo->effectiveLogicalWidth() : 0, 40, 720);
-    const auto maxHeight = displayLimit(outputInfo ? outputInfo->effectiveLogicalHeight() : 0, 80, 900);
-    const auto defaultWidth = m_customContent && m_customContent->preferredWidth > 0 ? m_customContent->preferredWidth
-        : (style == DialogStyle::Conflict || style == DialogStyle::TextPrompt)       ? 720U
-                                                                                     : 520U;
+    const auto maxWidth =
+        displayLimit(outputInfo ? outputInfo->effectiveLogicalWidth() : 0, 40, 720);
+    const auto maxHeight =
+        displayLimit(outputInfo ? outputInfo->effectiveLogicalHeight() : 0, 80, 900);
+    const auto defaultWidth = m_customContent && m_customContent->preferredWidth > 0
+        ? m_customContent->preferredWidth
+        : (style == DialogStyle::Conflict || style == DialogStyle::TextPrompt) ? 720U
+                                                                               : 520U;
     if (sizeToContent) {
-      ScaledRenderer measureRenderer(m_renderContext, outputInfo ? outputInfo->configuredScale() : 1.0F);
-      auto& renderer = m_initialLayoutRendererForTest ? *m_initialLayoutRendererForTest : measureRenderer;
-      const auto savedSize =
-          m_customContent->rememberSize ? m_runtimeState.loadDialogSize(m_sizeStateKey, 1, 1) : std::nullopt;
-      const auto legacyWidth =
-          !savedSize && m_customContent->rememberSize && !m_customContent->legacyWidthStateKey.empty()
+      ScaledRenderer measureRenderer(
+          m_renderContext,
+          outputInfo ? outputInfo->configuredScale() : 1.0F
+      );
+      auto& renderer =
+          m_initialLayoutRendererForTest ? *m_initialLayoutRendererForTest : measureRenderer;
+      const auto savedSize = m_customContent->rememberSize
+          ? m_runtimeState.loadDialogSize(m_sizeStateKey, 1, 1)
+          : std::nullopt;
+      const auto legacyWidth = !savedSize
+              && m_customContent->rememberSize
+              && !m_customContent->legacyWidthStateKey.empty()
           ? m_runtimeState.loadDialogWidth(m_customContent->legacyWidthStateKey)
           : std::nullopt;
       const auto availableExtent = [](int logical, int margin) {
         return logical > 0 ? static_cast<std::uint32_t>(std::max(1, logical - margin))
                            : static_cast<std::uint32_t>(INT32_MAX);
       };
-      const auto availableWidth = availableExtent(outputInfo ? outputInfo->effectiveLogicalWidth() : 0, 40);
-      const auto width = std::min(savedSize ? savedSize->first : legacyWidth.value_or(defaultWidth), availableWidth);
+      const auto availableWidth =
+          availableExtent(outputInfo ? outputInfo->effectiveLogicalWidth() : 0, 40);
+      const auto width = std::min(
+          savedSize ? savedSize->first : legacyWidth.value_or(defaultWidth),
+          availableWidth
+      );
       buildDialog(static_cast<float>(width));
       m_fitScroll = wrapDialogBodyForScrolling();
       m_fitMaxHeight = maxHeight;
       m_fitSizeManuallySet = savedSize.has_value();
-      const auto availableHeight = availableExtent(outputInfo ? outputInfo->effectiveLogicalHeight() : 0, 80);
-      const auto height =
-          savedSize ? std::min(savedSize->second, availableHeight) : contentFittedHeight(renderer, width);
+      const auto availableHeight =
+          availableExtent(outputInfo ? outputInfo->effectiveLogicalHeight() : 0, 80);
+      const auto height = savedSize ? std::min(savedSize->second, availableHeight)
+                                    : contentFittedHeight(renderer, width);
       m_fittedSize = {width, height};
       presentDialog(parent, ToplevelSurfaceConfig{.width = width, .height = m_fittedSize.second});
       return;
@@ -457,12 +519,17 @@ namespace filemanager {
         ? m_customContent->minHeight
         : (style == DialogStyle::Conflict ? 260U : 180U);
     const auto minWidth = std::min(requestedMinWidth, maxWidth);
-    const auto width = usePreferredInitialHeight ? initialExtent(m_preferredWidth, defaultWidth, minWidth, maxWidth)
-        : m_preferredWidth > 0                   ? std::max(m_preferredWidth, minWidth)
-                                                 : std::min(maxWidth, defaultWidth);
-    const auto preferredHeight = usePreferredInitialHeight
-        ? initialExtent(m_preferredHeight, m_customContent->preferredHeight, requestedMinHeight, maxHeight)
-        : 0U;
+    const auto width = usePreferredInitialHeight
+        ? initialExtent(m_preferredWidth, defaultWidth, minWidth, maxWidth)
+        : m_preferredWidth > 0 ? std::max(m_preferredWidth, minWidth)
+                               : std::min(maxWidth, defaultWidth);
+    const auto preferredHeight = usePreferredInitialHeight ? initialExtent(
+                                                                 m_preferredHeight,
+                                                                 m_customContent->preferredHeight,
+                                                                 requestedMinHeight,
+                                                                 maxHeight
+                                                             )
+                                                           : 0U;
     if (m_customContent && m_customContent->compactHeightMode) {
       m_normalDialogSize = DialogSize{width, preferredHeight};
       m_dialogMinHeight = std::min(requestedMinHeight, maxHeight);
@@ -483,29 +550,41 @@ namespace filemanager {
       requestLayout();
       return;
     }
-    if (m_presentToplevelForTest && (style != DialogStyle::Conflict || !m_initialLayoutRendererForTest)) {
+    if (m_presentToplevelForTest
+        && (style != DialogStyle::Conflict || !m_initialLayoutRendererForTest)) {
       presentDialog(parent, ToplevelSurfaceConfig{.width = width, .height = preferredHeight});
       return;
     }
-    ScaledRenderer measureRenderer(m_renderContext, outputInfo == nullptr ? 1.0F : outputInfo->configuredScale());
+    ScaledRenderer measureRenderer(
+        m_renderContext,
+        outputInfo == nullptr ? 1.0F : outputInfo->configuredScale()
+    );
     LayoutConstraints constraints;
     constraints.setExactWidth(static_cast<float>(width));
     const auto measured = m_root->measure(
-        m_initialLayoutRendererForTest ? *m_initialLayoutRendererForTest : measureRenderer, constraints
+        m_initialLayoutRendererForTest ? *m_initialLayoutRendererForTest : measureRenderer,
+        constraints
     );
-    const auto measuredHeight =
-        std::clamp(static_cast<std::uint32_t>(std::ceil(measured.height)), std::min(180U, maxHeight), maxHeight);
+    const auto measuredHeight = std::clamp(
+        static_cast<std::uint32_t>(std::ceil(measured.height)),
+        std::min(180U, maxHeight),
+        maxHeight
+    );
     const auto minHeight = m_customContent && m_customContent->useMeasuredMinHeight
         ? measuredHeight
         : std::min(requestedMinHeight, maxHeight);
     const auto defaultHeight = m_customContent && m_customContent->preferredHeight > 0
-        ? std::clamp(std::min(measuredHeight, m_customContent->preferredHeight), minHeight, maxHeight)
+        ? std::clamp(
+              std::min(measuredHeight, m_customContent->preferredHeight),
+              minHeight,
+              maxHeight
+          )
         : measuredHeight;
     const auto savedHeight = std::max(m_preferredHeight, minHeight);
     const auto height = usePreferredInitialHeight ? preferredHeight
         : m_preferredHeight == 0                  ? defaultHeight
-        : style == DialogStyle::Conflict          ? std::min(savedHeight, std::max(defaultHeight, minHeight))
-                                                  : savedHeight;
+        : style == DialogStyle::Conflict ? std::min(savedHeight, std::max(defaultHeight, minHeight))
+                                         : savedHeight;
     if (style != DialogStyle::Conflict
         && measured.height > static_cast<float>(height)
         && !(m_customContent && m_customContent->fillContent)) {
@@ -541,15 +620,17 @@ namespace filemanager {
     auto* viewport = scroll.get();
     if (m_style == DialogStyle::Warning) {
       const auto& children = m_root->children();
-      const auto content =
-          std::ranges::find_if(children, [](const auto& child) { return child->participatesInLayout(); });
+      const auto content = std::ranges::find_if(children, [](const auto& child) {
+        return child->participatesInLayout();
+      });
       const auto index = static_cast<std::size_t>(content - children.begin());
       scroll->content()->addChild(m_root->removeChild(content->get()));
       m_root->insertChildAt(index, std::move(scroll));
     } else {
       const auto& children = m_root->children();
-      const auto content =
-          std::ranges::find_if(children, [](const auto& child) { return child->participatesInLayout(); });
+      const auto content = std::ranges::find_if(children, [](const auto& child) {
+        return child->participatesInLayout();
+      });
       const auto scrollIndex = static_cast<std::size_t>(content - children.begin());
       auto index = scrollIndex;
       while (index < m_root->children().size()) {
@@ -569,7 +650,8 @@ namespace filemanager {
   }
 
   std::uint32_t ModalDialogHost::contentFittedHeight(Renderer& renderer, std::uint32_t width) {
-    const float innerWidth = std::max(1.0F, static_cast<float>(width) - m_root->paddingLeft() - m_root->paddingRight());
+    const float innerWidth =
+        std::max(1.0F, static_cast<float>(width) - m_root->paddingLeft() - m_root->paddingRight());
     LayoutConstraints constraints;
     constraints.setExactWidth(innerWidth);
     const float height = m_fitScroll->content()->measure(renderer, constraints).height
@@ -612,7 +694,8 @@ namespace filemanager {
       UiPhaseScope layoutPhase(UiPhase::Layout);
       m_root->setSize(static_cast<float>(config.width), static_cast<float>(config.height));
       m_root->layout(*renderer);
-      if (!m_customContent->onInitialLayout(*renderer, static_cast<float>(config.height), compactHeight))
+      if (!m_customContent
+               ->onInitialLayout(*renderer, static_cast<float>(config.height), compactHeight))
         return;
     }
     m_compactDialogHeight = compactExtent(compactHeight);
@@ -621,7 +704,8 @@ namespace filemanager {
     presentDialog(parent, config);
   }
 
-  void ModalDialogHost::presentDialog(ToplevelSurface* parent, const ToplevelSurfaceConfig& requested) {
+  void
+  ModalDialogHost::presentDialog(ToplevelSurface* parent, const ToplevelSurfaceConfig& requested) {
     auto surface = std::make_unique<ToplevelSurface>(m_wayland);
     surface->setRenderContext(&m_renderContext);
     surface->setHazeProfile("");
@@ -631,7 +715,9 @@ namespace filemanager {
         m_surface->requestLayout();
     });
     surface->setClosedCallback([this] { closeDialog(-1); });
-    surface->setPrepareFrameCallback([this](bool update, bool layout) { prepareFrame(update, layout); });
+    surface->setPrepareFrameCallback([this](bool update, bool layout) {
+      prepareFrame(update, layout);
+    });
     if (m_normalDialogSize || m_fitScroll || Style::embeddedControls())
       surface->setAnimationManager(&m_dialogHeightAnimation);
     if (Style::embeddedControls())
@@ -714,25 +800,30 @@ namespace filemanager {
           self->m_closeSource = 0;
           self->cancelInitialLayout();
           auto callback = std::move(self->m_response);
-          self->m_promptValue = self->m_promptInput == nullptr ? std::string{} : self->m_promptInput->value();
+          self->m_promptValue =
+              self->m_promptInput == nullptr ? std::string{} : self->m_promptInput->value();
           const int result = self->m_resultPending;
           self->savePendingDialogSize();
           self->cancelDialogHeightAnimation();
           if (self->m_resizable
               && (!self->m_customContent
-                  || (self->m_customContent->rememberSize && self->m_customContent->sizeStateKey.empty()))
+                  || (self->m_customContent->rememberSize
+                      && self->m_customContent->sizeStateKey.empty()))
               && self->m_surface
               && self->m_surface->width() >= 360
               && self->m_surface->height() >= 180) {
             self->m_preferredWidth = self->m_surface->width();
             self->m_preferredHeight = self->m_surface->height();
             if (!self->m_runtimeState.saveDialogSize(
-                    self->m_sizeStateKey, self->m_preferredWidth, self->m_preferredHeight
+                    self->m_sizeStateKey,
+                    self->m_preferredWidth,
+                    self->m_preferredHeight
                 )
                 && self->m_callbacks.setStatus)
               self->m_callbacks.setStatus("Unable to save conflict dialog size");
           }
-          // The manifest picker and symlink target picker can be xdg_popup children of this dialogue.
+          // The manifest picker and symlink target picker can be xdg_popup children of this
+          // dialogue.
           if (self->m_customContent && self->m_customContent->onDismiss)
             self->m_customContent->onDismiss();
           self->m_customContent.reset();
@@ -758,7 +849,9 @@ namespace filemanager {
   }
 
   bool ModalDialogHost::ownsSurface(wl_surface* surface) const noexcept {
-    return surface && (surface == wlSurface() || (m_selectDropdown && surface == m_selectDropdown->wlSurface()));
+    return surface
+        && (surface == wlSurface()
+            || (m_selectDropdown && surface == m_selectDropdown->wlSurface()));
   }
 
   void ModalDialogHost::handlePointer(const PointerEvent& event) {
@@ -794,19 +887,30 @@ namespace filemanager {
       break;
     case PointerEvent::Type::Button:
       if (event.button == BTN_LEFT)
-        m_dispatcher.pointerButton(x, y, event.button, event.pressed, event.serial, event.time, false);
+        m_dispatcher
+            .pointerButton(x, y, event.button, event.pressed, event.serial, event.time, false);
       break;
     case PointerEvent::Type::Axis:
       m_dispatcher.pointerAxis(
-          x, y, event.axis, event.axisSource, event.axisValue, event.axisDiscrete, event.axisValue120, event.axisLines,
+          x,
+          y,
+          event.axis,
+          event.axisSource,
+          event.axisValue,
+          event.axisDiscrete,
+          event.axisValue120,
+          event.axisLines,
           event.axisGestureSerial
       );
       break;
     }
-    if (tooltips && (event.type == PointerEvent::Type::Enter || event.type == PointerEvent::Type::Motion)) {
+    if (tooltips
+        && (event.type == PointerEvent::Type::Enter || event.type == PointerEvent::Type::Motion)) {
       tooltip.setPointerPosition(x, y);
       tooltip.onHoverChange(
-          m_dispatcher.hoveredArea(), m_surface->xdgSurface(), m_wayland.outputForSurface(m_surface->wlSurface())
+          m_dispatcher.hoveredArea(),
+          m_surface->xdgSurface(),
+          m_wayland.outputForSurface(m_surface->wlSurface())
       );
     }
   }
@@ -843,7 +947,14 @@ namespace filemanager {
     }
     if (m_customContent && m_customContent->onKeyEvent && m_customContent->onKeyEvent(event))
       return;
-    m_dispatcher.keyEvent(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit, event.repeat);
+    m_dispatcher.keyEvent(
+        event.sym,
+        event.utf32,
+        event.modifiers,
+        event.pressed,
+        event.preedit,
+        event.repeat
+    );
   }
 
   void ModalDialogHost::buildDialog(float dialogWidth) {
@@ -894,7 +1005,12 @@ namespace filemanager {
       message->setMaxLines(6);
       text->addChild(std::move(message));
       if (m_resizable) {
-        auto moveHandle = makeWindowMoveArea(m_dispatcher, m_surface, m_wayland, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_MOVE);
+        auto moveHandle = makeWindowMoveArea(
+            m_dispatcher,
+            m_surface,
+            m_wayland,
+            WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_MOVE
+        );
         m_moveHandle = moveHandle.get();
         m_titleRow = text.get();
         text->addChild(std::move(moveHandle));
@@ -922,8 +1038,12 @@ namespace filemanager {
         heading->setFlexGrow(1.0F);
         titleRow->addChild(std::move(heading));
         if (m_resizable) {
-          auto moveHandle =
-              makeWindowMoveArea(m_dispatcher, m_surface, m_wayland, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_MOVE);
+          auto moveHandle = makeWindowMoveArea(
+              m_dispatcher,
+              m_surface,
+              m_wayland,
+              WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_MOVE
+          );
           m_moveHandle = moveHandle.get();
           titleRow->addChild(std::move(moveHandle));
         }
@@ -983,8 +1103,9 @@ namespace filemanager {
         m_customContent->bindChoiceButton(result, button.get());
       if (style == DialogChoiceStyle::Cancel)
         safeFocus = button->inputArea();
-      auto menu =
-          m_customContent && m_customContent->buildChoiceMenu ? m_customContent->buildChoiceMenu(result) : nullptr;
+      auto menu = m_customContent && m_customContent->buildChoiceMenu
+          ? m_customContent->buildChoiceMenu(result)
+          : nullptr;
       if (menu) {
         row->addSplitAction(std::move(button), std::move(menu));
       } else {
@@ -998,7 +1119,9 @@ namespace filemanager {
       }
     }
     auto spacer = std::make_unique<Flex>();
-    if (sizeToContent || m_style == DialogStyle::Conflict || (m_customContent && m_customContent->fillContent)) {
+    if (sizeToContent
+        || m_style == DialogStyle::Conflict
+        || (m_customContent && m_customContent->fillContent)) {
       spacer->setFlexGrow(0.0F);
       spacer->setVisible(false);
       spacer->setParticipatesInLayout(false);
@@ -1020,16 +1143,24 @@ namespace filemanager {
     m_root->addChild(std::move(footer));
     if (m_resizable) {
       const std::array<std::uint32_t, 8> edges{
-          XDG_TOPLEVEL_RESIZE_EDGE_TOP,         XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM,
-          XDG_TOPLEVEL_RESIZE_EDGE_LEFT,        XDG_TOPLEVEL_RESIZE_EDGE_RIGHT,
-          XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT,    XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT,
-          XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT, XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT
+          XDG_TOPLEVEL_RESIZE_EDGE_TOP,
+          XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM,
+          XDG_TOPLEVEL_RESIZE_EDGE_LEFT,
+          XDG_TOPLEVEL_RESIZE_EDGE_RIGHT,
+          XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT,
+          XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT,
+          XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT,
+          XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT
       };
       const std::array<std::uint32_t, 8> cursors{
-          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NS_RESIZE,   WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NS_RESIZE,
-          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE,   WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE,
-          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE,
-          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE
+          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NS_RESIZE,
+          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NS_RESIZE,
+          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE,
+          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE,
+          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE,
+          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE,
+          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE,
+          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE
       };
       for (std::size_t i = 0; i < edges.size(); ++i) {
         auto edge = std::make_unique<InputArea>();
@@ -1037,7 +1168,10 @@ namespace filemanager {
         edge->setAcceptedButtons(InputArea::buttonMask(BTN_LEFT));
         edge->setCursorShape(cursors[i]);
         edge->setOnPress([this, side = edges[i]](const InputArea::PointerData& data) {
-          if (data.pressed && m_surface && !m_compactDialogHeight && (m_fitScroll || m_dialogHeightAnimationId == 0)) {
+          if (data.pressed
+              && m_surface
+              && !m_compactDialogHeight
+              && (m_fitScroll || m_dialogHeightAnimationId == 0)) {
             if (m_fitScroll)
               cancelDialogHeightAnimation();
             xdg_toplevel_resize(m_surface->xdgToplevel(), m_wayland.seat(), data.serial, side);
@@ -1054,7 +1188,9 @@ namespace filemanager {
       m_customContent->afterBuild();
     updateTheme();
     m_dispatcher.setSceneRoot(m_root.get());
-    if (m_customContent && m_customContent->initialFocus && m_customContent->initialFocus() != nullptr)
+    if (m_customContent
+        && m_customContent->initialFocus
+        && m_customContent->initialFocus() != nullptr)
       m_dispatcher.setFocus(m_customContent->initialFocus());
     else if (m_promptInput)
       m_dispatcher.setFocus(m_promptInput->inputArea());
@@ -1071,9 +1207,10 @@ namespace filemanager {
     const float background = detachedPanelBackgroundOpacityForTransparencyMode(mode);
     m_root->setFill(colorSpecFromRole(ColorRole::SurfaceContainerLow, background));
     for (auto* card : m_cards)
-      card->setFill(
-          colorSpecFromRole(ColorRole::SurfaceContainer, panelCardOpacityForTransparencyMode(mode, background))
-      );
+      card->setFill(colorSpecFromRole(
+          ColorRole::SurfaceContainer,
+          panelCardOpacityForTransparencyMode(mode, background)
+      ));
     if (m_customContent && m_customContent->onThemeUpdated)
       m_customContent->onThemeUpdated();
   }
@@ -1090,13 +1227,17 @@ namespace filemanager {
       if (m_customContent && m_customContent->compositorBorder)
         m_root->setRadius(Style::scaledRadiusMd(1.0F));
       m_root->setPosition(0.0F, 0.0F);
-      m_root->setSize(static_cast<float>(m_surface->width()), static_cast<float>(m_surface->height()));
+      m_root->setSize(
+          static_cast<float>(m_surface->width()),
+          static_cast<float>(m_surface->height())
+      );
       m_root->layout(renderer);
       if (m_moveHandle && m_titleRow) {
         m_moveHandle->setPosition(0.0F, 0.0F);
         const bool headerClose = m_customContent && m_customContent->headerCloseButton;
         m_moveHandle->setSize(
-            headerClose && m_titleLabel ? m_titleLabel->width() : m_titleRow->width(), m_titleRow->height()
+            headerClose && m_titleLabel ? m_titleLabel->width() : m_titleRow->width(),
+            m_titleRow->height()
         );
         m_moveHandle->layout(renderer);
       }
@@ -1128,13 +1269,18 @@ namespace filemanager {
   }
 
   void ModalDialogHost::showColorPickerDialog(
-      std::string title, Color initial, std::function<void(Color)> apply, ToplevelSurface* parent
+      std::string title,
+      Color initial,
+      std::function<void(Color)> apply,
+      ToplevelSurface* parent
   ) {
     if (parent && !parent->isRunning())
       return;
     const auto color = std::make_shared<Color>(initial);
     showDialog(
-        std::move(title), {}, {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Apply", 1, DialogChoiceStyle::Primary}},
+        std::move(title),
+        {},
+        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Apply", 1, DialogChoiceStyle::Primary}},
         [color, apply = std::move(apply)](int result) {
           if (result == 1 && apply)
             apply(*color);

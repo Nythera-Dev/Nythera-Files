@@ -12,23 +12,31 @@ namespace filemanager {
   class NetworkDiscoveryController {
   public:
     NetworkDiscoveryController();
-    explicit NetworkDiscoveryController(net::discovery::NetworkDiscoveryService::Providers providers);
+    explicit NetworkDiscoveryController(
+        net::discovery::NetworkDiscoveryService::Providers providers
+    );
     ~NetworkDiscoveryController();
 
     NetworkDiscoveryController(const NetworkDiscoveryController&) = delete;
     NetworkDiscoveryController& operator=(const NetworkDiscoveryController&) = delete;
 
     void setPlacesProvider(std::function<std::vector<Place>()> provider);
-    void setOnSnapshotChanged(std::function<void(const net::discovery::NetworkDiscoverySnapshot&)> callback);
+    void setOnSnapshotChanged(
+        std::function<void(const net::discovery::NetworkDiscoverySnapshot&)> callback
+    );
 
     bool startInitialScan();
     bool refresh();
     void cancel();
     void shutdown();
 
-    [[nodiscard]] const net::discovery::NetworkDiscoverySnapshot& snapshot() const noexcept { return m_snapshot; }
+    [[nodiscard]] const net::discovery::NetworkDiscoverySnapshot& snapshot() const noexcept {
+      return m_snapshot;
+    }
     [[nodiscard]] bool hasSnapshot() const noexcept { return m_hasSnapshot; }
-    [[nodiscard]] bool isScanning() const noexcept { return m_snapshot.scanning || m_service.isScanning(); }
+    [[nodiscard]] bool isScanning() const noexcept {
+      return m_snapshot.scanning || m_service.isScanning();
+    }
 
   private:
     void initSubscription();

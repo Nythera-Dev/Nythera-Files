@@ -31,7 +31,8 @@ namespace filemanager::archive_backend::detail {
       int status = -1;
       std::string output;
       bool rejected() const {
-        return status == 2 && (output.contains("Wrong password") || output.contains("wrong password"));
+        return status == 2
+            && (output.contains("Wrong password") || output.contains("wrong password"));
       }
     };
 
@@ -64,8 +65,12 @@ namespace filemanager::archive_backend::detail {
     }
 
     ProviderResult runProvider(
-        const Stage& stage, const Source* source, std::string_view password, const std::vector<std::string>& args,
-        bool writing, Work& work
+        const Stage& stage,
+        const Source* source,
+        std::string_view password,
+        const std::vector<std::string>& args,
+        bool writing,
+        Work& work
     ) {
       const auto program = sevenZipProgram();
       if (!program)
@@ -73,7 +78,10 @@ namespace filemanager::archive_backend::detail {
       if ((writing && password.empty())
           || password.find_first_of("\r\n") != std::string_view::npos
           || password.contains('\0'))
-        throwFileError(FileErrorKind::InvalidArgument, "Enter a nonempty 7z password without line breaks.");
+        throwFileError(
+            FileErrorKind::InvalidArgument,
+            "Enter a nonempty 7z password without line breaks."
+        );
       work.check();
       std::vector<const char*> argv{program->c_str()};
       for (const auto& arg : args)
@@ -81,7 +89,9 @@ namespace filemanager::archive_backend::detail {
       argv.push_back(nullptr);
       g_autoptr(GSubprocessLauncher) launcher = g_subprocess_launcher_new(
           static_cast<GSubprocessFlags>(
-              G_SUBPROCESS_FLAGS_STDIN_PIPE | G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_MERGE
+              G_SUBPROCESS_FLAGS_STDIN_PIPE
+              | G_SUBPROCESS_FLAGS_STDOUT_PIPE
+              | G_SUBPROCESS_FLAGS_STDERR_MERGE
           )
       );
       g_subprocess_launcher_set_cwd(launcher, stage.path.c_str());
@@ -93,11 +103,15 @@ namespace filemanager::archive_backend::detail {
           systemError("Could not pass the held 7z input");
         g_subprocess_launcher_take_fd(launcher, input, 3);
       }
-      Logger("files-archive").debug("Invoking 7-Zip helper '{}'", argv.empty() || !argv[0] ? "7z" : argv[0]);
+      Logger("files-archive")
+          .debug("Invoking 7-Zip helper '{}'", argv.empty() || !argv[0] ? "7z" : argv[0]);
       g_autoptr(GSubprocess) child = g_subprocess_launcher_spawnv(launcher, argv.data(), nullptr);
       if (!child) {
         Logger("files-archive")
-            .warn("Failed to start optional 7-Zip helper '{}'", argv.empty() || !argv[0] ? "7z" : argv[0]);
+            .warn(
+                "Failed to start optional 7-Zip helper '{}'",
+                argv.empty() || !argv[0] ? "7z" : argv[0]
+            );
         throw UnsupportedArchive("Could not start the optional 7-Zip executable.");
       }
 
@@ -120,11 +134,18 @@ namespace filemanager::archive_backend::detail {
       g_autoptr(GBytes) input = g_bytes_new_static(secret.data(), secret.size());
       g_main_context_push_thread_default(context);
       g_subprocess_communicate_async(
-          child, input, nullptr,
+          child,
+          input,
+          nullptr,
           [](GObject* object, GAsyncResult* result, gpointer data) {
             auto& communication = *static_cast<Communication*>(data);
-            communication.ok =
-                g_subprocess_communicate_finish(G_SUBPROCESS(object), result, &communication.output, nullptr, nullptr);
+            communication.ok = g_subprocess_communicate_finish(
+                G_SUBPROCESS(object),
+                result,
+                &communication.output,
+                nullptr,
+                nullptr
+            );
             communication.done = true;
           },
           &state
@@ -138,7 +159,9 @@ namespace filemanager::archive_backend::detail {
           break;
         try {
           if (!failure && work.callbacks.helperCheckpoint) {
-            work.callbacks.helperCheckpoint([&](bool pause) { suspendProvider(child, pause, work.cancellable); });
+            work.callbacks.helperCheckpoint([&](bool pause) {
+              suspendProvider(child, pause, work.cancellable);
+            });
           }
           if (!failure && g_cancellable_is_cancelled(work.cancellable))
             throwFileError(FileErrorKind::Cancelled, "Archive operation cancelled.");
@@ -167,7 +190,10 @@ namespace filemanager::archive_backend::detail {
         throwFileError(FileErrorKind::Changed, "Archive input changed while reading.");
       gsize length = 0;
       const auto* data = static_cast<const char*>(g_bytes_get_data(state.output, &length));
-      return {g_subprocess_get_exit_status(child), length ? std::string(data, length) : std::string{}};
+      return {
+          g_subprocess_get_exit_status(child),
+          length ? std::string(data, length) : std::string{}
+      };
     }
 
     struct Member {
@@ -178,7 +204,10 @@ namespace filemanager::archive_backend::detail {
     using Manifest = std::map<std::string, Member, std::less<>>;
 
     [[noreturn]] void invalidListing() {
-      throwFileError(FileErrorKind::InvalidArgument, "7-Zip returned an invalid or ambiguous member listing.");
+      throwFileError(
+          FileErrorKind::InvalidArgument,
+          "7-Zip returned an invalid or ambiguous member listing."
+      );
     }
 
     Manifest catalogue(const std::string& listing, Work& work) {
@@ -192,14 +221,20 @@ namespace filemanager::archive_backend::detail {
           return it == fields.end() ? std::string_view{} : it->second;
         };
         if (!field("Symbolic Link").empty() || !field("Hard Link").empty())
-          throwFileError(FileErrorKind::Unsupported, "Links in encrypted 7z archives are unsupported.");
+          throwFileError(
+              FileErrorKind::Unsupported,
+              "Links in encrypted 7z archives are unsupported."
+          );
         const auto attributes = field("Attributes");
         const auto space = attributes.find(' ');
         const bool dir = attributes.substr(0, space).contains('D') || field("Folder") == "+";
         if (space != std::string_view::npos) {
           const auto unixMode = attributes.substr(space + 1);
           if (unixMode.size() != 10 || unixMode[0] != (dir ? 'd' : '-'))
-            throwFileError(FileErrorKind::Unsupported, "Unsupported entry type in encrypted 7z archive.");
+            throwFileError(
+                FileErrorKind::Unsupported,
+                "Unsupported entry type in encrypted 7z archive."
+            );
         }
         const std::string raw(field("Path"));
         const auto path = safePath(raw);
@@ -252,11 +287,13 @@ namespace filemanager::archive_backend::detail {
         const auto match = expected.find(path);
         const auto type = item.symlink_status().type();
         if (match == expected.end()
-            || (match->second.directory ? type != fs::file_type::directory
-                                        : type != fs::file_type::regular || item.file_size() != match->second.bytes))
+            || (match->second.directory
+                    ? type != fs::file_type::directory
+                    : type != fs::file_type::regular || item.file_size() != match->second.bytes))
           invalidListing();
         struct stat info{};
-        if (::lstat(item.path().c_str(), &info) != 0 || (type == fs::file_type::regular && info.st_nlink != 1))
+        if (::lstat(item.path().c_str(), &info) != 0
+            || (type == fs::file_type::regular && info.st_nlink != 1))
           invalidListing();
         if ((info.st_mode & (S_ISUID | S_ISGID | S_ISVTX)) != 0
             && ::chmod(item.path().c_str(), info.st_mode & 0777) != 0)
@@ -291,7 +328,12 @@ namespace filemanager::archive_backend::detail {
     std::string password;
     for (;;) {
       const auto listing = runProvider(
-          stage, &source, password, {"l", "-t7z", "-slt", "-ba", "-bsp0", "-bse1", "/proc/self/fd/3"}, false, work
+          stage,
+          &source,
+          password,
+          {"l", "-t7z", "-slt", "-ba", "-bsp0", "-bse1", "/proc/self/fd/3"},
+          false,
+          work
       );
       explicit_bzero(password.data(), password.size());
       if (listing.rejected()) {
@@ -305,17 +347,22 @@ namespace filemanager::archive_backend::detail {
         continue;
       }
       if (listing.status != 0)
-        throwFileError(FileErrorKind::InvalidArgument, "7-Zip could not list this encrypted archive.");
+        throwFileError(
+            FileErrorKind::InvalidArgument,
+            "7-Zip could not list this encrypted archive."
+        );
       Entries entries;
       for (const auto& [name, member] : catalogue(listing.output, work)) {
         if (!g_utf8_validate(name.data(), name.size(), nullptr)
             || std::ranges::any_of(name, [](char c) { return g_ascii_iscntrl(c); }))
           invalidListing();
         for (auto parent = parentName(name); !parent.empty(); parent = parentName(parent))
-          if (entries.try_emplace(parent, Entry{.kind = EntryKind::Directory, .mode = 0755}).first->second.kind
+          if (entries.try_emplace(parent, Entry{.kind = EntryKind::Directory, .mode = 0755})
+                  .first->second.kind
               != EntryKind::Directory)
             invalidListing();
-        auto entry = member.directory ? Entry{.kind = EntryKind::Directory, .mode = 0755} : Entry{.size = member.bytes};
+        auto entry = member.directory ? Entry{.kind = EntryKind::Directory, .mode = 0755}
+                                      : Entry{.size = member.bytes};
         const auto [existing, inserted] = entries.try_emplace(name, entry);
         if (!inserted && (existing->second.kind != EntryKind::Directory || !member.directory))
           invalidListing();
@@ -325,7 +372,11 @@ namespace filemanager::archive_backend::detail {
   }
 
   void readSelectedSevenZip(
-      const Source& source, const Catalogue& catalog, const Projection& items, Stage& stage, Work& work
+      const Source& source,
+      const Catalogue& catalog,
+      const Projection& items,
+      Stage& stage,
+      Work& work
   ) {
     if (!work.callbacks.password)
       throwFileError(FileErrorKind::Unsupported, "Encrypted 7z extraction requires a password.");
@@ -339,7 +390,10 @@ namespace filemanager::archive_backend::detail {
       const auto& entry = catalog.entries.at(name);
       const auto size = entry.size.value_or(0);
       if (size > remaining)
-        throwFileError(FileErrorKind::NoSpace, "There is insufficient space for the encrypted archive selection.");
+        throwFileError(
+            FileErrorKind::NoSpace,
+            "There is insufficient space for the encrypted archive selection."
+        );
       remaining -= size;
       names << name << '\n';
       expected.emplace(name, Member{entry.kind == EntryKind::Directory, size});
@@ -353,16 +407,32 @@ namespace filemanager::archive_backend::detail {
         throwFileError(FileErrorKind::Cancelled, "Archive password entry cancelled.");
       Stage attempt(request.path);
       const auto extracted = runProvider(
-          request, &source, *answer,
-          {"x", "-y", "-t7z", "-bso0", "-bsp0", "-bse1", "-spd", "-ssc", "-scsUTF-8", "-i@" + selector.native(),
-           "-o" + attempt.path.native(), "/proc/self/fd/3"},
-          false, work
+          request,
+          &source,
+          *answer,
+          {"x",
+           "-y",
+           "-t7z",
+           "-bso0",
+           "-bsp0",
+           "-bse1",
+           "-spd",
+           "-ssc",
+           "-scsUTF-8",
+           "-i@" + selector.native(),
+           "-o" + attempt.path.native(),
+           "/proc/self/fd/3"},
+          false,
+          work
       );
       explicit_bzero(answer->data(), answer->size());
       if (extracted.rejected())
         continue;
       if (extracted.status != 0)
-        throwFileError(FileErrorKind::InvalidArgument, "7-Zip could not extract the selected members.");
+        throwFileError(
+            FileErrorKind::InvalidArgument,
+            "7-Zip could not extract the selected members."
+        );
       checkOutput(attempt, expected, work);
       for (const auto& [name, output] : items) {
         work.check();
@@ -385,32 +455,57 @@ namespace filemanager::archive_backend::detail {
       if (!answer)
         throwFileError(FileErrorKind::Cancelled, "Archive password entry cancelled.");
       const auto listing = runProvider(
-          stage, &source, *answer, {"l", "-t7z", "-slt", "-ba", "-bsp0", "-bse1", "/proc/self/fd/3"}, false, work
+          stage,
+          &source,
+          *answer,
+          {"l", "-t7z", "-slt", "-ba", "-bsp0", "-bse1", "/proc/self/fd/3"},
+          false,
+          work
       );
       if (listing.rejected()) {
         retry = true;
         continue;
       }
       if (listing.status != 0)
-        throwFileError(FileErrorKind::InvalidArgument, "7-Zip could not list this encrypted archive.");
+        throwFileError(
+            FileErrorKind::InvalidArgument,
+            "7-Zip could not list this encrypted archive."
+        );
       auto expected = catalogue(listing.output, work);
       auto remaining = availableSpace(stage.directory.get());
       for (const auto& [name, member] : expected) {
         if (member.bytes > remaining)
-          throwFileError(FileErrorKind::NoSpace, "There is insufficient space for the encrypted archive.");
+          throwFileError(
+              FileErrorKind::NoSpace,
+              "There is insufficient space for the encrypted archive."
+          );
         remaining -= member.bytes;
       }
       Stage attempt(stage.path.parent_path());
       const auto extracted = runProvider(
-          stage, &source, *answer,
-          {"x", "-y", "-t7z", "-bso0", "-bsp0", "-bse1", "-o" + attempt.path.native(), "/proc/self/fd/3"}, false, work
+          stage,
+          &source,
+          *answer,
+          {"x",
+           "-y",
+           "-t7z",
+           "-bso0",
+           "-bsp0",
+           "-bse1",
+           "-o" + attempt.path.native(),
+           "/proc/self/fd/3"},
+          false,
+          work
       );
       if (extracted.rejected()) {
         retry = true;
         continue;
       }
       if (extracted.status != 0)
-        throwFileError(FileErrorKind::InvalidArgument, "7-Zip could not extract this encrypted archive.");
+        throwFileError(
+            FileErrorKind::InvalidArgument,
+            "7-Zip could not extract this encrypted archive."
+        );
       checkOutput(attempt, std::move(expected), work);
       for (const auto& item : fs::directory_iterator(attempt.path)) {
         work.check();
@@ -421,25 +516,47 @@ namespace filemanager::archive_backend::detail {
   }
 
   void writeEncryptedSevenZip(
-      std::span<const fs::path> sources, Stage& stage, Level level, const EncryptionOptions& options, Work& work
+      std::span<const fs::path> sources,
+      Stage& stage,
+      Level level,
+      const EncryptionOptions& options,
+      Work& work
   ) {
     const auto output = stage.path / "output.7z";
-    std::vector<std::string> args{"a",    "-t7z",  "-p",    "-mhe=on",
-                                  "-snl", "-bso0", "-bsp0", std::string("-m0=") + helperMethod(options.method)};
+    std::vector<std::string> args{
+        "a",
+        "-t7z",
+        "-p",
+        "-mhe=on",
+        "-snl",
+        "-bso0",
+        "-bsp0",
+        std::string("-m0=") + helperMethod(options.method)
+    };
     if (options.method != Method::Copy)
-      args.emplace_back(level == Level::Fast ? "-mx=1" : level == Level::Maximum ? "-mx=9" : "-mx=6");
+      args.emplace_back(
+          level == Level::Fast          ? "-mx=1"
+              : level == Level::Maximum ? "-mx=9"
+                                        : "-mx=6"
+      );
     std::map<std::string, bool, std::less<>> names;
     std::vector<std::pair<fs::path, struct stat>> revisions;
     const auto snapshot = [&](const fs::path& path) {
       const auto name = path.filename().native();
       if (!g_utf8_validate(name.data(), static_cast<gssize>(name.size()), nullptr)
           || std::ranges::any_of(name, [](char c) { return g_ascii_iscntrl(c); }))
-        throwFileError(FileErrorKind::Unsupported, "7-Zip cannot preserve a source name unambiguously.");
+        throwFileError(
+            FileErrorKind::Unsupported,
+            "7-Zip cannot preserve a source name unambiguously."
+        );
       struct stat revision{};
       if (::lstat(path.c_str(), &revision) != 0)
         systemError("Could not inspect an encrypted 7z source");
       if (!S_ISDIR(revision.st_mode) && !S_ISREG(revision.st_mode))
-        throwFileError(FileErrorKind::Unsupported, "Links and special files are unsupported in encrypted 7z.");
+        throwFileError(
+            FileErrorKind::Unsupported,
+            "Links and special files are unsupported in encrypted 7z."
+        );
       revisions.emplace_back(path, revision);
       work.item();
       return S_ISDIR(revision.st_mode);
@@ -452,10 +569,13 @@ namespace filemanager::archive_backend::detail {
         throwFileError(FileErrorKind::InvalidArgument, "Archive sources have conflicting names.");
       if (snapshot(root)) {
         const auto relative = fs::canonical(stage.path).lexically_relative(fs::canonical(root));
-        const bool containsStage = !relative.empty() && relative != "." && *relative.begin() != "..";
+        const bool containsStage =
+            !relative.empty() && relative != "." && *relative.begin() != "..";
         if (containsStage)
           args.push_back("-x!" + (fs::path(name) / relative).native());
-        for (auto it = fs::recursive_directory_iterator(root); it != fs::recursive_directory_iterator(); ++it) {
+        for (auto it = fs::recursive_directory_iterator(root);
+             it != fs::recursive_directory_iterator();
+             ++it) {
           work.check();
           if (containsStage && it->path().lexically_relative(root) == relative) {
             it.disable_recursion_pending();

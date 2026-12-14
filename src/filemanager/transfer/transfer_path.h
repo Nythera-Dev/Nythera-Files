@@ -4,7 +4,8 @@
 
 namespace filemanager {
 
-  [[nodiscard]] inline std::filesystem::path normalizeTransferPath(const std::filesystem::path& path) {
+  [[nodiscard]] inline std::filesystem::path
+  normalizeTransferPath(const std::filesystem::path& path) {
     if (path.empty())
       return {};
     auto normalized = path.lexically_normal();

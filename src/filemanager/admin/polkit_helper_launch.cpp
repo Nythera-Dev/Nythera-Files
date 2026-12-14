@@ -12,8 +12,9 @@ namespace filemanager {
     if (path.empty() || !path.is_absolute())
       return false;
     // Reject user-writable install prefixes as well as writable helper/policy files or symlinks.
-    for (auto current = path; !current.empty();
-         current = current == current.root_path() ? std::filesystem::path{} : current.parent_path()) {
+    for (auto current = path; !current.empty(); current = current == current.root_path()
+             ? std::filesystem::path{}
+             : current.parent_path()) {
       struct stat state{};
       if (lstat(current.c_str(), &state) != 0
           || state.st_uid != 0
@@ -28,7 +29,8 @@ namespace filemanager {
   }
 
   bool verifyInstalledPolkitTarget(const PolkitHelperTarget& target, std::string& errorOut) {
-    if (!verifyInstalledPolkitFile(target.helperPath) || !verifyInstalledPolkitFile(target.policyPath)) {
+    if (!verifyInstalledPolkitFile(target.helperPath)
+        || !verifyInstalledPolkitFile(target.policyPath)) {
       errorOut = "The root-owned "
           + std::string(target.displayName)
           + " helper and Polkit policy must be installed before authorisation is available.";
@@ -38,7 +40,10 @@ namespace filemanager {
   }
 
   bool verifyRegisteredPolkitAction(
-      const PolkitHelperTarget& target, GCancellable* cancellable, bool& cancelledOut, std::string& errorOut
+      const PolkitHelperTarget& target,
+      GCancellable* cancellable,
+      bool& cancelledOut,
+      std::string& errorOut
   ) {
     cancelledOut = false;
     if (target.actionId.empty() || target.helperPath.empty()) {
@@ -49,12 +54,14 @@ namespace filemanager {
     // Never fall back to the generic org.freedesktop.policykit.exec action.
     GError* policyError = nullptr;
     PolkitAuthority* authority = polkit_authority_get_sync(cancellable, &policyError);
-    GList* actions =
-        authority != nullptr ? polkit_authority_enumerate_actions_sync(authority, cancellable, &policyError) : nullptr;
+    GList* actions = authority != nullptr
+        ? polkit_authority_enumerate_actions_sync(authority, cancellable, &policyError)
+        : nullptr;
     bool dedicated = false;
     for (GList* item = actions; item != nullptr; item = item->next) {
       auto* action = POLKIT_ACTION_DESCRIPTION(item->data);
-      const auto* execPath = polkit_action_description_get_annotation(action, "org.freedesktop.policykit.exec.path");
+      const auto* execPath =
+          polkit_action_description_get_annotation(action, "org.freedesktop.policykit.exec.path");
       const auto* id = polkit_action_description_get_action_id(action);
       if (id != nullptr
           && std::string_view(id) == target.actionId
@@ -70,9 +77,10 @@ namespace filemanager {
 
     if (!dedicated) {
       cancelledOut = g_cancellable_is_cancelled(cancellable) != FALSE;
-      errorOut = policyError != nullptr
-          ? policyError->message
-          : ("The dedicated " + std::string(target.displayName) + " Polkit action is not registered.");
+      errorOut = policyError != nullptr ? policyError->message
+                                        : ("The dedicated "
+                                           + std::string(target.displayName)
+                                           + " Polkit action is not registered.");
       g_clear_error(&policyError);
       return false;
     }
@@ -85,7 +93,10 @@ namespace filemanager {
   }
 
   bool verifyPolkitHelperReady(
-      const PolkitHelperTarget& target, GCancellable* cancellable, bool& cancelledOut, std::string& errorOut
+      const PolkitHelperTarget& target,
+      GCancellable* cancellable,
+      bool& cancelledOut,
+      std::string& errorOut
   ) {
     cancelledOut = false;
     if (!verifyInstalledPolkitTarget(target, errorOut))
@@ -94,7 +105,9 @@ namespace filemanager {
   }
 
   GSubprocess* spawnPolkitHelperProcess(
-      std::string_view helperPath, const std::vector<std::string>& helperArgs, std::string& errorOut
+      std::string_view helperPath,
+      const std::vector<std::string>& helperArgs,
+      std::string& errorOut
   ) {
     if (helperPath.empty()) {
       errorOut = "No helper executable path specified.";
@@ -119,7 +132,9 @@ namespace filemanager {
     auto* process = g_subprocess_newv(
         argv.data(),
         static_cast<GSubprocessFlags>(
-            G_SUBPROCESS_FLAGS_STDIN_PIPE | G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE
+            G_SUBPROCESS_FLAGS_STDIN_PIPE
+            | G_SUBPROCESS_FLAGS_STDOUT_PIPE
+            | G_SUBPROCESS_FLAGS_STDERR_SILENCE
         ),
         &error
     );

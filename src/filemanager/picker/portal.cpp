@@ -76,7 +76,8 @@ namespace {
       g_dbus_method_invocation_return_value(
           std::exchange(invocation, nullptr),
           g_variant_new(
-              "(u@a{sv})", acknowledged ? response : kResponseOther,
+              "(u@a{sv})",
+              acknowledged ? response : kResponseOther,
               acknowledged ? results : g_variant_new_array(G_VARIANT_TYPE("{sv}"), nullptr, 0)
           )
       );
@@ -114,9 +115,13 @@ namespace {
     const char* pattern = nullptr;
     while (g_variant_iter_next(patterns, "(u&s)", &kind, &pattern)) {
       if (kind == 0) {
-        filter.patterns.push_back({.kind = filemanager::picker::FilePattern::Kind::Glob, .pattern = pattern});
+        filter.patterns.push_back(
+            {.kind = filemanager::picker::FilePattern::Kind::Glob, .pattern = pattern}
+        );
       } else if (kind == 1) {
-        filter.patterns.push_back({.kind = filemanager::picker::FilePattern::Kind::MimeType, .pattern = pattern});
+        filter.patterns.push_back(
+            {.kind = filemanager::picker::FilePattern::Kind::MimeType, .pattern = pattern}
+        );
       }
     }
     g_variant_iter_free(patterns);
@@ -128,8 +133,11 @@ namespace {
     g_variant_builder_init(&patterns, G_VARIANT_TYPE("a(us)"));
     for (const auto& pattern : filter.patterns) {
       g_variant_builder_add(
-          &patterns, "(us)",
-          static_cast<guint32>(pattern.kind == filemanager::picker::FilePattern::Kind::MimeType ? 1 : 0),
+          &patterns,
+          "(us)",
+          static_cast<guint32>(
+              pattern.kind == filemanager::picker::FilePattern::Kind::MimeType ? 1 : 0
+          ),
           pattern.pattern.c_str()
       );
     }
@@ -162,7 +170,8 @@ filemanager::picker::parseFileChooserRequest(FileChooserMode mode, GVariant* par
   const char* title = nullptr;
   GVariant* options = nullptr;
   g_variant_get(parameters, "(&o&s&s&s@a{sv})", &handle, &appId, &parentWindow, &title, &options);
-  // Request objects belong under the portal request tree; other paths would be exported on our connection.
+  // Request objects belong under the portal request tree; other paths would be exported on our
+  // connection.
   if (!std::string_view(handle).starts_with("/org/freedesktop/portal/desktop/request/")) {
     g_variant_unref(options);
     throw std::runtime_error("invalid request handle");
@@ -196,11 +205,13 @@ filemanager::picker::parseFileChooserRequest(FileChooserMode mode, GVariant* par
     }
     g_variant_unref(filters);
   }
-  if (GVariant* filter = g_variant_lookup_value(options, "current_filter", G_VARIANT_TYPE("(sa(us))"))) {
+  if (GVariant* filter =
+          g_variant_lookup_value(options, "current_filter", G_VARIANT_TYPE("(sa(us))"))) {
     request.currentFilter = parseFilter(filter);
     g_variant_unref(filter);
   }
-  if (GVariant* choices = g_variant_lookup_value(options, "choices", G_VARIANT_TYPE("a(ssa(ss)s)"))) {
+  if (GVariant* choices =
+          g_variant_lookup_value(options, "choices", G_VARIANT_TYPE("a(ssa(ss)s)"))) {
     GVariantIter iter;
     g_variant_iter_init(&iter, choices);
     const char* id = nullptr;
@@ -219,8 +230,10 @@ filemanager::picker::parseFileChooserRequest(FileChooserMode mode, GVariant* par
     }
     g_variant_unref(choices);
   }
-  // Hold the value while reading it: a borrowed bytestring from g_variant_lookup() does not outlive the lookup.
-  if (GVariant* folder = g_variant_lookup_value(options, "current_folder", G_VARIANT_TYPE_BYTESTRING)) {
+  // Hold the value while reading it: a borrowed bytestring from g_variant_lookup() does not outlive
+  // the lookup.
+  if (GVariant* folder =
+          g_variant_lookup_value(options, "current_folder", G_VARIANT_TYPE_BYTESTRING)) {
     const auto path = bytestring(folder);
     g_variant_unref(folder);
     try {
@@ -301,28 +314,45 @@ GVariant* filemanager::picker::fileChooserResults(const FileChooserResult& resul
 }
 
 filemanager::picker::FileChooserCall::FileChooserCall(
-    GDBusMethodInvocation* invocation, GDBusConnection* connection, std::string sender
+    GDBusMethodInvocation* invocation,
+    GDBusConnection* connection,
+    std::string sender
 )
     // Takes over the invocation reference GDBus gives the method handler; finish() returns it.
-    : m_invocation(invocation), m_connection(G_DBUS_CONNECTION(g_object_ref(connection))), m_sender(std::move(sender)) {
-}
+    : m_invocation(invocation),
+      m_connection(G_DBUS_CONNECTION(g_object_ref(connection))),
+      m_sender(std::move(sender)) {}
 
 filemanager::picker::FileChooserCall::~FileChooserCall() {
   fail();
   g_object_unref(m_connection);
 }
 
-bool filemanager::picker::FileChooserCall::exportRequest(const std::string& handle, GDBusNodeInfo* node) {
+bool filemanager::picker::FileChooserCall::exportRequest(
+    const std::string& handle,
+    GDBusNodeInfo* node
+) {
   static const GDBusInterfaceVTable vtable = {
       .method_call = closeCall,
-      .get_property = [](GDBusConnection*, const char*, const char*, const char*, const char*, GError**,
+      .get_property = [](GDBusConnection*,
+                         const char*,
+                         const char*,
+                         const char*,
+                         const char*,
+                         GError**,
                          gpointer) { return g_variant_new_uint32(2); },
       .set_property = nullptr,
       .padding = {}
   };
   GError* error = nullptr;
   m_registration = g_dbus_connection_register_object(
-      m_connection, handle.c_str(), node->interfaces[0], &vtable, this, nullptr, &error
+      m_connection,
+      handle.c_str(),
+      node->interfaces[0],
+      &vtable,
+      this,
+      nullptr,
+      &error
   );
   if (m_registration == 0) {
     kLog.warn("cannot export request {}: {}", handle, error->message);
@@ -330,7 +360,10 @@ bool filemanager::picker::FileChooserCall::exportRequest(const std::string& hand
     return false;
   }
   m_senderWatch = g_bus_watch_name_on_connection(
-      m_connection, m_sender.c_str(), G_BUS_NAME_WATCHER_FLAGS_NONE, nullptr,
+      m_connection,
+      m_sender.c_str(),
+      G_BUS_NAME_WATCHER_FLAGS_NONE,
+      nullptr,
       [](GDBusConnection*, const char*, gpointer data) {
         auto* call = static_cast<FileChooserCall*>(data);
         auto close = std::move(call->m_closeCallback);
@@ -338,10 +371,17 @@ bool filemanager::picker::FileChooserCall::exportRequest(const std::string& hand
         if (close)
           close();
       },
-      this, nullptr
+      this,
+      nullptr
   );
   g_dbus_connection_emit_signal(
-      m_connection, m_sender.c_str(), handle.c_str(), "org.freedesktop.impl.portal.Request", "Created", nullptr, nullptr
+      m_connection,
+      m_sender.c_str(),
+      handle.c_str(),
+      "org.freedesktop.impl.portal.Request",
+      "Created",
+      nullptr,
+      nullptr
   );
   return true;
 }
@@ -370,20 +410,30 @@ void filemanager::picker::FileChooserCall::setCloseCallback(std::function<void()
   m_closeCallback = std::move(callback);
 }
 
-void filemanager::picker::FileChooserCall::setReplyBarrier(std::function<void(std::function<void(bool)>)> barrier) {
+void filemanager::picker::FileChooserCall::setReplyBarrier(
+    std::function<void(std::function<void(bool)>)> barrier
+) {
   m_replyBarrier = std::move(barrier);
 }
 
-void filemanager::picker::FileChooserCall::finish(unsigned response, GVariant* results, GDBusMethodInvocation* close) {
+void filemanager::picker::FileChooserCall::finish(
+    unsigned response,
+    GVariant* results,
+    GDBusMethodInvocation* close
+) {
   if (m_senderWatch)
     g_bus_unwatch_name(std::exchange(m_senderWatch, 0));
   if (m_registration != 0) {
     g_dbus_connection_unregister_object(m_connection, m_registration);
     m_registration = 0;
   }
-  // The continuation owns the invocation and results even if the UI or this call is destroyed while waiting.
+  // The continuation owns the invocation and results even if the UI or this call is destroyed while
+  // waiting.
   auto reply = std::make_shared<PendingReply>(
-      std::exchange(m_invocation, nullptr), response, g_variant_ref_sink(results), close
+      std::exchange(m_invocation, nullptr),
+      response,
+      g_variant_ref_sink(results),
+      close
   );
   if (const auto barrier = m_replyBarrier) {
     try {
@@ -398,13 +448,22 @@ void filemanager::picker::FileChooserCall::finish(unsigned response, GVariant* r
 }
 
 void filemanager::picker::FileChooserCall::closeCall(
-    GDBusConnection* /*connection*/, const char* sender, const char* /*path*/, const char* /*interface*/,
-    const char* /*method*/, GVariant* /*parameters*/, GDBusMethodInvocation* invocation, void* data
+    GDBusConnection* /*connection*/,
+    const char* sender,
+    const char* /*path*/,
+    const char* /*interface*/,
+    const char* /*method*/,
+    GVariant* /*parameters*/,
+    GDBusMethodInvocation* invocation,
+    void* data
 ) {
   auto* self = static_cast<FileChooserCall*>(data);
   if (sender == nullptr || self->m_sender != sender) {
     g_dbus_method_invocation_return_error_literal(
-        invocation, G_DBUS_ERROR, G_DBUS_ERROR_ACCESS_DENIED, "Only the requester can close this request"
+        invocation,
+        G_DBUS_ERROR,
+        G_DBUS_ERROR_ACCESS_DENIED,
+        "Only the requester can close this request"
     );
     return;
   }
@@ -421,10 +480,19 @@ void filemanager::picker::FileChooserCall::closeCall(
 }
 
 filemanager::picker::FileChooserService::FileChooserService(Handler handler)
-    : m_handler(std::move(handler)), m_node(g_dbus_node_info_new_for_xml(kIntrospection, nullptr)),
-      m_requestNode(g_dbus_node_info_new_for_xml(kRequestIntrospection, nullptr)), m_awaiting(true) {
+    : m_handler(std::move(handler)),
+      m_node(g_dbus_node_info_new_for_xml(kIntrospection, nullptr)),
+      m_requestNode(g_dbus_node_info_new_for_xml(kRequestIntrospection, nullptr)),
+      m_awaiting(true) {
   m_owner = g_bus_own_name(
-      G_BUS_TYPE_SESSION, kBusName, G_BUS_NAME_OWNER_FLAGS_DO_NOT_QUEUE, busAcquired, nullptr, nameLost, this, nullptr
+      G_BUS_TYPE_SESSION,
+      kBusName,
+      G_BUS_NAME_OWNER_FLAGS_DO_NOT_QUEUE,
+      busAcquired,
+      nullptr,
+      nameLost,
+      this,
+      nullptr
   );
   m_timeout = g_timeout_add_seconds(
       kActivationTimeoutSeconds,
@@ -439,7 +507,8 @@ filemanager::picker::FileChooserService::FileChooserService(Handler handler)
 }
 
 filemanager::picker::FileChooserService::~FileChooserService() {
-  GDBusConnection* connection = m_connection != nullptr ? G_DBUS_CONNECTION(g_object_ref(m_connection)) : nullptr;
+  GDBusConnection* connection =
+      m_connection != nullptr ? G_DBUS_CONNECTION(g_object_ref(m_connection)) : nullptr;
   release();
   if (connection != nullptr) {
     g_dbus_connection_flush_sync(connection, nullptr, nullptr);
@@ -474,15 +543,22 @@ void filemanager::picker::FileChooserService::stopAwaiting() {
 }
 
 void filemanager::picker::FileChooserService::busAcquired(
-    GDBusConnection* connection, const char* /*name*/, void* data
+    GDBusConnection* connection,
+    const char* /*name*/,
+    void* data
 ) {
   auto* self = static_cast<FileChooserService*>(data);
-  static const GDBusInterfaceVTable vtable = {
-      .method_call = methodCall, .get_property = nullptr, .set_property = nullptr, .padding = {}
-  };
+  static const GDBusInterfaceVTable vtable =
+      {.method_call = methodCall, .get_property = nullptr, .set_property = nullptr, .padding = {}};
   GError* error = nullptr;
   self->m_registration = g_dbus_connection_register_object(
-      connection, kObjectPath, self->m_node->interfaces[0], &vtable, self, nullptr, &error
+      connection,
+      kObjectPath,
+      self->m_node->interfaces[0],
+      &vtable,
+      self,
+      nullptr,
+      &error
   );
   if (self->m_registration == 0) {
     kLog.warn("cannot export {}: {}", kObjectPath, error->message);
@@ -492,7 +568,11 @@ void filemanager::picker::FileChooserService::busAcquired(
   self->m_connection = G_DBUS_CONNECTION(g_object_ref(connection));
 }
 
-void filemanager::picker::FileChooserService::nameLost(GDBusConnection* connection, const char* /*name*/, void* data) {
+void filemanager::picker::FileChooserService::nameLost(
+    GDBusConnection* connection,
+    const char* /*name*/,
+    void* data
+) {
   auto* self = static_cast<FileChooserService*>(data);
   if (connection == nullptr) {
     kLog.debug("no session bus; FileChooser requests are unavailable");
@@ -502,8 +582,14 @@ void filemanager::picker::FileChooserService::nameLost(GDBusConnection* connecti
 }
 
 void filemanager::picker::FileChooserService::methodCall(
-    GDBusConnection* connection, const char* sender, const char* /*path*/, const char* /*interface*/,
-    const char* method, GVariant* parameters, GDBusMethodInvocation* invocation, void* data
+    GDBusConnection* connection,
+    const char* sender,
+    const char* /*path*/,
+    const char* /*interface*/,
+    const char* method,
+    GVariant* parameters,
+    GDBusMethodInvocation* invocation,
+    void* data
 ) {
   auto* self = static_cast<FileChooserService*>(data);
   const std::string_view name(method);
@@ -515,11 +601,17 @@ void filemanager::picker::FileChooserService::methodCall(
   std::shared_ptr<FileChooserCall> call;
   try {
     request = parseFileChooserRequest(mode, parameters);
-    call =
-        std::shared_ptr<FileChooserCall>(new FileChooserCall(invocation, connection, sender != nullptr ? sender : ""));
+    call = std::shared_ptr<FileChooserCall>(
+        new FileChooserCall(invocation, connection, sender != nullptr ? sender : "")
+    );
   } catch (const std::exception& error) {
     kLog.warn("{} failed: {}", name, error.what());
-    g_dbus_method_invocation_return_error_literal(invocation, G_DBUS_ERROR, G_DBUS_ERROR_FAILED, error.what());
+    g_dbus_method_invocation_return_error_literal(
+        invocation,
+        G_DBUS_ERROR,
+        G_DBUS_ERROR_FAILED,
+        error.what()
+    );
     return;
   }
   if (!call->exportRequest(request.handle, self->m_requestNode)) {

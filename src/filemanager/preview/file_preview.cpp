@@ -45,7 +45,10 @@ namespace filemanager {
   FilePreview::~FilePreview() { clear(); }
 
   std::unique_ptr<Flex> FilePreview::build(
-      std::function<void()> close, std::function<void()> open, std::function<void()> openWith, float headerHeight
+      std::function<void()> close,
+      std::function<void()> open,
+      std::function<void()> openWith,
+      float headerHeight
   ) {
     auto root = std::make_unique<Flex>();
     root->setDirection(FlexDirection::Vertical);
@@ -149,7 +152,9 @@ namespace filemanager {
 
     if (docked) {
       auto actions = std::make_unique<JoinedActionRow>();
-      auto addAction = [&](std::string_view label, JoinedActionRow::Action role, std::function<void()> callback) {
+      auto addAction = [&](std::string_view label,
+                           JoinedActionRow::Action role,
+                           std::function<void()> callback) {
         auto button = std::make_unique<Button>();
         button->setText(label);
         button->setOnClick(std::move(callback));
@@ -162,7 +167,9 @@ namespace filemanager {
     return root;
   }
 
-  void FilePreview::bindOpenAction(bool with, Button* button) { (with ? m_openWith : m_open) = button; }
+  void FilePreview::bindOpenAction(bool with, Button* button) {
+    (with ? m_openWith : m_open) = button;
+  }
 
   void FilePreview::setActionsEnabled(bool open, bool openWith) {
     if (m_open)
@@ -209,8 +216,13 @@ namespace filemanager {
   }
 
   void FilePreview::select(
-      const FileEntry* entry, std::string source, bool protectedCopy, PreviewMode mode, ThumbnailPolicy policy,
-      int side, const nythera::files::FileDisplayFormat& displayFormat
+      const FileEntry* entry,
+      std::string source,
+      bool protectedCopy,
+      PreviewMode mode,
+      ThumbnailPolicy policy,
+      int side,
+      const nythera::files::FileDisplayFormat& displayFormat
   ) {
     if (!entry || mode == PreviewMode::Hidden) {
       if (m_request)
@@ -228,9 +240,15 @@ namespace filemanager {
       return;
     }
     clear();
-    m_request = std::make_unique<preview::Request>(
-        preview::Request{*entry, std::move(source), protectedCopy, mode, policy, side, displayFormat}
-    );
+    m_request = std::make_unique<preview::Request>(preview::Request{
+        *entry,
+        std::move(source),
+        protectedCopy,
+        mode,
+        policy,
+        side,
+        displayFormat
+    });
     if (m_scroll)
       m_scroll->requestScrollToOffset(0.0F);
     start();
@@ -247,7 +265,8 @@ namespace filemanager {
       std::uint64_t generation;
     };
     g_autoptr(GTask) task = g_task_new(
-        nullptr, m_cancel.get(),
+        nullptr,
+        m_cancel.get(),
         [](GObject*, GAsyncResult* result, gpointer data) {
           const std::unique_ptr<Completion> completion(static_cast<Completion*>(data));
           auto content = std::unique_ptr<preview::Content>(
@@ -270,8 +289,12 @@ namespace filemanager {
       delete static_cast<preview::Request*>(data);
     });
     g_task_run_in_thread(task, [](GTask* work, gpointer, gpointer input, GCancellable* cancel) {
-      auto* result = new preview::Content(preview::collect(*static_cast<const preview::Request*>(input), cancel));
-      g_task_return_pointer(work, result, [](gpointer value) { delete static_cast<preview::Content*>(value); });
+      auto* result = new preview::Content(
+          preview::collect(*static_cast<const preview::Request*>(input), cancel)
+      );
+      g_task_return_pointer(work, result, [](gpointer value) {
+        delete static_cast<preview::Content*>(value);
+      });
     });
   }
 
@@ -279,8 +302,11 @@ namespace filemanager {
     if (!m_scroll || root.width() <= 0.0F)
       return {.pending = true};
     const FileEntry* entry = m_request ? &m_request->entry : nullptr;
-    if (m_content && m_content->imageAllowed && (m_imagePath.empty() || m_imageSide != m_request->side)) {
-      const bool diskCache = m_request->mode == PreviewMode::Information && !m_request->protectedCopy;
+    if (m_content
+        && m_content->imageAllowed
+        && (m_imagePath.empty() || m_imageSide != m_request->side)) {
+      const bool diskCache =
+          m_request->mode == PreviewMode::Information && !m_request->protectedCopy;
       (void)m_thumbnails.acquire(m_request->source, m_request->side, diskCache);
       if (!m_imagePath.empty()) {
         if (m_thumbnails.peek(m_imagePath, m_imageSide, m_diskCache).valid()) {
@@ -295,7 +321,8 @@ namespace filemanager {
       m_imageSide = m_request->side;
       m_diskCache = diskCache;
     }
-    auto handle = m_imagePath.empty() ? TextureHandle{} : m_thumbnails.peek(m_imagePath, m_imageSide, m_diskCache);
+    auto handle = m_imagePath.empty() ? TextureHandle{}
+                                      : m_thumbnails.peek(m_imagePath, m_imageSide, m_diskCache);
     if (m_previousImageSide != 0) {
       if (handle.valid()) {
         m_thumbnails.release(m_imagePath, m_previousImageSide, m_diskCache);
@@ -333,18 +360,26 @@ namespace filemanager {
 
     std::vector<preview::Detail> fields;
     if (entry) {
-      const auto format = m_request ? m_request->displayFormat : nythera::files::FileDisplayFormat{};
-      fields.push_back({"Type", FileEntryRow::columnText(*entry, FileColumn::Type, std::nullopt, {}, true, format)});
+      const auto format =
+          m_request ? m_request->displayFormat : nythera::files::FileDisplayFormat{};
+      fields.push_back(
+          {"Type",
+           FileEntryRow::columnText(*entry, FileColumn::Type, std::nullopt, {}, true, format)}
+      );
       if (!entry->isDir)
         fields.push_back(
-            {"File Size", FileEntryRow::columnText(*entry, FileColumn::Size, std::nullopt, {}, true, format)}
+            {"File Size",
+             FileEntryRow::columnText(*entry, FileColumn::Size, std::nullopt, {}, true, format)}
         );
       if (m_content)
         fields.insert(fields.end(), m_content->details.begin(), m_content->details.end());
-      auto modified = FileEntryRow::columnText(*entry, FileColumn::Modified, std::nullopt, {}, true, format);
+      auto modified =
+          FileEntryRow::columnText(*entry, FileColumn::Modified, std::nullopt, {}, true, format);
       if (!modified.empty())
         fields.push_back({"Modified", std::move(modified)});
-      fields.push_back({"Location", sanitizeFilenameForDisplay(entry->absPath.parent_path().string())});
+      fields.push_back(
+          {"Location", sanitizeFilenameForDisplay(entry->absPath.parent_path().string())}
+      );
     }
     setShown(*m_details, !fields.empty());
     auto& body = *m_scroll->content();
@@ -384,12 +419,18 @@ namespace filemanager {
         constraints.setExactWidth(width);
         return node->measure(renderer, constraints).height + body.gap();
       };
-      const float detailsHeight = occupiedHeight(m_summary ? m_summary : m_details) + occupiedHeight(m_notice);
-      const float budget = std::max(std::min(72.0F, viewportHeight), viewportHeight - detailsHeight);
+      const float detailsHeight =
+          occupiedHeight(m_summary ? m_summary : m_details) + occupiedHeight(m_notice);
+      const float budget =
+          std::max(std::min(72.0F, viewportHeight), viewportHeight - detailsHeight);
       float extent = 0.0F;
       if (handle.valid()) {
-        const float imageBudget = m_request->mode == PreviewMode::Information ? std::min(budget, 168.0F) : budget;
-        extent = std::min(imageBudget, width * static_cast<float>(handle.height) / static_cast<float>(handle.width));
+        const float imageBudget =
+            m_request->mode == PreviewMode::Information ? std::min(budget, 168.0F) : budget;
+        extent = std::min(
+            imageBudget,
+            width * static_cast<float>(handle.height) / static_cast<float>(handle.width)
+        );
       } else if (fallback) {
         const float iconHeight = std::min(m_name ? 80.0F : 104.0F, width);
         extent = std::min(iconHeight, budget);

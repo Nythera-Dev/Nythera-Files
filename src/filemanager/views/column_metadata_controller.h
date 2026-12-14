@@ -28,10 +28,17 @@ namespace filemanager {
 
     ColumnMetadataController(FileManagerSettings& settings, Callbacks callbacks);
     ~ColumnMetadataController();
-    void update(VirtualGridView* grid, std::span<const ViewColumn> listColumns, FileDialogSortOrder direction);
+    void update(
+        VirtualGridView* grid,
+        std::span<const ViewColumn> listColumns,
+        FileDialogSortOrder direction
+    );
     void reset();
     void applyCacheBudget();
-    void requestCacheInfo(bool clear, std::function<void(nythera::metadata::Service::CacheInfo)> callback);
+    void requestCacheInfo(
+        bool clear,
+        std::function<void(nythera::metadata::Service::CacheInfo)> callback
+    );
     [[nodiscard]] bool needsRefresh(const DirectorySession& session) const;
 
   private:

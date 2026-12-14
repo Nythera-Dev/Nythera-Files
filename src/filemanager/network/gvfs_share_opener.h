@@ -18,7 +18,8 @@ namespace filemanager {
 
   class GvfsShareOpener {
   public:
-    using SharesCallback = std::function<void(std::vector<net::discovery::FilesystemDestination>, std::string)>;
+    using SharesCallback =
+        std::function<void(std::vector<net::discovery::FilesystemDestination>, std::string)>;
     explicit GvfsShareOpener(MountPromptCallbacks promptCallbacks);
     ~GvfsShareOpener();
 
@@ -27,19 +28,29 @@ namespace filemanager {
 
     void shutdown();
 
-    void enumerateSmbShares(std::string smbHostUri, SharesCallback callback, GCancellable* cancellable = nullptr);
+    void enumerateSmbShares(
+        std::string smbHostUri,
+        SharesCallback callback,
+        GCancellable* cancellable = nullptr
+    );
     void browseSmbServer(std::string uri, GCancellable* cancellable, SharesCallback callback);
 
     void openDestination(
-        const net::discovery::FilesystemDestination& dest, const std::vector<Place>& mountedPlaces,
-        std::function<void(std::optional<std::filesystem::path> localPath, std::string error)> callback
+        const net::discovery::FilesystemDestination& dest,
+        const std::vector<Place>& mountedPlaces,
+        std::function<void(std::optional<std::filesystem::path> localPath, std::string error)>
+            callback
     );
 
   private:
     struct EnumRequest;
     static void fetchShareBatch(std::unique_ptr<EnumRequest> pending);
     static void finishShareList(std::unique_ptr<EnumRequest> request, std::string error);
-    void mountLocation(GFile* file, GCancellable* cancellable, std::function<void(GFile*, std::string)> callback);
+    void mountLocation(
+        GFile* file,
+        GCancellable* cancellable,
+        std::function<void(GFile*, std::string)> callback
+    );
     MountPromptCallbacks m_promptCallbacks;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
     std::unordered_set<GCancellable*> m_activeCancellables;

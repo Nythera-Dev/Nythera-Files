@@ -7,7 +7,8 @@
 #include <string_view>
 
 namespace filemanager {
-  inline std::string propertyFilesystemTypeDescription(std::string_view type, std::string_view options = {}) {
+  inline std::string
+  propertyFilesystemTypeDescription(std::string_view type, std::string_view options = {}) {
     if (type == "nfs4")
       return "NFSv4";
     if (type != "nfs")
@@ -19,8 +20,9 @@ namespace filemanager {
         if (option.starts_with(key)) {
           const auto version = option.substr(key.size());
           const auto minor = version.starts_with("4.") ? version.substr(2) : std::string_view{};
-          if (version == "4"
-              || (!minor.empty() && std::ranges::all_of(minor, [](unsigned char ch) { return g_ascii_isdigit(ch); })))
+          if (version == "4" || (!minor.empty() && std::ranges::all_of(minor, [](unsigned char ch) {
+                return g_ascii_isdigit(ch);
+              })))
             return "NFSv4";
         }
       }
@@ -32,8 +34,11 @@ namespace filemanager {
   }
 
   enum class PropertyApplyStep { None, Rename, Metadata };
-  inline PropertyApplyStep
-  propertyApplyStep(const std::string& originalName, const std::string& draft, bool metadataPending) {
+  inline PropertyApplyStep propertyApplyStep(
+      const std::string& originalName,
+      const std::string& draft,
+      bool metadataPending
+  ) {
     return originalName != draft ? PropertyApplyStep::Rename
         : metadataPending        ? PropertyApplyStep::Metadata
                                  : PropertyApplyStep::None;
@@ -54,7 +59,8 @@ namespace filemanager {
     }
     return type == G_FILE_TYPE_REGULAR ? "File" : "Unknown item";
   }
-  inline bool propertyMountTarget(const std::filesystem::path& path, const std::filesystem::path& mount) {
+  inline bool
+  propertyMountTarget(const std::filesystem::path& path, const std::filesystem::path& mount) {
     const auto normalize = [](std::filesystem::path value) {
       value = value.lexically_normal();
       while (value != value.root_path() && value.filename().empty())

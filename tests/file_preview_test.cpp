@@ -27,19 +27,37 @@ namespace {
   class PreviewRenderer final : public Renderer {
   public:
     TextMetrics measureText(
-        std::string_view text, float fontSize, const TextFont&, float, int, TextAlign, TextEllipsize, bool
+        std::string_view text,
+        float fontSize,
+        const TextFont&,
+        float,
+        int,
+        TextAlign,
+        TextEllipsize,
+        bool
     ) override {
       const float width = static_cast<float>(text.size()) * fontSize * 0.5F;
       return {.width = width, .right = width, .bottom = fontSize};
     }
 
-    TextMetrics measureFont(float fontSize, const TextFont&) override { return {.bottom = fontSize}; }
+    TextMetrics measureFont(float fontSize, const TextFont&) override {
+      return {.bottom = fontSize};
+    }
     TextMetrics measureGlyph(char32_t, float) override { return {}; }
     void measureTextCursorStops(
-        std::string_view, float, const std::vector<std::size_t>&, std::vector<float>&, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>&,
+        std::vector<float>&,
+        const TextFont&
     ) override {}
     void measureTextCursorStopsWrapped(
-        std::string_view, float, const std::vector<std::size_t>&, float, std::vector<TextCursorStop>&, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>&,
+        float,
+        std::vector<TextCursorStop>&,
+        const TextFont&
     ) override {}
     TextureManager& textureManager() override { std::abort(); }
     float renderScale() const noexcept override { return 1.0F; }
@@ -132,9 +150,16 @@ namespace {
     argv.push_back(nullptr);
     int status = 0;
     return g_spawn_sync(
-               nullptr, const_cast<char**>(argv.data()), nullptr,
-               static_cast<GSpawnFlags>(G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL), nullptr, nullptr,
-               nullptr, nullptr, &status, nullptr
+               nullptr,
+               const_cast<char**>(argv.data()),
+               nullptr,
+               static_cast<GSpawnFlags>(G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL),
+               nullptr,
+               nullptr,
+               nullptr,
+               nullptr,
+               &status,
+               nullptr
            )
         && g_spawn_check_wait_status(status, nullptr);
   }
@@ -182,7 +207,11 @@ int main() {
     constexpr std::string_view yaml = "example: true\n";
     write(document, yaml);
     Request request{
-        .entry = {.name = "sample.yaml", .absPath = document, .size = yaml.size(), .type = "application/yaml"},
+        .entry =
+            {.name = "sample.yaml",
+             .absPath = document,
+             .size = yaml.size(),
+             .type = "application/yaml"},
         .source = document.string(),
         .mode = PreviewMode::Full,
     };
@@ -208,16 +237,39 @@ int main() {
     TEST_CHECK(fd >= 0);
     const auto close = nythera::test::makeScopeExit([fd] { ::close(fd); });
     constexpr auto neverCanceled = [] { return false; };
-    TEST_CHECK(!provideThumbnail(fd, documentPdf.string(), pdf.size(), pdf.size() - 1, 128, true, neverCanceled));
-    TEST_CHECK(!provideThumbnail(fd, documentPdf.string(), pdf.size(), pdf.size(), 128, true, [] { return true; }));
+    TEST_CHECK(!provideThumbnail(
+        fd,
+        documentPdf.string(),
+        pdf.size(),
+        pdf.size() - 1,
+        128,
+        true,
+        neverCanceled
+    ));
+    TEST_CHECK(!provideThumbnail(fd, documentPdf.string(), pdf.size(), pdf.size(), 128, true, [] {
+      return true;
+    }));
     g_autofree char* pdftoppm = g_find_program_in_path("pdftoppm");
     if (pdftoppm) {
-      const auto result = provideThumbnail(fd, documentPdf.string(), pdf.size(), pdf.size(), 128, true, neverCanceled);
+      const auto result = provideThumbnail(
+          fd,
+          documentPdf.string(),
+          pdf.size(),
+          pdf.size(),
+          128,
+          true,
+          neverCanceled
+      );
       TEST_CHECK(result && result->width == 128 && result->height == 128);
     }
     g_autofree char* pdfinfo = g_find_program_in_path("pdfinfo");
     if (pdfinfo)
-      TEST_CHECK(std::ranges::contains(mediaDetails(fd, "application/pdf", neverCanceled), Detail{"Pages", "1"}));
+      TEST_CHECK(
+          std::ranges::contains(
+              mediaDetails(fd, "application/pdf", neverCanceled),
+              Detail{"Pages", "1"}
+          )
+      );
 
     g_autofree char* ffmpeg = g_find_program_in_path("ffmpeg");
     if (ffmpeg) {
@@ -225,14 +277,24 @@ int main() {
       // The raw video encoder and AVI muxer require no external codecs.
       TEST_CHECK(runFfmpeg(
           ffmpeg,
-          {"-f", "lavfi", "-i", "color=red:size=48x32:duration=1", "-threads", "1", "-c:v", "rawvideo", "-pix_fmt",
-           "yuv420p", video.string()}
+          {"-f",
+           "lavfi",
+           "-i",
+           "color=red:size=48x32:duration=1",
+           "-threads",
+           "1",
+           "-c:v",
+           "rawvideo",
+           "-pix_fmt",
+           "yuv420p",
+           video.string()}
       ));
       const int videoFd = ::open(video.c_str(), O_RDONLY | O_CLOEXEC);
       TEST_CHECK(videoFd >= 0);
       const auto closeVideo = nythera::test::makeScopeExit([videoFd] { ::close(videoFd); });
       const auto videoSize = fs::file_size(video);
-      const auto frame = provideThumbnail(videoFd, video.string(), videoSize, 1, 128, false, neverCanceled);
+      const auto frame =
+          provideThumbnail(videoFd, video.string(), videoSize, 1, 128, false, neverCanceled);
       TEST_CHECK(frame && frame->width == 128 && frame->height < frame->width);
       TEST_CHECK(frame->pixels[0] > frame->pixels[1] + 100);
       {
@@ -241,14 +303,16 @@ int main() {
         fs::create_symlink(ffmpeg, bin / "ffmpeg");
         const nythera::test::ScopedEnvVar noFilmstrip("PATH", bin.native());
         TEST_CHECK(!hasVideoFilmstripProvider());
-        const auto browsingFrame = provideThumbnail(videoFd, video.string(), videoSize, 1, 128, true, neverCanceled);
+        const auto browsingFrame =
+            provideThumbnail(videoFd, video.string(), videoSize, 1, 128, true, neverCanceled);
         TEST_CHECK(browsingFrame && browsingFrame->pixels == frame->pixels);
       }
       g_autofree char* ffprobe = g_find_program_in_path("ffprobe");
       if (ffprobe)
         TEST_CHECK(
             std::ranges::contains(
-                mediaDetails(videoFd, "video/x-msvideo", neverCanceled), Detail{"Frame Size", "48 × 32 px"}
+                mediaDetails(videoFd, "video/x-msvideo", neverCanceled),
+                Detail{"Frame Size", "48 × 32 px"}
             )
         );
 
@@ -260,14 +324,34 @@ int main() {
       // Embedded artwork is optional on minimal FFmpeg builds without an MP3 encoder.
       if (runFfmpeg(
               ffmpeg,
-              {"-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-i", cover.string(), "-map", "0:a", "-map", "1:v",
-               "-c:v", "copy", "-disposition:v", "attached_pic", audio.string()}
+              {"-f",
+               "lavfi",
+               "-i",
+               "sine=frequency=440:duration=1",
+               "-i",
+               cover.string(),
+               "-map",
+               "0:a",
+               "-map",
+               "1:v",
+               "-c:v",
+               "copy",
+               "-disposition:v",
+               "attached_pic",
+               audio.string()}
           )) {
         const int audioFd = ::open(audio.c_str(), O_RDONLY | O_CLOEXEC);
         TEST_CHECK(audioFd >= 0);
         const auto closeAudio = nythera::test::makeScopeExit([audioFd] { ::close(audioFd); });
-        const auto artwork =
-            provideThumbnail(audioFd, audio.string(), fs::file_size(audio), 1, 96, false, neverCanceled);
+        const auto artwork = provideThumbnail(
+            audioFd,
+            audio.string(),
+            fs::file_size(audio),
+            1,
+            96,
+            false,
+            neverCanceled
+        );
         TEST_CHECK(artwork && artwork->width == 96 && artwork->height == 96);
       }
     }

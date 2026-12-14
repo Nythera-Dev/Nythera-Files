@@ -56,7 +56,8 @@ namespace filemanager {
             / std::chrono::duration<long double>(right->time - left.time).count();
         startBytes += fraction * static_cast<long double>(right->bytes - left.bytes);
       }
-      const auto speed = std::max(0.0L, (static_cast<long double>(last.bytes) - startBytes) / seconds);
+      const auto speed =
+          std::max(0.0L, (static_cast<long double>(last.bytes) - startBytes) / seconds);
       return speed >= static_cast<long double>(std::numeric_limits<std::uint64_t>::max())
           ? std::numeric_limits<std::uint64_t>::max()
           : static_cast<std::uint64_t>(speed);

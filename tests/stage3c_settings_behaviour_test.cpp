@@ -31,10 +31,16 @@ public:
   static auto& tabs(FileManager& manager) { return manager.m_tabs; }
   static void focusSearch(FileManager& manager) { manager.m_search.focusSearch(); }
   static void closeSearch(FileManager& manager) { manager.m_search.closeSearch(); }
-  static void applyPreferences(FileManager& manager, const toml::table& prev) { manager.applyFilesPreferences(prev); }
+  static void applyPreferences(FileManager& manager, const toml::table& prev) {
+    manager.applyFilesPreferences(prev);
+  }
 
-  static void
-  buildSettingsScene(filemanager::SettingsWindow& win, Renderer& renderer, std::uint32_t w, std::uint32_t h) {
+  static void buildSettingsScene(
+      filemanager::SettingsWindow& win,
+      Renderer& renderer,
+      std::uint32_t w,
+      std::uint32_t h
+  ) {
     win.buildSceneForTesting(renderer, w, h);
   }
   static Flex* settingsRoot(const filemanager::SettingsWindow& win) { return win.m_root.get(); }
@@ -50,7 +56,13 @@ namespace {
   class StubRenderer final : public Renderer {
   public:
     TextMetrics measureText(
-        std::string_view text, float fontSize, const TextFont&, float maxWidth, int maxLines, TextAlign, TextEllipsize,
+        std::string_view text,
+        float fontSize,
+        const TextFont&,
+        float maxWidth,
+        int maxLines,
+        TextAlign,
+        TextEllipsize,
         bool
     ) override {
       constexpr float kAdvance = 8.0F;
@@ -72,14 +84,27 @@ namespace {
       };
     }
 
-    TextMetrics measureFont(float fontSize, const TextFont&) override { return TextMetrics{.bottom = fontSize}; }
+    TextMetrics measureFont(float fontSize, const TextFont&) override {
+      return TextMetrics{.bottom = fontSize};
+    }
     void measureTextCursorStops(
-        std::string_view, float, const std::vector<std::size_t>&, std::vector<float>&, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>&,
+        std::vector<float>&,
+        const TextFont&
     ) override {}
     void measureTextCursorStopsWrapped(
-        std::string_view, float, const std::vector<std::size_t>&, float, std::vector<TextCursorStop>&, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>&,
+        float,
+        std::vector<TextCursorStop>&,
+        const TextFont&
     ) override {}
-    TextMetrics measureGlyph(char32_t, float) override { return {.width = 16.0F, .right = 16.0F, .bottom = 16.0F}; }
+    TextMetrics measureGlyph(char32_t, float) override {
+      return {.width = 16.0F, .right = 16.0F, .bottom = 16.0F};
+    }
     TextureManager& textureManager() override { std::abort(); }
     [[nodiscard]] float renderScale() const noexcept override { return 1.0F; }
   };
@@ -186,7 +211,16 @@ namespace {
     // Default global policy: internal=true, removable=true, network=true, system=false
     {
       const GlobalSearchPolicy policy{};
-      const auto all = resolveSearchScope({SearchScope::All, false}, current, home, nullptr, {}, mounts, false, policy);
+      const auto all = resolveSearchScope(
+          {SearchScope::All, false},
+          current,
+          home,
+          nullptr,
+          {},
+          mounts,
+          false,
+          policy
+      );
       TEST_CHECK(hasRoot(all, home));
       TEST_CHECK(!hasRoot(all, "/"));
       TEST_CHECK(hasRoot(all, "/mnt/data"));
@@ -202,7 +236,16 @@ namespace {
           .includeRemovable = true,
           .includeNetwork = false,
       };
-      const auto all = resolveSearchScope({SearchScope::All, false}, current, home, nullptr, {}, mounts, false, policy);
+      const auto all = resolveSearchScope(
+          {SearchScope::All, false},
+          current,
+          home,
+          nullptr,
+          {},
+          mounts,
+          false,
+          policy
+      );
       TEST_CHECK(hasRoot(all, "/"));
       TEST_CHECK(!hasRoot(all, "/mnt/data"));
       TEST_CHECK(hasRoot(all, "/run/media/user/USB"));
@@ -212,14 +255,20 @@ namespace {
     // Explicit search-bar override of system inclusion takes precedence over global policy.
     {
       const GlobalSearchPolicy policy{.includeSystem = true};
-      SearchSelection explicitOff{.scope = SearchScope::Local, .includeSystem = false, .includeSystemExplicit = true};
-      const auto local = resolveSearchScope(explicitOff, current, home, nullptr, {}, mounts, false, policy);
+      SearchSelection explicitOff{
+          .scope = SearchScope::Local,
+          .includeSystem = false,
+          .includeSystemExplicit = true
+      };
+      const auto local =
+          resolveSearchScope(explicitOff, current, home, nullptr, {}, mounts, false, policy);
       TEST_CHECK(!hasRoot(local, "/"));
       TEST_CHECK(hasRoot(local, "/mnt/data"));
       TEST_CHECK(hasRoot(local, "/run/media/user/USB"));
     }
 
-    // Custom scopes: global exclusions still apply, contextual cross-mount on /, explicit mounts still searchable.
+    // Custom scopes: global exclusions still apply, contextual cross-mount on /, explicit mounts
+    // still searchable.
     {
       const CustomSearch scope{"Focused", {"/", "/net/nas"}, {"/mnt/data/secret"}, false};
       const GlobalSearchPolicy restrictive{
@@ -229,7 +278,13 @@ namespace {
           .includeNetwork = false,
       };
       const auto plan = resolveSearchScope(
-          {SearchScope::Custom, false, "Focused"}, current, home, &scope, {"/home/user/private"}, mounts, false,
+          {SearchScope::Custom, false, "Focused"},
+          current,
+          home,
+          &scope,
+          {"/home/user/private"},
+          mounts,
+          false,
           restrictive
       );
       TEST_CHECK(hasRoot(plan, "/"));
@@ -305,14 +360,18 @@ namespace {
     TEST_CHECK(queries == (std::vector<std::string>{"invoice", "budget"}));
 
     // Retention pruning: 7 days drops older entries.
-    TEST_CHECK(storeA.update([&](SearchHistoryStore& s) { return s.recordQuery("ancient", now - (10LL * 86400LL)); }));
+    TEST_CHECK(storeA.update([&](SearchHistoryStore& s) {
+      return s.recordQuery("ancient", now - (10LL * 86400LL));
+    }));
     storeB.setRetention(RecentRetention::Days7);
     TEST_CHECK(storeB.load());
     const auto retained = storeB.recentQueries(10, now);
     TEST_CHECK(retained == (std::vector<std::string>{"invoice", "budget"}));
 
     // Indefinite retention keeps old entries.
-    TEST_CHECK(storeA.update([&](SearchHistoryStore& s) { return s.recordQuery("archive", now - (200LL * 86400LL)); }));
+    TEST_CHECK(storeA.update([&](SearchHistoryStore& s) {
+      return s.recordQuery("archive", now - (200LL * 86400LL));
+    }));
     storeB.setRetention(RecentRetention::Indefinite);
     TEST_CHECK(storeB.load());
     TEST_CHECK(std::ranges::contains(storeB.recentQueries(10, now), std::string("archive")));
@@ -328,8 +387,14 @@ namespace {
     const auto root = env.state() / "nythera/files";
     std::filesystem::create_directories(root);
     for (const auto* name :
-         {"checksums.sqlite3", "recent_activity.json", "search-history.json", "recent_activity.json.lock",
-          "search-history.json.lock", "state.toml.lock", "wastebin.lock", "files-2026-12-03.log"}) {
+         {"checksums.sqlite3",
+          "recent_activity.json",
+          "search-history.json",
+          "recent_activity.json.lock",
+          "search-history.json.lock",
+          "state.toml.lock",
+          "wastebin.lock",
+          "files-2026-12-03.log"}) {
       std::ofstream(root / name) << name;
     }
     TEST_CHECK(FilesRuntimeState::prepareStateLayout());
@@ -357,7 +422,11 @@ namespace {
 
     bool clearedSearchHistory = false;
     SettingsWindow window(
-        wayland, renderContext, shell, settings, runtimeState,
+        wayland,
+        renderContext,
+        shell,
+        settings,
+        runtimeState,
         {
             .onClearSearchHistory = [&] {
               clearedSearchHistory = true;

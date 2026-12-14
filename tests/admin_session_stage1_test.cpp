@@ -65,139 +65,145 @@ namespace {
     std::vector<AdminHelperSessionResult> results;
 
     AdminTransportLauncher makeLauncher(
-        const AdminHelperSessionConfig& config = {.helperPid = 4242, .invokingUid = 1000}, int preStartDelayMs = 0
+        const AdminHelperSessionConfig& config = {.helperPid = 4242, .invokingUid = 1000},
+        int preStartDelayMs = 0
     ) {
-      return [this, config, preStartDelayMs](GCancellable* cancellable) -> AdminTransportLaunchResult {
-        AdminTransportLaunchResult out;
-        if (g_cancellable_is_cancelled(cancellable) != FALSE) {
-          out.cancelled = true;
-          out.failureReason = AdminSessionFailureReason::AuthCancelled;
-          return out;
-        }
-
-        int clientToHelper[2]{-1, -1};
-        int helperToClient[2]{-1, -1};
-        if (::pipe2(clientToHelper, O_CLOEXEC) != 0) {
-          out.failureReason = AdminSessionFailureReason::TransportError;
-          out.error = "pipe2 failed";
-          return out;
-        }
-        if (::pipe2(helperToClient, O_CLOEXEC) != 0) {
-          ::close(clientToHelper[0]);
-          ::close(clientToHelper[1]);
-          out.failureReason = AdminSessionFailureReason::TransportError;
-          out.error = "pipe2 failed";
-          return out;
-        }
-
-        struct PipeSessionState {
-          InProcessHelperFixture* owner = nullptr;
-          int clientWriteFd = -1;
-          int clientReadFd = -1;
-          int helperInFd = -1;
-          int helperOutFd = -1;
-          std::mutex mutex;
-          std::atomic<bool> helperRunning{true};
-          std::atomic<bool> aborted{false};
-          std::thread helperThread;
-          int exitCode = 0;
-
-          ~PipeSessionState() {
-            closeClientWrite();
-            if (helperThread.joinable())
-              helperThread.join();
-            std::scoped_lock lock(mutex);
-            if (clientReadFd >= 0)
-              ::close(clientReadFd);
-            if (helperInFd >= 0)
-              ::close(helperInFd);
-            if (helperOutFd >= 0)
-              ::close(helperOutFd);
-          }
-
-          void closeClientWrite() {
-            std::scoped_lock lock(mutex);
-            if (clientWriteFd >= 0) {
-              ::close(clientWriteFd);
-              clientWriteFd = -1;
+      return
+          [this, config, preStartDelayMs](GCancellable* cancellable) -> AdminTransportLaunchResult {
+            AdminTransportLaunchResult out;
+            if (g_cancellable_is_cancelled(cancellable) != FALSE) {
+              out.cancelled = true;
+              out.failureReason = AdminSessionFailureReason::AuthCancelled;
+              return out;
             }
-          }
 
-          void abortNow() {
-            aborted.store(true, std::memory_order_release);
-            closeClientWrite();
-          }
-
-          int waitExit() {
-            closeClientWrite();
-            if (helperThread.joinable())
-              helperThread.join();
-            return exitCode;
-          }
-        };
-
-        auto state = std::make_shared<PipeSessionState>();
-        state->owner = this;
-        state->helperInFd = clientToHelper[0];
-        state->clientWriteFd = clientToHelper[1];
-        state->clientReadFd = helperToClient[0];
-        state->helperOutFd = helperToClient[1];
-
-        ++activeHelpers;
-        const int instanceNum = ++totalSpawned;
-        AdminHelperSessionConfig instanceConfig = config;
-        if (instanceConfig.helperPid == 4242)
-          instanceConfig.helperPid = static_cast<std::uint32_t>(4200 + instanceNum);
-
-        state->helperThread = std::thread([this, state, instanceConfig, preStartDelayMs] {
-          if (preStartDelayMs > 0) {
-            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(preStartDelayMs);
-            while (std::chrono::steady_clock::now() < deadline && !state->aborted.load(std::memory_order_acquire))
-              std::this_thread::sleep_for(std::chrono::milliseconds(5));
-          }
-
-          AdminHelperSessionResult sessionRes;
-          if (state->aborted.load(std::memory_order_acquire)) {
-            state->exitCode = 126;
-            sessionRes.reason = AdminHelperSessionExitReason::ClientEof;
-          } else {
-            sessionRes = runAdminHelperSession(state->helperInFd, state->helperOutFd, instanceConfig);
-            state->exitCode = (sessionRes.handshakeCompleted
-                               && (sessionRes.reason == AdminHelperSessionExitReason::CleanShutdown
-                                   || sessionRes.reason == AdminHelperSessionExitReason::ClientEof))
-                ? 0
-                : 1;
-          }
-
-          {
-            std::scoped_lock lock(state->mutex);
-            if (state->helperOutFd >= 0) {
-              ::close(state->helperOutFd);
-              state->helperOutFd = -1;
+            int clientToHelper[2]{-1, -1};
+            int helperToClient[2]{-1, -1};
+            if (::pipe2(clientToHelper, O_CLOEXEC) != 0) {
+              out.failureReason = AdminSessionFailureReason::TransportError;
+              out.error = "pipe2 failed";
+              return out;
             }
-            if (state->helperInFd >= 0) {
-              ::close(state->helperInFd);
-              state->helperInFd = -1;
+            if (::pipe2(helperToClient, O_CLOEXEC) != 0) {
+              ::close(clientToHelper[0]);
+              ::close(clientToHelper[1]);
+              out.failureReason = AdminSessionFailureReason::TransportError;
+              out.error = "pipe2 failed";
+              return out;
             }
-          }
-          {
-            std::scoped_lock lock(resultsMutex);
-            results.push_back(std::move(sessionRes));
-          }
-          state->helperRunning.store(false, std::memory_order_release);
-          --activeHelpers;
-          ++totalExited;
-        });
 
-        auto channel = std::make_unique<AdminTransportChannel>();
-        channel->readFd = state->clientReadFd;
-        channel->writeFd = state->clientWriteFd;
-        channel->closeWrite = [state] { state->closeClientWrite(); };
-        channel->abortTransport = [state] { state->abortNow(); };
-        channel->waitForExit = [state] { return state->waitExit(); };
-        out.channel = std::move(channel);
-        return out;
-      };
+            struct PipeSessionState {
+              InProcessHelperFixture* owner = nullptr;
+              int clientWriteFd = -1;
+              int clientReadFd = -1;
+              int helperInFd = -1;
+              int helperOutFd = -1;
+              std::mutex mutex;
+              std::atomic<bool> helperRunning{true};
+              std::atomic<bool> aborted{false};
+              std::thread helperThread;
+              int exitCode = 0;
+
+              ~PipeSessionState() {
+                closeClientWrite();
+                if (helperThread.joinable())
+                  helperThread.join();
+                std::scoped_lock lock(mutex);
+                if (clientReadFd >= 0)
+                  ::close(clientReadFd);
+                if (helperInFd >= 0)
+                  ::close(helperInFd);
+                if (helperOutFd >= 0)
+                  ::close(helperOutFd);
+              }
+
+              void closeClientWrite() {
+                std::scoped_lock lock(mutex);
+                if (clientWriteFd >= 0) {
+                  ::close(clientWriteFd);
+                  clientWriteFd = -1;
+                }
+              }
+
+              void abortNow() {
+                aborted.store(true, std::memory_order_release);
+                closeClientWrite();
+              }
+
+              int waitExit() {
+                closeClientWrite();
+                if (helperThread.joinable())
+                  helperThread.join();
+                return exitCode;
+              }
+            };
+
+            auto state = std::make_shared<PipeSessionState>();
+            state->owner = this;
+            state->helperInFd = clientToHelper[0];
+            state->clientWriteFd = clientToHelper[1];
+            state->clientReadFd = helperToClient[0];
+            state->helperOutFd = helperToClient[1];
+
+            ++activeHelpers;
+            const int instanceNum = ++totalSpawned;
+            AdminHelperSessionConfig instanceConfig = config;
+            if (instanceConfig.helperPid == 4242)
+              instanceConfig.helperPid = static_cast<std::uint32_t>(4200 + instanceNum);
+
+            state->helperThread = std::thread([this, state, instanceConfig, preStartDelayMs] {
+              if (preStartDelayMs > 0) {
+                const auto deadline =
+                    std::chrono::steady_clock::now() + std::chrono::milliseconds(preStartDelayMs);
+                while (std::chrono::steady_clock::now() < deadline
+                       && !state->aborted.load(std::memory_order_acquire))
+                  std::this_thread::sleep_for(std::chrono::milliseconds(5));
+              }
+
+              AdminHelperSessionResult sessionRes;
+              if (state->aborted.load(std::memory_order_acquire)) {
+                state->exitCode = 126;
+                sessionRes.reason = AdminHelperSessionExitReason::ClientEof;
+              } else {
+                sessionRes =
+                    runAdminHelperSession(state->helperInFd, state->helperOutFd, instanceConfig);
+                state->exitCode =
+                    (sessionRes.handshakeCompleted
+                     && (sessionRes.reason == AdminHelperSessionExitReason::CleanShutdown
+                         || sessionRes.reason == AdminHelperSessionExitReason::ClientEof))
+                    ? 0
+                    : 1;
+              }
+
+              {
+                std::scoped_lock lock(state->mutex);
+                if (state->helperOutFd >= 0) {
+                  ::close(state->helperOutFd);
+                  state->helperOutFd = -1;
+                }
+                if (state->helperInFd >= 0) {
+                  ::close(state->helperInFd);
+                  state->helperInFd = -1;
+                }
+              }
+              {
+                std::scoped_lock lock(resultsMutex);
+                results.push_back(std::move(sessionRes));
+              }
+              state->helperRunning.store(false, std::memory_order_release);
+              --activeHelpers;
+              ++totalExited;
+            });
+
+            auto channel = std::make_unique<AdminTransportChannel>();
+            channel->readFd = state->clientReadFd;
+            channel->writeFd = state->clientWriteFd;
+            channel->closeWrite = [state] { state->closeClientWrite(); };
+            channel->abortTransport = [state] { state->abortNow(); };
+            channel->waitForExit = [state] { return state->waitExit(); };
+            out.channel = std::move(channel);
+            return out;
+          };
     }
   };
 
@@ -210,13 +216,15 @@ namespace {
     }
     TEST_CHECK(::chmod(userFile.c_str(), 0755) == 0);
 
-    // User-owned files, relative paths, missing paths, and symlinks must be rejected by verifyInstalledPolkitFile.
+    // User-owned files, relative paths, missing paths, and symlinks must be rejected by
+    // verifyInstalledPolkitFile.
     TEST_CHECK(!verifyInstalledPolkitFile({}));
     TEST_CHECK(!verifyInstalledPolkitFile("relative/path"));
     TEST_CHECK(!verifyInstalledPolkitFile(tmp.path / "nonexistent"));
     TEST_CHECK(!verifyInstalledPolkitFile(userFile));
 
-    // Root-owned system binaries like /bin/sh or /usr/bin/true (if root-owned non-symlink) vs symlink:
+    // Root-owned system binaries like /bin/sh or /usr/bin/true (if root-owned non-symlink) vs
+    // symlink:
     const auto symlinkPath = tmp.path / "symlink-helper";
     std::filesystem::create_symlink("/bin/sh", symlinkPath);
     TEST_CHECK(!verifyInstalledPolkitFile(symlinkPath));
@@ -229,7 +237,9 @@ namespace {
     };
     std::string error;
     TEST_CHECK(!verifyInstalledPolkitTarget(fakeTarget, error));
-    TEST_CHECK(error.contains("root-owned Administrator helper and Polkit policy must be installed"));
+    TEST_CHECK(
+        error.contains("root-owned Administrator helper and Polkit policy must be installed")
+    );
 
     // Verify pkexec exit code classification.
     const auto dismissed = classifyPolkitExitStatus(126, false);
@@ -241,7 +251,8 @@ namespace {
     const auto crash = classifyPolkitExitStatus(1, false);
     TEST_CHECK(!crash.cancelled && !crash.denied);
 
-    // Verify helper invocation validator rejects non-root, missing/zero/invalid PKEXEC_UID, and extra argv.
+    // Verify helper invocation validator rejects non-root, missing/zero/invalid PKEXEC_UID, and
+    // extra argv.
     std::uint32_t invokingUid = 0;
     TEST_CHECK(!validateAdminHelperInvocation(1, 1000, "1000", invokingUid, error));
     TEST_CHECK(!validateAdminHelperInvocation(1, 0, nullptr, invokingUid, error));
@@ -254,9 +265,11 @@ namespace {
     TEST_CHECK(validateAdminHelperInvocation(1, 0, "1000", invokingUid, error));
     TEST_CHECK(invokingUid == 1000U);
 
-    // Verify default production launcher does not bypass trusted installation checks in development builds.
+    // Verify default production launcher does not bypass trusted installation checks in development
+    // builds.
     const auto prodTarget = defaultAdminPolkitTarget();
-    if (!verifyInstalledPolkitFile(prodTarget.helperPath) || !verifyInstalledPolkitFile(prodTarget.policyPath)) {
+    if (!verifyInstalledPolkitFile(prodTarget.helperPath)
+        || !verifyInstalledPolkitFile(prodTarget.policyPath)) {
       GCancellable* cancellable = g_cancellable_new();
       const auto prodLaunch = launchPolkitAdminTransport(cancellable);
       TEST_CHECK(!prodLaunch.channel);
@@ -290,7 +303,11 @@ namespace {
     TEST_CHECK(decodeAdminClientRequest(*encPing, decPing, &err));
     TEST_CHECK(decPing.command == AdminClientCommand::Ping && decPing.requestId == 7);
 
-    AdminClientRequest cancel{.command = AdminClientCommand::Cancel, .requestId = 8, .targetRequestId = 7};
+    AdminClientRequest cancel{
+        .command = AdminClientCommand::Cancel,
+        .requestId = 8,
+        .targetRequestId = 7
+    };
     const auto encCancel = encodeAdminClientRequest(cancel);
     TEST_CHECK(encCancel.has_value());
     AdminClientRequest decCancel;
@@ -323,16 +340,20 @@ namespace {
       TEST_CHECK(err.requestId == 10 && err.status == AdminParseStatus::UnknownFrameKind);
     }
 
-    // 2. Reject malformed, control-char, non-canonical base64, zero requestId, and unknown commands.
+    // 2. Reject malformed, control-char, non-canonical base64, zero requestId, and unknown
+    // commands.
     AdminClientRequest badReq;
-    TEST_CHECK(!decodeAdminClientRequest("", badReq, &err) && err.status == AdminParseStatus::EmptyFrame);
+    TEST_CHECK(
+        !decodeAdminClientRequest("", badReq, &err) && err.status == AdminParseStatus::EmptyFrame
+    );
     TEST_CHECK(!decodeAdminClientRequest("PING 0\n", badReq, &err));
     TEST_CHECK(!decodeAdminClientRequest("PING -1\n", badReq, &err));
     TEST_CHECK(!decodeAdminClientRequest("PING  1\n", badReq, &err));
     TEST_CHECK(!decodeAdminClientRequest(" PING 1\n", badReq, &err));
     TEST_CHECK(!decodeAdminClientRequest("PING 1 \n", badReq, &err));
     TEST_CHECK(
-        !decodeAdminClientRequest("PING 1\r\n", badReq, &err) && err.status == AdminParseStatus::ControlCharacter
+        !decodeAdminClientRequest("PING 1\r\n", badReq, &err)
+        && err.status == AdminParseStatus::ControlCharacter
     );
     TEST_CHECK(!decodeAdminClientRequest("HELLO 1 1 not_base64!\n", badReq, &err));
     TEST_CHECK(
@@ -370,7 +391,8 @@ namespace {
 
       int writeErr = 0;
       TEST_CHECK(writeAdminFrameFd(inPipe[1], "PING 1\n", writeErr));
-      const auto res = runAdminHelperSession(inPipe[0], outPipe[1], {.helperPid = 99, .invokingUid = 1000});
+      const auto res =
+          runAdminHelperSession(inPipe[0], outPipe[1], {.helperPid = 99, .invokingUid = 1000});
       TEST_CHECK(!res.handshakeCompleted);
       TEST_CHECK(res.reason == AdminHelperSessionExitReason::ProtocolViolation);
       ::close(outPipe[1]);
@@ -378,7 +400,9 @@ namespace {
       AdminLineBuffer buf;
       std::string replyLine;
       int readErr = 0;
-      TEST_CHECK(readAdminFrameFd(outPipe[0], buf, replyLine, readErr) == AdminFrameReadStatus::FrameReady);
+      TEST_CHECK(
+          readAdminFrameFd(outPipe[0], buf, replyLine, readErr) == AdminFrameReadStatus::FrameReady
+      );
       AdminServerFrame frame;
       TEST_CHECK(decodeAdminServerFrame(replyLine, frame));
       TEST_CHECK(frame.kind == AdminServerFrameKind::Response);
@@ -399,8 +423,11 @@ namespace {
       oversized.push_back('\n');
       int writeErr = 0;
       TEST_CHECK(writeAdminFrameFd(inPipe[1], oversized, writeErr));
-      const auto res =
-          runAdminHelperSession(inPipe[0], outPipe[1], {.helperPid = 99, .invokingUid = 1000, .maxFrameBytes = 256});
+      const auto res = runAdminHelperSession(
+          inPipe[0],
+          outPipe[1],
+          {.helperPid = 99, .invokingUid = 1000, .maxFrameBytes = 256}
+      );
       TEST_CHECK(res.reason == AdminHelperSessionExitReason::ProtocolViolation);
       ::close(inPipe[0]);
       ::close(inPipe[1]);
@@ -408,7 +435,8 @@ namespace {
       ::close(outPipe[1]);
     }
 
-    // 3. Partial writes and partial reads across helper handshake + PING + CANCEL + unsupported command + EOF exit.
+    // 3. Partial writes and partial reads across helper handshake + PING + CANCEL + unsupported
+    // command + EOF exit.
     {
       int inPipe[2]{-1, -1};
       int outPipe[2]{-1, -1};
@@ -417,7 +445,8 @@ namespace {
 
       AdminHelperSessionResult helperRes;
       std::thread helperThread([&] {
-        helperRes = runAdminHelperSession(inPipe[0], outPipe[1], {.helperPid = 777, .invokingUid = 1000});
+        helperRes =
+            runAdminHelperSession(inPipe[0], outPipe[1], {.helperPid = 777, .invokingUid = 1000});
         ::close(outPipe[1]);
       });
 
@@ -432,22 +461,32 @@ namespace {
       // Drip-feed HELLO 3 bytes at a time.
       for (std::size_t i = 0; i < helloFrame.size(); i += 3) {
         const std::size_t chunkLen = std::min<std::size_t>(3, helloFrame.size() - i);
-        TEST_CHECK(::write(inPipe[1], helloFrame.data() + i, chunkLen) == static_cast<ssize_t>(chunkLen));
+        TEST_CHECK(
+            ::write(inPipe[1], helloFrame.data() + i, chunkLen) == static_cast<ssize_t>(chunkLen)
+        );
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
       }
 
       AdminLineBuffer clientBuf;
       std::string line;
       int readErr = 0;
-      TEST_CHECK(readAdminFrameFd(outPipe[0], clientBuf, line, readErr) == AdminFrameReadStatus::FrameReady);
+      TEST_CHECK(
+          readAdminFrameFd(outPipe[0], clientBuf, line, readErr) == AdminFrameReadStatus::FrameReady
+      );
       AdminServerFrame ready;
       TEST_CHECK(decodeAdminServerFrame(line, ready));
-      TEST_CHECK(ready.kind == AdminServerFrameKind::Ready && ready.helperPid == 777 && ready.nonce == "partial-test");
+      TEST_CHECK(
+          ready.kind == AdminServerFrameKind::Ready
+          && ready.helperPid == 777
+          && ready.nonce == "partial-test"
+      );
 
       // Send unsupported mutation command (must be rejected with Unsupported in Stage 1 & Stage 2).
       int writeErr = 0;
       TEST_CHECK(writeAdminFrameFd(inPipe[1], "DELETE_FILE 2 /root/secret\n", writeErr));
-      TEST_CHECK(readAdminFrameFd(outPipe[0], clientBuf, line, readErr) == AdminFrameReadStatus::FrameReady);
+      TEST_CHECK(
+          readAdminFrameFd(outPipe[0], clientBuf, line, readErr) == AdminFrameReadStatus::FrameReady
+      );
       AdminServerFrame unsupportedResp;
       TEST_CHECK(decodeAdminServerFrame(line, unsupportedResp));
       TEST_CHECK(
@@ -475,8 +514,12 @@ namespace {
       AdminHelperSessionResult helperRes;
       std::thread helperThread([&] {
         helperRes = runAdminHelperSession(
-            inPipe[0], outPipe[1],
-            {.helperPid = 888, .invokingUid = 1000, .handshakeTimeoutMs = 1000, .inactivityTimeoutMs = 40}
+            inPipe[0],
+            outPipe[1],
+            {.helperPid = 888,
+             .invokingUid = 1000,
+             .handshakeTimeoutMs = 1000,
+             .inactivityTimeoutMs = 40}
         );
         ::close(outPipe[1]);
       });
@@ -495,7 +538,9 @@ namespace {
       AdminLineBuffer clientBuf;
       std::string line;
       int readErr = 0;
-      TEST_CHECK(readAdminFrameFd(outPipe[0], clientBuf, line, readErr) == AdminFrameReadStatus::FrameReady);
+      TEST_CHECK(
+          readAdminFrameFd(outPipe[0], clientBuf, line, readErr) == AdminFrameReadStatus::FrameReady
+      );
 
       // Do not send any further requests; helper must self-terminate after inactivityTimeoutMs.
       helperThread.join();
@@ -533,7 +578,9 @@ namespace {
       gate.notify_all();
     };
     AdminHelperSessionConfig config{
-        .helperPid = 801, .invokingUid = static_cast<std::uint32_t>(geteuid()), .creationUmask = mode_t{0022}
+        .helperPid = 801,
+        .invokingUid = static_cast<std::uint32_t>(geteuid()),
+        .creationUmask = mode_t{0022}
     };
     config.copyCheckpointForTesting = [&](std::uint64_t bytes) {
       if (bytes == 16 && damageStaging.exchange(false)) {
@@ -557,33 +604,44 @@ namespace {
     config.copyCheckpointForTesting = {};
     other.setTransportLauncher(fixture.makeLauncher(config));
     other.setProtocolVersionForTesting(kAdminLegacyProtocolVersion);
-    const engine::Request emptyFile{.kind = engine::Kind::CreateFile, .destination = (to / "empty").string()};
+    const engine::Request emptyFile{
+        .kind = engine::Kind::CreateFile,
+        .destination = (to / "empty").string()
+    };
     const auto inactive = client.runOperation(emptyFile, client.sessionGeneration());
-    TEST_CHECK(inactive.requestId == 0 && inactive.takeFrames().front().status == AdminStatusCode::Unauthorized);
+    TEST_CHECK(
+        inactive.requestId == 0
+        && inactive.takeFrames().front().status == AdminStatusCode::Unauthorized
+    );
     TEST_CHECK(!std::filesystem::exists(emptyFile.destination));
     TEST_CHECK(client.startSessionAsync() && other.startSessionAsync());
     pumpUntil([&] { return client.isActive() && other.isActive(); });
 
-    auto begin = [&](engine::Kind kind, std::vector<std::string> sources, const std::filesystem::path& dest) {
+    auto begin = [&](engine::Kind kind,
+                     std::vector<std::string> sources,
+                     const std::filesystem::path& dest) {
       auto op = client.runOperation(
-          {.kind = kind, .sources = std::move(sources), .destination = dest.string()}, client.sessionGeneration()
+          {.kind = kind, .sources = std::move(sources), .destination = dest.string()},
+          client.sessionGeneration()
       );
       TEST_CHECK(op.requestId != 0);
       return op;
     };
-    auto waitFrame = [&](const AdminSessionClient::OperationTransport& op, Kind kind, bool paused = false) {
-      std::optional<AdminServerFrame> matching;
-      pumpUntil([&] {
-        for (auto& frame : op.takeFrames()) {
-          TEST_CHECK(frame.requestId == op.requestId);
-          if (frame.kind == kind && (kind != Kind::OpPaused || frame.paused == paused))
-            matching = std::move(frame);
-        }
-        return matching.has_value();
-      });
-      return *matching;
-    };
-    auto finish = [&](const AdminSessionClient::OperationTransport& op, AdminStatusCode status = AdminStatusCode::Ok) {
+    auto waitFrame =
+        [&](const AdminSessionClient::OperationTransport& op, Kind kind, bool paused = false) {
+          std::optional<AdminServerFrame> matching;
+          pumpUntil([&] {
+            for (auto& frame : op.takeFrames()) {
+              TEST_CHECK(frame.requestId == op.requestId);
+              if (frame.kind == kind && (kind != Kind::OpPaused || frame.paused == paused))
+                matching = std::move(frame);
+            }
+            return matching.has_value();
+          });
+          return *matching;
+        };
+    auto finish = [&](const AdminSessionClient::OperationTransport& op,
+                      AdminStatusCode status = AdminStatusCode::Ok) {
       // Completion messages in the mailbox precede the final result.
       std::vector<AdminServerFrame> frames;
       pumpUntil([&] {
@@ -617,9 +675,12 @@ namespace {
     TEST_CHECK(conflict.conflictMetadata.incoming.type == G_FILE_TYPE_REGULAR);
     TEST_CHECK(conflict.conflictMetadata.existing.size == 3);
     auto busy = client.runOperation(
-        {.kind = engine::Kind::CreateFolder, .destination = (to / "busy").string()}, client.sessionGeneration()
+        {.kind = engine::Kind::CreateFolder, .destination = (to / "busy").string()},
+        client.sessionGeneration()
     );
-    TEST_CHECK(busy.requestId == 0 && busy.takeFrames().front().status == AdminStatusCode::BadRequest);
+    TEST_CHECK(
+        busy.requestId == 0 && busy.takeFrames().front().status == AdminStatusCode::BadRequest
+    );
     // Bypass the client-side gate. The helper must also serialize mutations.
     TEST_CHECK(client.sendRawFrameForTesting(
         *encodeAdminClientRequest({
@@ -631,18 +692,24 @@ namespace {
         + *encodeAdminClientRequest({.command = AdminClientCommand::OpExec, .requestId = 901})
     ));
     const auto independent = other.runOperation(
-        {.kind = engine::Kind::CreateFolder, .destination = (to / "independent").string()}, other.sessionGeneration()
+        {.kind = engine::Kind::CreateFolder, .destination = (to / "independent").string()},
+        other.sessionGeneration()
     );
     TEST_CHECK(independent.requestId && finish(independent).back().mutated);
     TEST_CHECK(!std::filesystem::exists(to / "busy"));
     TEST_CHECK(!std::filesystem::exists(to / "raw-busy"));
     const auto digest = client.runOperation(
-        {.kind = engine::Kind::ProtectedChecksum, .destination = source.string(), .contentRevision = "0"},
+        {.kind = engine::Kind::ProtectedChecksum,
+         .destination = source.string(),
+         .contentRevision = "0"},
         client.sessionGeneration()
     );
-    g_autofree char* expectedHash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, "incoming payload", -1);
+    g_autofree char* expectedHash =
+        g_compute_checksum_for_string(G_CHECKSUM_SHA256, "incoming payload", -1);
     TEST_CHECK(digest.requestId && finish(digest).back().customDescription == expectedHash);
-    TEST_CHECK(copy.sendConflictReply(conflict.conflictId, {.action = engine::ConflictAction::Replace}));
+    TEST_CHECK(
+        copy.sendConflictReply(conflict.conflictId, {.action = engine::ConflictAction::Replace})
+    );
     const auto copied = finish(copy);
     TEST_CHECK(std::ranges::any_of(copied, [&](const auto& frame) {
       return frame.kind == Kind::OpCompletedEntry && frame.completedEntry.path == destination;
@@ -673,7 +740,10 @@ namespace {
     auto damaged = client.runOperation(retryRequest, client.sessionGeneration());
     const auto damageConflict = waitFrame(damaged, Kind::OpConflict);
     TEST_CHECK(damageConflict.destinationPath == verifiedTarget);
-    TEST_CHECK(damaged.sendConflictReply(damageConflict.conflictId, {.action = engine::ConflictAction::Replace}));
+    TEST_CHECK(damaged.sendConflictReply(
+        damageConflict.conflictId,
+        {.action = engine::ConflictAction::Replace}
+    ));
     const auto rejected = finish(damaged, AdminStatusCode::InternalError);
     TEST_CHECK(std::ranges::any_of(rejected, [&](const auto& frame) {
       return frame.kind == Kind::OpVerificationResult
@@ -683,12 +753,16 @@ namespace {
           && frame.verification.expected != frame.verification.actual;
     }));
     TEST_CHECK(std::ranges::any_of(rejected, [&](const auto& frame) {
-      return frame.kind == Kind::OpFailedTransfer && frame.failedTransfer.destination == verifiedTarget;
+      return frame.kind == Kind::OpFailedTransfer
+          && frame.failedTransfer.destination == verifiedTarget;
     }));
     TEST_CHECK(!rejected.back().mutated && readText(verifiedTarget) == "prior destination");
     auto retry = client.runOperation(retryRequest, client.sessionGeneration());
     const auto retryConflict = waitFrame(retry, Kind::OpConflict);
-    TEST_CHECK(retry.sendConflictReply(retryConflict.conflictId, {.action = engine::ConflictAction::Replace}));
+    TEST_CHECK(retry.sendConflictReply(
+        retryConflict.conflictId,
+        {.action = engine::ConflictAction::Replace}
+    ));
     TEST_CHECK(finish(retry).back().mutated && readText(verifiedTarget) == "incoming payload");
 
     const auto privateDir = root / "protected-edit";
@@ -696,8 +770,13 @@ namespace {
     const auto temporary = privateDir / "input";
     std::ofstream(temporary) << "placeholder";
     TEST_CHECK(chmod(source.c_str(), 0640) == 0);
-    const auto exported = finish(begin(engine::Kind::ExportProtectedFile, {source.string()}, temporary)).back();
-    TEST_CHECK(!exported.mutated && !exported.customDescription.empty() && readText(temporary) == "incoming payload");
+    const auto exported =
+        finish(begin(engine::Kind::ExportProtectedFile, {source.string()}, temporary)).back();
+    TEST_CHECK(
+        !exported.mutated
+        && !exported.customDescription.empty()
+        && readText(temporary) == "incoming payload"
+    );
     std::ofstream(temporary) << "edited in temporary copy";
     TEST_CHECK(readText(source) == "incoming payload");
     const engine::Request save{
@@ -707,7 +786,11 @@ namespace {
         .contentRevision = exported.customDescription,
     };
     const auto saved = finish(client.runOperation(save, client.sessionGeneration())).back();
-    TEST_CHECK(saved.mutated && !saved.customDescription.empty() && readText(source) == "edited in temporary copy");
+    TEST_CHECK(
+        saved.mutated
+        && !saved.customDescription.empty()
+        && readText(source) == "edited in temporary copy"
+    );
     struct stat sourceState{}, folderState{};
     TEST_CHECK(stat(source.c_str(), &sourceState) == 0 && (sourceState.st_mode & 0777) == 0640);
     TEST_CHECK(stat(from.c_str(), &folderState) == 0);
@@ -725,8 +808,11 @@ namespace {
         && stats->bytes == static_cast<std::uint64_t>(sourceState.st_size)
     );
     std::ofstream(source) << "the original changed";
-    const auto staleSave =
-        finish(client.runOperation(save, client.sessionGeneration()), AdminStatusCode::InternalError).back();
+    const auto staleSave = finish(
+                               client.runOperation(save, client.sessionGeneration()),
+                               AdminStatusCode::InternalError
+    )
+                               .back();
     TEST_CHECK(!staleSave.mutated && readText(source) == "the original changed");
     TEST_CHECK(readText(temporary) == "edited in temporary copy");
     std::ofstream(source) << "incoming payload";
@@ -738,7 +824,10 @@ namespace {
       const auto prior = ::umask(0077);
       const auto restoreUmask = nythera::test::makeScopeExit([prior] { ::umask(prior); });
       TEST_CHECK(finish(client.runOperation(emptyFile, client.sessionGeneration())).back().mutated);
-      TEST_CHECK(!finish(client.runOperation(emptyFile, client.sessionGeneration()), AdminStatusCode::InternalError)
+      TEST_CHECK(!finish(
+                      client.runOperation(emptyFile, client.sessionGeneration()),
+                      AdminStatusCode::InternalError
+      )
                       .back()
                       .mutated);
       auto keepBoth = emptyFile;
@@ -756,7 +845,11 @@ namespace {
     }
     struct stat createdState{};
     TEST_CHECK(::stat(numberedFile.c_str(), &createdState) == 0);
-    TEST_CHECK(S_ISREG(createdState.st_mode) && (createdState.st_mode & 0777) == 0644 && createdState.st_size == 0);
+    TEST_CHECK(
+        S_ISREG(createdState.st_mode)
+        && (createdState.st_mode & 0777) == 0644
+        && createdState.st_size == 0
+    );
     TEST_CHECK(::stat(numberedFolder.c_str(), &createdState) == 0);
     TEST_CHECK(S_ISDIR(createdState.st_mode) && (createdState.st_mode & 0777) == 0755);
 
@@ -777,7 +870,9 @@ namespace {
         .renameIdentity = {{movedState.st_dev, movedState.st_ino == 1 ? 2 : 1}}
     };
     auto stale = client.runOperation(rename, client.sessionGeneration());
-    TEST_CHECK(stale.requestId != 0 && !finish(stale, AdminStatusCode::InternalError).back().mutated);
+    TEST_CHECK(
+        stale.requestId != 0 && !finish(stale, AdminStatusCode::InternalError).back().mutated
+    );
     TEST_CHECK(std::filesystem::exists(movedPath) && !std::filesystem::exists(renamed));
     rename.renameIdentity = {{movedState.st_dev, movedState.st_ino}};
     TEST_CHECK(finish(client.runOperation(rename, client.sessionGeneration())).back().mutated);
@@ -788,7 +883,8 @@ namespace {
     TEST_CHECK(finish(begin(engine::Kind::CreateFile, {source.string()}, created)).back().mutated);
     TEST_CHECK(readText(created) == "incoming payload");
     const auto duplicate = finish(begin(engine::Kind::Duplicate, {created.string()}, to));
-    const auto duplicateEntry = std::ranges::find(duplicate, Kind::OpCompletedEntry, &AdminServerFrame::kind);
+    const auto duplicateEntry =
+        std::ranges::find(duplicate, Kind::OpCompletedEntry, &AdminServerFrame::kind);
     TEST_CHECK(duplicateEntry != duplicate.end() && duplicateEntry->completedEntry.path != created);
     TEST_CHECK(readText(duplicateEntry->completedEntry.path) == "incoming payload");
 
@@ -800,7 +896,10 @@ namespace {
     rename.destination = renamedLink.string();
     rename.renameIdentity = {{movedState.st_dev, movedState.st_ino}};
     TEST_CHECK(finish(client.runOperation(rename, client.sessionGeneration())).back().mutated);
-    TEST_CHECK(!std::filesystem::is_symlink(link) && std::filesystem::read_symlink(renamedLink) == "missing-target");
+    TEST_CHECK(
+        !std::filesystem::is_symlink(link)
+        && std::filesystem::read_symlink(renamedLink) == "missing-target"
+    );
 
     const auto metadataSource = from / "metadata";
     const auto metadataTarget = to / "metadata-target";
@@ -818,22 +917,34 @@ namespace {
     const auto checkCopy = [&](const std::filesystem::path& path) {
       const auto copyState = metadataOf(path);
       TEST_CHECK(copyState.st_ino != original.st_ino && readText(path) == "metadata fixture");
-      TEST_CHECK(copyState.st_uid == creationDefaults.st_uid && copyState.st_gid == creationDefaults.st_gid);
+      TEST_CHECK(
+          copyState.st_uid == creationDefaults.st_uid && copyState.st_gid == creationDefaults.st_gid
+      );
       TEST_CHECK((copyState.st_mode & 07777) == 0750);
     };
-    TEST_CHECK(finish(begin(engine::Kind::Copy, {metadataSource.string()}, metadataTarget)).back().mutated);
+    TEST_CHECK(
+        finish(begin(engine::Kind::Copy, {metadataSource.string()}, metadataTarget)).back().mutated
+    );
     checkCopy(metadataTarget / "metadata");
-    TEST_CHECK(finish(begin(engine::Kind::Duplicate, {metadataSource.string()}, from)).back().mutated);
+    TEST_CHECK(
+        finish(begin(engine::Kind::Duplicate, {metadataSource.string()}, from)).back().mutated
+    );
     checkCopy(from / "metadata (copy)");
     const auto checkOriginal = [&](const std::filesystem::path& path) {
       const auto state = metadataOf(path);
-      TEST_CHECK(state.st_ino == original.st_ino && state.st_uid == original.st_uid && state.st_gid == original.st_gid);
+      TEST_CHECK(
+          state.st_ino == original.st_ino
+          && state.st_uid == original.st_uid
+          && state.st_gid == original.st_gid
+      );
       TEST_CHECK(state.st_mode == original.st_mode);
     };
     TEST_CHECK(finish(begin(engine::Kind::Move, {metadataSource.string()}, to)).back().mutated);
     checkOriginal(to / "metadata");
     TEST_CHECK(
-        finish(begin(engine::Kind::Rename, {(to / "metadata").string()}, to / "metadata-renamed")).back().mutated
+        finish(begin(engine::Kind::Rename, {(to / "metadata").string()}, to / "metadata-renamed"))
+            .back()
+            .mutated
     );
     checkOriginal(to / "metadata-renamed");
 
@@ -845,9 +956,15 @@ namespace {
     }
     const auto published = finish(begin(engine::Kind::Copy, std::move(batch), to));
     TEST_CHECK(
-        std::ranges::count_if(published, [](const auto& frame) { return frame.kind == Kind::OpCompletedEntry; }) == 260
+        std::ranges::count_if(
+            published,
+            [](const auto& frame) { return frame.kind == Kind::OpCompletedEntry; }
+        )
+        == 260
     );
-    TEST_CHECK(std::ranges::any_of(published, [](const auto& frame) { return frame.kind == Kind::OpProgress; }));
+    TEST_CHECK(std::ranges::any_of(published, [](const auto& frame) {
+      return frame.kind == Kind::OpProgress;
+    }));
     TEST_CHECK(published.back().completedItems == 260 && published.back().totalItems == 260);
     TEST_CHECK(readText(to / "batch-259") == "259");
 
@@ -897,7 +1014,8 @@ namespace {
     auto renamedConflict = begin(engine::Kind::Copy, {source.string()}, to);
     const auto keepBoth = waitFrame(renamedConflict, Kind::OpConflict);
     TEST_CHECK(renamedConflict.sendConflictReply(
-        keepBoth.conflictId, {.action = engine::ConflictAction::Rename, .applyToAll = true, .alternativeName = "kept"}
+        keepBoth.conflictId,
+        {.action = engine::ConflictAction::Rename, .applyToAll = true, .alternativeName = "kept"}
     ));
     (void)finish(renamedConflict);
     TEST_CHECK(readText(to / "kept") == "incoming payload");
@@ -911,7 +1029,8 @@ namespace {
       auto finishing = begin(engine::Kind::Copy, {source.string()}, to);
       (void)waitFrame(finishing, Kind::OpConflict);
       client.stopSession(graceful);
-      const auto frames = finish(finishing, graceful ? AdminStatusCode::Cancelled : AdminStatusCode::InternalError);
+      const auto frames =
+          finish(finishing, graceful ? AdminStatusCode::Cancelled : AdminStatusCode::InternalError);
       TEST_CHECK(frames.back().outcomeUncertain == !graceful);
       client.waitForSettled();
       TEST_CHECK(!finishing.setPaused(true));
@@ -928,7 +1047,9 @@ namespace {
     TEST_CHECK(!decodeAdminClientRequest("OP_BEGIN 2 0 1025 0 0 0 L3RtcA==\n", invalid));
     TEST_CHECK(!decodeAdminClientRequest("OP_EXEC 2 unexpected\n", invalid));
     TEST_CHECK(!decodeAdminClientRequest("OP_CONFLICT_REPLY 3 2 1 99 0 -\n", invalid));
-    TEST_CHECK(!decodeAdminClientRequest("OP_SOURCE 2 " + std::string(kAdminMaxFrameBytes, 'A'), invalid));
+    TEST_CHECK(
+        !decodeAdminClientRequest("OP_SOURCE 2 " + std::string(kAdminMaxFrameBytes, 'A'), invalid)
+    );
   }
 
   void testSharedOperationExpiry(const std::filesystem::path& root) {
@@ -972,7 +1093,9 @@ namespace {
     config.clockForTesting = [&] {
       if (helperThread == std::thread::id{})
         helperThread = std::this_thread::get_id();
-      if (std::this_thread::get_id() == helperThread && holdClock.load() && !helperReached.exchange(true)) {
+      if (std::this_thread::get_id() == helperThread
+          && holdClock.load()
+          && !helperReached.exchange(true)) {
         std::unique_lock lock(mutex);
         gate.wait_for(lock, 4s, [&] { return releaseHelper; });
       }
@@ -983,7 +1106,9 @@ namespace {
         std::unique_lock lock(mutex);
         gate.wait_for(lock, 4s, [&] { return releaseWorker; });
       }
-      if (holdAfterFirstMove.load() && !std::filesystem::exists(first) && !firstMoved.exchange(true)) {
+      if (holdAfterFirstMove.load()
+          && !std::filesystem::exists(first)
+          && !firstMoved.exchange(true)) {
         std::unique_lock lock(mutex);
         gate.wait_for(lock, 4s, [&] { return releaseAfterFirstMove; });
       }
@@ -1010,7 +1135,8 @@ namespace {
     };
     auto begin = [&](Operation kind, std::vector<std::string> sources) {
       auto operation = client.runOperation(
-          {.kind = kind, .sources = std::move(sources), .destination = to.string()}, client.sessionGeneration()
+          {.kind = kind, .sources = std::move(sources), .destination = to.string()},
+          client.sessionGeneration()
       );
       TEST_CHECK(operation.requestId != kInvalidAdminRequestId);
       return operation;
@@ -1047,7 +1173,9 @@ namespace {
     unblockWorker();
     pumpUntil([&] { return firstMoved.load(); });
     (void)waitFor(moving, [](const auto& frame) {
-      return frame.kind == Kind::OpProgress && frame.completedItems == 1 && frame.completedBytes == 0;
+      return frame.kind == Kind::OpProgress
+          && frame.completedItems == 1
+          && frame.completedBytes == 0;
     });
     clockMinutes = 11;
     bool stillRunning = false;
@@ -1060,15 +1188,24 @@ namespace {
       releaseAfterFirstMove = true;
       gate.notify_all();
     }
-    const auto beforeConflict = waitFor(moving, [](const auto& frame) { return frame.kind == Kind::OpConflict; });
+    const auto beforeConflict =
+        waitFor(moving, [](const auto& frame) { return frame.kind == Kind::OpConflict; });
     TEST_CHECK(std::ranges::any_of(beforeConflict, [](const auto& frame) {
-      return frame.kind == Kind::OpProgress && frame.completedItems == 2 && frame.completedBytes > 0;
+      return frame.kind == Kind::OpProgress
+          && frame.completedItems == 2
+          && frame.completedBytes > 0;
     }));
     clockMinutes = 22;
     const auto partial = finishAfterExpiry(moving, AdminStatusCode::Cancelled);
     TEST_CHECK(partial.size() == 5);
-    TEST_CHECK(partial[0].kind == Kind::OpCompletedEntry && partial[0].completedEntry.path == to / first.filename());
-    TEST_CHECK(partial[1].kind == Kind::OpCompletedEntry && partial[1].completedEntry.path == to / middle.filename());
+    TEST_CHECK(
+        partial[0].kind == Kind::OpCompletedEntry
+        && partial[0].completedEntry.path == to / first.filename()
+    );
+    TEST_CHECK(
+        partial[1].kind == Kind::OpCompletedEntry
+        && partial[1].completedEntry.path == to / middle.filename()
+    );
     TEST_CHECK(partial[2].kind == Kind::OpMovedSource && partial[2].sourcePath == first);
     TEST_CHECK(partial[3].kind == Kind::OpMovedSource && partial[3].sourcePath == middle);
     TEST_CHECK(partial.back().mutated && partial.back().detail.contains("inactivity timeout"));
@@ -1085,7 +1222,9 @@ namespace {
     TEST_CHECK(client.pingAsync([&](const auto& health) { stillRunning = health.ok; }));
     pumpUntil([&] { return stillRunning; });
     unblockWorker();
-    (void)waitFor(paused, [](const auto& frame) { return frame.kind == Kind::OpPaused && frame.paused; });
+    (void)waitFor(paused, [](const auto& frame) {
+      return frame.kind == Kind::OpPaused && frame.paused;
+    });
     clockMinutes = 11;
     const auto cancelled = finishAfterExpiry(paused, AdminStatusCode::Cancelled);
     TEST_CHECK(!cancelled.back().mutated && !std::filesystem::exists(to / first.filename()));
@@ -1126,10 +1265,12 @@ namespace {
     clockMinutes = 8;
     const auto freshFile = to / "renewed";
     const auto created = client.runOperation(
-        {.kind = Operation::CreateFile, .destination = freshFile.string()}, client.sessionGeneration()
+        {.kind = Operation::CreateFile, .destination = freshFile.string()},
+        client.sessionGeneration()
     );
     TEST_CHECK(created.requestId != 0);
-    const auto creation = waitFor(created, [](const auto& frame) { return frame.kind == Kind::OpResult; });
+    const auto creation =
+        waitFor(created, [](const auto& frame) { return frame.kind == Kind::OpResult; });
     TEST_CHECK(creation.back().status == AdminStatusCode::Ok && std::filesystem::exists(freshFile));
     clockMinutes = 11;
     stillRunning = false;
@@ -1140,9 +1281,13 @@ namespace {
     pumpUntil([&] { return client.state() == AdminSessionState::Failed; });
     client.waitForSettled();
     const auto expired = client.runOperation(
-        {.kind = Operation::CreateFolder, .destination = (to / "expired").string()}, client.sessionGeneration()
+        {.kind = Operation::CreateFolder, .destination = (to / "expired").string()},
+        client.sessionGeneration()
     );
-    TEST_CHECK(expired.requestId == 0 && expired.takeFrames().front().status == AdminStatusCode::Unauthorized);
+    TEST_CHECK(
+        expired.requestId == 0
+        && expired.takeFrames().front().status == AdminStatusCode::Unauthorized
+    );
     TEST_CHECK(!std::filesystem::exists(to / "expired"));
   }
 
@@ -1175,15 +1320,23 @@ namespace {
         health = h;
       }) != kInvalidAdminRequestId);
       pumpUntil([&] { return pingDone; });
-      TEST_CHECK(health.ok && health.helperPid == 5001 && health.protocolVersion == kAdminProtocolVersion);
+      TEST_CHECK(
+          health.ok && health.helperPid == 5001 && health.protocolVersion == kAdminProtocolVersion
+      );
 
       bool cancelDone = false;
       AdminStatusCode cancelCode = AdminStatusCode::InternalError;
-      TEST_CHECK(client.cancelRequestAsync(42, [&](bool ok, AdminStatusCode code, const std::string&) {
-        cancelDone = true;
-        TEST_CHECK(ok);
-        cancelCode = code;
-      }) != kInvalidAdminRequestId);
+      TEST_CHECK(
+          client.cancelRequestAsync(
+              42,
+              [&](bool ok, AdminStatusCode code, const std::string&) {
+                cancelDone = true;
+                TEST_CHECK(ok);
+                cancelCode = code;
+              }
+          )
+          != kInvalidAdminRequestId
+      );
       pumpUntil([&] { return cancelDone; });
       TEST_CHECK(cancelCode == AdminStatusCode::Ok);
 
@@ -1287,15 +1440,19 @@ namespace {
       client.waitForSettled();
       TEST_CHECK(fixture.activeHelpers.load() == 0);
       TEST_CHECK(
-          !fixture.results.empty() && fixture.results.back().reason == AdminHelperSessionExitReason::VersionMismatch
+          !fixture.results.empty()
+          && fixture.results.back().reason == AdminHelperSessionExitReason::VersionMismatch
       );
     }
 
-    // 4. Client authentication cancellation while Polkit prompt is pending; late completion cannot activate.
+    // 4. Client authentication cancellation while Polkit prompt is pending; late completion cannot
+    // activate.
     {
       InProcessHelperFixture fixture;
       AdminSessionClient client(4, alive);
-      client.setTransportLauncher(fixture.makeLauncher({.helperPid = 6001, .invokingUid = 1000}, 200));
+      client.setTransportLauncher(
+          fixture.makeLauncher({.helperPid = 6001, .invokingUid = 1000}, 200)
+      );
 
       bool startCallbackFired = false;
       client.startSessionAsync([&](bool, const AdminSessionStatus&) { startCallbackFired = true; });
@@ -1328,7 +1485,8 @@ namespace {
       pumpUntil([&] { return started; });
       TEST_CHECK(client.isActive());
 
-      // Wait for helper inactivity timeout to close the pipe; client must detect EOF and transition to Failed.
+      // Wait for helper inactivity timeout to close the pipe; client must detect EOF and transition
+      // to Failed.
       pumpUntil([&] { return client.state() == AdminSessionState::Failed; });
       TEST_CHECK(client.failureReason() == AdminSessionFailureReason::HelperTerminated);
       client.waitForSettled();
@@ -1367,7 +1525,8 @@ namespace {
             break;
           }
           AdminClientRequest request;
-          if (decodeAdminClientRequest(line, request) && request.command == AdminClientCommand::OpExec) {
+          if (decodeAdminClientRequest(line, request)
+              && request.command == AdminClientCommand::OpExec) {
             const auto completed = encodeAdminServerFrame({
                 .kind = AdminServerFrameKind::OpCompletedEntry,
                 .requestId = request.requestId,
@@ -1414,20 +1573,22 @@ namespace {
       rogueFds->readFd = h2c[0];
 
       AdminSessionClient client(11, alive);
-      client.setTransportLauncher([&rogueHelper, rogueFds](GCancellable*) -> AdminTransportLaunchResult {
-        auto channel = std::make_unique<AdminTransportChannel>();
-        channel->readFd = rogueFds->readFd;
-        channel->writeFd = rogueFds->writeFd;
-        channel->closeWrite = [rogueFds] { rogueFds->closeWrite(); };
-        channel->waitForExit = [&rogueHelper, rogueFds] {
-          rogueFds->closeWrite();
-          if (rogueHelper.joinable())
-            rogueHelper.join();
-          rogueFds->closeRead();
-          return 1;
-        };
-        return AdminTransportLaunchResult{.channel = std::move(channel)};
-      });
+      client.setTransportLauncher(
+          [&rogueHelper, rogueFds](GCancellable*) -> AdminTransportLaunchResult {
+            auto channel = std::make_unique<AdminTransportChannel>();
+            channel->readFd = rogueFds->readFd;
+            channel->writeFd = rogueFds->writeFd;
+            channel->closeWrite = [rogueFds] { rogueFds->closeWrite(); };
+            channel->waitForExit = [&rogueHelper, rogueFds] {
+              rogueFds->closeWrite();
+              if (rogueHelper.joinable())
+                rogueHelper.join();
+              rogueFds->closeRead();
+              return 1;
+            };
+            return AdminTransportLaunchResult{.channel = std::move(channel)};
+          }
+      );
 
       bool started = false;
       client.startSessionAsync([&](bool ok, const AdminSessionStatus&) { started = ok; });
@@ -1449,7 +1610,9 @@ namespace {
         TEST_CHECK(frames[1].kind == AdminServerFrameKind::OpMovedSource);
         TEST_CHECK(frames[2].kind == AdminServerFrameKind::OpResult);
         TEST_CHECK(
-            frames[2].mutated && frames[2].outcomeUncertain && frames[2].detail.contains("outcome is uncertain")
+            frames[2].mutated
+            && frames[2].outcomeUncertain
+            && frames[2].detail.contains("outcome is uncertain")
         );
         TEST_CHECK(operation.takeFrames().empty());
       } else {
@@ -1473,7 +1636,8 @@ namespace {
     std::vector<std::pair<TabId, AdminSessionState>> stateNotifications;
 
     TabManager tabs(
-        dirA, TabViewState{},
+        dirA,
+        TabViewState{},
         TabManager::Callbacks{
             .onTabAdminSessionChanged = [&](BrowserTab& tab, const AdminSessionStatus& st) {
               TEST_CHECK(tab.id == st.tabId);
@@ -1481,7 +1645,9 @@ namespace {
             },
         }
     );
-    tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher({.helperPid = 4242, .invokingUid = 1000}));
+    tabs.setAdminTransportLauncherForTesting(
+        fixture.makeLauncher({.helperPid = 4242, .invokingUid = 1000})
+    );
 
     const TabId tabAId = tabs.activeTabId();
     const TabId tabBId = tabs.openTab(dirB, TabViewState{}, false, std::nullopt, false);
@@ -1547,7 +1713,9 @@ namespace {
     const TabId tabCId = tabs.openTab(dirA, TabViewState{}, true, std::nullopt, false);
     BrowserTab* tabC = tabs.findTab(tabCId);
     TEST_CHECK(tabC != nullptr);
-    tabC->adminSession.setTransportLauncher(fixture.makeLauncher({.helperPid = 8888, .invokingUid = 1000}, 150));
+    tabC->adminSession.setTransportLauncher(
+        fixture.makeLauncher({.helperPid = 8888, .invokingUid = 1000}, 150)
+    );
 
     bool lateCallbackOnClosedTab = false;
     TEST_CHECK(tabC->adminSession.startSessionAsync([&](bool, const AdminSessionStatus&) {
@@ -1564,7 +1732,8 @@ namespace {
     TEST_CHECK(tabB->hasActiveAdminSession());
     pumpUntil([&] { return fixture.activeHelpers.load() == 1; });
 
-    // 7. Authenticate reopenedTab as well, then simulate window close (`shutdownAll()`) with multiple sessions.
+    // 7. Authenticate reopenedTab as well, then simulate window close (`shutdownAll()`) with
+    // multiple sessions.
     bool reopenedActive = false;
     TEST_CHECK(reopenedTab->adminSession.startSessionAsync([&](bool ok, const AdminSessionStatus&) {
       reopenedActive = ok;

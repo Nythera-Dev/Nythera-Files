@@ -62,7 +62,8 @@ namespace {
     TEST_CHECK(fs::create_directory(shellDir));
     TEST_CHECK(fs::create_directory(stateDir));
     const auto legacyState = stateDir / "state.toml";
-    constexpr auto existingState = "[shell]\nwallpaper = '/somewhere'\n[files]\nshow_menu_bar = false\n";
+    constexpr auto existingState =
+        "[shell]\nwallpaper = '/somewhere'\n[files]\nshow_menu_bar = false\n";
     write(legacyState, existingState);
     const auto legacyMode = fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read;
     fs::permissions(legacyState, legacyMode);
@@ -79,7 +80,9 @@ namespace {
     TEST_CHECK(state["files"]["sidebar_width"].value<std::string>() == "215.000000");
     TEST_CHECK(state["files"]["properties_window_size"].value<std::string>() == "500x450");
     TEST_CHECK(!state["files"]["show_menu_bar"]);
-    TEST_CHECK(read(legacyState) == existingState && fs::status(legacyState).permissions() == legacyMode);
+    TEST_CHECK(
+        read(legacyState) == existingState && fs::status(legacyState).permissions() == legacyMode
+    );
 
     const auto previous = settings.loadFileView();
     auto next = previous;
@@ -93,7 +96,9 @@ namespace {
     TEST_CHECK(settings.setAvoidRedundantExtractionFolders(false));
     TEST_CHECK(!settings.avoidRedundantExtractionFolders());
     TEST_CHECK(
-        toml::parse_file((filesDir / "config.toml").string())["files"]["avoid_redundant_extraction_folders"]
+        toml::parse_file(
+            (filesDir / "config.toml").string()
+        )["files"]["avoid_redundant_extraction_folders"]
             .value<bool>()
         == false
     );
@@ -103,7 +108,9 @@ namespace {
     TEST_CHECK(settings.metadataCacheMiB() == 100);
     TEST_CHECK(!settings.setMetadataCacheMiB(0));
     TEST_CHECK(settings.setMetadataCacheMiB(64) && settings.metadataCacheMiB() == 64);
-    TEST_CHECK(settings.reset({"files", "metadata_cache_mib"}) && settings.metadataCacheMiB() == 100);
+    TEST_CHECK(
+        settings.reset({"files", "metadata_cache_mib"}) && settings.metadataCacheMiB() == 100
+    );
     TEST_CHECK(settings.setPreviewMode(filemanager::PreviewMode::Information));
     TEST_CHECK(settings.setThumbnailPolicy(filemanager::ThumbnailPolicy::Never));
     TEST_CHECK(runtimeState.savePreviewWidth(355));
@@ -116,7 +123,10 @@ namespace {
 
     TEST_CHECK(read(legacyState) == existingState);
 
-    write(shellDir / "shell.toml", "[shell]\nreadline_shortcuts = true\n[shell.panel]\ntransparency_mode = 'glass'\n");
+    write(
+        shellDir / "shell.toml",
+        "[shell]\nreadline_shortcuts = true\n[shell.panel]\ntransparency_mode = 'glass'\n"
+    );
     shell.forceReload();
     TEST_CHECK(settings.readlineShortcuts());
     TEST_CHECK(settings.transparencyMode() == PanelTransparencyMode::Glass);
@@ -165,7 +175,10 @@ namespace {
     const auto included = root / "shared-link";
     fs::create_symlink(external, included);
     write(primary, "[include]\nfiles = ['shared-link']\n");
-    write(secondary, "[files]\nshow_hidden = false\n[files.saved_places.'my.folder']\nlabel = 'Shared folder'\n");
+    write(
+        secondary,
+        "[files]\nshow_hidden = false\n[files.saved_places.'my.folder']\nlabel = 'Shared folder'\n"
+    );
     write(
         external,
         std::format(
@@ -184,13 +197,17 @@ namespace {
     auto next = previous;
     next.showHidden = false;
     TEST_CHECK(settings.saveFileView(next, previous));
-    TEST_CHECK(read(external).contains("# shared include") && read(external).contains("# user's view"));
+    TEST_CHECK(
+        read(external).contains("# shared include") && read(external).contains("# user's view")
+    );
     TEST_CHECK(fs::is_symlink(included));
     TEST_CHECK(!settings.hasPreferenceKey({"files", "show_hidden"}));
     TEST_CHECK(!toml::parse_file(external.string())["files"]["show_hidden"]);
     TEST_CHECK(!toml::parse_file(secondary.string())["files"]["show_hidden"]);
     TEST_CHECK(settings.setAlwaysShowTabBar(true));
-    TEST_CHECK(toml::parse_file(external.string())["files"]["always_show_tab_bar"].value<bool>() == true);
+    TEST_CHECK(
+        toml::parse_file(external.string())["files"]["always_show_tab_bar"].value<bool>() == true
+    );
     drain(settings);
     TEST_CHECK(reloads == 0);
     TEST_CHECK(settings.saveSavedPlaces({}));
@@ -246,17 +263,26 @@ namespace {
   void shortcutProfiles() {
     using namespace filemanager;
     namespace keys = shortcuts;
-    const nythera::test::ScopedTestEnv env({.prefix = "files-shortcut-profiles", .setXdgDirs = true});
+    const nythera::test::ScopedTestEnv env(
+        {.prefix = "files-shortcut-profiles", .setXdgDirs = true}
+    );
     const auto root = env.config() / "nythera/files";
     TEST_CHECK(fs::create_directories(root));
     const auto path = root / "config.toml";
     const auto included = env.work() / "shortcuts.toml";
-    write(path, std::format("[include]\nfiles = ['{}']\n[files]\nreadline_shortcuts = true\n", included.string()));
+    write(
+        path,
+        std::format(
+            "[include]\nfiles = ['{}']\n[files]\nreadline_shortcuts = true\n",
+            included.string()
+        )
+    );
     write(included, "# Keep shortcut notes\n[files.shortcuts]\nredo = ['F7', 'Ctrl+y']\n");
     ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
     FileManagerSettings settings(shell);
     FileManagerSettings second(shell);
-    const auto resolve = [](const FileManagerSettings& prefs, std::string_view spec) -> std::string {
+    const auto resolve = [](const FileManagerSettings& prefs,
+                            std::string_view spec) -> std::string {
       const auto key = keys::parseChord(spec);
       TEST_CHECK(key);
       const auto* action = keys::resolve(prefs.shortcutActions(), prefs.shortcutOverrides(), *key);
@@ -293,7 +319,9 @@ namespace {
     TEST_CHECK(read(included).contains("# Keep shortcut notes"));
     TEST_CHECK(!toml::parse_file(path.string())["files"]["shortcuts"]);
     TEST_CHECK(
-        toml::parse_file(included.string())["files"]["shortcuts"]["undo"][0].value_exact<std::string>() == std::string{}
+        toml::parse_file(included.string())["files"]["shortcuts"]["undo"][0]
+            .value_exact<std::string>()
+        == std::string{}
     );
 
     drain(second);
@@ -378,7 +406,8 @@ namespace {
     TEST_CHECK(fs::create_directories(root));
     const auto early = root / "a.toml";
     const auto winner = root / "z.toml";
-    const std::string base = std::format("[files.saved_places.entry]\npath = '{}'\n", env.home().string());
+    const std::string base =
+        std::format("[files.saved_places.entry]\npath = '{}'\n", env.home().string());
     constexpr auto winning = "[files.saved_places.entry]\nlabel = 'Home'\n";
     write(early, base);
     write(winner, winning);
@@ -477,197 +506,311 @@ list_column_widths = "0,110,150,144,152,152"
       roundTrip({"files", std::move(key)}, set, get, !(settings.*get)());
     };
     roundTrip(
-        {"files", "metadata_scope"}, &FileManagerSettings::setMetadataScope, &FileManagerSettings::metadataScope,
+        {"files", "metadata_scope"},
+        &FileManagerSettings::setMetadataScope,
+        &FileManagerSettings::metadataScope,
         nythera::metadata::Scope::All
     );
-    boolean("metadata_cache", &FileManagerSettings::setMetadataCache, &FileManagerSettings::metadataCache);
-    boolean("metadata_prefetch", &FileManagerSettings::setMetadataPrefetch, &FileManagerSettings::metadataPrefetch);
-    boolean("restore_tabs", &FileManagerSettings::setRestoreTabs, &FileManagerSettings::restoreTabs);
     boolean(
-        "remember_window_geometry", &FileManagerSettings::setRememberWindowGeometry,
+        "metadata_cache",
+        &FileManagerSettings::setMetadataCache,
+        &FileManagerSettings::metadataCache
+    );
+    boolean(
+        "metadata_prefetch",
+        &FileManagerSettings::setMetadataPrefetch,
+        &FileManagerSettings::metadataPrefetch
+    );
+    boolean(
+        "restore_tabs",
+        &FileManagerSettings::setRestoreTabs,
+        &FileManagerSettings::restoreTabs
+    );
+    boolean(
+        "remember_window_geometry",
+        &FileManagerSettings::setRememberWindowGeometry,
         &FileManagerSettings::rememberWindowGeometry
     );
     boolean(
-        "confirm_close_multiple_tabs", &FileManagerSettings::setConfirmCloseMultipleTabs,
+        "confirm_close_multiple_tabs",
+        &FileManagerSettings::setConfirmCloseMultipleTabs,
         &FileManagerSettings::confirmCloseMultipleTabs
     );
     boolean(
-        "confirm_close_active_operations", &FileManagerSettings::setConfirmCloseActiveOperations,
+        "confirm_close_active_operations",
+        &FileManagerSettings::setConfirmCloseActiveOperations,
         &FileManagerSettings::confirmCloseActiveOperations
     );
     boolean(
-        "show_places_personal", &FileManagerSettings::setShowPlacesPersonal, &FileManagerSettings::showPlacesPersonal
-    );
-    boolean("show_places_devices", &FileManagerSettings::setShowPlacesDevices, &FileManagerSettings::showPlacesDevices);
-    boolean("show_places_network", &FileManagerSettings::setShowPlacesNetwork, &FileManagerSettings::showPlacesNetwork);
-    boolean(
-        "show_places_capacity", &FileManagerSettings::setShowPlacesCapacity, &FileManagerSettings::showPlacesCapacity
+        "show_places_personal",
+        &FileManagerSettings::setShowPlacesPersonal,
+        &FileManagerSettings::showPlacesPersonal
     );
     boolean(
-        "recent_activity_enabled", &FileManagerSettings::setRecentActivityEnabled,
+        "show_places_devices",
+        &FileManagerSettings::setShowPlacesDevices,
+        &FileManagerSettings::showPlacesDevices
+    );
+    boolean(
+        "show_places_network",
+        &FileManagerSettings::setShowPlacesNetwork,
+        &FileManagerSettings::showPlacesNetwork
+    );
+    boolean(
+        "show_places_capacity",
+        &FileManagerSettings::setShowPlacesCapacity,
+        &FileManagerSettings::showPlacesCapacity
+    );
+    boolean(
+        "recent_activity_enabled",
+        &FileManagerSettings::setRecentActivityEnabled,
         &FileManagerSettings::recentActivityEnabled
     );
-    boolean("show_recent_sidebar", &FileManagerSettings::setShowRecentSidebar, &FileManagerSettings::showRecentSidebar);
     boolean(
-        "show_frequent_locations", &FileManagerSettings::setShowFrequentLocations,
+        "show_recent_sidebar",
+        &FileManagerSettings::setShowRecentSidebar,
+        &FileManagerSettings::showRecentSidebar
+    );
+    boolean(
+        "show_frequent_locations",
+        &FileManagerSettings::setShowFrequentLocations,
         &FileManagerSettings::showFrequentLocations
     );
 
     roundTrip(
-        {"files", "startup_location"}, &FileManagerSettings::setStartupLocation, &FileManagerSettings::startupLocation,
+        {"files", "startup_location"},
+        &FileManagerSettings::setStartupLocation,
+        &FileManagerSettings::startupLocation,
         StartupLocation::Custom
     );
     roundTrip(
-        {"files", "startup_custom_path"}, &FileManagerSettings::setStartupCustomPath,
-        &FileManagerSettings::startupCustomPath, env.work()
+        {"files", "startup_custom_path"},
+        &FileManagerSettings::setStartupCustomPath,
+        &FileManagerSettings::startupCustomPath,
+        env.work()
     );
     roundTrip(
-        {"files", "external_open_mode"}, &FileManagerSettings::setExternalOpenMode,
-        &FileManagerSettings::externalOpenMode, ExternalOpenMode::NewWindow
+        {"files", "external_open_mode"},
+        &FileManagerSettings::setExternalOpenMode,
+        &FileManagerSettings::externalOpenMode,
+        ExternalOpenMode::NewWindow
     );
     roundTrip(
-        {"files", "new_tab_location"}, &FileManagerSettings::setNewTabLocation, &FileManagerSettings::newTabLocation,
+        {"files", "new_tab_location"},
+        &FileManagerSettings::setNewTabLocation,
+        &FileManagerSettings::newTabLocation,
         NewTabLocation::Custom
     );
     roundTrip(
-        {"files", "new_tab_custom_path"}, &FileManagerSettings::setNewTabCustomPath,
-        &FileManagerSettings::newTabCustomPath, env.work()
+        {"files", "new_tab_custom_path"},
+        &FileManagerSettings::setNewTabCustomPath,
+        &FileManagerSettings::newTabCustomPath,
+        env.work()
     );
     roundTrip(
-        {"files", "new_tab_position"}, &FileManagerSettings::setNewTabPosition, &FileManagerSettings::newTabPosition,
+        {"files", "new_tab_position"},
+        &FileManagerSettings::setNewTabPosition,
+        &FileManagerSettings::newTabPosition,
         NewTabPosition::AfterCurrent
     );
     roundTrip(
-        {"files", "middle_click_folder"}, &FileManagerSettings::setMiddleClickFolder,
-        &FileManagerSettings::middleClickFolder, MiddleClickFolderAction::ForegroundTab
+        {"files", "middle_click_folder"},
+        &FileManagerSettings::setMiddleClickFolder,
+        &FileManagerSettings::middleClickFolder,
+        MiddleClickFolderAction::ForegroundTab
     );
     roundTrip(
-        {"files", "click_activation"}, &FileManagerSettings::setClickActivation, &FileManagerSettings::clickActivation,
+        {"files", "click_activation"},
+        &FileManagerSettings::setClickActivation,
+        &FileManagerSettings::clickActivation,
         ClickActivation::Single
     );
     TEST_CHECK(settings.addressBarStyle() == AddressBarStyle::Precision);
     roundTrip(
-        {"files", "address_bar_mode"}, &FileManagerSettings::setAddressBarMode, &FileManagerSettings::addressBarMode,
+        {"files", "address_bar_mode"},
+        &FileManagerSettings::setAddressBarMode,
+        &FileManagerSettings::addressBarMode,
         AddressBarMode::FullPath
     );
     TEST_CHECK(settings.setAddressBarMode(AddressBarMode::FullPath));
     roundTrip(
-        {"files", "address_bar_style"}, &FileManagerSettings::setAddressBarStyle, &FileManagerSettings::addressBarStyle,
+        {"files", "address_bar_style"},
+        &FileManagerSettings::setAddressBarStyle,
+        &FileManagerSettings::addressBarStyle,
         AddressBarStyle::ChevronSegments
     );
     roundTrip(
-        {"files", "address_bar_style"}, &FileManagerSettings::setAddressBarStyle, &FileManagerSettings::addressBarStyle,
+        {"files", "address_bar_style"},
+        &FileManagerSettings::setAddressBarStyle,
+        &FileManagerSettings::addressBarStyle,
         AddressBarStyle::Pathline
     );
     TEST_CHECK(reopened.addressBarMode() == AddressBarMode::FullPath);
     TEST_CHECK(settings.setAddressBarMode(AddressBarMode::Breadcrumbs));
     roundTrip(
-        {"files", "frequent_locations_count"}, &FileManagerSettings::setFrequentLocationsCount,
-        &FileManagerSettings::frequentLocationsCount, 15
+        {"files", "frequent_locations_count"},
+        &FileManagerSettings::setFrequentLocationsCount,
+        &FileManagerSettings::frequentLocationsCount,
+        15
     );
     roundTrip(
-        {"files", "recent_retention"}, &FileManagerSettings::setRecentRetention, &FileManagerSettings::recentRetention,
+        {"files", "recent_retention"},
+        &FileManagerSettings::setRecentRetention,
+        &FileManagerSettings::recentRetention,
         RecentRetention::Days7
     );
     roundTrip(
-        {"files", "branding_mode"}, &FileManagerSettings::setBrandingMode, &FileManagerSettings::brandingMode,
+        {"files", "branding_mode"},
+        &FileManagerSettings::setBrandingMode,
+        &FileManagerSettings::brandingMode,
         BrandingMode::Compact
     );
     roundTrip(
-        {"files", "window_decorations"}, &FileManagerSettings::setWindowDecorationsMode,
-        &FileManagerSettings::windowDecorationsMode, filemanager::WindowDecorationsMode::On
+        {"files", "window_decorations"},
+        &FileManagerSettings::setWindowDecorationsMode,
+        &FileManagerSettings::windowDecorationsMode,
+        filemanager::WindowDecorationsMode::On
     );
     roundTrip(
-        {"theme", "inherit_shell"}, &FileManagerSettings::setInheritShellTheme, &FileManagerSettings::inheritShellTheme,
+        {"theme", "inherit_shell"},
+        &FileManagerSettings::setInheritShellTheme,
+        &FileManagerSettings::inheritShellTheme,
         false
     );
     roundTrip(
-        {"theme", "theme_file"}, &FileManagerSettings::setThemeFile, &FileManagerSettings::themeFile,
+        {"theme", "theme_file"},
+        &FileManagerSettings::setThemeFile,
+        &FileManagerSettings::themeFile,
         env.work() / "palette.json"
     );
     roundTrip(
-        {"theme", "transparency_mode"}, &FileManagerSettings::setTransparencyMode,
-        &FileManagerSettings::transparencyModeOverride, std::optional{PanelTransparencyMode::Soft}
+        {"theme", "transparency_mode"},
+        &FileManagerSettings::setTransparencyMode,
+        &FileManagerSettings::transparencyModeOverride,
+        std::optional{PanelTransparencyMode::Soft}
     );
     roundTrip(
-        {"files", "font_family"}, &FileManagerSettings::setFontFamilyOverride, &FileManagerSettings::fontFamilyOverride,
+        {"files", "font_family"},
+        &FileManagerSettings::setFontFamilyOverride,
+        &FileManagerSettings::fontFamilyOverride,
         std::optional<std::string>{"Sans"}
     );
     roundTrip(
-        {"files", "icon_theme"}, &FileManagerSettings::setIconThemeOverride, &FileManagerSettings::iconThemeOverride,
+        {"files", "icon_theme"},
+        &FileManagerSettings::setIconThemeOverride,
+        &FileManagerSettings::iconThemeOverride,
         std::optional<std::string>{"Example icons"}
     );
     roundTrip(
-        {"files", "readline_shortcuts"}, &FileManagerSettings::setReadlineShortcuts,
-        &FileManagerSettings::readlineShortcutsOverride, std::optional{settings.readlineShortcuts()}
+        {"files", "readline_shortcuts"},
+        &FileManagerSettings::setReadlineShortcuts,
+        &FileManagerSettings::readlineShortcutsOverride,
+        std::optional{settings.readlineShortcuts()}
     );
     roundTrip(
-        {"files", "animations_enabled"}, &FileManagerSettings::setAnimationsEnabledOverride,
-        &FileManagerSettings::animationsEnabledOverride, std::optional{settings.effectiveAnimationsEnabled()}
+        {"files", "animations_enabled"},
+        &FileManagerSettings::setAnimationsEnabledOverride,
+        &FileManagerSettings::animationsEnabledOverride,
+        std::optional{settings.effectiveAnimationsEnabled()}
     );
     roundTrip(
-        {"files", "animation_speed"}, &FileManagerSettings::setAnimationSpeedOverride,
-        &FileManagerSettings::animationSpeedOverride, std::optional{1.25F}
+        {"files", "animation_speed"},
+        &FileManagerSettings::setAnimationSpeedOverride,
+        &FileManagerSettings::animationSpeedOverride,
+        std::optional{1.25F}
     );
     roundTrip(
-        {"files", "haze_enabled"}, &FileManagerSettings::setHazeEnabledOverride,
-        &FileManagerSettings::hazeEnabledOverride, std::optional{settings.effectiveHazeEnabled()}
+        {"files", "haze_enabled"},
+        &FileManagerSettings::setHazeEnabledOverride,
+        &FileManagerSettings::hazeEnabledOverride,
+        std::optional{settings.effectiveHazeEnabled()}
     );
 
     boolean(
-        "show_menu_bar", &FileManagerSettings::setShowApplicationMenuBar, &FileManagerSettings::showApplicationMenuBar
+        "show_menu_bar",
+        &FileManagerSettings::setShowApplicationMenuBar,
+        &FileManagerSettings::showApplicationMenuBar
     );
-    boolean("always_show_tab_bar", &FileManagerSettings::setAlwaysShowTabBar, &FileManagerSettings::alwaysShowTabBar);
     boolean(
-        "open_tabs_in_background", &FileManagerSettings::setOpenTabsInBackground,
+        "always_show_tab_bar",
+        &FileManagerSettings::setAlwaysShowTabBar,
+        &FileManagerSettings::alwaysShowTabBar
+    );
+    boolean(
+        "open_tabs_in_background",
+        &FileManagerSettings::setOpenTabsInBackground,
         &FileManagerSettings::openTabsInBackground
     );
-    boolean("fzf_search", &FileManagerSettings::setFzfSearchEnabled, &FileManagerSettings::fzfSearchEnabled);
     boolean(
-        "avoid_redundant_extraction_folders", &FileManagerSettings::setAvoidRedundantExtractionFolders,
+        "fzf_search",
+        &FileManagerSettings::setFzfSearchEnabled,
+        &FileManagerSettings::fzfSearchEnabled
+    );
+    boolean(
+        "avoid_redundant_extraction_folders",
+        &FileManagerSettings::setAvoidRedundantExtractionFolders,
         &FileManagerSettings::avoidRedundantExtractionFolders
     );
     roundTrip(
-        {"files", "preview_mode"}, &FileManagerSettings::setPreviewMode, &FileManagerSettings::previewMode,
+        {"files", "preview_mode"},
+        &FileManagerSettings::setPreviewMode,
+        &FileManagerSettings::previewMode,
         PreviewMode::Information
     );
     roundTrip(
-        {"files", "thumbnail_policy"}, &FileManagerSettings::setThumbnailPolicy, &FileManagerSettings::thumbnailPolicy,
+        {"files", "thumbnail_policy"},
+        &FileManagerSettings::setThumbnailPolicy,
+        &FileManagerSettings::thumbnailPolicy,
         ThumbnailPolicy::Never
     );
     roundTrip(
-        {"files", "thumbnail_max_file_mib"}, &FileManagerSettings::setThumbnailMaxFileMiB,
-        &FileManagerSettings::thumbnailMaxFileMiB, 32
+        {"files", "thumbnail_max_file_mib"},
+        &FileManagerSettings::setThumbnailMaxFileMiB,
+        &FileManagerSettings::thumbnailMaxFileMiB,
+        32
     );
     roundTrip(
-        {"files", "thumbnail_cache_mib"}, &FileManagerSettings::setThumbnailCacheMiB,
-        &FileManagerSettings::thumbnailCacheMiB, 512
+        {"files", "thumbnail_cache_mib"},
+        &FileManagerSettings::setThumbnailCacheMiB,
+        &FileManagerSettings::thumbnailCacheMiB,
+        512
     );
     roundTrip(
-        {"files", "metadata_cache_mib"}, &FileManagerSettings::setMetadataCacheMiB,
-        &FileManagerSettings::metadataCacheMiB, 128
+        {"files", "metadata_cache_mib"},
+        &FileManagerSettings::setMetadataCacheMiB,
+        &FileManagerSettings::metadataCacheMiB,
+        128
     );
     using Checksum = nythera::util::checksum::Algorithm;
     TEST_CHECK(!settings.verifyTransferChecksums());
     TEST_CHECK(settings.transferChecksumAlgorithm() == Checksum::Sha256);
     boolean(
-        "verify_transfer_checksums", &FileManagerSettings::setVerifyTransferChecksums,
+        "verify_transfer_checksums",
+        &FileManagerSettings::setVerifyTransferChecksums,
         &FileManagerSettings::verifyTransferChecksums
     );
     roundTrip(
-        {"files", "transfer_checksum_algorithm"}, &FileManagerSettings::setTransferChecksumAlgorithm,
-        &FileManagerSettings::transferChecksumAlgorithm, Checksum::Blake3
+        {"files", "transfer_checksum_algorithm"},
+        &FileManagerSettings::setTransferChecksumAlgorithm,
+        &FileManagerSettings::transferChecksumAlgorithm,
+        Checksum::Blake3
     );
     TEST_CHECK(!settings.setTransferChecksumAlgorithm(Checksum::Md5));
     TEST_CHECK(!settings.setTransferChecksumAlgorithm(Checksum::Sha1));
     TEST_CHECK(settings.diskLogLevel() == LogLevel::Info);
     roundTrip(
-        {"files", "log_level"}, &FileManagerSettings::setDiskLogLevel, &FileManagerSettings::diskLogLevel,
+        {"files", "log_level"},
+        &FileManagerSettings::setDiskLogLevel,
+        &FileManagerSettings::diskLogLevel,
         LogLevel::Warn
     );
     TEST_CHECK(!settings.setDiskLogLevel(static_cast<LogLevel>(100)));
     TEST_CHECK(settings.adminModeEnabled());
-    boolean("admin_mode_enabled", &FileManagerSettings::setAdminModeEnabled, &FileManagerSettings::adminModeEnabled);
+    boolean(
+        "admin_mode_enabled",
+        &FileManagerSettings::setAdminModeEnabled,
+        &FileManagerSettings::adminModeEnabled
+    );
     TEST_CHECK(settings.adminInactivityTimeoutSeconds() == 600);
     TEST_CHECK(!settings.setAdminInactivityTimeoutSeconds(59));
     TEST_CHECK(!settings.setAdminInactivityTimeoutSeconds(3601));
@@ -677,12 +820,16 @@ list_column_widths = "0,110,150,144,152,152"
     TEST_CHECK(settings.adminInactivityTimeoutSeconds() == 3600);
     TEST_CHECK(settings.reset({"files", "admin_inactivity_timeout_seconds"}));
     roundTrip(
-        {"files", "admin_inactivity_timeout_seconds"}, &FileManagerSettings::setAdminInactivityTimeoutSeconds,
-        &FileManagerSettings::adminInactivityTimeoutSeconds, 1200
+        {"files", "admin_inactivity_timeout_seconds"},
+        &FileManagerSettings::setAdminInactivityTimeoutSeconds,
+        &FileManagerSettings::adminInactivityTimeoutSeconds,
+        1200
     );
     roundTrip(
-        {"files", "search_default_mode"}, &FileManagerSettings::setSearchDefaultMode,
-        &FileManagerSettings::searchDefaultMode, SearchMode::Fuzzy
+        {"files", "search_default_mode"},
+        &FileManagerSettings::setSearchDefaultMode,
+        &FileManagerSettings::searchDefaultMode,
+        SearchMode::Fuzzy
     );
 
     const auto checkReset = [&](ConfigKeyPath path) {
@@ -703,12 +850,22 @@ list_column_widths = "0,110,150,144,152,152"
       TEST_CHECK(reopened.loadFileView(search).*member == previous.*member);
     };
     for (bool search : {false, true}) {
-      viewRoundTrip(search ? "search_grid_view" : "grid_view", search, &FileViewSettings::gridMode, true);
       viewRoundTrip(
-          search ? "search_sort_field" : "sort_field", search, &FileViewSettings::sortField, FileDialogSortField::Size
+          search ? "search_grid_view" : "grid_view",
+          search,
+          &FileViewSettings::gridMode,
+          true
       );
       viewRoundTrip(
-          search ? "search_sort_descending" : "sort_descending", search, &FileViewSettings::sortOrder,
+          search ? "search_sort_field" : "sort_field",
+          search,
+          &FileViewSettings::sortField,
+          FileDialogSortField::Size
+      );
+      viewRoundTrip(
+          search ? "search_sort_descending" : "sort_descending",
+          search,
+          &FileViewSettings::sortOrder,
           FileDialogSortOrder::Descending
       );
       TEST_CHECK(settings.saveViewScale(1.2F, search));
@@ -739,18 +896,25 @@ list_column_widths = "0,110,150,144,152,152"
     viewRoundTrip("folders_first", false, &FileViewSettings::foldersFirst, false);
     viewRoundTrip("hidden_last", false, &FileViewSettings::hiddenLast, false);
     boolean(
-        "auto_save_folder_view", &FileManagerSettings::setAutoSaveFolderView, &FileManagerSettings::autoSaveFolderView
+        "auto_save_folder_view",
+        &FileManagerSettings::setAutoSaveFolderView,
+        &FileManagerSettings::autoSaveFolderView
     );
     roundTrip(
-        {"files", "size_format"}, &FileManagerSettings::setSizeFormat, &FileManagerSettings::sizeFormat,
+        {"files", "size_format"},
+        &FileManagerSettings::setSizeFormat,
+        &FileManagerSettings::sizeFormat,
         SizeFormat::Decimal
     );
     boolean(
-        "show_folder_item_count", &FileManagerSettings::setShowFolderItemCount,
+        "show_folder_item_count",
+        &FileManagerSettings::setShowFolderItemCount,
         &FileManagerSettings::showFolderItemCount
     );
     roundTrip(
-        {"files", "date_format"}, &FileManagerSettings::setDateFormat, &FileManagerSettings::dateFormat,
+        {"files", "date_format"},
+        &FileManagerSettings::setDateFormat,
+        &FileManagerSettings::dateFormat,
         DateTimeFormat::Adaptive
     );
     TEST_CHECK(settings.setDateCustomFormat("%Y/%m/%d"));
@@ -758,36 +922,48 @@ list_column_widths = "0,110,150,144,152,152"
     checkReset({"files", "date_custom_format"});
     TEST_CHECK(reopened.dateCustomFormat() == nythera::files::kDefaultCustomDateFormat);
     boolean(
-        "confirm_move_to_wastebin", &FileManagerSettings::setConfirmMoveToWastebin,
+        "confirm_move_to_wastebin",
+        &FileManagerSettings::setConfirmMoveToWastebin,
         &FileManagerSettings::confirmMoveToWastebin
     );
     boolean(
-        "confirm_empty_wastebin", &FileManagerSettings::setConfirmEmptyWastebin,
+        "confirm_empty_wastebin",
+        &FileManagerSettings::setConfirmEmptyWastebin,
         &FileManagerSettings::confirmEmptyWastebin
     );
     boolean(
-        "wastebin_auto_cleanup_enabled", &FileManagerSettings::setWastebinAutoCleanupEnabled,
+        "wastebin_auto_cleanup_enabled",
+        &FileManagerSettings::setWastebinAutoCleanupEnabled,
         &FileManagerSettings::wastebinAutoCleanupEnabled
     );
     roundTrip(
-        {"files", "wastebin_auto_cleanup_days"}, &FileManagerSettings::setWastebinAutoCleanupDays,
-        &FileManagerSettings::wastebinAutoCleanupDays, 14
+        {"files", "wastebin_auto_cleanup_days"},
+        &FileManagerSettings::setWastebinAutoCleanupDays,
+        &FileManagerSettings::wastebinAutoCleanupDays,
+        14
     );
-    boolean("undo_redo_enabled", &FileManagerSettings::setUndoRedoEnabled, &FileManagerSettings::undoRedoEnabled);
+    boolean(
+        "undo_redo_enabled",
+        &FileManagerSettings::setUndoRedoEnabled,
+        &FileManagerSettings::undoRedoEnabled
+    );
     roundTrip(
-        {"files", "undo_history_limit"}, &FileManagerSettings::setUndoHistoryLimit,
-        &FileManagerSettings::undoHistoryLimit, 64
+        {"files", "undo_history_limit"},
+        &FileManagerSettings::setUndoHistoryLimit,
+        &FileManagerSettings::undoHistoryLimit,
+        64
     );
-    const auto directoryViewRoundTrip = [&](std::string key, float TabViewState::* member, float value) {
-      const auto previous = settings.loadDirectoryView();
-      auto next = previous;
-      next.*member = value;
-      TEST_CHECK(settings.saveDirectoryView({}, next, previous));
-      TEST_CHECK(reopened.reload());
-      TEST_CHECK(reopened.loadDirectoryView().*member == value);
-      checkReset({"files", std::move(key)});
-      TEST_CHECK(reopened.loadDirectoryView().*member == previous.*member);
-    };
+    const auto directoryViewRoundTrip =
+        [&](std::string key, float TabViewState::* member, float value) {
+          const auto previous = settings.loadDirectoryView();
+          auto next = previous;
+          next.*member = value;
+          TEST_CHECK(settings.saveDirectoryView({}, next, previous));
+          TEST_CHECK(reopened.reload());
+          TEST_CHECK(reopened.loadDirectoryView().*member == value);
+          checkReset({"files", std::move(key)});
+          TEST_CHECK(reopened.loadDirectoryView().*member == previous.*member);
+        };
     directoryViewRoundTrip("list_view_scale", &TabViewState::viewScale, 1.15F);
     directoryViewRoundTrip("grid_view_scale", &TabViewState::gridScale, 1.45F);
     directoryViewRoundTrip("list_side_padding", &TabViewState::sidePadding, 16.0F);
@@ -811,63 +987,78 @@ list_column_widths = "0,110,150,144,152,152"
     TEST_CHECK(settings.setThemeColorOverride(ColorRole::Primary, primary));
     TEST_CHECK(reopened.reload());
     TEST_CHECK(reopened.themeColorOverride(ColorRole::Primary).has_value());
-    TEST_CHECK(formatRgbaHex(*reopened.themeColorOverride(ColorRole::Primary)) == formatRgbaHex(primary));
+    TEST_CHECK(
+        formatRgbaHex(*reopened.themeColorOverride(ColorRole::Primary)) == formatRgbaHex(primary)
+    );
     checkReset({"theme", "colors"});
 
     roundTrip(
-        {"files", "search_default_scope"}, &FileManagerSettings::setSearchDefaultScope,
-        &FileManagerSettings::searchDefaultScope, SearchScope::All
+        {"files", "search_default_scope"},
+        &FileManagerSettings::setSearchDefaultScope,
+        &FileManagerSettings::searchDefaultScope,
+        SearchScope::All
     );
     TEST_CHECK(settings.setSearchDefaultCustomScope("Projects"));
     TEST_CHECK(reopened.reload() && reopened.searchDefaultCustomScope() == "Projects");
     checkReset({"files", "search_default_custom_scope"});
     TEST_CHECK(reopened.searchDefaultCustomScope().empty());
     boolean(
-        "search_global_include_system", &FileManagerSettings::setSearchGlobalIncludeSystem,
+        "search_global_include_system",
+        &FileManagerSettings::setSearchGlobalIncludeSystem,
         &FileManagerSettings::searchGlobalIncludeSystem
     );
     boolean(
-        "search_global_include_internal", &FileManagerSettings::setSearchGlobalIncludeInternal,
+        "search_global_include_internal",
+        &FileManagerSettings::setSearchGlobalIncludeInternal,
         &FileManagerSettings::searchGlobalIncludeInternal
     );
     boolean(
-        "search_global_include_removable", &FileManagerSettings::setSearchGlobalIncludeRemovable,
+        "search_global_include_removable",
+        &FileManagerSettings::setSearchGlobalIncludeRemovable,
         &FileManagerSettings::searchGlobalIncludeRemovable
     );
     boolean(
-        "search_global_include_network", &FileManagerSettings::setSearchGlobalIncludeNetwork,
+        "search_global_include_network",
+        &FileManagerSettings::setSearchGlobalIncludeNetwork,
         &FileManagerSettings::searchGlobalIncludeNetwork
     );
     viewRoundTrip("search_folders_first", true, &FileViewSettings::foldersFirst, false);
     viewRoundTrip("search_hidden_last", true, &FileViewSettings::hiddenLast, false);
-    const auto searchViewRoundTrip = [&](std::string key, float TabViewState::* member, float value) {
-      const auto previous = settings.loadSearchView();
-      auto next = previous;
-      next.*member = value;
-      TEST_CHECK(settings.saveSearchView(next, previous));
-      TEST_CHECK(reopened.reload());
-      TEST_CHECK(reopened.loadSearchView().*member == value);
-      checkReset({"files", std::move(key)});
-      TEST_CHECK(reopened.loadSearchView().*member == previous.*member);
-    };
+    const auto searchViewRoundTrip =
+        [&](std::string key, float TabViewState::* member, float value) {
+          const auto previous = settings.loadSearchView();
+          auto next = previous;
+          next.*member = value;
+          TEST_CHECK(settings.saveSearchView(next, previous));
+          TEST_CHECK(reopened.reload());
+          TEST_CHECK(reopened.loadSearchView().*member == value);
+          checkReset({"files", std::move(key)});
+          TEST_CHECK(reopened.loadSearchView().*member == previous.*member);
+        };
     searchViewRoundTrip("search_list_view_scale", &TabViewState::viewScale, 1.15F);
     searchViewRoundTrip("search_grid_view_scale", &TabViewState::gridScale, 1.45F);
     searchViewRoundTrip("search_list_side_padding", &TabViewState::sidePadding, 16.0F);
     roundTrip(
-        {"files", "search_thumbnail_policy"}, &FileManagerSettings::setSearchThumbnailPolicy,
-        &FileManagerSettings::searchThumbnailPolicy, ThumbnailPolicy::All
+        {"files", "search_thumbnail_policy"},
+        &FileManagerSettings::setSearchThumbnailPolicy,
+        &FileManagerSettings::searchThumbnailPolicy,
+        ThumbnailPolicy::All
     );
     boolean(
-        "search_history_enabled", &FileManagerSettings::setSearchHistoryEnabled,
+        "search_history_enabled",
+        &FileManagerSettings::setSearchHistoryEnabled,
         &FileManagerSettings::searchHistoryEnabled
     );
     roundTrip(
-        {"files", "search_history_retention"}, &FileManagerSettings::setSearchHistoryRetention,
-        &FileManagerSettings::searchHistoryRetention, RecentRetention::Days90
+        {"files", "search_history_retention"},
+        &FileManagerSettings::setSearchHistoryRetention,
+        &FileManagerSettings::searchHistoryRetention,
+        RecentRetention::Days90
     );
 
     boolean(
-        "prefer_external_archives", &FileManagerSettings::setPreferExternalArchives,
+        "prefer_external_archives",
+        &FileManagerSettings::setPreferExternalArchives,
         &FileManagerSettings::preferExternalArchives
     );
     namespace tools = external_tools;
@@ -908,8 +1099,10 @@ list_column_widths = "0,110,150,144,152,152"
     TEST_CHECK(reopened.shortcutOverrides().empty());
 
     const auto pickerRoundTrip = [&]<typename Value>(
-                                     std::string key, bool (FileManagerSettings::*setter)(Value),
-                                     Value PickerPreferences::* member, Value value
+                                     std::string key,
+                                     bool (FileManagerSettings::*setter)(Value),
+                                     Value PickerPreferences::* member,
+                                     Value value
                                  ) {
       const auto initial = reopened.pickerPreferences().*member;
       TEST_CHECK((settings.*setter)(value));
@@ -918,18 +1111,48 @@ list_column_widths = "0,110,150,144,152,152"
       checkReset({"files", std::move(key)});
       TEST_CHECK(reopened.pickerPreferences().*member == initial);
     };
-    pickerRoundTrip("picker_start_last", &FileManagerSettings::setPickerStartLast, &PickerPreferences::startLast, true);
-    pickerRoundTrip("picker_view", &FileManagerSettings::setPickerView, &PickerPreferences::view, PickerView::Column);
     pickerRoundTrip(
-        "picker_sort_field", &FileManagerSettings::setPickerSortField, &PickerPreferences::sortField,
+        "picker_start_last",
+        &FileManagerSettings::setPickerStartLast,
+        &PickerPreferences::startLast,
+        true
+    );
+    pickerRoundTrip(
+        "picker_view",
+        &FileManagerSettings::setPickerView,
+        &PickerPreferences::view,
+        PickerView::Column
+    );
+    pickerRoundTrip(
+        "picker_sort_field",
+        &FileManagerSettings::setPickerSortField,
+        &PickerPreferences::sortField,
         FileDialogSortField::Modified
     );
     pickerRoundTrip(
-        "picker_descending", &FileManagerSettings::setPickerDescending, &PickerPreferences::descending, true
+        "picker_descending",
+        &FileManagerSettings::setPickerDescending,
+        &PickerPreferences::descending,
+        true
     );
-    pickerRoundTrip("picker_hidden", &FileManagerSettings::setPickerHidden, &PickerPreferences::hidden, true);
-    pickerRoundTrip("picker_zoom", &FileManagerSettings::setPickerZoom, &PickerPreferences::zoom, 125);
-    pickerRoundTrip("picker_preview", &FileManagerSettings::setPickerPreview, &PickerPreferences::preview, true);
+    pickerRoundTrip(
+        "picker_hidden",
+        &FileManagerSettings::setPickerHidden,
+        &PickerPreferences::hidden,
+        true
+    );
+    pickerRoundTrip(
+        "picker_zoom",
+        &FileManagerSettings::setPickerZoom,
+        &PickerPreferences::zoom,
+        125
+    );
+    pickerRoundTrip(
+        "picker_preview",
+        &FileManagerSettings::setPickerPreview,
+        &PickerPreferences::preview,
+        true
+    );
 
     for (const auto& path : allResettablePreferenceKeys())
       TEST_CHECK(std::ranges::contains(tested, path));
@@ -967,16 +1190,21 @@ list_column_widths = "0,110,150,144,152,152"
 
     // The pre-Stage 2 Shell observer rejected these keys, including the saved
     // search widths, even though Files validated the whole edit.
-    const auto legacyValidator = [](const SourcedMergeResult& loaded) -> std::optional<ConfigurationProblem> {
+    const auto legacyValidator =
+        [](const SourcedMergeResult& loaded) -> std::optional<ConfigurationProblem> {
       for (const auto* const key :
-           {"avoid_redundant_extraction_folders", "confirm_close_multiple_tabs", "restore_tabs",
+           {"avoid_redundant_extraction_folders",
+            "confirm_close_multiple_tabs",
+            "restore_tabs",
             "search_column_widths"}) {
         if (loaded.config.merged["files"][key])
           return ConfigurationProblem{{}, std::format("Invalid Files setting 'files.{}'", key)};
       }
       return filemanager::validateFilesConfig(loaded);
     };
-    ApplicationConfigMonitor stale({.appId = "files", .configDir = dir, .validator = legacyValidator});
+    ApplicationConfigMonitor stale(
+        {.appId = "files", .configDir = dir, .validator = legacyValidator}
+    );
     int staleProblems = 0;
     stale.setProblemCallback([&](const auto&, const auto&) { ++staleProblems; });
     ApplicationConfigMonitor observer({
@@ -1063,7 +1291,9 @@ list_column_widths = "0,110,150,144,152,152"
 
     write(location, "exclusions = ['/new/private']\n");
     drain(settings);
-    TEST_CHECK(updates == 3 && settings.searchSettings().exclusions == SearchLocations{"/new/private"});
+    TEST_CHECK(
+        updates == 3 && settings.searchSettings().exclusions == SearchLocations{"/new/private"}
+    );
     write(location, "exclusions = ['relative']\n");
     TEST_CHECK(!settings.reload());
     TEST_CHECK(settings.searchSettings().exclusions == SearchLocations{"/new/private"});
@@ -1088,7 +1318,8 @@ list_column_widths = "0,110,150,144,152,152"
 
     std::string resolvedMode;
     nythera::theme::GeneratedPalette resolvedPalette;
-    theme.setResolvedCallback([&](const nythera::theme::GeneratedPalette& gen, std::string_view mode) {
+    theme.setResolvedCallback([&](const nythera::theme::GeneratedPalette& gen,
+                                  std::string_view mode) {
       resolvedPalette = gen;
       resolvedMode = std::string(mode);
     });
@@ -1103,18 +1334,23 @@ list_column_widths = "0,110,150,144,152,152"
     const auto nytheraGen = nythera::theme::expandBuiltinPalette(*nytheraDefault);
     const auto ayuGen = nythera::theme::expandBuiltinPalette(*ayu);
 
-    // Standalone Files falls back to built-in Nythera palette without creating ~/.config/nythera/shell/.
+    // Standalone Files falls back to built-in Nythera palette without creating
+    // ~/.config/nythera/shell/.
     TEST_CHECK(!fs::exists(nytheraDir / "shell"));
     TEST_CHECK(resolvedMode == "dark");
     TEST_CHECK(resolvedPalette.dark.at("primary") == nytheraGen.dark.at("primary"));
     TEST_CHECK(settings.transparencyMode() == PanelTransparencyMode::Solid);
 
-    // Creating shared ~/.config/nythera/shared/theme.toml + palettes/ updates standalone Files live via watchFd.
+    // Creating shared ~/.config/nythera/shared/theme.toml + palettes/ updates standalone Files live
+    // via watchFd.
     shell.addReloadCallback([&] { theme.apply(); }, "files-theme-test");
     TEST_CHECK(nythera::theme::saveCustomPaletteFromGenerated("files-shared", ayuGen));
     TEST_CHECK(fs::exists(nytheraDir / "shared" / "palettes" / "files-shared.json"));
     TEST_CHECK(fs::create_directories(nytheraDir) || fs::is_directory(nytheraDir));
-    write(sharedTheme, "[theme]\nmode = \"light\"\nsource = \"custom\"\ncustom_palette = \"files-shared\"\n");
+    write(
+        sharedTheme,
+        "[theme]\nmode = \"light\"\nsource = \"custom\"\ncustom_palette = \"files-shared\"\n"
+    );
 
     pollfd pfd{.fd = shell.watchFd(), .events = POLLIN, .revents = 0};
     TEST_CHECK(pfd.fd >= 0 && ::poll(&pfd, 1, 500) == 1 && (pfd.revents & POLLIN) != 0);
@@ -1161,7 +1397,10 @@ list_column_widths = "0,110,150,144,152,152"
     TEST_CHECK(!fs::exists(shellStateDir));
 
     TEST_CHECK(fs::create_directories(shellStateDir));
-    write(shellStateFile, "[wallpaper]\ndefault = \"/tmp/state-wall.png\"\nlast = \"/tmp/state-last.png\"\n");
+    write(
+        shellStateFile,
+        "[wallpaper]\ndefault = \"/tmp/state-wall.png\"\nlast = \"/tmp/state-last.png\"\n"
+    );
     const auto looseMode = fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read;
     fs::permissions(shellStateFile, looseMode);
     shell.forceReload();
@@ -1170,9 +1409,14 @@ list_column_widths = "0,110,150,144,152,152"
     TEST_CHECK(!toml::parse_file(filesState.string()).contains("wallpaper"));
 
     // External update to shell/state.toml reloads via watchFd.
-    write(shellStateFile, "[wallpaper]\ndefault = \"/tmp/state-wall-2.png\"\nlast = \"/tmp/state-last-2.png\"\n");
+    write(
+        shellStateFile,
+        "[wallpaper]\ndefault = \"/tmp/state-wall-2.png\"\nlast = \"/tmp/state-last-2.png\"\n"
+    );
     pollfd statePfd{.fd = shell.watchFd(), .events = POLLIN, .revents = 0};
-    TEST_CHECK(statePfd.fd >= 0 && ::poll(&statePfd, 1, 500) == 1 && (statePfd.revents & POLLIN) != 0);
+    TEST_CHECK(
+        statePfd.fd >= 0 && ::poll(&statePfd, 1, 500) == 1 && (statePfd.revents & POLLIN) != 0
+    );
     shell.checkReload();
     std::this_thread::sleep_for(std::chrono::milliseconds(170));
     TimerManager::instance().tick();
@@ -1186,7 +1430,8 @@ list_column_widths = "0,110,150,144,152,152"
 
     // Verify JSON schema defaults match C++ view/column constants.
     TEST_CHECK(
-        schema.defaultValue({"files", "list_side_padding"})->value<double>() == static_cast<double>(Style::spaceSm)
+        schema.defaultValue({"files", "list_side_padding"})->value<double>()
+        == static_cast<double>(Style::spaceSm)
     );
     TEST_CHECK(
         schema.defaultValue({"files", "list_column_widths"})->value_exact<std::string>()

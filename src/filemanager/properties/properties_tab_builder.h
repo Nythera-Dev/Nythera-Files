@@ -85,28 +85,45 @@ namespace filemanager {
     static std::unique_ptr<Label> makePropertyLabel(const std::string& text, bool subdued = false);
 
     static void buildGeneralTab(
-        Flex& body, PropertiesModel& model, const PropertiesTabState& state, PropertiesTabWidgets& widgets,
+        Flex& body,
+        PropertiesModel& model,
+        const PropertiesTabState& state,
+        PropertiesTabWidgets& widgets,
         const PropertiesTabCallbacks& callbacks
     );
     static void buildPermissionsTab(
-        Flex& body, PropertiesModel& model, const PropertiesTabState& state, PropertiesTabWidgets& widgets,
+        Flex& body,
+        PropertiesModel& model,
+        const PropertiesTabState& state,
+        PropertiesTabWidgets& widgets,
         const PropertiesTabCallbacks& callbacks
     );
     static void buildDetailsTab(
-        Flex& body, PropertiesModel& model, PropertiesTabWidgets& widgets, const PropertiesTabCallbacks& callbacks
+        Flex& body,
+        PropertiesModel& model,
+        PropertiesTabWidgets& widgets,
+        const PropertiesTabCallbacks& callbacks
     );
     static void buildMetadataTab(
-        Flex& body, PropertiesModel& model, const PropertiesTabState& state, PropertiesTabWidgets& widgets,
+        Flex& body,
+        PropertiesModel& model,
+        const PropertiesTabState& state,
+        PropertiesTabWidgets& widgets,
         const PropertiesTabCallbacks& callbacks
     );
     static void buildPropertySections(
-        Flex& body, const std::vector<PropertySection>& sections, PropertiesModel& model, PropertiesTabWidgets& widgets,
+        Flex& body,
+        const std::vector<PropertySection>& sections,
+        PropertiesModel& model,
+        PropertiesTabWidgets& widgets,
         const PropertiesTabCallbacks& callbacks
     );
 
   private:
     static std::unique_ptr<Input> makeNameEditor(
-        PropertiesModel& model, const PropertiesTabState& state, PropertiesTabWidgets& widgets,
+        PropertiesModel& model,
+        const PropertiesTabState& state,
+        PropertiesTabWidgets& widgets,
         const PropertiesTabCallbacks& callbacks
     );
   };

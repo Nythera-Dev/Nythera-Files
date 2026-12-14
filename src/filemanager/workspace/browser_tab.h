@@ -46,14 +46,17 @@ namespace filemanager {
 
   class BrowserTab {
   public:
-    using FreeSpaceQueryHook =
-        std::function<bool(const std::filesystem::path&, std::function<void(std::optional<std::uint64_t>)>)>;
-    using SelectionInfoQueryHook =
-        std::function<bool(const std::filesystem::path&, std::function<void(std::optional<SelectionInfo>)>)>;
+    using FreeSpaceQueryHook = std::function<
+        bool(const std::filesystem::path&, std::function<void(std::optional<std::uint64_t>)>)>;
+    using SelectionInfoQueryHook = std::function<
+        bool(const std::filesystem::path&, std::function<void(std::optional<SelectionInfo>)>)>;
 
     BrowserTab(
-        TabId tabId, std::filesystem::path initialPath, TabViewState initialViewState,
-        DirectorySession::Callbacks sessionCallbacks, std::function<void(TabId)> onStatusInfoChanged
+        TabId tabId,
+        std::filesystem::path initialPath,
+        TabViewState initialViewState,
+        DirectorySession::Callbacks sessionCallbacks,
+        std::function<void(TabId)> onStatusInfoChanged
     );
     ~BrowserTab();
 
@@ -67,41 +70,57 @@ namespace filemanager {
     [[nodiscard]] TabCapabilities capabilities() const noexcept;
     [[nodiscard]] const char* mutationUnavailableMessage() const noexcept;
     [[nodiscard]] bool hasActiveAdminSession() const noexcept { return adminSession.isActive(); }
-    [[nodiscard]] AdminSessionState adminSessionState() const noexcept { return adminSession.state(); }
+    [[nodiscard]] AdminSessionState adminSessionState() const noexcept {
+      return adminSession.state();
+    }
     void leaveAdministratorMode(bool modeDisabled = false);
     [[nodiscard]] std::vector<std::string> selectedPathsOrdered() const;
     [[nodiscard]] std::optional<std::pair<std::filesystem::path, bool>> symlinkSelection() const;
 
-    [[nodiscard]] const std::optional<std::filesystem::path>& selectedPath() const noexcept { return m_selectedPath; }
-    [[nodiscard]] const std::unordered_set<std::string>& selectedPaths() const noexcept { return m_selectedPaths; }
+    [[nodiscard]] const std::optional<std::filesystem::path>& selectedPath() const noexcept {
+      return m_selectedPath;
+    }
+    [[nodiscard]] const std::unordered_set<std::string>& selectedPaths() const noexcept {
+      return m_selectedPaths;
+    }
     [[nodiscard]] const std::optional<std::filesystem::path>& selectionAnchor() const noexcept {
       return m_selectionAnchor;
     }
     [[nodiscard]] bool hasSelection() const noexcept { return !m_selectedPaths.empty(); }
     [[nodiscard]] std::size_t selectionCount() const noexcept { return m_selectedPaths.size(); }
-    [[nodiscard]] bool isPathSelected(const std::string& path) const { return m_selectedPaths.contains(path); }
+    [[nodiscard]] bool isPathSelected(const std::string& path) const {
+      return m_selectedPaths.contains(path);
+    }
 
     void clearSelection();
     void resetSelectedPath() { m_selectedPath.reset(); }
     void selectSingle(const std::filesystem::path& path, bool updateAnchor = true);
     void setSelection(
-        std::unordered_set<std::string> paths, std::optional<std::filesystem::path> primary,
+        std::unordered_set<std::string> paths,
+        std::optional<std::filesystem::path> primary,
         std::optional<std::filesystem::path> anchor
     );
-    void setSelectionWithAnchor(std::unordered_set<std::string> paths, std::optional<std::filesystem::path> primary);
+    void setSelectionWithAnchor(
+        std::unordered_set<std::string> paths,
+        std::optional<std::filesystem::path> primary
+    );
     void applyPatternSelection();
     [[nodiscard]] bool canSelectByPattern() const {
-      return !session.browsingArchive() && !session.browsingNetwork() && !session.browsingSmbServer();
+      return !session.browsingArchive()
+          && !session.browsingNetwork()
+          && !session.browsingSmbServer();
     }
     PatternSelection patternSelection;
 
     void toggleSelection(const std::filesystem::path& path);
     void selectRange(
-        std::size_t targetIndex, bool keepExisting,
+        std::size_t targetIndex,
+        bool keepExisting,
         const std::optional<std::filesystem::path>& fallbackAnchor = std::nullopt
     );
     void moveSelectionFocus(const std::filesystem::path& path);
-    void renameSelectedPath(const std::filesystem::path& oldPath, const std::filesystem::path& newPath);
+    void
+    renameSelectedPath(const std::filesystem::path& oldPath, const std::filesystem::path& newPath);
     void eraseSelectedPath(const std::filesystem::path& path);
     void reconcileSelectionWithEntries();
     void saveBrowsingSelection();
@@ -113,9 +132,15 @@ namespace filemanager {
     void cancelSelectionInfoQuery();
     void querySelectionInfoAsync(const std::filesystem::path& path);
 
-    [[nodiscard]] const std::filesystem::path& statusFreeSpacePath() const noexcept { return m_statusFreeSpacePath; }
-    [[nodiscard]] const std::optional<std::uint64_t>& freeSpaceBytes() const noexcept { return m_statusFreeSpaceBytes; }
-    [[nodiscard]] const std::optional<SelectionInfo>& selectionInfo() const noexcept { return m_selectionInfo; }
+    [[nodiscard]] const std::filesystem::path& statusFreeSpacePath() const noexcept {
+      return m_statusFreeSpacePath;
+    }
+    [[nodiscard]] const std::optional<std::uint64_t>& freeSpaceBytes() const noexcept {
+      return m_statusFreeSpaceBytes;
+    }
+    [[nodiscard]] const std::optional<SelectionInfo>& selectionInfo() const noexcept {
+      return m_selectionInfo;
+    }
     [[nodiscard]] const std::filesystem::path& selectionInfoPendingPath() const noexcept {
       return m_selectionInfoPendingPath;
     }
@@ -205,6 +230,7 @@ namespace filemanager {
     SelectionInfoQueryHook m_selectionInfoQueryHook;
   };
 
-  [[nodiscard]] std::optional<FileOperationManager::AdminOperationContext> adminOperationContext(BrowserTab* tab);
+  [[nodiscard]] std::optional<FileOperationManager::AdminOperationContext>
+  adminOperationContext(BrowserTab* tab);
 
 } // namespace filemanager

@@ -14,16 +14,21 @@
 
 namespace {
   bool asciiCaseEqual(char a, char b) {
-    return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+    return std::tolower(static_cast<unsigned char>(a))
+        == std::tolower(static_cast<unsigned char>(b));
   }
 
-  bool equalsIgnoreCase(std::string_view a, std::string_view b) { return std::ranges::equal(a, b, asciiCaseEqual); }
+  bool equalsIgnoreCase(std::string_view a, std::string_view b) {
+    return std::ranges::equal(a, b, asciiCaseEqual);
+  }
 
   bool endsWithIgnoreCase(std::string_view text, std::string_view suffix) {
-    return text.size() >= suffix.size() && equalsIgnoreCase(text.substr(text.size() - suffix.size()), suffix);
+    return text.size() >= suffix.size()
+        && equalsIgnoreCase(text.substr(text.size() - suffix.size()), suffix);
   }
 
-  // Extracts a concrete `.ext` suffix from a glob pattern such as `*.png`, `*.tar.gz`, or `*.[pP][nN][gG]`.
+  // Extracts a concrete `.ext` suffix from a glob pattern such as `*.png`, `*.tar.gz`, or
+  // `*.[pP][nN][gG]`.
   std::string globExtension(std::string_view pattern) {
     if (!pattern.starts_with("*.") || pattern.size() < 3) {
       return {};
@@ -83,12 +88,16 @@ namespace {
 
   struct AsciiCaseInsensitiveEqual {
     using is_transparent = void;
-    bool operator()(std::string_view a, std::string_view b) const noexcept { return equalsIgnoreCase(a, b); }
+    bool operator()(std::string_view a, std::string_view b) const noexcept {
+      return equalsIgnoreCase(a, b);
+    }
   };
 
-  using CaseInsensitiveSet = std::unordered_set<std::string, AsciiCaseInsensitiveHash, AsciiCaseInsensitiveEqual>;
+  using CaseInsensitiveSet =
+      std::unordered_set<std::string, AsciiCaseInsensitiveHash, AsciiCaseInsensitiveEqual>;
   template <typename T>
-  using CaseInsensitiveMap = std::unordered_map<std::string, T, AsciiCaseInsensitiveHash, AsciiCaseInsensitiveEqual>;
+  using CaseInsensitiveMap =
+      std::unordered_map<std::string, T, AsciiCaseInsensitiveHash, AsciiCaseInsensitiveEqual>;
 
   struct MimeGlobTable {
     CaseInsensitiveMap<std::vector<MimeGlobEntry>> globs;
@@ -127,7 +136,8 @@ namespace {
       }
       int weight = 0;
       const auto weightView = view.substr(0, firstColon);
-      const auto [ptr, ec] = std::from_chars(weightView.data(), weightView.data() + weightView.size(), weight);
+      const auto [ptr, ec] =
+          std::from_chars(weightView.data(), weightView.data() + weightView.size(), weight);
       if (ec != std::errc{} || ptr != weightView.data() + weightView.size()) {
         continue;
       }
@@ -191,9 +201,11 @@ namespace {
     }
     const int maxWeight = std::ranges::max(*entries, {}, &MimeGlobEntry::weight).weight;
     const auto slash = mimeType.find('/');
-    const std::string_view subtype = slash != std::string_view::npos ? mimeType.substr(slash + 1) : std::string_view{};
-    const std::string_view strippedSubtype =
-        subtype.starts_with("x-") || subtype.starts_with("X-") ? subtype.substr(2) : std::string_view{};
+    const std::string_view subtype =
+        slash != std::string_view::npos ? mimeType.substr(slash + 1) : std::string_view{};
+    const std::string_view strippedSubtype = subtype.starts_with("x-") || subtype.starts_with("X-")
+        ? subtype.substr(2)
+        : std::string_view{};
     const std::string* fallback = nullptr;
     for (const auto& entry : *entries) {
       if (entry.weight != maxWeight) {
@@ -212,9 +224,13 @@ namespace {
   }
 } // namespace
 
-filemanager::picker::FileFilter::FileFilter(std::vector<FilePattern> patterns) : m_patterns(std::move(patterns)) {}
+filemanager::picker::FileFilter::FileFilter(std::vector<FilePattern> patterns)
+    : m_patterns(std::move(patterns)) {}
 
-bool filemanager::picker::FileFilter::matches(std::string_view name, const char* contentType) const {
+bool filemanager::picker::FileFilter::matches(
+    std::string_view name,
+    const char* contentType
+) const {
   const std::string text(name);
   g_autofree char* guessed = nullptr;
   const auto type = [&] -> const char* {
@@ -293,7 +309,8 @@ std::size_t filemanager::picker::knownExtensionLength(std::string_view name) {
     return 0;
   }
   const auto& known = mimeGlobTable().knownExtensions;
-  if (const auto prevDot = name.rfind('.', lastDot - 1); prevDot != std::string_view::npos && prevDot > 0) {
+  if (const auto prevDot = name.rfind('.', lastDot - 1);
+      prevDot != std::string_view::npos && prevDot > 0) {
     if (const std::string_view compound = name.substr(prevDot); known.contains(compound)) {
       return compound.size();
     }

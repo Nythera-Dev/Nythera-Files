@@ -64,13 +64,28 @@ namespace filemanager::chrome {
 
   inline constexpr std::array kWindowResizeHandles{
       WindowResizeHandle{XDG_TOPLEVEL_RESIZE_EDGE_TOP, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NS_RESIZE},
-      WindowResizeHandle{XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NS_RESIZE},
+      WindowResizeHandle{
+          XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM,
+          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NS_RESIZE
+      },
       WindowResizeHandle{XDG_TOPLEVEL_RESIZE_EDGE_LEFT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE},
       WindowResizeHandle{XDG_TOPLEVEL_RESIZE_EDGE_RIGHT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE},
-      WindowResizeHandle{XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE},
-      WindowResizeHandle{XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE},
-      WindowResizeHandle{XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE},
-      WindowResizeHandle{XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE},
+      WindowResizeHandle{
+          XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT,
+          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE
+      },
+      WindowResizeHandle{
+          XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT,
+          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE
+      },
+      WindowResizeHandle{
+          XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT,
+          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE
+      },
+      WindowResizeHandle{
+          XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT,
+          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE
+      },
   };
 
   inline void useSubtleSelection(Button& button, bool muted = false) {
@@ -87,8 +102,11 @@ namespace filemanager::chrome {
     button.setCustomPalette(palette);
   }
 
-  inline std::unique_ptr<Button>
-  makeGhostToolbarButton(std::string_view text, std::function<void()> action, Button** out = nullptr) {
+  inline std::unique_ptr<Button> makeGhostToolbarButton(
+      std::string_view text,
+      std::function<void()> action,
+      Button** out = nullptr
+  ) {
     auto button = std::make_unique<Button>();
     button->setText(text);
     button->setVariant(ButtonVariant::Ghost);
@@ -114,8 +132,9 @@ namespace filemanager::chrome {
     appBar.setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh, kAppBarOpacity));
     appBar.setBorder(
         colorSpecFromRole(
-            ColorRole::Primary, kAppBarBorderOpacity /* palette-alpha-exception: The Files app bar has a muted accent
-                                                        rim. An opaque primary rim changes its appearance. */
+            ColorRole::Primary,
+            kAppBarBorderOpacity /* palette-alpha-exception: The Files app bar has a muted accent
+                                    rim. An opaque primary rim changes its appearance. */
         ),
         Style::borderWidth
     );
@@ -130,8 +149,9 @@ namespace filemanager::chrome {
     sidebar.setFill(colorSpecFromRole(ColorRole::SurfaceContainer, kSidebarOpacity));
     sidebar.setBorder(
         colorSpecFromRole(
-            ColorRole::OutlineVariant, kSidebarBorderOpacity /* palette-alpha-exception: The sidebar rim mixes with the
-                                                                pane behind it. The palette has no equivalent role. */
+            ColorRole::OutlineVariant,
+            kSidebarBorderOpacity /* palette-alpha-exception: The sidebar rim mixes with the
+                                     pane behind it. The palette has no equivalent role. */
         ),
         Style::borderWidth
     );
@@ -146,8 +166,9 @@ namespace filemanager::chrome {
     locationBar.setFill(colorSpecFromRole(ColorRole::SurfaceContainerLow, kLocationBarOpacity));
     locationBar.setBorder(
         colorSpecFromRole(
-            ColorRole::Primary, kLocationBarBorderOpacity /* palette-alpha-exception: The location bar uses a subdued
-                                                             primary rim distinct from the focus indicator. */
+            ColorRole::Primary,
+            kLocationBarBorderOpacity /* palette-alpha-exception: The location bar uses a subdued
+                                         primary rim distinct from the focus indicator. */
         ),
         Style::borderWidth
     );
@@ -160,8 +181,9 @@ namespace filemanager::chrome {
     grid.setFill(colorSpecFromRole(ColorRole::Surface, kGridOpacity));
     grid.setBorder(
         colorSpecFromRole(
-            ColorRole::OutlineVariant, kGridBorderOpacity /* palette-alpha-exception: The grid rim is layered over a
-                                                             translucent pane. An opaque outline changes the bevel. */
+            ColorRole::OutlineVariant,
+            kGridBorderOpacity /* palette-alpha-exception: The grid rim is layered over a
+                                  translucent pane. An opaque outline changes the bevel. */
         ),
         Style::borderWidth
     );
@@ -180,15 +202,17 @@ namespace filemanager::chrome {
     strip.setFill(colorSpecFromRole(ColorRole::SurfaceContainer, kStatusStripOpacity));
     strip.setBorder(
         colorSpecFromRole(
-            ColorRole::OutlineVariant, kStatusStripBorderOpacity /* palette-alpha-exception: The status strip rim is
-                                                                    designed to blend over Files glass. */
+            ColorRole::OutlineVariant,
+            kStatusStripBorderOpacity /* palette-alpha-exception: The status strip rim is
+                                         designed to blend over Files glass. */
         ),
         Style::borderWidth
     );
     strip.setRadius(Style::scaledRadiusSm(1.0F));
   }
 
-  inline std::unique_ptr<Flex> buildBrandMark(Label** outNythera = nullptr, Label** outFiles = nullptr) {
+  inline std::unique_ptr<Flex>
+  buildBrandMark(Label** outNythera = nullptr, Label** outFiles = nullptr) {
     auto appName = std::make_unique<Flex>();
     appName->setHitTestVisible(false);
     appName->setAlign(FlexAlign::Center);
@@ -221,7 +245,8 @@ namespace filemanager::chrome {
   };
 
   inline std::unique_ptr<Flex> buildSegmentedViewSelector(
-      std::array<Button*, 3>& outButtons, const std::function<void(BrowseViewMode)>& onSelect,
+      std::array<Button*, 3>& outButtons,
+      const std::function<void(BrowseViewMode)>& onSelect,
       ViewSelectorOptions options = {}
   ) {
     auto viewSelector = std::make_unique<Flex>();
@@ -237,10 +262,15 @@ namespace filemanager::chrome {
     constexpr std::array modes{BrowseViewMode::Grid, BrowseViewMode::List, BrowseViewMode::Column};
     const std::array<std::string_view, 3> glyphs{"layout-grid", options.listGlyph, "columns-3"};
     constexpr std::array labels{"Grid view", "List view", "Column view"};
-    // Only the child order changes. Callers index the buttons by view mode for selection and enablement.
+    // Only the child order changes. Callers index the buttons by view mode for selection and
+    // enablement.
     const auto order = options.listFirst ? std::array{1U, 0U, 2U} : std::array{0U, 1U, 2U};
     for (const auto i : order) {
-      auto button = makeGhostToolbarButton("", [onSelect, mode = modes[i]] { onSelect(mode); }, &outButtons[i]);
+      auto button = makeGhostToolbarButton(
+          "",
+          [onSelect, mode = modes[i]] { onSelect(mode); },
+          &outButtons[i]
+      );
       button->setGlyph(glyphs[i]);
       button->setGlyphSize(options.glyphSizes[i]);
       button->useForegroundHover();
@@ -255,8 +285,11 @@ namespace filemanager::chrome {
   }
 
   inline void addWindowResizeAreas(
-      Flex& root, std::array<InputArea*, kWindowResizeHandles.size()>& outAreas, InputDispatcher& dispatcher,
-      const std::function<xdg_toplevel*()>& toplevel, const WaylandConnection& wayland
+      Flex& root,
+      std::array<InputArea*, kWindowResizeHandles.size()>& outAreas,
+      InputDispatcher& dispatcher,
+      const std::function<xdg_toplevel*()>& toplevel,
+      const WaylandConnection& wayland
   ) {
     for (std::size_t i = 0; i < kWindowResizeHandles.size(); ++i) {
       const auto [edge, cursor] = kWindowResizeHandles[i];
@@ -264,20 +297,25 @@ namespace filemanager::chrome {
       area->setParticipatesInLayout(false);
       area->setAcceptedButtons(InputArea::buttonMask(BTN_LEFT));
       area->setCursorShape(cursor);
-      area->setOnPress([&dispatcher, toplevel, &wayland, edge](const InputArea::PointerData& event) {
-        if (event.pressed && event.serial && wayland.seat()) {
-          if (auto* handle = toplevel()) {
-            dispatcher.cancelPointerCapture();
-            xdg_toplevel_resize(handle, wayland.seat(), event.serial, edge);
+      area->setOnPress(
+          [&dispatcher, toplevel, &wayland, edge](const InputArea::PointerData& event) {
+            if (event.pressed && event.serial && wayland.seat()) {
+              if (auto* handle = toplevel()) {
+                dispatcher.cancelPointerCapture();
+                xdg_toplevel_resize(handle, wayland.seat(), event.serial, edge);
+              }
+            }
           }
-        }
-      });
+      );
       outAreas[i] = static_cast<InputArea*>(root.addChild(std::move(area)));
     }
   }
 
   inline void layoutWindowResizeAreas(
-      Renderer& renderer, const std::array<InputArea*, kWindowResizeHandles.size()>& areas, float width, float height
+      Renderer& renderer,
+      const std::array<InputArea*, kWindowResizeHandles.size()>& areas,
+      float width,
+      float height
   ) {
     constexpr float corner = kWindowResizeCorner;
     constexpr float inset = kWindowResizeInset;

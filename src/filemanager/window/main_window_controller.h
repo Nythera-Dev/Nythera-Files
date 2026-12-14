@@ -41,13 +41,25 @@ namespace filemanager {
       std::function<void(Flex&, float)> attachMenuBar;
     };
     MainWindowController(
-        WaylandConnection& wayland, RenderContext& renderContext, AnimationManager& animations,
-        InputDispatcher& dispatcher, FileManagerSettings& settings, FilesRuntimeState& runtimeState, Callbacks callbacks
+        WaylandConnection& wayland,
+        RenderContext& renderContext,
+        AnimationManager& animations,
+        InputDispatcher& dispatcher,
+        FileManagerSettings& settings,
+        FilesRuntimeState& runtimeState,
+        Callbacks callbacks
     )
-        : m_wayland(wayland), m_renderContext(renderContext), m_menuAnimations(animations), m_dispatcher(dispatcher),
-          m_settings(settings), m_runtimeState(runtimeState), m_callbacks(std::move(callbacks)) {}
+        : m_wayland(wayland),
+          m_renderContext(renderContext),
+          m_menuAnimations(animations),
+          m_dispatcher(dispatcher),
+          m_settings(settings),
+          m_runtimeState(runtimeState),
+          m_callbacks(std::move(callbacks)) {}
     void initialize(
-        std::function<bool()> closeRequest, std::function<void()> closed, std::function<void(bool, bool)> prepareFrame
+        std::function<bool()> closeRequest,
+        std::function<void()> closed,
+        std::function<void(bool, bool)> prepareFrame
     );
     [[nodiscard]] ToplevelSurface* surface() const { return m_surface.get(); }
     void destroySurface() { m_surface.reset(); }
@@ -62,13 +74,21 @@ namespace filemanager {
     void sizeNavigationButtons(Renderer& renderer);
     void centerRefreshLabel(Renderer& renderer);
     [[nodiscard]] std::unique_ptr<Flex> buildToolbar(
-        NavigationController& nav, ViewPreferencesController& views, FileMenuController& menus,
-        SearchBarController& search, bool split, std::function<void()> toggleSearch
+        NavigationController& nav,
+        ViewPreferencesController& views,
+        FileMenuController& menus,
+        SearchBarController& search,
+        bool split,
+        std::function<void()> toggleSearch
     );
     void buildSidebar(Flex& contentRow, PlacesSidebarController& places);
     float layoutSidebar(PlacesSidebarController& places, bool showSidebar);
     bool handleSidebarDivider(
-        const PointerEvent& event, float x, float y, std::uint32_t pointerSerial, PlacesSidebarController& places
+        const PointerEvent& event,
+        float x,
+        float y,
+        std::uint32_t pointerSerial,
+        PlacesSidebarController& places
     );
     [[nodiscard]] Flex* sidebar() const { return m_sidebar; }
     [[nodiscard]] bool resizingSidebar() const { return m_resizingSidebar; }
@@ -95,7 +115,8 @@ namespace filemanager {
     FilesRuntimeState& m_runtimeState;
     Callbacks m_callbacks;
     std::unique_ptr<ToplevelSurface> m_surface;
-    filemanager::DesktopDecorationPolicy m_desktopDecorationPolicy = filemanager::DesktopDecorationPolicy::Frameless;
+    filemanager::DesktopDecorationPolicy m_desktopDecorationPolicy =
+        filemanager::DesktopDecorationPolicy::Frameless;
     Flex* m_decorationStrip = nullptr;
     InputArea* m_decorationMoveArea = nullptr;
     Button* m_minimizeButton = nullptr;

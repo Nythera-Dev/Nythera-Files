@@ -231,7 +231,10 @@ int main() {
       TEST_CHECK(text.size() < sizeof(addr.sun_path));
       std::memcpy(addr.sun_path, text.data(), text.size());
       TEST_CHECK(::connect(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) == 0);
-      TEST_CHECK(::send(fd, payload.data(), payload.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(payload.size()));
+      TEST_CHECK(
+          ::send(fd, payload.data(), payload.size(), MSG_NOSIGNAL)
+          == static_cast<ssize_t>(payload.size())
+      );
       std::array<char, 32> reply{};
       const ssize_t n = ::read(fd, reply.data(), reply.size());
       ::close(fd);
@@ -242,7 +245,9 @@ int main() {
     std::vector<pollfd> fds;
     primary.addPollFds(fds);
     {
-      std::jthread sender([&] { forwarded = InstanceCoordinator::tryForwardOpenTab(oddPath, socket); });
+      std::jthread sender([&] {
+        forwarded = InstanceCoordinator::tryForwardOpenTab(oddPath, socket);
+      });
       TEST_CHECK(::poll(fds.data(), fds.size(), 1000) > 0);
       primary.dispatch(fds, 0);
     }
@@ -267,11 +272,15 @@ int main() {
     received.clear();
     receivedToken.clear();
     {
-      std::jthread sender([&] { forwarded = InstanceCoordinator::tryForwardOpenTab(tabPath, socket, "tok-abc-123"); });
+      std::jthread sender([&] {
+        forwarded = InstanceCoordinator::tryForwardOpenTab(tabPath, socket, "tok-abc-123");
+      });
       TEST_CHECK(::poll(fds.data(), fds.size(), 1000) > 0);
       primary.dispatch(fds, 0);
     }
-    TEST_CHECK(forwarded && received == tabPath && receivedToken == "tok-abc-123" && callbackCount == 3);
+    TEST_CHECK(
+        forwarded && received == tabPath && receivedToken == "tok-abc-123" && callbackCount == 3
+    );
 
     // Malformed tokens are rejected client-side and server-side without invoking the callback.
     TEST_CHECK(!InstanceCoordinator::tryForwardOpenTab(tabPath, socket, "bad token\twith\nctrl"));

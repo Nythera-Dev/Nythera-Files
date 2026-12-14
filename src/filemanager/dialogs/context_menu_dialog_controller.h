@@ -7,7 +7,8 @@ namespace filemanager {
   class ContextMenuDialogController {
   public:
     ContextMenuDialogController(ModalDialogHost& host, FileManagerSettings& settings);
-    void edit(ToplevelSurface* parent, context_menus::Menu menu, IntegrationDialogController::Save save);
+    void
+    edit(ToplevelSurface* parent, context_menus::Menu menu, IntegrationDialogController::Save save);
 
   private:
     ModalDialogHost& m_host;

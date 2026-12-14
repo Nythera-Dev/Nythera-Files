@@ -34,7 +34,8 @@ namespace filemanager {
       std::function<bool()> isWindowOpen;
       std::function<bool()> isQuitting;
       std::function<std::vector<std::string>()> selectedPathsOrdered;
-      std::function<void(TabId tabId, std::unordered_set<std::string> paths, std::filesystem::path primary)>
+      std::function<
+          void(TabId tabId, std::unordered_set<std::string> paths, std::filesystem::path primary)>
           onApplyPasteSelection;
       std::function<void()> onUpdateSelectionSummary;
       std::function<void()> onCutStateChanged;
@@ -43,8 +44,13 @@ namespace filemanager {
     };
 
     FileClipboardController(
-        WaylandConnection& wayland, NativeDataTransfer& transfer, FileOperationManager& operations, TabManager& tabs,
-        PlacesSidebarController& places, PathResolutionCache& pathCache, Callbacks callbacks
+        WaylandConnection& wayland,
+        NativeDataTransfer& transfer,
+        FileOperationManager& operations,
+        TabManager& tabs,
+        PlacesSidebarController& places,
+        PathResolutionCache& pathCache,
+        Callbacks callbacks
     );
     ~FileClipboardController();
 
@@ -69,7 +75,9 @@ namespace filemanager {
 
     [[nodiscard]] bool isPathCut(const std::filesystem::path& path) const;
     [[nodiscard]] bool hasActiveCutItems() const noexcept { return !m_activeCutPaths.empty(); }
-    [[nodiscard]] std::size_t pendingClipboardReads() const noexcept { return m_pendingClipboardReads; }
+    [[nodiscard]] std::size_t pendingClipboardReads() const noexcept {
+      return m_pendingClipboardReads;
+    }
 
     bool recordPasteCompletion(const FileOperationManager::Operation& operation);
     void applyPendingPasteSelection(BrowserTab& tab);

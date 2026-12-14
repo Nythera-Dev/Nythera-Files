@@ -59,14 +59,20 @@ namespace filemanager {
   std::vector<std::string> propertyArguments(const PropertyRequest& request);
   bool parsePropertyArguments(const std::vector<std::string>& args, PropertyRequest& request);
   PropertyResult executePropertyRequest(
-      const PropertyRequest& request, PropertyCancelled cancelled = {}, PropertyProgress progress = {},
+      const PropertyRequest& request,
+      PropertyCancelled cancelled = {},
+      PropertyProgress progress = {},
       PropertyLimits limits = {}
   );
   bool propertyNeedsAuthorization(const PropertyRequest& request, std::uint32_t uid);
-  using PropertyAuthorizer = std::function<PropertyResult(const PropertyRequest&, GCancellable*, PropertyProgress)>;
+  using PropertyAuthorizer =
+      std::function<PropertyResult(const PropertyRequest&, GCancellable*, PropertyProgress)>;
   PropertyResult propertyAuthorizationFailure(int exitCode, bool cancelled);
   PropertyResult runPropertyRequest(
-      const PropertyRequest& request, std::uint32_t uid, GCancellable* cancellable, PropertyProgress progress = {},
+      const PropertyRequest& request,
+      std::uint32_t uid,
+      GCancellable* cancellable,
+      PropertyProgress progress = {},
       const PropertyAuthorizer& authorizer = {}
   );
 } // namespace filemanager

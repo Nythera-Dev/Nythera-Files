@@ -8,7 +8,10 @@ namespace filemanager {
 
   using nythera::config::ConfigurationProblem;
 
-  void notifyInvalidConfiguration(const ConfigurationProblem& problem, const std::filesystem::path& configDirectory);
+  void notifyInvalidConfiguration(
+      const ConfigurationProblem& problem,
+      const std::filesystem::path& configDirectory
+  );
   void notifyConfigurationReloaded();
 
 } // namespace filemanager

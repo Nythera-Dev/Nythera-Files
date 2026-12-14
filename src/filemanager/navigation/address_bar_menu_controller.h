@@ -12,7 +12,10 @@ struct ContextMenuPopupRequest;
 namespace filemanager {
 
   [[nodiscard]] ContextMenuPopupRequest addressBarMenuRequest(
-      std::vector<ContextMenuControlEntry> entries, const Node& trigger, std::uint32_t serial, float surfaceWidth
+      std::vector<ContextMenuControlEntry> entries,
+      const Node& trigger,
+      std::uint32_t serial,
+      float surfaceWidth
   );
 
   class AddressBarMenuController {
@@ -26,9 +29,16 @@ namespace filemanager {
 
     struct Callbacks {
       std::function<std::optional<Context>()> currentContext;
-      std::function<std::function<void()>(const BrowserLocation&, DirectorySession::ChildDirectoryResult)> listChildren;
       std::function<
-          void(std::vector<ContextMenuControlEntry>, const Node&, std::uint32_t, bool, std::function<void(int)>)>
+          std::function<void()>(const BrowserLocation&, DirectorySession::ChildDirectoryResult)>
+          listChildren;
+      std::function<void(
+          std::vector<ContextMenuControlEntry>,
+          const Node&,
+          std::uint32_t,
+          bool,
+          std::function<void(int)>
+      )>
           showPopup;
       std::function<void()> closePopup;
       std::function<void(const DirectorySession::ChildDirectory&, bool smbShare)> navigate;
@@ -39,7 +49,11 @@ namespace filemanager {
     AddressBarMenuController(const AddressBarMenuController&) = delete;
     AddressBarMenuController& operator=(const AddressBarMenuController&) = delete;
 
-    void open(AddressBar& bar, std::optional<std::size_t> parent, std::optional<std::uint32_t> pointerSerial);
+    void open(
+        AddressBar& bar,
+        std::optional<std::size_t> parent,
+        std::optional<std::uint32_t> pointerSerial
+    );
     void cancelListing();
     void close();
 

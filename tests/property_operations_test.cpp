@@ -16,11 +16,20 @@ namespace {
     TEST_CHECK(lstat(path.c_str(), &state) == 0);
     return state.st_mode & 07777;
   }
-  PropertyRequest request(const std::filesystem::path& path, mode_t edited, bool recursive = false) {
+  PropertyRequest
+  request(const std::filesystem::path& path, mode_t edited, bool recursive = false) {
     struct stat state{};
     TEST_CHECK(lstat(path.c_str(), &state) == 0);
-    return {path,     static_cast<std::uint64_t>(state.st_dev), state.st_ino, state.st_mode & 07777U, edited, {}, {},
-            recursive};
+    return {
+        path,
+        static_cast<std::uint64_t>(state.st_dev),
+        state.st_ino,
+        state.st_mode & 07777U,
+        edited,
+        {},
+        {},
+        recursive
+    };
   }
   void write(const std::filesystem::path& path, mode_t bits) {
     std::ofstream(path) << "fixture";
@@ -40,7 +49,9 @@ int main() {
     auto edit = request(file, 0640);
     auto args = propertyArguments(edit);
     PropertyRequest parsed;
-    TEST_CHECK(parsePropertyArguments(args, parsed) && parsed.path == file && parsed.edited == 0640);
+    TEST_CHECK(
+        parsePropertyArguments(args, parsed) && parsed.path == file && parsed.edited == 0640
+    );
     for (std::size_t i : {1U, 2U, 3U, 4U, 7U}) {
       auto invalid = args;
       invalid[i] = "-1;touch /tmp/unchecked";
@@ -95,9 +106,17 @@ int main() {
     // Re-query the same metadata attributes used by Properties after completion.
     GFile* gioFile = g_file_new_for_path(file.c_str());
     GFileInfo* refreshed = g_file_query_info(
-        gioFile, "unix::mode,unix::uid,unix::gid", G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, nullptr, nullptr
+        gioFile,
+        "unix::mode,unix::uid,unix::gid",
+        G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+        nullptr,
+        nullptr
     );
-    TEST_CHECK(refreshed && (g_file_info_get_attribute_uint32(refreshed, G_FILE_ATTRIBUTE_UNIX_MODE) & 07777) == 04740);
+    TEST_CHECK(
+        refreshed
+        && (g_file_info_get_attribute_uint32(refreshed, G_FILE_ATTRIBUTE_UNIX_MODE) & 07777)
+            == 04740
+    );
     TEST_CHECK(g_file_info_get_attribute_uint32(refreshed, G_FILE_ATTRIBUTE_UNIX_UID) == geteuid());
     g_object_unref(refreshed);
     g_object_unref(gioFile);
@@ -130,36 +149,48 @@ int main() {
     bool authorised = false;
     auto recursiveMock = edit;
     recursiveMock.recursive = false;
-    auto denied =
-        runPropertyRequest(recursiveMock, geteuid() + 1, cancellable, {}, [&](const auto&, auto*, const auto&) {
+    auto denied = runPropertyRequest(
+        recursiveMock,
+        geteuid() + 1,
+        cancellable,
+        {},
+        [&](const auto&, auto*, const auto&) {
           authorised = true;
           return propertyAuthorizationFailure(127, false);
-        });
+        }
+    );
     TEST_CHECK(authorised && !denied.ok() && !denied.cancelled);
     TEST_CHECK(propertyAuthorizationFailure(126, false).cancelled);
     g_cancellable_cancel(cancellable);
     authorised = false;
-    auto stopped =
-        runPropertyRequest(recursiveMock, geteuid() + 1, cancellable, {}, [&](const auto&, auto*, const auto&) {
+    auto stopped = runPropertyRequest(
+        recursiveMock,
+        geteuid() + 1,
+        cancellable,
+        {},
+        [&](const auto&, auto*, const auto&) {
           authorised = true;
           return PropertyResult{};
-        });
+        }
+    );
     TEST_CHECK(stopped.cancelled && !authorised);
     g_object_unref(cancellable);
 
     cancellable = g_cancellable_new();
-    auto authCancelled =
-        runPropertyRequest(recursiveMock, geteuid() + 1, cancellable, {}, [&](const auto&, auto*, const auto&) {
-          return propertyAuthorizationFailure(126, false);
-        });
+    auto authCancelled = runPropertyRequest(
+        recursiveMock,
+        geteuid() + 1,
+        cancellable,
+        {},
+        [&](const auto&, auto*, const auto&) { return propertyAuthorizationFailure(126, false); }
+    );
     TEST_CHECK(authCancelled.cancelled);
     g_object_unref(cancellable);
 
     // Default application persistence is restricted to this process's isolated XDG tree.
     const auto desktop = dataHome / "applications/nythera-properties-fixture.desktop";
-    std::ofstream(
-        desktop
-    ) << "[Desktop Entry]\nType=Application\nName=Properties test app\nExec=/bin/true %f\nMimeType=text/plain;\n";
+    std::ofstream(desktop) << "[Desktop Entry]\nType=Application\nName=Properties test "
+                              "app\nExec=/bin/true %f\nMimeType=text/plain;\n";
     std::ofstream(dataHome / "applications/mimeinfo.cache")
         << "[MIME Cache]\ntext/plain=nythera-properties-fixture.desktop;\n";
     GDesktopAppInfo* app = g_desktop_app_info_new_from_filename(desktop.c_str());
@@ -203,7 +234,11 @@ int main() {
     auto result = executePropertyRequest(recursive);
     TEST_CHECK(result.ok() && result.succeeded == 4 && result.skipped == 3);
     TEST_CHECK(mode(tree) == 0755 && mode(tree / "nested") == 01755);
-    TEST_CHECK(mode(tree / "plain") == 0644 && mode(tree / "executable") == 0754 && mode(root / "outside") == 0600);
+    TEST_CHECK(
+        mode(tree / "plain") == 0644
+        && mode(tree / "executable") == 0754
+        && mode(root / "outside") == 0600
+    );
     auto illegal = recursive;
     illegal.owner = accounts.users.front().name;
     TEST_CHECK(!validatePropertyRequest(illegal).empty());
@@ -233,7 +268,8 @@ int main() {
     bool cancel = false, duplicate = false;
     const auto cancelRequest = request(cancelTree, mode(cancelTree) | 0004, true);
     auto cancelled = executePropertyRequest(
-        cancelRequest, [&] { return cancel; },
+        cancelRequest,
+        [&] { return cancel; },
         [&](const auto& update) {
           if (update.succeeded == 1 && !cancel) {
             duplicate = !executePropertyRequest(cancelRequest).ok();
@@ -250,25 +286,37 @@ int main() {
     std::filesystem::create_directories(blocked / "inaccessible");
     write(blocked / "accessible", 0600);
     write(blocked / "inaccessible/unchanged", 0600);
-    TEST_CHECK(chmod(blocked.c_str(), 0700) == 0 && chmod((blocked / "inaccessible").c_str(), 0000) == 0);
+    TEST_CHECK(
+        chmod(blocked.c_str(), 0700) == 0 && chmod((blocked / "inaccessible").c_str(), 0000) == 0
+    );
     cancellable = g_cancellable_new();
     bool preflightAuthorised = false;
     auto blockedRequest = request(blocked, 0704, true);
-    auto preflightDenied =
-        runPropertyRequest(blockedRequest, geteuid(), cancellable, {}, [&](const auto& scoped, auto*, const auto&) {
+    auto preflightDenied = runPropertyRequest(
+        blockedRequest,
+        geteuid(),
+        cancellable,
+        {},
+        [&](const auto& scoped, auto*, const auto&) {
           TEST_CHECK(scoped.path == blocked && scoped.recursive);
           preflightAuthorised = true;
           return propertyAuthorizationFailure(127, false);
-        });
+        }
+    );
     TEST_CHECK(preflightAuthorised && !preflightDenied.ok() && mode(blocked) == 0700);
     // Readable but unsearchable directories also require one scoped authorisation.
     TEST_CHECK(chmod((blocked / "inaccessible").c_str(), 0400) == 0);
     preflightAuthorised = false;
-    auto noTraversal =
-        runPropertyRequest(blockedRequest, geteuid(), cancellable, {}, [&](const auto&, auto*, const auto&) {
+    auto noTraversal = runPropertyRequest(
+        blockedRequest,
+        geteuid(),
+        cancellable,
+        {},
+        [&](const auto&, auto*, const auto&) {
           preflightAuthorised = true;
           return propertyAuthorizationFailure(127, false);
-        });
+        }
+    );
     TEST_CHECK(preflightAuthorised && !noTraversal.ok() && mode(blocked) == 0700);
     TEST_CHECK(chmod((blocked / "inaccessible").c_str(), 0000) == 0);
     g_object_unref(cancellable);
@@ -283,7 +331,11 @@ int main() {
     cancellable = g_cancellable_new();
     bool unnecessaryAuth = false;
     auto ownedResult = runPropertyRequest(
-        request(ownedTree, 0704, true), geteuid(), cancellable, {}, [&](const auto&, auto*, const auto&) {
+        request(ownedTree, 0704, true),
+        geteuid(),
+        cancellable,
+        {},
+        [&](const auto&, auto*, const auto&) {
           unnecessaryAuth = true;
           return propertyAuthorizationFailure(127, false);
         }
@@ -293,13 +345,14 @@ int main() {
 
     // A child replaced by a symlink after traversal starts cannot redirect subsequent chmod.
     bool replaced = false;
-    auto substitution = executePropertyRequest(request(cancelTree, 0700, true), {}, [&](const auto&) {
-      if (replaced)
-        return;
-      replaced = true;
-      std::filesystem::rename(cancelTree / "two", root / "moved-two");
-      std::filesystem::create_symlink(root / "outside", cancelTree / "two");
-    });
+    auto substitution =
+        executePropertyRequest(request(cancelTree, 0700, true), {}, [&](const auto&) {
+          if (replaced)
+            return;
+          replaced = true;
+          std::filesystem::rename(cancelTree / "two", root / "moved-two");
+          std::filesystem::create_symlink(root / "outside", cancelTree / "two");
+        });
     TEST_CHECK(mode(root / "outside") == 0600);
     (void)substitution;
   });

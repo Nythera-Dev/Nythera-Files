@@ -32,8 +32,12 @@ namespace filemanager {
     };
 
     using Publish = std::function<void()>;
-    using Batch =
-        std::function<Publish(const std::filesystem::path&, std::span<const Candidate>, const Source&, GCancellable*)>;
+    using Batch = std::function<Publish(
+        const std::filesystem::path&,
+        std::span<const Candidate>,
+        const Source&,
+        GCancellable*
+    )>;
     using Flush = std::function<Publish(const Source&, GCancellable*)>;
     struct Consumer {
       Batch batch;
@@ -47,9 +51,18 @@ namespace filemanager {
     RecursiveFileDiscovery(const RecursiveFileDiscovery&) = delete;
     RecursiveFileDiscovery& operator=(const RecursiveFileDiscovery&) = delete;
 
-    void start(const std::filesystem::path& root, bool showHidden, Batch batch, Complete complete, Flush flush = {});
+    void start(
+        const std::filesystem::path& root,
+        bool showHidden,
+        Batch batch,
+        Complete complete,
+        Flush flush = {}
+    );
     void startPlan(
-        std::shared_ptr<const SearchPlan> plan, bool showHidden, MakeConsumer consumer, Complete complete,
+        std::shared_ptr<const SearchPlan> plan,
+        bool showHidden,
+        MakeConsumer consumer,
+        Complete complete,
         Lane lane = Lane::Discovery
     );
     void cancel();

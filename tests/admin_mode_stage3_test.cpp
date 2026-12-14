@@ -83,7 +83,9 @@ namespace {
 
   template <typename Predicate>
   void pumpUntil(
-      Predicate&& predicate, int timeoutMs = 5000, std::source_location caller = std::source_location::current()
+      Predicate&& predicate,
+      int timeoutMs = 5000,
+      std::source_location caller = std::source_location::current()
   ) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
     while (!predicate() && std::chrono::steady_clock::now() < deadline) {
@@ -110,19 +112,39 @@ namespace {
   class StubTextures final : public TextureManager {
   public:
     TextureHandle loadFromFile(const std::string&, int, bool) override { return {}; }
-    TextureHandle loadFromEncodedBytes(const std::uint8_t*, std::size_t, bool) override { return {}; }
-    TextureHandle loadFromRgba(const std::uint8_t*, int, int, bool) override { return {}; }
-    TextureHandle loadFromRaw(const std::uint8_t*, std::size_t, int, int, int, PixmapFormat, bool) override {
+    TextureHandle loadFromEncodedBytes(const std::uint8_t*, std::size_t, bool) override {
       return {};
     }
-    TextureHandle loadFromPixels(const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
+    TextureHandle loadFromRgba(const std::uint8_t*, int, int, bool) override { return {}; }
+    TextureHandle
+    loadFromRaw(const std::uint8_t*, std::size_t, int, int, int, PixmapFormat, bool) override {
+      return {};
+    }
+    TextureHandle
+    loadFromPixels(const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
       return {};
     }
     TextureHandle createEmpty(int, int, TextureDataFormat, TextureFilter) override { return {}; }
-    bool replace(TextureHandle&, const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
+    bool replace(
+        TextureHandle&,
+        const std::uint8_t*,
+        int,
+        int,
+        TextureDataFormat,
+        TextureFilter,
+        bool
+    ) override {
       return false;
     }
-    bool updateSubImage(TextureHandle&, const std::uint8_t*, int, int, int, int, TextureDataFormat) override {
+    bool updateSubImage(
+        TextureHandle&,
+        const std::uint8_t*,
+        int,
+        int,
+        int,
+        int,
+        TextureDataFormat
+    ) override {
       return false;
     }
     void unload(TextureHandle& handle) override { handle = {}; }
@@ -134,7 +156,14 @@ namespace {
   class StubRenderer final : public Renderer {
   public:
     TextMetrics measureText(
-        std::string_view text, float fontSize, const TextFont&, float maxWidth, int, TextAlign, TextEllipsize, bool
+        std::string_view text,
+        float fontSize,
+        const TextFont&,
+        float maxWidth,
+        int,
+        TextAlign,
+        TextEllipsize,
+        bool
     ) override {
       const float natural = static_cast<float>(text.size()) * fontSize * 0.5F;
       const float w = maxWidth > 0.0F ? std::min(natural, maxWidth) : natural;
@@ -159,8 +188,11 @@ namespace {
       };
     }
     void measureTextCursorStops(
-        std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets,
-        std::vector<float>& outStops, const TextFont&
+        std::string_view text,
+        float fontSize,
+        const std::vector<std::size_t>& byteOffsets,
+        std::vector<float>& outStops,
+        const TextFont&
     ) override {
       (void)text;
       outStops.clear();
@@ -168,13 +200,22 @@ namespace {
         outStops.push_back(static_cast<float>(offset) * fontSize * 0.5F);
     }
     void measureTextCursorStopsWrapped(
-        std::string_view, float, const std::vector<std::size_t>& byteOffsets, float,
-        std::vector<TextCursorStop>& outStops, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>& byteOffsets,
+        float,
+        std::vector<TextCursorStop>& outStops,
+        const TextFont&
     ) override {
       outStops.assign(byteOffsets.size(), TextCursorStop{});
     }
     TextMetrics measureGlyph(char32_t, float fontSize) override {
-      return TextMetrics{.width = fontSize, .right = fontSize, .bottom = fontSize, .capHeight = fontSize};
+      return TextMetrics{
+          .width = fontSize,
+          .right = fontSize,
+          .bottom = fontSize,
+          .capHeight = fontSize
+      };
     }
     TextureManager& textureManager() override { return m_textures; }
     float renderScale() const noexcept override { return 1.0F; }
@@ -183,7 +224,8 @@ namespace {
     StubTextures m_textures;
   };
 
-  void dispatchClick(InputDispatcher& dispatcher, const Node* node, std::uint32_t button = BTN_LEFT) {
+  void
+  dispatchClick(InputDispatcher& dispatcher, const Node* node, std::uint32_t button = BTN_LEFT) {
     float x = 0.0F;
     float y = 0.0F;
     Node::absolutePosition(node, x, y);
@@ -251,8 +293,9 @@ namespace {
     std::vector<AdminHelperSessionResult> results;
     std::vector<std::shared_ptr<SharedChannelState>> activeStates;
 
-    AdminTransportLauncher
-    makeLauncher(const AdminHelperSessionConfig& baseOpts = {.helperPid = 7000, .invokingUid = 1000}) {
+    AdminTransportLauncher makeLauncher(
+        const AdminHelperSessionConfig& baseOpts = {.helperPid = 7000, .invokingUid = 1000}
+    ) {
       return [this, baseOpts](GCancellable* cancellable) -> AdminTransportLaunchResult {
         if (g_cancellable_is_cancelled(cancellable)) {
           return AdminTransportLaunchResult{
@@ -296,7 +339,8 @@ namespace {
         }
 
         state->helperThread = std::thread([this, state, opts] {
-          state->sessionResult = runAdminHelperSession(state->helperReadFd, state->helperWriteFd, opts);
+          state->sessionResult =
+              runAdminHelperSession(state->helperReadFd, state->helperWriteFd, opts);
           state->closeHelperWrite();
           state->finished.store(true);
           activeHelpers.fetch_sub(1);
@@ -333,7 +377,8 @@ namespace {
     }
   };
 
-  const ContextMenuControlEntry* findEntryById(const std::vector<ContextMenuControlEntry>& entries, int id) noexcept {
+  const ContextMenuControlEntry*
+  findEntryById(const std::vector<ContextMenuControlEntry>& entries, int id) noexcept {
     for (const auto& entry : entries) {
       if (entry.id == id)
         return &entry;
@@ -354,11 +399,13 @@ namespace {
 
 class FileOperationManagerTestAccess {
 public:
-  static void useIsolatedEmptyWastebinBackend(FileOperationManager& operations, std::atomic_bool& called) {
-    operations.m_wastebinBackend.enumerateTopLevel = [&called](GCancellable*, std::vector<std::string>&, std::string&) {
-      called = true;
-      return true;
-    };
+  static void
+  useIsolatedEmptyWastebinBackend(FileOperationManager& operations, std::atomic_bool& called) {
+    operations.m_wastebinBackend.enumerateTopLevel =
+        [&called](GCancellable*, std::vector<std::string>&, std::string&) {
+          called = true;
+          return true;
+        };
   }
 };
 
@@ -370,7 +417,9 @@ public:
 
     Stage3GridAdapter(FileManager& owner, Renderer& r) : manager(owner), renderer(r) {}
 
-    [[nodiscard]] std::size_t itemCount() const override { return manager.activeSession().entries().size(); }
+    [[nodiscard]] std::size_t itemCount() const override {
+      return manager.activeSession().entries().size();
+    }
 
     [[nodiscard]] std::optional<bool> selectedState(std::size_t index) const override {
       const auto& tab = manager.activeTab();
@@ -394,7 +443,9 @@ public:
       row.setAllowThumbnailsAndMetadata(tab.capabilities().canGenerateThumbnails);
       row.setColumns(
           filemanager::fileRowCells(
-              session, session.entries()[index], manager.m_workspace.activeListHeader().visibleColumns(),
+              session,
+              session.entries()[index],
+              manager.m_workspace.activeListHeader().visibleColumns(),
               manager.m_workspace.activeListHeader().listColumns()
           )
       );
@@ -402,10 +453,14 @@ public:
     }
 
     InputArea* beginInlineEdit(
-        Node& tile, const std::string& path, const std::string& name, std::function<void(const std::string&)> submit,
+        Node& tile,
+        const std::string& path,
+        const std::string& name,
+        std::function<void(const std::string&)> submit,
         std::function<void()> cancel
     ) override {
-      return static_cast<FileEntryRow&>(tile).beginInlineEdit(path, name, std::move(submit), std::move(cancel));
+      return static_cast<FileEntryRow&>(tile)
+          .beginInlineEdit(path, name, std::move(submit), std::move(cancel));
     }
 
     void endInlineEdit(Node& tile, const std::string& path) override {
@@ -509,8 +564,13 @@ private:
     auto& primary = *footer.addAction(std::make_unique<Button>(), JoinedActionRow::Action::Primary);
     Label status;
     PropertiesWindow window(
-        manager.m_wayland, manager.m_renderContext, manager.m_settings, manager.m_runtimeState, manager.m_operations,
-        manager.m_pickerThumbnails, {}
+        manager.m_wayland,
+        manager.m_renderContext,
+        manager.m_settings,
+        manager.m_runtimeState,
+        manager.m_operations,
+        manager.m_pickerThumbnails,
+        {}
     );
     window.m_cancelButton = &cancel;
     window.m_primaryFooterButton = &primary;
@@ -534,16 +594,22 @@ private:
     TEST_CHECK(status.text().empty() && cancel.label()->text() == "Cancel" && !cancel.enabled());
     window.deferClose();
     window.m_session.applyPendingChanges();
-    TEST_CHECK(window.m_model.m_permissionError.empty() && window.m_session.m_operation == operation);
+    TEST_CHECK(
+        window.m_model.m_permissionError.empty() && window.m_session.m_operation == operation
+    );
     TEST_CHECK(manager.m_operations.operations().size() == 1);
 
     pumpUntil([&] {
-      return !window.m_session.m_applying && !window.m_session.m_refreshing && !window.m_session.m_choicesLoading;
+      return !window.m_session.m_applying
+          && !window.m_session.m_refreshing
+          && !window.m_session.m_choicesLoading;
     });
     window.updateFooter();
     TEST_CHECK(!cancelSlot.visible() && primary.enabled() && primary.label()->text() == "Close");
     TEST_CHECK(
-        status.text().empty() && !window.m_model.permissionsPending() && (window.m_model.m_originalMode & 0777) == 0640
+        status.text().empty()
+        && !window.m_model.permissionsPending()
+        && (window.m_model.m_originalMode & 0777) == 0640
     );
     TEST_CHECK(::stat(target.c_str(), &state) == 0 && (state.st_mode & 0777) == 0640);
 
@@ -552,7 +618,9 @@ private:
     window.m_session.applyPendingChanges();
     TEST_CHECK(window.m_session.m_operation != 0 && !primary.enabled());
     pumpUntil([&] {
-      return !window.m_session.m_applying && !window.m_session.m_refreshing && !window.m_session.m_choicesLoading;
+      return !window.m_session.m_applying
+          && !window.m_session.m_refreshing
+          && !window.m_session.m_choicesLoading;
     });
     window.updateFooter();
     TEST_CHECK(cancelSlot.visible() && primary.enabled() && cancel.label()->text() == "Cancel");
@@ -572,13 +640,20 @@ private:
     window.m_model.m_multipleSelection = true;
     window.m_model.m_selectionPermissionItems = {
         {.path = target, .device = state.st_dev, .inode = state.st_ino, .mode = 0640},
-        {.path = second, .device = secondState.st_dev, .inode = secondState.st_ino + 1, .mode = 0640},
+        {.path = second,
+         .device = secondState.st_dev,
+         .inode = secondState.st_ino + 1,
+         .mode = 0640},
     };
     window.m_model.m_pendingGroup.clear();
     window.m_model.m_selectionTouchedMode = 0040;
     window.m_session.applyPendingChanges();
     pumpUntil([&] { return !window.m_session.m_applying; });
-    TEST_CHECK(primary.enabled() && window.m_model.permissionsPending() && window.m_model.m_editedMode == 0600);
+    TEST_CHECK(
+        primary.enabled()
+        && window.m_model.permissionsPending()
+        && window.m_model.m_editedMode == 0600
+    );
     TEST_CHECK(window.m_model.m_permissionError.contains("Updated 1 of 2 selected items"));
 
     window.m_model.m_selectionPermissionItems[1].inode = secondState.st_ino;
@@ -586,7 +661,11 @@ private:
     window.m_session.applyPendingChanges();
     pumpUntil([&] { return !window.m_session.m_applying; });
     TEST_CHECK(manager.m_operations.operations().size() == previousOperations + 1);
-    TEST_CHECK(window.m_model.m_permissionError.empty() && !cancelSlot.visible() && primary.label()->text() == "Close");
+    TEST_CHECK(
+        window.m_model.m_permissionError.empty()
+        && !cancelSlot.visible()
+        && primary.label()->text() == "Close"
+    );
     TEST_CHECK(::stat(second.c_str(), &secondState) == 0 && (secondState.st_mode & 0777) == 0600);
   }
 
@@ -607,18 +686,25 @@ private:
     const auto adminId = manager.activeTab().id;
     const auto normalId = manager.openFolderInNewTab(normal, false);
     TEST_CHECK(manager.m_adminMode.enterAdministratorMode(adminId));
-    pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
+    pumpUntil([&] {
+      return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading();
+    });
 
     std::uint64_t device = 0;
     std::uint64_t inode = 0;
     TEST_CHECK(manager.activeTab().adminSession.statInfoAsync(
-        target, true,
+        target,
+        true,
         [&](bool ok, const AdminStatRecord& record, auto, const std::string&) {
           TEST_CHECK(ok);
           g_autoptr(GFileInfo) info = decodePropertyInfo(record.properties);
           TEST_CHECK(info && g_file_info_get_file_type(info) == G_FILE_TYPE_REGULAR);
-          TEST_CHECK((g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_MODE) & 0777) == 0600);
-          TEST_CHECK(g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_UID) == geteuid());
+          TEST_CHECK(
+              (g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_MODE) & 0777) == 0600
+          );
+          TEST_CHECK(
+              g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_UID) == geteuid()
+          );
           device = g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_DEVICE);
           inode = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_UNIX_INODE);
         },
@@ -656,7 +742,9 @@ private:
     auto receive = manager.m_transfers.receiveProtocolDrop(WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
     TEST_CHECK(receive);
     std::optional<bool> finished;
-    receive(encodeFileTransfer({payload.string()}, false), [&](bool success) { finished = success; });
+    receive(encodeFileTransfer({payload.string()}, false), [&](bool success) {
+      finished = success;
+    });
     pumpUntil([&] { return finished.has_value() && !manager.activeSession().loading(); });
     TEST_CHECK(*finished && readFile(directory / payload.filename()) == "Dropped bytes");
     TEST_CHECK(manager.m_operations.operations().back().adminOrigin->tabId == adminId);
@@ -669,24 +757,33 @@ private:
     receive = manager.m_transfers.receiveProtocolDrop(WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE);
     TEST_CHECK(receive);
     finished.reset();
-    receive(encodeFileTransfer({(directory / payload.filename()).string()}, false), [&](bool success) {
-      finished = success;
-    });
+    receive(
+        encodeFileTransfer({(directory / payload.filename()).string()}, false),
+        [&](bool success) { finished = success; }
+    );
     pumpUntil([&] { return finished.has_value(); });
     TEST_CHECK(!*finished && manager.m_operations.operations().size() == operationsBeforeAlias);
 
     manager.activateContextMenuEntry({.id = 114});
     pumpUntil([&] { return !manager.m_operations.active() && !manager.activeSession().loading(); });
     TEST_CHECK(
-        readFile(directory / "New Document.odt") == readFile(paths::assetPath("templates/filemanager/office/blank.odt"))
+        readFile(directory / "New Document.odt")
+        == readFile(paths::assetPath("templates/filemanager/office/blank.odt"))
     );
     TEST_CHECK(manager.m_operations.operations().back().adminOrigin->tabId == adminId);
 
-    FileOperationManagerTestAccess::useIsolatedEmptyWastebinBackend(manager.m_operations, wastebinEnumerated);
+    FileOperationManagerTestAccess::useIsolatedEmptyWastebinBackend(
+        manager.m_operations,
+        wastebinEnumerated
+    );
     manager.emptyWastebinAfterConfirmation(adminId, 1);
     pumpUntil([&] { return !manager.m_operations.active(); });
     const auto& empty = manager.m_operations.operations().back();
-    TEST_CHECK(wastebinEnumerated && empty.kind == FileOperationManager::Kind::EmptyWastebin && empty.succeeded);
+    TEST_CHECK(
+        wastebinEnumerated
+        && empty.kind == FileOperationManager::Kind::EmptyWastebin
+        && empty.succeeded
+    );
     TEST_CHECK(!empty.adminOrigin && manager.activeTab().hasActiveAdminSession());
   }
 
@@ -731,36 +828,59 @@ private:
     std::exchange(pending, {})(encodeFileTransfer({source.string()}, false));
     TEST_CHECK(!manager.activeTab().hasActiveAdminSession());
     TEST_CHECK(
-        manager.m_operations.copy({source.string()}, normal.string(), adminOperationContext(&manager.activeTab())) == 0
+        manager.m_operations
+            .copy({source.string()}, normal.string(), adminOperationContext(&manager.activeTab()))
+        == 0
     );
     pumpUntil([&] { return operations.size() == 1 && operations.back().finished; });
     TEST_CHECK(!std::filesystem::exists(normal / source.filename()));
 
     TEST_CHECK(manager.activateTab(adminId));
-    pumpUntil([&] { return !manager.activeSession().loading() && manager.activeTab().capabilities().canMutate; });
-    TEST_CHECK(operations.back().succeeded && operations.back().adminOrigin && !operations.back().undoUnavailable);
+    pumpUntil([&] {
+      return !manager.activeSession().loading() && manager.activeTab().capabilities().canMutate;
+    });
+    TEST_CHECK(
+        operations.back().succeeded
+        && operations.back().adminOrigin
+        && !operations.back().undoUnavailable
+    );
     TEST_CHECK(operations.back().processedBytes == 14 && operations.back().processedFiles == 1);
-    TEST_CHECK(!manager.m_operations.canUndo() && readFile(target / source.filename()) == "paste contents");
+    TEST_CHECK(
+        !manager.m_operations.canUndo() && readFile(target / source.filename()) == "paste contents"
+    );
     TEST_CHECK(manager.activeTab().m_selectedPath == target / source.filename());
 
     using DialogKind = filemanager::ConflictDialogKind;
-    manager.m_modalDialog.m_conflictController->m_conflictDialogHook = [&](const auto& data, bool more,
-                                                                           const auto& respond) {
-      TEST_CHECK(data.pathAccess == ConflictPathAccess::ExecutorOnly && data.kind == DialogKind::File);
-      TEST_CHECK(!more && data.incoming.path == source);
-      respond(2, "alternative.txt");
-      return true;
-    };
+    manager.m_modalDialog.m_conflictController->m_conflictDialogHook =
+        [&](const auto& data, bool more, const auto& respond) {
+          TEST_CHECK(
+              data.pathAccess == ConflictPathAccess::ExecutorOnly && data.kind == DialogKind::File
+          );
+          TEST_CHECK(!more && data.incoming.path == source);
+          respond(2, "alternative.txt");
+          return true;
+        };
     paste({source.string()}, false);
     pumpUntil([&] { return operations.size() == 2 && operations.back().finished; });
-    TEST_CHECK(operations.back().succeeded && readFile(target / "alternative.txt") == "paste contents");
-    TEST_CHECK(readFile(target / source.filename()) == "paste contents" && readFile(source) == "paste contents");
+    TEST_CHECK(
+        operations.back().succeeded && readFile(target / "alternative.txt") == "paste contents"
+    );
+    TEST_CHECK(
+        readFile(target / source.filename()) == "paste contents"
+        && readFile(source) == "paste contents"
+    );
 
     TEST_CHECK(manager.activateTab(normalId));
-    pumpUntil([&] { return !manager.activeSession().loading() && manager.activeTab().capabilities().canMutate; });
+    pumpUntil([&] {
+      return !manager.activeSession().loading() && manager.activeTab().capabilities().canMutate;
+    });
     paste({source.string()}, false);
     pumpUntil([&] { return operations.size() == 3 && operations.back().finished; });
-    TEST_CHECK(operations.back().succeeded && !operations.back().adminOrigin && manager.m_operations.canUndo());
+    TEST_CHECK(
+        operations.back().succeeded
+        && !operations.back().adminOrigin
+        && manager.m_operations.canUndo()
+    );
     TEST_CHECK(readFile(normal / source.filename()) == "paste contents");
     TEST_CHECK(manager.m_tabs.findTab(adminId)->hasActiveAdminSession());
 
@@ -769,13 +889,19 @@ private:
     writeFile(tree / "sub" / "child", "mixed paste");
     writeFile(empty, "");
     TEST_CHECK(manager.activateTab(adminId));
-    pumpUntil([&] { return !manager.activeSession().loading() && manager.activeTab().capabilities().canMutate; });
+    pumpUntil([&] {
+      return !manager.activeSession().loading() && manager.activeTab().capabilities().canMutate;
+    });
     paste({empty.string(), tree.string()}, false);
     pumpUntil([&] {
-      return operations.size() == 4 && operations.back().finished && !manager.activeSession().loading();
+      return operations.size() == 4
+          && operations.back().finished
+          && !manager.activeSession().loading();
     });
     TEST_CHECK(operations.back().succeeded && operations.back().requestedItemCount == 2);
-    TEST_CHECK(operations.back().processedFiles == 2 && operations.back().completedEntries.size() == 2);
+    TEST_CHECK(
+        operations.back().processedFiles == 2 && operations.back().completedEntries.size() == 2
+    );
     TEST_CHECK(manager.activeTab().m_selectedPaths.contains((target / tree.filename()).string()));
     TEST_CHECK(manager.activeTab().m_selectedPaths.contains((target / empty.filename()).string()));
     TEST_CHECK(readFile(target / tree.filename() / "sub" / "child") == "mixed paste");
@@ -785,7 +911,9 @@ private:
     writeFile(cut, "cut payload");
     paste({cut.string()}, true);
     pumpUntil([&] { return operations.size() == 5 && operations.back().finished; });
-    TEST_CHECK(operations.back().kind == FileOperationManager::Kind::Move && operations.back().succeeded);
+    TEST_CHECK(
+        operations.back().kind == FileOperationManager::Kind::Move && operations.back().succeeded
+    );
     TEST_CHECK(operations.back().movedSources == std::vector{cut.string()});
     TEST_CHECK(!std::filesystem::exists(cut) && readFile(target / cut.filename()) == "cut payload");
 
@@ -813,7 +941,8 @@ private:
         writeFile(empty, "also replaced");
         paths.push_back(empty.string());
       }
-      manager.m_clipboard.m_consumedCutSelection.reset(); // The injected clipboard payload is a new selection.
+      manager.m_clipboard.m_consumedCutSelection
+          .reset(); // The injected clipboard payload is a new selection.
       paste(paths, false);
       pumpUntil([&] { return operations.size() == count + 1 && operations.back().finished; });
       TEST_CHECK(prompts == 1 && operations.back().cancelled == (choice == 4));
@@ -821,7 +950,10 @@ private:
       if (choice == 3) {
         TEST_CHECK(operations.back().completedEntries.empty());
         TEST_CHECK(operations.back().resultTitle == "Copy skipped");
-        TEST_CHECK(operations.back().resultDescription == "No items copied to " + target.string() + " · 1 skipped");
+        TEST_CHECK(
+            operations.back().resultDescription
+            == "No items copied to " + target.string() + " · 1 skipped"
+        );
       }
     }
     TEST_CHECK(readFile(target / source.filename()) == "replacement");
@@ -829,20 +961,25 @@ private:
     TEST_CHECK(readFile(target / tree.filename() / "added.txt") == "merge");
 
     pumpUntil([&] { return !manager.activeSession().loading(); });
-    manager.m_modalDialog.m_conflictController->m_conflictDialogHook = [](const auto&, bool, const auto& respond) {
-      respond(2, "alternative.txt");
-      return true;
-    };
+    manager.m_modalDialog.m_conflictController->m_conflictDialogHook =
+        [](const auto&, bool, const auto& respond) {
+          respond(2, "alternative.txt");
+          return true;
+        };
     auto count = operations.size();
     paste({source.string()}, false);
     pumpUntil([&] { return operations.size() == count + 1 && operations.back().finished; });
-    TEST_CHECK(!operations.back().succeeded && operations.back().status.contains("alternative name already exists"));
+    TEST_CHECK(
+        !operations.back().succeeded
+        && operations.back().status.contains("alternative name already exists")
+    );
 
     bool waitingForDecision = false;
-    manager.m_modalDialog.m_conflictController->m_conflictDialogHook = [&](const auto&, bool, const auto&) {
-      waitingForDecision = true;
-      return true;
-    };
+    manager.m_modalDialog.m_conflictController->m_conflictDialogHook =
+        [&](const auto&, bool, const auto&) {
+          waitingForDecision = true;
+          return true;
+        };
     count = operations.size();
     paste({source.string()}, false);
     pumpUntil([&] { return waitingForDecision; });
@@ -856,7 +993,13 @@ private:
     using namespace std::chrono_literals;
     enum class End { Resume, Cancel, Finish, CloseTab, Expire, Disconnect, Shutdown };
     for (const auto end :
-         {End::Resume, End::Cancel, End::Finish, End::CloseTab, End::Expire, End::Disconnect, End::Shutdown}) {
+         {End::Resume,
+          End::Cancel,
+          End::Finish,
+          End::CloseTab,
+          End::Expire,
+          End::Disconnect,
+          End::Shutdown}) {
       TempDir tmp("nythera-shared-admin-lifecycle");
       const auto source = tmp.path / "clipboard" / "payload";
       const auto first = tmp.path / "first";
@@ -884,7 +1027,9 @@ private:
       // Hold the next checkpoint after the first item publishes. Filesystems may
       // complete native copies in a single callback, so rely on item boundaries.
       config.copyCheckpointForTesting = [&](std::uint64_t bytes) {
-        if (bytes != 5 || !std::filesystem::exists(target / first.filename()) || atCheckpoint.exchange(true))
+        if (bytes != 5
+            || !std::filesystem::exists(target / first.filename())
+            || atCheckpoint.exchange(true))
           return;
         std::unique_lock lock(gateMutex);
         gate.wait_for(lock, 3s, [&] { return release; });
@@ -899,10 +1044,13 @@ private:
       const auto normalId = manager.openFolderInNewTab(normal, false);
       TEST_CHECK(manager.m_adminMode.enterAdministratorMode(adminId));
       pumpUntil([&] {
-        return manager.activeTab().hasActiveAdminSession() && manager.activeTab().capabilities().canMutate;
+        return manager.activeTab().hasActiveAdminSession()
+            && manager.activeTab().capabilities().canMutate;
       });
       const auto id = manager.m_operations.copy(
-          {first.string(), source.string()}, target.string(), adminOperationContext(&manager.activeTab())
+          {first.string(), source.string()},
+          target.string(),
+          adminOperationContext(&manager.activeTab())
       );
       TEST_CHECK(id != 0);
       const auto& operation = manager.m_operations.operations().back();
@@ -910,7 +1058,9 @@ private:
       TEST_CHECK(manager.m_operations.usesMount(target));
       manager.m_operations.pause(id);
       bool acknowledged = false;
-      TEST_CHECK(manager.activeTab().adminSession.pingAsync([&](const auto& health) { acknowledged = health.ok; }));
+      TEST_CHECK(manager.activeTab().adminSession.pingAsync([&](const auto& health) {
+        acknowledged = health.ok;
+      }));
       pumpUntil([&] { return acknowledged; });
       releaseCopy();
       pumpUntil([&] { return operation.paused; });
@@ -980,20 +1130,31 @@ private:
       manager.m_navigation.m_locationInput = nullptr;
     });
     std::string copied;
-    manager.m_navigation.m_locationInput->setOnCopyText([&](std::string text) { copied = std::move(text); });
+    manager.m_navigation.m_locationInput->setOnCopyText([&](std::string text) {
+      copied = std::move(text);
+    });
     const auto copyKey = [&] {
-      manager.m_input.handleWindowKeyEvent({.sym = XKB_KEY_c, .modifiers = KeyMod::Ctrl, .pressed = true});
+      manager.m_input.handleWindowKeyEvent(
+          {.sym = XKB_KEY_c, .modifiers = KeyMod::Ctrl, .pressed = true}
+      );
     };
     std::function<void(std::optional<std::string>)> clipboardReply;
-    manager.m_navigation.m_readLocationClipboardForTesting = [&](auto reply) { clipboardReply = std::move(reply); };
+    manager.m_navigation.m_readLocationClipboardForTesting = [&](auto reply) {
+      clipboardReply = std::move(reply);
+    };
 
-    const auto pasteKey = [&](std::uint32_t sym = XKB_KEY_v, std::uint32_t modifiers = KeyMod::Ctrl) {
+    const auto pasteKey = [&](std::uint32_t sym = XKB_KEY_v,
+                              std::uint32_t modifiers = KeyMod::Ctrl) {
       manager.m_input.handleWindowKeyEvent({.sym = sym, .modifiers = modifiers, .pressed = true});
       TEST_CHECK(clipboardReply);
     };
-    const auto deliver = [&](std::string text) { std::exchange(clipboardReply, {})(std::move(text)); };
+    const auto deliver = [&](std::string text) {
+      std::exchange(clipboardReply, {})(std::move(text));
+    };
 
-    manager.m_input.handleWindowKeyEvent({.sym = XKB_KEY_l, .modifiers = KeyMod::Ctrl, .pressed = true});
+    manager.m_input.handleWindowKeyEvent(
+        {.sym = XKB_KEY_l, .modifiers = KeyMod::Ctrl, .pressed = true}
+    );
     copyKey();
     TEST_CHECK(copied == tmp.path.string());
     pasteKey();
@@ -1016,14 +1177,18 @@ private:
     manager.m_navigation.setLocationEditMode(false);
     manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher());
     TEST_CHECK(manager.m_adminMode.enterAdministratorMode(manager.activeTab().id));
-    pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
+    pumpUntil([&] {
+      return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading();
+    });
     manager.m_navigation.setLocationEditMode(true);
     copied.clear();
     copyKey();
     TEST_CHECK(copied == tmp.path.string());
     manager.m_navigation.m_locationInput->selectAll();
     manager.activateContextMenuEntry({.id = 90});
-    TEST_CHECK(manager.m_navigation.m_locationInput->value().empty() && copied == tmp.path.string());
+    TEST_CHECK(
+        manager.m_navigation.m_locationInput->value().empty() && copied == tmp.path.string()
+    );
     pasteKey(XKB_KEY_Insert, KeyMod::Shift);
     deliver("/tmp/administrator folder");
     TEST_CHECK(manager.m_navigation.m_locationInput->value() == "/tmp/administrator folder");
@@ -1040,7 +1205,9 @@ private:
     pumpUntil([&] { return !manager.activeSession().loading(); });
     manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher());
     TEST_CHECK(manager.m_adminMode.enterAdministratorMode(manager.activeTab().id));
-    pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
+    pumpUntil([&] {
+      return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading();
+    });
 
     // Start inline rename before simulating a helper disconnect.
     Stage3Scene scene(manager, 960.0F, 640.0F);
@@ -1051,9 +1218,12 @@ private:
     TEST_CHECK(manager.m_inlineEdit.m_renamePath == dir / "initial.txt");
     TEST_CHECK(manager.m_inlineEdit.m_inlineEditArea != nullptr);
 
-    // Kill helper before submitting rename -> disconnect triggers recovery and cancels inline editor.
+    // Kill helper before submitting rename -> disconnect triggers recovery and cancels inline
+    // editor.
     fixture.killAllActiveHelpersUnexpectedly();
-    pumpUntil([&] { return !manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
+    pumpUntil([&] {
+      return !manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading();
+    });
     TEST_CHECK(!manager.m_inlineEdit.m_renamePath.has_value());
     TEST_CHECK(!manager.m_inlineEdit.m_inlineRenameTarget.has_value());
     TEST_CHECK(!manager.m_operations.active());
@@ -1085,7 +1255,9 @@ private:
     pumpUntil([&] { return !manager.m_tabs.findTab(normalTabId)->session.loading(); });
 
     TEST_CHECK(manager.m_adminMode.enterAdministratorMode(adminTabId));
-    pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
+    pumpUntil([&] {
+      return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading();
+    });
 
     // Administrator creation uses the manager and leaves the undo stack empty.
     const std::size_t opsBefore = manager.m_operations.operations().size();
@@ -1120,7 +1292,9 @@ private:
     manager.m_input.handleWindowKeyEvent(
         KeyboardEvent{.sym = XKB_KEY_Delete, .modifiers = KeyMod::Shift, .pressed = true}
     );
-    TEST_CHECK(manager.m_modalDialog.isOpen() && manager.m_modalDialog.m_title == "Permanently delete?");
+    TEST_CHECK(
+        manager.m_modalDialog.isOpen() && manager.m_modalDialog.m_title == "Permanently delete?"
+    );
     manager.m_modalDialog.closeDialog(0);
     pumpUntil([&] { return !manager.m_modalDialog.isOpen(); });
     TEST_CHECK(std::filesystem::exists(normalDir / "normal.txt"));
@@ -1150,37 +1324,53 @@ private:
     writeFile(writableDir / "existing.txt", "existing");
     writeFile(readOnlyDir / "locked.txt", "locked");
     TEST_CHECK(::chmod(readOnlyDir.c_str(), 0555) == 0);
-    const auto restoreRoPerms = nythera::test::makeScopeExit([&] { ::chmod(readOnlyDir.c_str(), 0755); });
+    const auto restoreRoPerms =
+        nythera::test::makeScopeExit([&] { ::chmod(readOnlyDir.c_str(), 0755); });
 
     InProcessHelperFixture fixture;
     FileManager manager(writableDir.string());
     pumpUntil([&] { return !manager.activeSession().loading(); });
-    manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher({.inactivityTimeoutMs = 2000}));
+    manager.m_tabs.setAdminTransportLauncherForTesting(
+        fixture.makeLauncher({.inactivityTimeoutMs = 2000})
+    );
     manager.activeTab().adminSession.setInactivityTimeoutMs(2000, true);
 
     const TabId tabId = manager.activeTab().id;
     TEST_CHECK(manager.m_adminMode.enterAdministratorMode(tabId));
-    pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
+    pumpUntil([&] {
+      return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading();
+    });
 
     Stage3Scene scene(manager, 1120.0F, 760.0F);
     Input::setValidateKeyMatcher({});
 
     // 1. Verify the header, warning-coloured shield, active label and [Administrator] title.
     TEST_CHECK(
-        manager.m_window.m_adminHeaderContainer != nullptr && manager.m_window.m_adminHeaderContainer->visible()
+        manager.m_window.m_adminHeaderContainer != nullptr
+        && manager.m_window.m_adminHeaderContainer->visible()
     );
     TEST_CHECK(
         manager.m_window.m_adminHeaderLabel != nullptr
         && manager.m_window.m_adminHeaderLabel->text() == "Administrator Mode"
     );
-    TEST_CHECK(manager.m_window.m_adminFinishButton != nullptr && manager.m_window.m_adminFinishButton->visible());
-    TEST_CHECK(manager.m_window.m_windowTitle == "writable \xE2\x80\x94 Nythera Files [Administrator]");
+    TEST_CHECK(
+        manager.m_window.m_adminFinishButton != nullptr
+        && manager.m_window.m_adminFinishButton->visible()
+    );
+    TEST_CHECK(
+        manager.m_window.m_windowTitle == "writable \xE2\x80\x94 Nythera Files [Administrator]"
+    );
     TEST_CHECK(manager.m_tabBar.m_slots.size() == 1);
     TEST_CHECK(manager.m_tabBar.m_slots[0].administrator);
     const auto& adminSlot = manager.m_tabBar.m_slots[0];
     TEST_CHECK(adminSlot.label->color() == colorForRole(ColorRole::Primary));
-    TEST_CHECK(adminSlot.adminShield && adminSlot.adminShield->visible() && !adminSlot.adminShield->children().empty());
-    const auto* shield = dynamic_cast<const GlyphNode*>(adminSlot.adminShield->children().front().get());
+    TEST_CHECK(
+        adminSlot.adminShield
+        && adminSlot.adminShield->visible()
+        && !adminSlot.adminShield->children().empty()
+    );
+    const auto* shield =
+        dynamic_cast<const GlyphNode*>(adminSlot.adminShield->children().front().get());
     TEST_CHECK(shield && shield->color() == colorForRole(kAdminWarningColorRole));
 
     // 2. Verify the shared mutations are enabled alongside the existing restricted actions.
@@ -1211,7 +1401,8 @@ private:
       }
     }
 
-    // 3. Empty File… (112) -> creates "New File", selects it, opens inline rename after load finishes,
+    // 3. Empty File… (112) -> creates "New File", selects it, opens inline rename after load
+    // finishes,
     //    and inline rename commits "created_doc.txt".
     manager.activateContextMenuEntry(ContextMenuControlEntry{.id = 112});
     pumpUntil([&] { return !manager.m_operations.active(); });
@@ -1241,7 +1432,8 @@ private:
     );
     scene.relayout(manager, 1120.0F, 760.0F);
 
-    // 4. Folder… (111) and Ctrl+Shift+N -> creates "New Folder" and "New Folder 2" with selection & inline rename.
+    // 4. Folder… (111) and Ctrl+Shift+N -> creates "New Folder" and "New Folder 2" with selection &
+    // inline rename.
     manager.activateContextMenuEntry(ContextMenuControlEntry{.id = 111});
     pumpUntil([&] {
       return std::filesystem::is_directory(writableDir / "New Folder")
@@ -1274,21 +1466,30 @@ private:
     });
     scene.relayout(manager, 1120.0F, 760.0F);
 
-    // 5. F2 inline rename collision & invalid name keep editor open and preserve entries, then valid rename succeeds.
+    // 5. F2 inline rename collision & invalid name keep editor open and preserve entries, then
+    // valid rename succeeds.
     const auto alphaPath = writableDir / "alpha.txt";
-    const auto alphaIt = std::ranges::find(manager.activeSession().entries(), alphaPath, &FileEntry::absPath);
+    const auto alphaIt =
+        std::ranges::find(manager.activeSession().entries(), alphaPath, &FileEntry::absPath);
     TEST_CHECK(alphaIt != manager.activeSession().entries().end());
-    scene.grid->setSelectedIndex(static_cast<std::size_t>(alphaIt - manager.activeSession().entries().begin()), false);
+    scene.grid->setSelectedIndex(
+        static_cast<std::size_t>(alphaIt - manager.activeSession().entries().begin()),
+        false
+    );
     TEST_CHECK(manager.activeTab().m_selectedPath == alphaPath);
     manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_F2, .pressed = true});
-    TEST_CHECK(manager.m_inlineEdit.m_renamePath == alphaPath && manager.m_inlineEdit.m_inlineEditArea != nullptr);
+    TEST_CHECK(
+        manager.m_inlineEdit.m_renamePath == alphaPath
+        && manager.m_inlineEdit.m_inlineEditArea != nullptr
+    );
 
     // Invalid filename ("bad/name") -> rejected locally, editor stays open.
     typeInlineTextAndSubmit(manager.m_dispatcher, "bad/name");
     TEST_CHECK(manager.m_inlineEdit.m_renamePath == alphaPath);
     TEST_CHECK(manager.m_status.m_statusMessage == "File and folder names cannot contain /.");
 
-    // Existing destination collision ("existing.txt") -> rejected by helper, editor stays open, files intact.
+    // Existing destination collision ("existing.txt") -> rejected by helper, editor stays open,
+    // files intact.
     typeInlineTextAndSubmit(manager.m_dispatcher, "existing.txt");
     pumpUntil([&] {
       return !manager.m_inlineEdit.m_inlineRenameTarget.has_value()
@@ -1298,7 +1499,8 @@ private:
     TEST_CHECK(readFile(alphaPath) == "alpha");
     TEST_CHECK(readFile(writableDir / "existing.txt") == "existing");
 
-    // Retry with valid non-colliding name ("beta.txt") -> succeeds, updates selection, closes editor.
+    // Retry with valid non-colliding name ("beta.txt") -> succeeds, updates selection, closes
+    // editor.
     typeInlineTextAndSubmit(manager.m_dispatcher, "beta.txt");
     pumpUntil([&] {
       return std::filesystem::exists(writableDir / "beta.txt")
@@ -1309,7 +1511,8 @@ private:
     TEST_CHECK(readFile(writableDir / "beta.txt") == "alpha");
     TEST_CHECK(manager.activeTab().m_selectedPath == writableDir / "beta.txt");
 
-    // 6. Text creation, duplicate, selection symlink and multi-item delete use the shared transport.
+    // 6. Text creation, duplicate, selection symlink and multi-item delete use the shared
+    // transport.
     manager.activateContextMenuEntry(ContextMenuControlEntry{.id = 113});
     pumpUntil([&] { return !manager.m_operations.active() && !manager.activeSession().loading(); });
     TEST_CHECK(std::filesystem::is_regular_file(writableDir / "New File.txt"));
@@ -1329,25 +1532,32 @@ private:
     const auto beforeDeletion = manager.m_operations.operations().size();
     manager.activeTab().m_selectedPaths = {duplicate.string(), link.string()};
     manager.m_modalDialog.m_presentToplevelForTest = [](auto&, auto*, auto) {};
-    manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Delete, .pressed = true, .repeat = true});
+    manager.m_input.handleWindowKeyEvent(
+        KeyboardEvent{.sym = XKB_KEY_Delete, .pressed = true, .repeat = true}
+    );
     TEST_CHECK(!manager.m_modalDialog.isOpen());
     manager.m_input.handleWindowKeyEvent(
         KeyboardEvent{.sym = XKB_KEY_Delete, .modifiers = KeyMod::Shift, .pressed = true}
     );
-    TEST_CHECK(manager.m_modalDialog.isOpen() && manager.m_modalDialog.m_title == "Permanently delete?");
+    TEST_CHECK(
+        manager.m_modalDialog.isOpen() && manager.m_modalDialog.m_title == "Permanently delete?"
+    );
     manager.m_modalDialog.closeDialog(0);
     pumpUntil([&] { return !manager.m_modalDialog.isOpen(); });
     TEST_CHECK(manager.m_operations.operations().size() == beforeDeletion);
     TEST_CHECK(std::filesystem::exists(duplicate) && std::filesystem::is_symlink(link));
     manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Delete, .pressed = true});
-    TEST_CHECK(manager.m_modalDialog.isOpen() && manager.m_modalDialog.m_title == "Permanently delete?");
+    TEST_CHECK(
+        manager.m_modalDialog.isOpen() && manager.m_modalDialog.m_title == "Permanently delete?"
+    );
     // Confirm while a same-directory refresh has invalidated cached writability.
     manager.activeSession().m_loading = true;
     manager.activeSession().m_directoryWritable.reset();
     TEST_CHECK(!manager.activeTab().capabilities().canMutate);
     manager.m_modalDialog.closeDialog(1);
     pumpUntil([&] {
-      return manager.m_operations.operations().size() == beforeDeletion + 1 && !manager.m_operations.active();
+      return manager.m_operations.operations().size() == beforeDeletion + 1
+          && !manager.m_operations.active();
     });
     manager.activeSession().enumerate(writableDir);
     pumpUntil([&] { return !manager.activeSession().loading(); });
@@ -1362,7 +1572,9 @@ private:
 
     // 7. Navigate to a read-only directory -> Create New and Rename are disabled & blocked.
     manager.m_navigation.navigate(readOnlyDir);
-    pumpUntil([&] { return manager.activeSession().path() == readOnlyDir && !manager.activeSession().loading(); });
+    pumpUntil([&] {
+      return manager.activeSession().path() == readOnlyDir && !manager.activeSession().loading();
+    });
     TEST_CHECK(!manager.activeTab().capabilities().canCreateBasic);
     TEST_CHECK(!manager.activeTab().capabilities().canRename);
     manager.activeTab().m_selectedPath = readOnlyDir / "locked.txt";
@@ -1376,17 +1588,22 @@ private:
     manager.m_inlineEdit.beginRename();
     TEST_CHECK(!manager.m_inlineEdit.m_renamePath.has_value());
 
-    // 8. Navigate back to writableDir, start inline rename, click Finish -> cancels inline rename and
+    // 8. Navigate back to writableDir, start inline rename, click Finish -> cancels inline rename
+    // and
     //    recovers unprivileged browsing cleanly.
     manager.m_navigation.navigate(writableDir);
-    pumpUntil([&] { return manager.activeSession().path() == writableDir && !manager.activeSession().loading(); });
+    pumpUntil([&] {
+      return manager.activeSession().path() == writableDir && !manager.activeSession().loading();
+    });
     scene.relayout(manager, 1120.0F, 760.0F);
     manager.activeTab().m_selectedPath = writableDir / "beta.txt";
     manager.activeTab().m_selectedPaths = {(writableDir / "beta.txt").string()};
     manager.m_inlineEdit.beginRename();
     TEST_CHECK(manager.m_inlineEdit.m_renamePath == writableDir / "beta.txt");
     dispatchClick(manager.m_dispatcher, manager.m_window.m_adminFinishButton);
-    pumpUntil([&] { return !manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
+    pumpUntil([&] {
+      return !manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading();
+    });
     TEST_CHECK(!manager.m_inlineEdit.m_renamePath.has_value());
     TEST_CHECK(!manager.m_window.m_adminHeaderContainer->visible());
     TEST_CHECK(manager.m_window.m_windowTitle == "writable \xE2\x80\x94 Nythera Files");

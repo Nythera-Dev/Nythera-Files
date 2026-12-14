@@ -36,7 +36,9 @@ namespace filemanager {
 
     void setStoragePath(std::filesystem::path storagePath);
     void setLockPath(std::filesystem::path lockPath) { m_lockPath = std::move(lockPath); }
-    [[nodiscard]] const std::filesystem::path& storagePath() const noexcept { return m_storagePath; }
+    [[nodiscard]] const std::filesystem::path& storagePath() const noexcept {
+      return m_storagePath;
+    }
 
     void setRetention(RecentRetention retention) noexcept { m_retention = retention; }
     [[nodiscard]] RecentRetention retention() const noexcept { return m_retention; }
@@ -46,12 +48,17 @@ namespace filemanager {
     bool update(const std::function<bool(RecentActivityStore&)>& mutate);
     void prune(std::int64_t nowSec = currentEpochSeconds());
 
-    void recordFileOpen(const std::filesystem::path& path, std::int64_t nowSec = currentEpochSeconds());
-    void recordDirectoryVisit(const std::filesystem::path& path, std::int64_t nowSec = currentEpochSeconds());
+    void
+    recordFileOpen(const std::filesystem::path& path, std::int64_t nowSec = currentEpochSeconds());
+    void recordDirectoryVisit(
+        const std::filesystem::path& path,
+        std::int64_t nowSec = currentEpochSeconds()
+    );
 
     [[nodiscard]] std::vector<LocationActivityRecord>
     frequentLocations(std::size_t limit, std::int64_t nowSec = currentEpochSeconds()) const;
-    [[nodiscard]] std::vector<RecentActivityItem> recentItems(std::int64_t nowSec = currentEpochSeconds()) const;
+    [[nodiscard]] std::vector<RecentActivityItem>
+    recentItems(std::int64_t nowSec = currentEpochSeconds()) const;
 
     bool setPinned(const std::filesystem::path& path, bool pinned);
     bool removeLocation(const std::filesystem::path& path);
@@ -59,15 +66,20 @@ namespace filemanager {
     bool removeRecentFile(const std::filesystem::path& path);
     bool clearHistory();
 
-    [[nodiscard]] const std::vector<RecentFileRecord>& recentFiles() const noexcept { return m_recentFiles; }
-    [[nodiscard]] const std::vector<LocationActivityRecord>& locations() const noexcept { return m_locations; }
+    [[nodiscard]] const std::vector<RecentFileRecord>& recentFiles() const noexcept {
+      return m_recentFiles;
+    }
+    [[nodiscard]] const std::vector<LocationActivityRecord>& locations() const noexcept {
+      return m_locations;
+    }
 
     [[nodiscard]] static std::int64_t currentEpochSeconds();
 
   private:
     [[nodiscard]] std::optional<std::int64_t> retentionWindowSeconds() const noexcept;
     [[nodiscard]] LocationActivityRecord* findLocation(const std::filesystem::path& path);
-    [[nodiscard]] const LocationActivityRecord* findLocation(const std::filesystem::path& path) const;
+    [[nodiscard]] const LocationActivityRecord*
+    findLocation(const std::filesystem::path& path) const;
 
     std::filesystem::path m_storagePath;
     std::filesystem::path m_lockPath;

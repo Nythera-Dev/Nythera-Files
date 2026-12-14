@@ -40,7 +40,8 @@ namespace filemanager {
       std::function<void(TabId tabId)> onActivateTab;
       std::function<void(TabId tabId)> onCloseTab;
       std::function<void(TabId tabId, std::size_t targetIndex)> onReorderTab;
-      std::function<void(std::vector<ContextMenuControlEntry> entries, float x, float y)> onOpenTabContextMenu;
+      std::function<void(std::vector<ContextMenuControlEntry> entries, float x, float y)>
+          onOpenTabContextMenu;
       std::function<void()> onRequestLayout;
       std::function<void()> onRequestRedraw;
       std::function<bool()> canHandlePointer;
@@ -48,8 +49,12 @@ namespace filemanager {
     };
 
     TabBarController(
-        TabManager& tabs, const FileManagerSettings& settings, AnimationManager& animations,
-        InputDispatcher& dispatcher, WaylandConnection& wayland, Callbacks callbacks
+        TabManager& tabs,
+        const FileManagerSettings& settings,
+        AnimationManager& animations,
+        InputDispatcher& dispatcher,
+        WaylandConnection& wayland,
+        Callbacks callbacks
     );
     ~TabBarController();
 

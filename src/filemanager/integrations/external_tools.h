@@ -37,7 +37,8 @@ namespace filemanager::external_tools {
   desktopConfigPaths(std::span<const std::filesystem::path> roots, const char* filename) {
     const char* currentDesktop = g_getenv("XDG_CURRENT_DESKTOP");
     const std::unique_ptr<char*, decltype(&g_strfreev)> desktops(
-        g_strsplit(currentDesktop ? currentDesktop : "", ":", -1), g_strfreev
+        g_strsplit(currentDesktop ? currentDesktop : "", ":", -1),
+        g_strfreev
     );
     std::vector<std::filesystem::path> paths;
     for (const auto& root : roots) {
@@ -88,7 +89,8 @@ namespace filemanager::external_tools {
 
   inline bool hasCategory(GDesktopAppInfo* app, std::string_view category) {
     const char* categories = g_desktop_app_info_get_categories(app);
-    return categories && (";" + std::string(categories) + ";").contains(";" + std::string(category) + ";");
+    return categories
+        && (";" + std::string(categories) + ";").contains(";" + std::string(category) + ";");
   }
 
   inline bool execTakesInputs(std::string_view exec, bool multiple) {
@@ -136,7 +138,9 @@ namespace filemanager::external_tools {
       return false;
     const std::string candidate(mime);
     return std::ranges::find(types, mime) != types.end()
-        || std::ranges::any_of(types, [&](const char* type) { return g_content_type_equals(candidate.c_str(), type); });
+        || std::ranges::any_of(types, [&](const char* type) {
+             return g_content_type_equals(candidate.c_str(), type);
+           });
   }
 
   inline bool handlesMime(GAppInfo* app, const char* mime) {
@@ -149,7 +153,8 @@ namespace filemanager::external_tools {
   }
 
   inline bool supports(GDesktopAppInfo* app, Tool tool) {
-    if (g_desktop_app_info_get_is_hidden(app) || g_desktop_app_info_get_boolean(app, G_KEY_FILE_DESKTOP_KEY_TERMINAL))
+    if (g_desktop_app_info_get_is_hidden(app)
+        || g_desktop_app_info_get_boolean(app, G_KEY_FILE_DESKTOP_KEY_TERMINAL))
       return false;
     const char* command = g_app_info_get_commandline(G_APP_INFO(app));
     if (!command || !*command)
@@ -169,12 +174,19 @@ namespace filemanager::external_tools {
     // XDG has no dedicated categories for these roles. Match desktop IDs with known
     // positional argument interfaces rather than guessing from localized names.
     constexpr std::array<std::string_view, 5> analysers{
-        "org.kde.filelight.desktop", "filelight.desktop", "org.gnome.baobab.desktop", "baobab.desktop",
+        "org.kde.filelight.desktop",
+        "filelight.desktop",
+        "org.gnome.baobab.desktop",
+        "baobab.desktop",
         "qdirstat.desktop",
     };
     constexpr std::array<std::string_view, 6> comparers{
-        "org.gnome.Meld.desktop",  "meld.desktop",    "org.kde.kdiff3.desktop", "kdiff3.desktop",
-        "org.kde.kompare.desktop", "kompare.desktop",
+        "org.gnome.Meld.desktop",
+        "meld.desktop",
+        "org.kde.kdiff3.desktop",
+        "kdiff3.desktop",
+        "org.kde.kompare.desktop",
+        "kompare.desktop",
     };
     const char* id = g_app_info_get_id(G_APP_INFO(app));
     const std::span<const std::string_view> supported = tool == Tool::DiskUsage
@@ -182,7 +194,9 @@ namespace filemanager::external_tools {
         : std::span<const std::string_view>(comparers);
     return id
         && std::ranges::find(supported, id) != supported.end()
-        && (tool != Tool::Compare || !execTakesInputs(command, false) || execTakesInputs(command, true));
+        && (tool != Tool::Compare
+            || !execTakesInputs(command, false)
+            || execTakesInputs(command, true));
   }
 
   inline bool hasExplicitMimeDefault(GAppInfo* app, const char* mime) {
@@ -191,7 +205,10 @@ namespace filemanager::external_tools {
     for (const auto* dir = g_get_system_data_dirs(); *dir; ++dir)
       roots.push_back(std::filesystem::path(*dir) / "applications");
     for (const auto& path : desktopConfigPaths(roots, "mimeapps.list")) {
-      const std::unique_ptr<GKeyFile, decltype(&g_key_file_unref)> file(g_key_file_new(), g_key_file_unref);
+      const std::unique_ptr<GKeyFile, decltype(&g_key_file_unref)> file(
+          g_key_file_new(),
+          g_key_file_unref
+      );
       if (!g_key_file_load_from_file(file.get(), path.c_str(), G_KEY_FILE_NONE, nullptr))
         continue;
       const std::array keys{mime, g_str_equal(mime, "text/x-patch") ? "text/x-diff" : nullptr};
@@ -199,7 +216,8 @@ namespace filemanager::external_tools {
         if (!key)
           continue;
         const std::unique_ptr<char*, decltype(&g_strfreev)> ids(
-            g_key_file_get_string_list(file.get(), "Default Applications", key, nullptr, nullptr), g_strfreev
+            g_key_file_get_string_list(file.get(), "Default Applications", key, nullptr, nullptr),
+            g_strfreev
         );
         for (auto* id = ids.get(); id && *id; ++id)
           if (g_strcmp0(*id, g_app_info_get_id(app)) == 0)
@@ -238,7 +256,10 @@ namespace filemanager::external_tools {
     // g_app_info_get_default_for_type can also pick an arbitrary registered
     // handler. Only treat an explicit MIME Apps association as a user preference.
     const std::array mimeTypes{
-        std::string{}, std::string("inode/directory"), std::string("text/x-patch"), std::string(archiveType)
+        std::string{},
+        std::string("inode/directory"),
+        std::string("text/x-patch"),
+        std::string(archiveType)
     };
     for (std::size_t i = 1; i < result.size(); ++i) {
       if (mimeTypes[i].empty())
@@ -252,7 +273,8 @@ namespace filemanager::external_tools {
       }
       App desktop(G_DESKTOP_APP_INFO(app), g_object_unref);
       if (supports(desktop.get(), static_cast<Tool>(i))
-          && (i == static_cast<std::size_t>(Tool::Archive) || hasExplicitMimeDefault(app, mimeTypes[i].c_str()))) {
+          && (i == static_cast<std::size_t>(Tool::Archive)
+              || hasExplicitMimeDefault(app, mimeTypes[i].c_str()))) {
         result[i].preferred = desktop;
         result[i].choices.push_back({std::move(desktop), {}});
       }
@@ -269,9 +291,13 @@ namespace filemanager::external_tools {
       const char* id = g_app_info_get_id(info);
       for (std::size_t i = 0; id && i < result.size(); ++i) {
         auto& applications = result[i];
-        if (applications.preferred && g_app_info_equal(info, G_APP_INFO(applications.preferred.get())))
+        if (applications.preferred
+            && g_app_info_equal(info, G_APP_INFO(applications.preferred.get())))
           continue;
-        if (i == 0 && !includeExcludedTerminals && terminal.excluded.contains(id) && terminal.excluded.at(id))
+        if (i == 0
+            && !includeExcludedTerminals
+            && terminal.excluded.contains(id)
+            && terminal.excluded.at(id))
           continue;
         if (supports(app.get(), static_cast<Tool>(i))
             && (i != static_cast<std::size_t>(Tool::Archive)
@@ -311,7 +337,9 @@ namespace filemanager::external_tools {
                return false;
              std::error_code error;
              if (tool == Tool::Archive)
-               return std::filesystem::is_regular_file(std::filesystem::symlink_status(path, error));
+               return std::filesystem::is_regular_file(
+                   std::filesystem::symlink_status(path, error)
+               );
              return regular ? std::filesystem::is_regular_file(path, error)
                             : std::filesystem::is_directory(path, error);
            });
@@ -329,7 +357,10 @@ namespace filemanager::external_tools {
   }
 
   inline std::string quoteRawExecToken(std::string_view token) {
-    const std::unique_ptr<char, decltype(&g_free)> quoted(g_shell_quote(std::string(token).c_str()), g_free);
+    const std::unique_ptr<char, decltype(&g_free)> quoted(
+        g_shell_quote(std::string(token).c_str()),
+        g_free
+    );
     return quoted.get();
   }
 
@@ -347,19 +378,30 @@ namespace filemanager::external_tools {
     return joined;
   }
 
-  inline App customEntry(const std::string& command, Tool tool, const std::filesystem::path& target, GError** error) {
+  inline App customEntry(
+      const std::string& command,
+      Tool tool,
+      const std::filesystem::path& target,
+      GError** error
+  ) {
     gchar** raw = nullptr;
     if (!g_shell_parse_argv(command.c_str(), nullptr, &raw, error))
       return {};
     const std::unique_ptr<char*, decltype(&g_strfreev)> args(raw, g_strfreev);
     const std::filesystem::path executable(args.get()[0]);
     const std::unique_ptr<char, decltype(&g_free)> resolved(
-        !executable.has_parent_path() || executable.is_absolute() ? g_find_program_in_path(executable.c_str())
-                                                                  : nullptr,
+        !executable.has_parent_path() || executable.is_absolute()
+            ? g_find_program_in_path(executable.c_str())
+            : nullptr,
         g_free
     );
     if (!resolved) {
-      g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND, "Custom executable is unavailable");
+      g_set_error_literal(
+          error,
+          G_IO_ERROR,
+          G_IO_ERROR_NOT_FOUND,
+          "Custom executable is unavailable"
+      );
       return {};
     }
     std::vector<std::string> tokens{quoteExecArgument(resolved.get())};
@@ -367,19 +409,35 @@ namespace filemanager::external_tools {
       tokens.push_back(quoteExecArgument(*arg));
     if (tool != Tool::Terminal)
       tokens.emplace_back(tool == Tool::Compare ? "%F" : "%f");
-    const std::unique_ptr<GKeyFile, decltype(&g_key_file_unref)> file(g_key_file_new(), g_key_file_unref);
+    const std::unique_ptr<GKeyFile, decltype(&g_key_file_unref)> file(
+        g_key_file_new(),
+        g_key_file_unref
+    );
     g_key_file_set_string(file.get(), group, G_KEY_FILE_DESKTOP_KEY_TYPE, "Application");
-    g_key_file_set_string(file.get(), group, G_KEY_FILE_DESKTOP_KEY_NAME, executable.filename().c_str());
-    g_key_file_set_string(file.get(), group, G_KEY_FILE_DESKTOP_KEY_EXEC, joinExecTokens(tokens).c_str());
+    g_key_file_set_string(
+        file.get(),
+        group,
+        G_KEY_FILE_DESKTOP_KEY_NAME,
+        executable.filename().c_str()
+    );
+    g_key_file_set_string(
+        file.get(),
+        group,
+        G_KEY_FILE_DESKTOP_KEY_EXEC,
+        joinExecTokens(tokens).c_str()
+    );
     if (!target.empty())
       g_key_file_set_string(
-          file.get(), group, G_KEY_FILE_DESKTOP_KEY_PATH,
+          file.get(),
+          group,
+          G_KEY_FILE_DESKTOP_KEY_PATH,
           (tool == Tool::Archive || tool == Tool::Compare ? target.parent_path() : target).c_str()
       );
     return takeApp(g_desktop_app_info_new_from_keyfile(file.get()));
   }
 
-  inline Choice explicitChoice(Tool tool, const Preference& preference, const char* archiveType = nullptr) {
+  inline Choice
+  explicitChoice(Tool tool, const Preference& preference, const char* archiveType = nullptr) {
     switch (preference.mode) {
     case Preference::Mode::Automatic:
       return {};
@@ -387,7 +445,9 @@ namespace filemanager::external_tools {
       if (preference.value.empty())
         return {};
       auto app = takeApp(g_desktop_app_info_new(preference.value.c_str()));
-      if (app && supports(app.get(), tool) && (!archiveType || handlesMime(G_APP_INFO(app.get()), archiveType)))
+      if (app
+          && supports(app.get(), tool)
+          && (!archiveType || handlesMime(G_APP_INFO(app.get()), archiveType)))
         return {std::move(app), {}};
       return {};
     }
@@ -398,7 +458,10 @@ namespace filemanager::external_tools {
   }
 
   inline Choice preferredChoice(
-      const Applications& apps, Tool tool, const Preference& preference, const char* archiveType = nullptr
+      const Applications& apps,
+      Tool tool,
+      const Preference& preference,
+      const char* archiveType = nullptr
   ) {
     if (auto explicitApp = explicitChoice(tool, preference, archiveType); explicitApp.app)
       return explicitApp;
@@ -410,12 +473,14 @@ namespace filemanager::external_tools {
     return {};
   }
 
-  inline std::string terminalOption(GKeyFile* file, const std::string& actionGroup, const char* name) {
+  inline std::string
+  terminalOption(GKeyFile* file, const std::string& actionGroup, const char* name) {
     const std::string legacy = std::string("X-") + name;
     for (const auto* section : {actionGroup.c_str(), group}) {
       for (const auto* key : {name, legacy.c_str()}) {
         const std::unique_ptr<char, decltype(&g_free)> value(
-            g_key_file_get_string(file, section, key, nullptr), g_free
+            g_key_file_get_string(file, section, key, nullptr),
+            g_free
         );
         if (value)
           return value.get();
@@ -436,7 +501,8 @@ namespace filemanager::external_tools {
     return g_strv_contains(args.get(), "--gtk-single-instance=true");
   }
 
-  inline App launchEntry(const Choice& choice, Tool tool, const std::string& directory, GError** error) {
+  inline App
+  launchEntry(const Choice& choice, Tool tool, const std::string& directory, GError** error) {
     const bool terminal = tool == Tool::Terminal;
     const bool multiple = tool == Tool::Compare;
     const char* command = g_app_info_get_commandline(G_APP_INFO(choice.app.get()));
@@ -445,15 +511,25 @@ namespace filemanager::external_tools {
 
     const char* filename = g_desktop_app_info_get_filename(choice.app.get());
     if (!filename || !*filename) {
-      g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND, "Application desktop entry file is unavailable");
+      g_set_error_literal(
+          error,
+          G_IO_ERROR,
+          G_IO_ERROR_NOT_FOUND,
+          "Application desktop entry file is unavailable"
+      );
       return {};
     }
-    const std::unique_ptr<GKeyFile, decltype(&g_key_file_unref)> file(g_key_file_new(), g_key_file_unref);
+    const std::unique_ptr<GKeyFile, decltype(&g_key_file_unref)> file(
+        g_key_file_new(),
+        g_key_file_unref
+    );
     if (!g_key_file_load_from_file(file.get(), filename, G_KEY_FILE_NONE, error))
       return {};
-    const std::string actionGroup = choice.desktopAction.empty() ? group : "Desktop Action " + choice.desktopAction;
+    const std::string actionGroup =
+        choice.desktopAction.empty() ? group : "Desktop Action " + choice.desktopAction;
     const std::unique_ptr<char, decltype(&g_free)> exec(
-        g_key_file_get_string(file.get(), actionGroup.c_str(), G_KEY_FILE_DESKTOP_KEY_EXEC, error), g_free
+        g_key_file_get_string(file.get(), actionGroup.c_str(), G_KEY_FILE_DESKTOP_KEY_EXEC, error),
+        g_free
     );
     if (!exec)
       return {};
@@ -463,7 +539,12 @@ namespace filemanager::external_tools {
     if (!g_shell_parse_argv(exec.get(), &argc, &rawArgv, error) || argc <= 0) {
       g_strfreev(rawArgv);
       if (error && *error == nullptr)
-        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "Desktop entry Exec command is empty");
+        g_set_error_literal(
+            error,
+            G_IO_ERROR,
+            G_IO_ERROR_INVALID_ARGUMENT,
+            "Desktop entry Exec command is empty"
+        );
       return {};
     }
     const std::unique_ptr<char*, decltype(&g_strfreev)> parsedArgv(rawArgv, g_strfreev);
@@ -514,11 +595,20 @@ namespace filemanager::external_tools {
           inserted.push_back(quoteExecArgument(directory));
         }
       }
-      tokens.insert(tokens.begin() + static_cast<std::ptrdiff_t>(insertAt), inserted.begin(), inserted.end());
+      tokens.insert(
+          tokens.begin() + static_cast<std::ptrdiff_t>(insertAt),
+          inserted.begin(),
+          inserted.end()
+      );
 
       if (!separateInstance
           && !hasCommandSeparator
-          && g_key_file_get_boolean(file.get(), group, G_KEY_FILE_DESKTOP_KEY_DBUS_ACTIVATABLE, nullptr)
+          && g_key_file_get_boolean(
+              file.get(),
+              group,
+              G_KEY_FILE_DESKTOP_KEY_DBUS_ACTIVATABLE,
+              nullptr
+          )
           && !execute.empty()) {
         // A running terminal may create the new shell in its own process. Give
         // that shell an explicit chdir when the entry advertises command mode.
@@ -533,7 +623,10 @@ namespace filemanager::external_tools {
     } else {
       if (multiple && execTakesInputs(exec.get(), false)) {
         g_set_error_literal(
-            error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "Application accepts only one file per launch"
+            error,
+            G_IO_ERROR,
+            G_IO_ERROR_NOT_SUPPORTED,
+            "Application accepts only one file per launch"
         );
         return {};
       }
@@ -545,22 +638,31 @@ namespace filemanager::external_tools {
     g_key_file_set_boolean(file.get(), group, G_KEY_FILE_DESKTOP_KEY_DBUS_ACTIVATABLE, FALSE);
     auto app = takeApp(g_desktop_app_info_new_from_keyfile(file.get()));
     if (!app)
-      g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "Could not prepare the application's desktop entry");
+      g_set_error_literal(
+          error,
+          G_IO_ERROR,
+          G_IO_ERROR_FAILED,
+          "Could not prepare the application's desktop entry"
+      );
     return app;
   }
 
-  inline bool launch(const Choice& choice, Tool tool, std::span<const std::string> paths, GError** error) {
+  inline bool
+  launch(const Choice& choice, Tool tool, std::span<const std::string> paths, GError** error) {
     if (!validTargets(tool, paths)) {
       g_set_error_literal(
-          error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
+          error,
+          G_IO_ERROR,
+          G_IO_ERROR_INVALID_ARGUMENT,
           tool == Tool::Compare       ? "Choose two local files to compare"
               : tool == Tool::Archive ? "Choose a local archive"
                                       : "A local directory is required"
       );
       return false;
     }
-    const auto app = choice.customCommand.empty() ? launchEntry(choice, tool, paths.front(), error)
-                                                  : customEntry(choice.customCommand, tool, paths.front(), error);
+    const auto app = choice.customCommand.empty()
+        ? launchEntry(choice, tool, paths.front(), error)
+        : customEntry(choice.customCommand, tool, paths.front(), error);
     if (!app)
       return false;
     GList* files = nullptr;

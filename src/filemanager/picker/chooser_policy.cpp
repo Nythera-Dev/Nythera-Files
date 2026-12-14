@@ -11,7 +11,10 @@
 namespace fs = std::filesystem;
 
 namespace {
-  std::size_t trailingExtensionLength(std::string_view name, std::span<const filemanager::picker::FileFilter> filters) {
+  std::size_t trailingExtensionLength(
+      std::string_view name,
+      std::span<const filemanager::picker::FileFilter> filters
+  ) {
     if (name.empty() || name == "." || name == "..") {
       return 0;
     }
@@ -26,7 +29,8 @@ namespace {
   }
 } // namespace
 
-std::size_t filemanager::picker::chooserStemLength(std::string_view name, std::span<const FileFilter> filters) {
+std::size_t
+filemanager::picker::chooserStemLength(std::string_view name, std::span<const FileFilter> filters) {
   if (const std::size_t extLen = trailingExtensionLength(name, filters); extLen > 0) {
     return name.size() - extLen;
   }
@@ -35,7 +39,9 @@ std::size_t filemanager::picker::chooserStemLength(std::string_view name, std::s
 }
 
 std::string filemanager::picker::applyChooserFilterExtension(
-    std::string_view name, const FileFilter& active, std::span<const FileFilter> filters
+    std::string_view name,
+    const FileFilter& active,
+    std::span<const FileFilter> filters
 ) {
   if (name.empty() || name == "." || name == "..") {
     return std::string(name);
@@ -48,8 +54,12 @@ std::string filemanager::picker::applyChooserFilterExtension(
   return std::format("{}{}", name.substr(0, name.size() - strip), ext);
 }
 
-std::string filemanager::picker::completeChooserSaveName(std::string_view name, const FileFilter& active) {
-  if (name.empty() || name == "." || name == ".." || (!name.ends_with('.') && trailingExtensionLength(name, {}) > 0)) {
+std::string
+filemanager::picker::completeChooserSaveName(std::string_view name, const FileFilter& active) {
+  if (name.empty()
+      || name == "."
+      || name == ".."
+      || (!name.ends_with('.') && trailingExtensionLength(name, {}) > 0)) {
     return std::string(name);
   }
   const std::string ext = active.primaryExtension();
@@ -61,7 +71,10 @@ std::string filemanager::picker::completeChooserSaveName(std::string_view name, 
 }
 
 std::optional<std::size_t> filemanager::picker::matchingChooserFilter(
-    std::string_view name, std::span<const FileFilter> filters, std::size_t active, bool allowWildcard
+    std::string_view name,
+    std::span<const FileFilter> filters,
+    std::size_t active,
+    bool allowWildcard
 ) {
   if (trailingExtensionLength(name, filters) == 0) {
     return std::nullopt;
@@ -91,7 +104,11 @@ std::optional<std::size_t> filemanager::picker::matchingChooserFilter(
 }
 
 bool filemanager::picker::validBasename(std::string_view name) {
-  return !name.empty() && name != "." && name != ".." && !name.contains('/') && !name.contains('\0');
+  return !name.empty()
+      && name != "."
+      && name != ".."
+      && !name.contains('/')
+      && !name.contains('\0');
 }
 
 namespace {
@@ -145,7 +162,10 @@ filemanager::picker::prepareSave(const fs::path& directory, std::span<const std:
 }
 
 std::vector<fs::path> filemanager::picker::prepareOpen(
-    const fs::path& directory, std::span<const fs::path> selected, bool folders, bool multiple
+    const fs::path& directory,
+    std::span<const fs::path> selected,
+    bool folders,
+    bool multiple
 ) {
   if (selected.empty() && folders && directory.is_absolute() && fs::is_directory(directory))
     return {directory};

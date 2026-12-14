@@ -36,8 +36,8 @@ namespace filemanager {
 
   class DirectorySession {
   public:
-    using SmbBrowse =
-        std::function<void(std::string, GCancellable*, std::function<void(std::vector<FileEntry>, std::string)>)>;
+    using SmbBrowse = std::function<
+        void(std::string, GCancellable*, std::function<void(std::vector<FileEntry>, std::string)>)>;
     struct PendingMonitorChange {
       GFileMonitorEvent event;
       std::filesystem::path path;
@@ -54,13 +54,16 @@ namespace filemanager {
       std::function<void()> onDeferRefreshDuringRename;
       std::function<void()> onCancelFileGesture;
       std::function<void()> onReorderSearchResults;
-      std::function<void(const std::filesystem::path& targetPath, bool pathChanged)> onBeforeNavigate;
+      std::function<void(const std::filesystem::path& targetPath, bool pathChanged)>
+          onBeforeNavigate;
       std::function<void(const std::filesystem::path& newPath)> onBeforePathChange;
-      std::function<void(const std::filesystem::path& path, bool pathChanged)> onAfterNavigatePathSet;
+      std::function<void(const std::filesystem::path& path, bool pathChanged)>
+          onAfterNavigatePathSet;
       std::function<void(const std::filesystem::path& path, bool trash)> onEnumerateStarted;
       std::function<void(bool chooseFirst)> onEntriesLoaded;
       std::function<void()> onAfterEntriesLoaded;
-      std::function<void(const std::filesystem::path& oldPath, const std::filesystem::path& newPath)>
+      std::function<
+          void(const std::filesystem::path& oldPath, const std::filesystem::path& newPath)>
           onEntryMonitoredRenamed;
       std::function<void(const std::filesystem::path& path)> onEntryMonitoredRemoved;
       std::function<void()> onEntriesChanged;
@@ -70,7 +73,8 @@ namespace filemanager {
       std::function<void(std::string)> onStatus;
       std::function<void(std::string detail)> onEnumerateFailed;
       std::function<void(bool empty)> onEnumerateCompletedStatus;
-      std::function<std::optional<std::string>(const std::string&, bool, GCancellable*)> archivePassword;
+      std::function<std::optional<std::string>(const std::string&, bool, GCancellable*)>
+          archivePassword;
       std::function<std::vector<RecentActivityItem>()> recentItems;
       SmbBrowse browseSmbServer;
     };
@@ -78,15 +82,20 @@ namespace filemanager {
     struct PrivilegedBackend {
       std::function<bool()> isActive;
       std::function<AdminRequestId(
-          const std::filesystem::path& path, bool userInitiated,
+          const std::filesystem::path& path,
+          bool userInitiated,
           std::function<void(const std::vector<AdminDirEntryRecord>&)> onBatch,
           std::function<void(bool ok, bool writable, const std::string& errorDetail)> onComplete
       )>
           enumerateDirectory;
-      std::function<AdminRequestId(const std::filesystem::path& path, std::function<void(bool writable)> onComplete)>
+      std::function<AdminRequestId(
+          const std::filesystem::path& path,
+          std::function<void(bool writable)> onComplete
+      )>
           queryWritable;
       std::function<AdminRequestId(
-          const std::filesystem::path& path, std::function<void(std::optional<std::uint64_t> count)> onComplete
+          const std::filesystem::path& path,
+          std::function<void(std::optional<std::uint64_t> count)> onComplete
       )>
           countFolderItems;
       std::function<void(AdminRequestId requestId)> cancelRequest;
@@ -96,23 +105,36 @@ namespace filemanager {
     ~DirectorySession();
 
     void shutdown();
-    void setPrivilegedBackend(PrivilegedBackend backend) { m_privilegedBackend = std::move(backend); }
+    void setPrivilegedBackend(PrivilegedBackend backend) {
+      m_privilegedBackend = std::move(backend);
+    }
     [[nodiscard]] bool isPrivilegedBackendActive() const noexcept {
       return !m_browsingTrash && m_privilegedBackend.isActive && m_privilegedBackend.isActive();
     }
-    void setNextEnumerateUserInitiated(bool userInitiated) noexcept { m_nextEnumerateUserInitiated = userInitiated; }
+    void setNextEnumerateUserInitiated(bool userInitiated) noexcept {
+      m_nextEnumerateUserInitiated = userInitiated;
+    }
 
-    void
-    navigate(const std::filesystem::path& requestedPath, bool recordHistory = true, std::string_view revealName = {});
+    void navigate(
+        const std::filesystem::path& requestedPath,
+        bool recordHistory = true,
+        std::string_view revealName = {}
+    );
     void navigateLocation(
-        BrowserLocation target, bool recordHistory = true, std::string_view revealName = {},
-        std::function<bool()> onUnsupportedArchive = {}, std::span<const std::filesystem::path> revealItems = {}
+        BrowserLocation target,
+        bool recordHistory = true,
+        std::string_view revealName = {},
+        std::function<bool()> onUnsupportedArchive = {},
+        std::span<const std::filesystem::path> revealItems = {}
     );
     [[nodiscard]] BrowserLocation location() const { return {m_path, m_archiveDirectory}; }
     [[nodiscard]] bool browsingArchive() const noexcept { return m_archiveDirectory.has_value(); }
-    [[nodiscard]] const std::optional<std::string>& archiveDirectory() const noexcept { return m_archiveDirectory; }
+    [[nodiscard]] const std::optional<std::string>& archiveDirectory() const noexcept {
+      return m_archiveDirectory;
+    }
     [[nodiscard]] const auto& archiveCatalogue() const noexcept { return m_archiveCatalogue; }
-    [[nodiscard]] std::function<std::optional<std::string>(bool, GCancellable*)> archivePassword() const;
+    [[nodiscard]] std::function<std::optional<std::string>(bool, GCancellable*)>
+    archivePassword() const;
     void navigateTrash();
     void navigateRecent();
     void navigateNetwork();
@@ -120,9 +142,13 @@ namespace filemanager {
     void refreshPreservingSelection(bool refreshSearch = true);
     void reloadArchive();
     void cancelEnumeration();
-    [[nodiscard]] AdminRequestId privilegedListingId() const noexcept { return m_privilegedListingId; }
+    [[nodiscard]] AdminRequestId privilegedListingId() const noexcept {
+      return m_privilegedListingId;
+    }
     void discardPrivilegedListing(bool administratorModeDisabled);
-    [[nodiscard]] bool administratorAccessDenied() const noexcept { return m_administratorAccessDenied; }
+    [[nodiscard]] bool administratorAccessDenied() const noexcept {
+      return m_administratorAccessDenied;
+    }
     static constexpr std::string_view kAdministratorAccessDeniedMessage =
         "This folder requires elevated permissions. Administrator Mode was disabled.";
     void bumpEnumerationGeneration() { ++m_enumerationGeneration; }
@@ -141,8 +167,11 @@ namespace filemanager {
     void configureSearchBackend(std::string executable, SearchMode defaultMode);
     void setSearchMode(SearchMode mode);
     void configureSearchScope(
-        SearchSelection selection, std::optional<CustomSearch> profile, SearchLocations excluded,
-        SearchOptions standard = {}, GlobalSearchPolicy globalPolicy = {}
+        SearchSelection selection,
+        std::optional<CustomSearch> profile,
+        SearchLocations excluded,
+        SearchOptions standard = {},
+        GlobalSearchPolicy globalPolicy = {}
     );
     [[nodiscard]] SearchOptions searchOptions() const noexcept {
       return m_searchProfile ? m_searchProfile->options : m_standardSearchOptions;
@@ -150,9 +179,13 @@ namespace filemanager {
     [[nodiscard]] bool displayedHiddenItems() const noexcept {
       return m_search.active() ? searchOptions().showHidden : m_showHidden;
     }
-    [[nodiscard]] const SearchSelection& searchSelection() const noexcept { return m_searchSelection; }
+    [[nodiscard]] const SearchSelection& searchSelection() const noexcept {
+      return m_searchSelection;
+    }
     [[nodiscard]] SearchMode searchMode() const;
-    [[nodiscard]] bool fzfSearchActive() const { return !m_fzfExecutable.empty() && !m_search.usingFallback(); }
+    [[nodiscard]] bool fzfSearchActive() const {
+      return !m_fzfExecutable.empty() && !m_search.usingFallback();
+    }
     void submitSearch() { m_search.submit(); }
     void stopSearch() { m_search.stop(); }
     void resumeSearchOrdering() { m_search.resumeOrdering(); }
@@ -213,14 +246,21 @@ namespace filemanager {
     [[nodiscard]] auto& backHistory() noexcept { return m_backHistory; }
     [[nodiscard]] const auto& forwardHistory() const noexcept { return m_forwardHistory; }
     [[nodiscard]] auto& forwardHistory() noexcept { return m_forwardHistory; }
-    [[nodiscard]] const std::unordered_map<std::string, std::string>& trashUris() const noexcept { return m_trashUris; }
-    [[nodiscard]] const std::unordered_map<std::string, std::string>& trashOriginalPaths() const noexcept {
+    [[nodiscard]] const std::unordered_map<std::string, std::string>& trashUris() const noexcept {
+      return m_trashUris;
+    }
+    [[nodiscard]] const std::unordered_map<std::string, std::string>&
+    trashOriginalPaths() const noexcept {
       return m_trashOriginalPaths;
     }
 
     [[nodiscard]] bool loading() const noexcept { return m_loading; }
-    [[nodiscard]] std::uint64_t navigationGeneration() const noexcept { return m_navigationGeneration; }
-    [[nodiscard]] std::uint64_t enumerationGeneration() const noexcept { return m_enumerationGeneration; }
+    [[nodiscard]] std::uint64_t navigationGeneration() const noexcept {
+      return m_navigationGeneration;
+    }
+    [[nodiscard]] std::uint64_t enumerationGeneration() const noexcept {
+      return m_enumerationGeneration;
+    }
     [[nodiscard]] GCancellable* ensureEnumerationCancellable() {
       if (m_enumerationCancellable == nullptr)
         m_enumerationCancellable = g_cancellable_new();
@@ -228,8 +268,12 @@ namespace filemanager {
     }
     void clearChooseFirstAfterLoad() noexcept { m_chooseFirstAfterLoad = false; }
     void clearPendingMonitorChanges() noexcept { m_pendingMonitorChanges.clear(); }
-    [[nodiscard]] std::size_t pendingMonitorQueries() const noexcept { return m_pendingMonitorQueries; }
-    [[nodiscard]] bool hasPendingMonitorChanges() const noexcept { return !m_pendingMonitorChanges.empty(); }
+    [[nodiscard]] std::size_t pendingMonitorQueries() const noexcept {
+      return m_pendingMonitorQueries;
+    }
+    [[nodiscard]] bool hasPendingMonitorChanges() const noexcept {
+      return !m_pendingMonitorChanges.empty();
+    }
 
     [[nodiscard]] bool showHidden() const noexcept { return m_showHidden; }
     void setShowHidden(bool value) noexcept {
@@ -260,7 +304,8 @@ namespace filemanager {
     void startNextFolderCount();
     void handleMonitorEvent(GFile* file, GFile* otherFile, GFileMonitorEvent event);
     void queryMonitoredFile(
-        const std::filesystem::path& path, const std::filesystem::path& replacedPath = std::filesystem::path{}
+        const std::filesystem::path& path,
+        const std::filesystem::path& replacedPath = std::filesystem::path{}
     );
     void removeMonitoredFile(const std::filesystem::path& path);
     void enumerateArchive();
@@ -354,7 +399,8 @@ namespace filemanager {
     std::uint64_t m_directoryWritableGeneration = 0;
     std::filesystem::path m_directoryWritablePath;
     std::optional<bool> m_directoryWritable;
-    std::function<bool(const std::filesystem::path&, std::function<void(bool)>)> m_directoryWritableQueryHook;
+    std::function<bool(const std::filesystem::path&, std::function<void(bool)>)>
+        m_directoryWritableQueryHook;
   };
 
 } // namespace filemanager

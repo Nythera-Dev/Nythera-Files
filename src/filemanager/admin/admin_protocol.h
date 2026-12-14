@@ -136,10 +136,14 @@ namespace filemanager {
   };
 
   inline constexpr const char* kPropertyInfoAttributes =
-      "standard::name,standard::display-name,standard::type,standard::is-symlink,standard::symlink-target,"
-      "standard::icon,standard::content-type,standard::size,standard::is-hidden,standard::is-backup,"
-      "unix::mode,unix::uid,unix::gid,unix::inode,unix::blocks,unix::device,unix::nlink,unix::block-size,"
-      "owner::user,owner::group,id::filesystem,selinux::context,time::modified,time::access,time::created";
+      "standard::name,standard::display-name,standard::type,standard::is-symlink,standard::symlink-"
+      "target,"
+      "standard::icon,standard::content-type,standard::size,standard::is-hidden,standard::is-"
+      "backup,"
+      "unix::mode,unix::uid,unix::gid,unix::inode,unix::blocks,unix::device,unix::nlink,unix::"
+      "block-size,"
+      "owner::user,owner::group,id::filesystem,selinux::context,time::modified,time::access,time::"
+      "created";
   std::string encodePropertyInfo(GFileInfo* info);
   [[nodiscard]] GFileInfo* decodePropertyInfo(const std::string& encoded);
 
@@ -228,13 +232,20 @@ namespace filemanager {
   };
 
   // Encodes/decodes a single line frame (returned string always ends with '\n').
-  [[nodiscard]] std::optional<std::string> encodeAdminClientRequest(const AdminClientRequest& request);
-  [[nodiscard]] bool
-  decodeAdminClientRequest(std::string_view line, AdminClientRequest& out, AdminParseError* errorOut = nullptr);
+  [[nodiscard]] std::optional<std::string>
+  encodeAdminClientRequest(const AdminClientRequest& request);
+  [[nodiscard]] bool decodeAdminClientRequest(
+      std::string_view line,
+      AdminClientRequest& out,
+      AdminParseError* errorOut = nullptr
+  );
 
   [[nodiscard]] std::optional<std::string> encodeAdminServerFrame(const AdminServerFrame& frame);
-  [[nodiscard]] bool
-  decodeAdminServerFrame(std::string_view line, AdminServerFrame& out, AdminParseError* errorOut = nullptr);
+  [[nodiscard]] bool decodeAdminServerFrame(
+      std::string_view line,
+      AdminServerFrame& out,
+      AdminParseError* errorOut = nullptr
+  );
 
   enum class AdminFrameReadStatus : std::uint8_t {
     FrameReady,
@@ -245,7 +256,8 @@ namespace filemanager {
     IoError,
   };
 
-  // Bounded line accumulator handling partial reads, coalesced frames, and oversized frame rejection.
+  // Bounded line accumulator handling partial reads, coalesced frames, and oversized frame
+  // rejection.
   class AdminLineBuffer {
   public:
     explicit AdminLineBuffer(std::size_t maxFrameBytes = kAdminMaxFrameBytes) noexcept;
@@ -269,7 +281,8 @@ namespace filemanager {
   };
 
   // Writes an entire encoded frame across a file descriptor, handling partial writes and EINTR.
-  [[nodiscard]] bool writeAdminFrameFd(int fd, std::string_view encodedFrame, int& savedErrno) noexcept;
+  [[nodiscard]] bool
+  writeAdminFrameFd(int fd, std::string_view encodedFrame, int& savedErrno) noexcept;
 
   // Reads from a file descriptor into `buffer` until a frame is ready, EOF, or an error occurs.
   [[nodiscard]] AdminFrameReadStatus

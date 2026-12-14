@@ -30,11 +30,17 @@
 #include <unistd.h>
 #include <vector>
 
-void setFileOperationRenameNoReplaceHookForTesting(std::function<int(const char*, const char*)> hook);
+void setFileOperationRenameNoReplaceHookForTesting(
+    std::function<int(const char*, const char*)> hook
+);
 void setFileOperationRemoveEntryHookForTesting(std::function<int(const char*)> hook);
-void setFileOperationAvailableSpaceHookForTesting(std::function<std::optional<std::uint64_t>(const char*)> hook);
+void setFileOperationAvailableSpaceHookForTesting(
+    std::function<std::optional<std::uint64_t>(const char*)> hook
+);
 void setFileOperationCopyWriteHookForTesting(std::function<int(const char*, const char*)> hook);
-void setWastebinAvailableSpaceHookForTesting(std::function<std::optional<std::uint64_t>(const char*)> hook);
+void setWastebinAvailableSpaceHookForTesting(
+    std::function<std::optional<std::uint64_t>(const char*)> hook
+);
 
 namespace {
   namespace fs = std::filesystem;
@@ -130,8 +136,9 @@ namespace {
     std::atomic<int> totalSpawned{0};
     std::atomic<int> totalExited{0};
 
-    AdminTransportLauncher
-    makeLauncher(const AdminHelperSessionConfig& config = {.helperPid = 4242, .invokingUid = 1000}) {
+    AdminTransportLauncher makeLauncher(
+        const AdminHelperSessionConfig& config = {.helperPid = 4242, .invokingUid = 1000}
+    ) {
       return [this, config](GCancellable* cancellable) -> AdminTransportLaunchResult {
         AdminTransportLaunchResult out;
         if (g_cancellable_is_cancelled(cancellable) != FALSE) {
@@ -199,7 +206,8 @@ namespace {
         ++totalSpawned;
 
         state->helperThread = std::thread([this, state, config] {
-          const auto sessionRes = runAdminHelperSession(state->helperInFd, state->helperOutFd, config);
+          const auto sessionRes =
+              runAdminHelperSession(state->helperInFd, state->helperOutFd, config);
           state->exitCode = (sessionRes.handshakeCompleted
                              && (sessionRes.reason == AdminHelperSessionExitReason::CleanShutdown
                                  || sessionRes.reason == AdminHelperSessionExitReason::ClientEof))
@@ -249,7 +257,9 @@ namespace {
     FileOperationManager manager;
 
     // 1. Single-file Copy rejected when available < required.
-    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> { return 1024; });
+    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> {
+      return 1024;
+    });
     const auto copyFailId = manager.copy({fileA.string()}, dstDir.string());
     TEST_CHECK(!waitFor(manager, copyFailId));
     const auto copyOp = findOp(manager, copyFailId);
@@ -272,18 +282,24 @@ namespace {
         errno = EXDEV;
         return -1;
       }
-      return static_cast<int>(syscall(SYS_renameat2, AT_FDCWD, src, AT_FDCWD, dst, RENAME_NOREPLACE));
+      return static_cast<int>(
+          syscall(SYS_renameat2, AT_FDCWD, src, AT_FDCWD, dst, RENAME_NOREPLACE)
+      );
     });
     const auto moveFallbackFailId = manager.move({fileA.string()}, dstDir.string());
     TEST_CHECK(!waitFor(manager, moveFallbackFailId));
-    TEST_CHECK(findOp(manager, moveFallbackFailId).resultDescription.contains("Insufficient free space"));
+    TEST_CHECK(
+        findOp(manager, moveFallbackFailId).resultDescription.contains("Insufficient free space")
+    );
     TEST_CHECK(readBytes(fileA) == payloadA);
     TEST_CHECK(!fs::exists(dstDir / "alpha.bin"));
     setFileOperationRenameNoReplaceHookForTesting({});
 
     // 4. Multi-file non-conflicting Copy [A, B] where each fits individually (2048 <= 3072)
     //    but combined (4096 > 3072) fails upfront before copying A.
-    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> { return 3072; });
+    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> {
+      return 3072;
+    });
     const auto batchFailId = manager.copy({fileA.string(), fileB.string()}, dstDir.string());
     TEST_CHECK(!waitFor(manager, batchFailId));
     const auto batchOp = findOp(manager, batchFailId);
@@ -311,13 +327,19 @@ namespace {
     writeBytes(dstDir / "b.bin", existingB);
 
     // 1. [A, B] where B conflicts and is Skipped succeeds when available == 2048 (fits A).
-    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> { return 2048; });
+    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> {
+      return 2048;
+    });
     {
       FileOperationManager manager;
-      manager.setConflictResolver([&](const std::string& src, const std::string&, bool, const auto&, auto*) {
-        TEST_CHECK(src == fileB.string());
-        return FileOperationManager::ConflictDecision{.action = FileOperationManager::ConflictAction::Skip};
-      });
+      manager.setConflictResolver(
+          [&](const std::string& src, const std::string&, bool, const auto&, auto*) {
+            TEST_CHECK(src == fileB.string());
+            return FileOperationManager::ConflictDecision{
+                .action = FileOperationManager::ConflictAction::Skip
+            };
+          }
+      );
       const auto id = manager.copy({fileA.string(), fileB.string()}, dstDir.string());
       TEST_CHECK(waitFor(manager, id));
       TEST_CHECK(readBytes(dstDir / "a.bin") == payloadA);
@@ -330,12 +352,18 @@ namespace {
     const auto replaceDst = dstDir / "rep.bin";
     writeBytes(replaceSrc, std::string(2048, 'R'));
     writeBytes(replaceDst, std::string(2048, 'O'));
-    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> { return 1024; });
+    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> {
+      return 1024;
+    });
     {
       FileOperationManager manager;
-      manager.setConflictResolver([&](const std::string&, const std::string&, bool, const auto&, auto*) {
-        return FileOperationManager::ConflictDecision{.action = FileOperationManager::ConflictAction::Replace};
-      });
+      manager.setConflictResolver(
+          [&](const std::string&, const std::string&, bool, const auto&, auto*) {
+            return FileOperationManager::ConflictDecision{
+                .action = FileOperationManager::ConflictAction::Replace
+            };
+          }
+      );
       const auto id = manager.copy({replaceSrc.string()}, dstDir.string());
       TEST_CHECK(!waitFor(manager, id));
       TEST_CHECK(findOp(manager, id).resultDescription.contains("Insufficient free space"));
@@ -349,14 +377,22 @@ namespace {
     writeBytes(mergeSrc / "big.bin", std::string(4096, 'X'));
     writeBytes(mergeSrc / "small.bin", std::string(1024, 'Y'));
     writeBytes(mergeDst / "big.bin", "existing-big");
-    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> { return 1024; });
+    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> {
+      return 1024;
+    });
     {
       FileOperationManager manager;
-      manager.setConflictResolver([&](const std::string& src, const std::string&, bool, const auto&, auto*) {
-        if (src == mergeSrc.string())
-          return FileOperationManager::ConflictDecision{.action = FileOperationManager::ConflictAction::Merge};
-        return FileOperationManager::ConflictDecision{.action = FileOperationManager::ConflictAction::Skip};
-      });
+      manager.setConflictResolver(
+          [&](const std::string& src, const std::string&, bool, const auto&, auto*) {
+            if (src == mergeSrc.string())
+              return FileOperationManager::ConflictDecision{
+                  .action = FileOperationManager::ConflictAction::Merge
+              };
+            return FileOperationManager::ConflictDecision{
+                .action = FileOperationManager::ConflictAction::Skip
+            };
+          }
+      );
       const auto id = manager.copy({mergeSrc.string()}, dstDir.string());
       TEST_CHECK(waitFor(manager, id));
       TEST_CHECK(readBytes(mergeDst / "small.bin") == std::string(1024, 'Y'));
@@ -378,7 +414,9 @@ namespace {
     FileOperationManager manager;
 
     // 1. Copy succeeds when available == required.
-    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> { return 1536; });
+    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> {
+      return 1536;
+    });
     TEST_CHECK(waitFor(manager, manager.copy({fileA.string()}, dstDir.string())));
     TEST_CHECK(readBytes(dstDir / "exact.bin") == payload);
 
@@ -387,7 +425,9 @@ namespace {
     TEST_CHECK(readBytes(srcDir / "exact (copy).bin") == payload);
 
     // 3. Same-filesystem Move (non-conflicting & Replace) succeeds even with 0 available bytes.
-    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> { return 0; });
+    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> {
+      return 0;
+    });
     const auto moveFile = srcDir / "samefs-move.bin";
     writeBytes(moveFile, payload);
     TEST_CHECK(waitFor(manager, manager.move({moveFile.string()}, dstDir.string())));
@@ -396,7 +436,10 @@ namespace {
 
     // 4. Rename succeeds even with 0 available bytes.
     const auto renamedTarget = dstDir / "renamed.bin";
-    TEST_CHECK(waitFor(manager, manager.rename((dstDir / "samefs-move.bin").string(), renamedTarget.string())));
+    TEST_CHECK(waitFor(
+        manager,
+        manager.rename((dstDir / "samefs-move.bin").string(), renamedTarget.string())
+    ));
     TEST_CHECK(readBytes(renamedTarget) == payload);
   }
 
@@ -412,15 +455,18 @@ namespace {
     writeBytes(file1, std::string(4096, '1'));
     writeBytes(file2, std::string(4096, '2'));
 
-    // 1. Concurrent transfers: first consumes available space; second observes fresh reduced capacity.
+    // 1. Concurrent transfers: first consumes available space; second observes fresh reduced
+    // capacity.
     {
       std::atomic<std::uint64_t> available{4096};
       std::atomic<bool> firstEnteredCopy{false};
       std::atomic<bool> releaseFirst{false};
 
-      setFileOperationAvailableSpaceHookForTesting([&](const char*) -> std::optional<std::uint64_t> {
-        return available.load(std::memory_order_acquire);
-      });
+      setFileOperationAvailableSpaceHookForTesting(
+          [&](const char*) -> std::optional<std::uint64_t> {
+            return available.load(std::memory_order_acquire);
+          }
+      );
       setFileOperationCopyWriteHookForTesting([&](const char* src, const char*) -> int {
         if (src != nullptr && std::string(src) == file1.string()) {
           available.store(512, std::memory_order_release);
@@ -434,7 +480,8 @@ namespace {
       FileOperationManager manager;
       const auto id1 = manager.copy({file1.string()}, dstDir.string());
       const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-      while (!firstEnteredCopy.load(std::memory_order_acquire) && std::chrono::steady_clock::now() < deadline)
+      while (!firstEnteredCopy.load(std::memory_order_acquire)
+             && std::chrono::steady_clock::now() < deadline)
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
       TEST_CHECK(firstEnteredCopy.load(std::memory_order_acquire));
 
@@ -451,23 +498,32 @@ namespace {
       TEST_CHECK(!hasStagingEntries(dstDir));
     }
 
-    // 2. Runtime ENOSPC during Copy with Replace preserves existing destination, source, and cleans up staging.
+    // 2. Runtime ENOSPC during Copy with Replace preserves existing destination, source, and cleans
+    // up staging.
     {
-      setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> { return 256; });
+      setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> {
+        return 256;
+      });
       const auto existingTarget = dstDir / "two.bin";
       writeBytes(existingTarget, "keep-existing-target");
 
       // First preflight sees plenty of space (8192); runtime copyWrite fails with ENOSPC,
       // then post-cleanup fresh query returns 256.
       std::atomic<int> spaceQueries{0};
-      setFileOperationAvailableSpaceHookForTesting([&](const char*) -> std::optional<std::uint64_t> {
-        return spaceQueries.fetch_add(1, std::memory_order_relaxed) == 0 ? 8192 : 256;
+      setFileOperationAvailableSpaceHookForTesting(
+          [&](const char*) -> std::optional<std::uint64_t> {
+            return spaceQueries.fetch_add(1, std::memory_order_relaxed) == 0 ? 8192 : 256;
+          }
+      );
+      setFileOperationCopyWriteHookForTesting([](const char*, const char*) -> int {
+        return ENOSPC;
       });
-      setFileOperationCopyWriteHookForTesting([](const char*, const char*) -> int { return ENOSPC; });
 
       FileOperationManager manager;
       manager.setConflictResolver([](const auto&, const auto&, bool, const auto&, auto*) {
-        return FileOperationManager::ConflictDecision{.action = FileOperationManager::ConflictAction::Replace};
+        return FileOperationManager::ConflictDecision{
+            .action = FileOperationManager::ConflictAction::Replace
+        };
       });
       const auto id = manager.copy({file2.string()}, dstDir.string());
       TEST_CHECK(!waitFor(manager, id));
@@ -492,7 +548,8 @@ namespace {
     TEST_CHECK(realAvail.has_value());
     constexpr std::uint64_t kExtraBytes = 64ULL * 1024ULL * 1024ULL * 1024ULL;
     const auto maxOffT = static_cast<std::uint64_t>(std::numeric_limits<off_t>::max());
-    const std::uint64_t requiredBytes = (*realAvail <= maxOffT - kExtraBytes) ? (*realAvail + kExtraBytes) : maxOffT;
+    const std::uint64_t requiredBytes =
+        (*realAvail <= maxOffT - kExtraBytes) ? (*realAvail + kExtraBytes) : maxOffT;
     TEST_CHECK(requiredBytes > *realAvail);
 
     const auto sparseFile = srcDir / "oversized-sparse.bin";
@@ -615,7 +672,10 @@ namespace {
     FileOperationManager manager;
     FileOperationManager::AdminOperationContext adminCtx{
         .origin =
-            {.tabId = TabId{2}, .sessionGeneration = client.sessionGeneration(), .navigation = 1, .directory = dstDir},
+            {.tabId = TabId{2},
+             .sessionGeneration = client.sessionGeneration(),
+             .navigation = 1,
+             .directory = dstDir},
         .session = client,
         .active = true,
         .canMutate = true,
@@ -626,13 +686,16 @@ namespace {
     TEST_CHECK(!waitFor(manager, failId));
     const auto failOp = findOp(manager, failId);
     TEST_CHECK(failOp.resultDescription.contains("Insufficient free space"));
-    TEST_CHECK(failOp.resultDescription.contains(fs_compat::formatCapacityBytes(requiredBytes) + " required"));
+    TEST_CHECK(failOp.resultDescription.contains(
+        fs_compat::formatCapacityBytes(requiredBytes) + " required"
+    ));
     TEST_CHECK(failOp.resultDescription.contains("available"));
     TEST_CHECK(!fs::exists(dstDir / "oversized-sparse.bin"));
     TEST_CHECK(!hasStagingEntries(dstDir));
     TEST_CHECK(fs::exists(sparseFile));
 
-    // 2. Subprocess helper allows same-fs Move of the same oversized sparse file without payload check.
+    // 2. Subprocess helper allows same-fs Move of the same oversized sparse file without payload
+    // check.
     const auto moveId = manager.move({sparseFile.string()}, dstDir.string(), adminCtx);
     TEST_CHECK(waitFor(manager, moveId));
     TEST_CHECK(!fs::exists(sparseFile));
@@ -665,14 +728,19 @@ namespace {
     FileOperationManager manager;
     FileOperationManager::AdminOperationContext adminCtx{
         .origin =
-            {.tabId = TabId{1}, .sessionGeneration = client.sessionGeneration(), .navigation = 1, .directory = dstDir},
+            {.tabId = TabId{1},
+             .sessionGeneration = client.sessionGeneration(),
+             .navigation = 1,
+             .directory = dstDir},
         .session = client,
         .active = true,
         .canMutate = true,
     };
 
     // 1. Admin Copy fails on insufficient destination space.
-    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> { return 512; });
+    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> {
+      return 512;
+    });
     const auto adminFailId = manager.copy({srcFile.string()}, dstDir.string(), adminCtx);
     TEST_CHECK(!waitFor(manager, adminFailId));
     const auto failOp = findOp(manager, adminFailId);
@@ -682,13 +750,17 @@ namespace {
     TEST_CHECK(!fs::exists(dstDir / "protected.bin"));
 
     // 2. Admin Copy succeeds when space is sufficient.
-    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> { return 4096; });
+    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> {
+      return 4096;
+    });
     const auto adminCopyOkId = manager.copy({srcFile.string()}, dstDir.string(), adminCtx);
     TEST_CHECK(waitFor(manager, adminCopyOkId));
     TEST_CHECK(readBytes(dstDir / "protected.bin") == payload);
 
     // 3. Admin same-fs Move succeeds even when available == 0.
-    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> { return 0; });
+    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> {
+      return 0;
+    });
     const auto moveSrc = srcDir / "admin-move.bin";
     writeBytes(moveSrc, payload);
     const auto adminMoveOkId = manager.move({moveSrc.string()}, dstDir.string(), adminCtx);
@@ -710,23 +782,27 @@ namespace {
     fs::create_directories(restoreDest);
     nythera::test::ScopedEnvVar xdgGuard("XDG_DATA_HOME", isolatedXdg.string());
 
-    // 1. Wastebin Restore (EXDEV copy fallback + Replace) fails when insufficient space and restores backup.
+    // 1. Wastebin Restore (EXDEV copy fallback + Replace) fails when insufficient space and
+    // restores backup.
     const auto trashItem = trashBacking / "item.bin";
     const auto restoreTarget = restoreDest / "item.bin";
     writeBytes(trashItem, std::string(2048, 'W'));
     writeBytes(restoreTarget, "existing-restore-target");
 
     FileOperationManager::WastebinBackend backend;
-    backend.originalPath = [&](const std::string& uri, GCancellable*, std::string& outPath, std::string&) {
-      if (uri == "mocktrash://item") {
-        outPath = restoreTarget.string();
-        return true;
-      }
-      return false;
-    };
+    backend.originalPath =
+        [&](const std::string& uri, GCancellable*, std::string& outPath, std::string&) {
+          if (uri == "mocktrash://item") {
+            outPath = restoreTarget.string();
+            return true;
+          }
+          return false;
+        };
     FileOperationManager manager({}, backend);
     manager.setConflictResolver([](const auto&, const auto&, bool, const auto&, auto*) {
-      return FileOperationManager::ConflictDecision{.action = FileOperationManager::ConflictAction::Replace};
+      return FileOperationManager::ConflictDecision{
+          .action = FileOperationManager::ConflictAction::Replace
+      };
     });
 
     setFileOperationRenameNoReplaceHookForTesting([&](const char* src, const char* dst) -> int {
@@ -734,28 +810,36 @@ namespace {
         errno = EXDEV;
         return -1;
       }
-      return static_cast<int>(syscall(SYS_renameat2, AT_FDCWD, src, AT_FDCWD, dst, RENAME_NOREPLACE));
+      return static_cast<int>(
+          syscall(SYS_renameat2, AT_FDCWD, src, AT_FDCWD, dst, RENAME_NOREPLACE)
+      );
     });
-    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> { return 512; });
+    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> {
+      return 512;
+    });
 
     const auto restoreFailId = manager.restore({trashItem.string()});
-    // Wait: restore() checks isTrashUri unless backend.originalPath is set; use mocktrash:// URI via
-    // a backend that resolves to local path? Note gioMoveWithBackup inspects GFile* from g_file_new_for_uri.
-    // Let's use file:// URI for trashItem so GFile points to trashItem while backend.originalPath maps it.
+    // Wait: restore() checks isTrashUri unless backend.originalPath is set; use mocktrash:// URI
+    // via a backend that resolves to local path? Note gioMoveWithBackup inspects GFile* from
+    // g_file_new_for_uri. Let's use file:// URI for trashItem so GFile points to trashItem while
+    // backend.originalPath maps it.
     (void)restoreFailId;
 
     FileOperationManager::WastebinBackend fileBackend;
     const std::string trashUri = "file://" + trashItem.string();
-    fileBackend.originalPath = [&](const std::string& uri, GCancellable*, std::string& outPath, std::string&) {
-      if (uri == trashUri) {
-        outPath = restoreTarget.string();
-        return true;
-      }
-      return false;
-    };
+    fileBackend.originalPath =
+        [&](const std::string& uri, GCancellable*, std::string& outPath, std::string&) {
+          if (uri == trashUri) {
+            outPath = restoreTarget.string();
+            return true;
+          }
+          return false;
+        };
     FileOperationManager restoreMgr({}, fileBackend);
     restoreMgr.setConflictResolver([](const auto&, const auto&, bool, const auto&, auto*) {
-      return FileOperationManager::ConflictDecision{.action = FileOperationManager::ConflictAction::Replace};
+      return FileOperationManager::ConflictDecision{
+          .action = FileOperationManager::ConflictAction::Replace
+      };
     });
 
     const auto rFail = restoreMgr.restore({trashUri});
@@ -767,7 +851,9 @@ namespace {
     TEST_CHECK(!hasStagingEntries(restoreDest));
 
     // 2. Wastebin Restore succeeds via EXDEV copy fallback when space is sufficient.
-    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> { return 4096; });
+    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> {
+      return 4096;
+    });
     const auto rOk = restoreMgr.restore({trashUri});
     TEST_CHECK(waitFor(restoreMgr, rOk));
     TEST_CHECK(readBytes(restoreTarget) == std::string(2048, 'W'));
@@ -775,19 +861,22 @@ namespace {
 
     // 3. Same-fs Wastebin Restore succeeds even when available == 0.
     setFileOperationRenameNoReplaceHookForTesting({});
-    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> { return 0; });
+    setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> {
+      return 0;
+    });
     const auto sameFsTrashItem = trashBacking / "samefs.bin";
     const auto sameFsRestoreTarget = restoreDest / "samefs.bin";
     const std::string sameFsUri = "file://" + sameFsTrashItem.string();
     writeBytes(sameFsTrashItem, "samefs-restore");
     FileOperationManager::WastebinBackend sameFsBackend;
-    sameFsBackend.originalPath = [&](const std::string& uri, GCancellable*, std::string& outPath, std::string&) {
-      if (uri == sameFsUri) {
-        outPath = sameFsRestoreTarget.string();
-        return true;
-      }
-      return false;
-    };
+    sameFsBackend.originalPath =
+        [&](const std::string& uri, GCancellable*, std::string& outPath, std::string&) {
+          if (uri == sameFsUri) {
+            outPath = sameFsRestoreTarget.string();
+            return true;
+          }
+          return false;
+        };
     FileOperationManager sameFsMgr({}, sameFsBackend);
     TEST_CHECK(waitFor(sameFsMgr, sameFsMgr.restore({sameFsUri})));
     TEST_CHECK(readBytes(sameFsRestoreTarget) == "samefs-restore");
@@ -806,11 +895,14 @@ namespace {
       return call < 2 ? 4096 : 256;
     });
     setFileOperationRenameNoReplaceHookForTesting([&](const char* src, const char* dst) -> int {
-      if (src != nullptr && (std::string(src) == item1.string() || std::string(src) == item2.string())) {
+      if (src != nullptr
+          && (std::string(src) == item1.string() || std::string(src) == item2.string())) {
         errno = EXDEV;
         return -1;
       }
-      return static_cast<int>(syscall(SYS_renameat2, AT_FDCWD, src, AT_FDCWD, dst, RENAME_NOREPLACE));
+      return static_cast<int>(
+          syscall(SYS_renameat2, AT_FDCWD, src, AT_FDCWD, dst, RENAME_NOREPLACE)
+      );
     });
     FileOperationManager homeMgr;
     const auto homeId = homeMgr.trashToHomeWastebin({item1.string(), item2.string()});
@@ -870,8 +962,14 @@ namespace {
     GDBusNodeInfo* viewNode = g_dbus_node_info_new_for_xml(viewXml, nullptr);
 
     const GDBusInterfaceVTable serverVTable{
-        [](GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar* method, GVariant*,
-           GDBusMethodInvocation* invocation, gpointer userData) {
+        [](GDBusConnection*,
+           const gchar*,
+           const gchar*,
+           const gchar*,
+           const gchar* method,
+           GVariant*,
+           GDBusMethodInvocation* invocation,
+           gpointer userData) {
           auto* state = static_cast<MockJobView*>(userData);
           if (g_str_equal(method, "requestView")) {
             {
@@ -886,8 +984,14 @@ namespace {
         {nullptr}
     };
     const GDBusInterfaceVTable viewVTable{
-        [](GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar* method, GVariant* params,
-           GDBusMethodInvocation* invocation, gpointer userData) {
+        [](GDBusConnection*,
+           const gchar*,
+           const gchar*,
+           const gchar*,
+           const gchar* method,
+           GVariant* params,
+           GDBusMethodInvocation* invocation,
+           gpointer userData) {
           auto* state = static_cast<MockJobView*>(userData);
           if (g_str_equal(method, "update")) {
             GVariantIter* iter = nullptr;
@@ -895,7 +999,8 @@ namespace {
             const gchar* key = nullptr;
             GVariant* val = nullptr;
             while (g_variant_iter_loop(iter, "{&sv}", &key, &val)) {
-              if (g_str_equal(key, "infoMessage") && g_variant_is_of_type(val, G_VARIANT_TYPE_STRING)) {
+              if (g_str_equal(key, "infoMessage")
+                  && g_variant_is_of_type(val, G_VARIANT_TYPE_STRING)) {
                 const std::string info = g_variant_get_string(val, nullptr);
                 if (info.contains("Insufficient free space")
                     && info.contains("2.0 KiB required")
@@ -928,15 +1033,31 @@ namespace {
     };
 
     mock.serverRegId = g_dbus_connection_register_object(
-        bus, "/JobViewServer", serverNode->interfaces[0], &serverVTable, &mock, nullptr, nullptr
+        bus,
+        "/JobViewServer",
+        serverNode->interfaces[0],
+        &serverVTable,
+        &mock,
+        nullptr,
+        nullptr
     );
     mock.viewRegId = g_dbus_connection_register_object(
-        bus, "/JobView/1", viewNode->interfaces[0], &viewVTable, &mock, nullptr, nullptr
+        bus,
+        "/JobView/1",
+        viewNode->interfaces[0],
+        &viewVTable,
+        &mock,
+        nullptr,
+        nullptr
     );
     bool nameAcquired = false;
     mock.nameOwnerId = g_bus_own_name_on_connection(
-        bus, "org.kde.JobViewServer", G_BUS_NAME_OWNER_FLAGS_NONE,
-        [](GDBusConnection*, const gchar*, gpointer data) { *static_cast<bool*>(data) = true; }, nullptr, &nameAcquired,
+        bus,
+        "org.kde.JobViewServer",
+        G_BUS_NAME_OWNER_FLAGS_NONE,
+        [](GDBusConnection*, const gchar*, gpointer data) { *static_cast<bool*>(data) = true; },
+        nullptr,
+        &nameAcquired,
         nullptr
     );
     pumpUntil([&] { return nameAcquired; });
@@ -950,7 +1071,9 @@ namespace {
       const auto srcFile = srcDir / "jv.bin";
       writeBytes(srcFile, std::string(2048, 'J'));
 
-      setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> { return 512; });
+      setFileOperationAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> {
+        return 512;
+      });
       FileOperationManager manager;
       pumpUntil([&] {
         // Give the bus name watcher a moment to observe org.kde.JobViewServer.
@@ -1033,9 +1156,12 @@ namespace {
       GDBusConnection* bus = g_dbus_connection_new_for_address_sync(
           address,
           static_cast<GDBusConnectionFlags>(
-              G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT | G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION
+              G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT
+              | G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION
           ),
-          nullptr, nullptr, &busError
+          nullptr,
+          nullptr,
+          &busError
       );
       g_clear_error(&busError);
       TEST_CHECK(bus != nullptr);
@@ -1044,8 +1170,14 @@ namespace {
       GDBusNodeInfo* viewNode = g_dbus_node_info_new_for_xml(viewXml, nullptr);
 
       const GDBusInterfaceVTable serverVTable{
-          [](GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar* method, GVariant* params,
-             GDBusMethodInvocation* invocation, gpointer userData) {
+          [](GDBusConnection*,
+             const gchar*,
+             const gchar*,
+             const gchar*,
+             const gchar* method,
+             GVariant* params,
+             GDBusMethodInvocation* invocation,
+             gpointer userData) {
             auto* state = static_cast<Capture*>(userData);
             if (g_str_equal(method, "requestView")) {
               const gchar* app = nullptr;
@@ -1057,10 +1189,12 @@ namespace {
               std::string glyph;
               std::string tone;
               while (g_variant_iter_loop(iter, "{&sv}", &key, &val)) {
-                if (g_str_equal(key, "x-nythera-title-glyph") && g_variant_is_of_type(val, G_VARIANT_TYPE_STRING))
+                if (g_str_equal(key, "x-nythera-title-glyph")
+                    && g_variant_is_of_type(val, G_VARIANT_TYPE_STRING))
                   glyph = g_variant_get_string(val, nullptr);
                 else if (
-                    g_str_equal(key, "x-nythera-title-glyph-tone") && g_variant_is_of_type(val, G_VARIANT_TYPE_STRING)
+                    g_str_equal(key, "x-nythera-title-glyph-tone")
+                    && g_variant_is_of_type(val, G_VARIANT_TYPE_STRING)
                 )
                   tone = g_variant_get_string(val, nullptr);
               }
@@ -1081,8 +1215,14 @@ namespace {
           {nullptr}
       };
       const GDBusInterfaceVTable viewVTable{
-          [](GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar* method, GVariant* params,
-             GDBusMethodInvocation* invocation, gpointer userData) {
+          [](GDBusConnection*,
+             const gchar*,
+             const gchar*,
+             const gchar*,
+             const gchar* method,
+             GVariant* params,
+             GDBusMethodInvocation* invocation,
+             gpointer userData) {
             auto* state = static_cast<Capture*>(userData);
             if (g_str_equal(method, "update")) {
               GVariantIter* iter = nullptr;
@@ -1090,12 +1230,14 @@ namespace {
               const gchar* key = nullptr;
               GVariant* val = nullptr;
               while (g_variant_iter_loop(iter, "{&sv}", &key, &val)) {
-                if (g_str_equal(key, "x-nythera-title-glyph") && g_variant_is_of_type(val, G_VARIANT_TYPE_STRING)) {
+                if (g_str_equal(key, "x-nythera-title-glyph")
+                    && g_variant_is_of_type(val, G_VARIANT_TYPE_STRING)) {
                   std::scoped_lock lock(state->mutex);
                   state->updateSawTitleGlyph = true;
                   state->updateTitleGlyph = g_variant_get_string(val, nullptr);
                 } else if (
-                    g_str_equal(key, "x-nythera-title-glyph-tone") && g_variant_is_of_type(val, G_VARIANT_TYPE_STRING)
+                    g_str_equal(key, "x-nythera-title-glyph-tone")
+                    && g_variant_is_of_type(val, G_VARIANT_TYPE_STRING)
                 ) {
                   std::scoped_lock lock(state->mutex);
                   state->updateTitleGlyphTone = g_variant_get_string(val, nullptr);
@@ -1115,18 +1257,42 @@ namespace {
       };
 
       const guint serverRegId = g_dbus_connection_register_object(
-          bus, "/JobViewServer", serverNode->interfaces[0], &serverVTable, &capture, nullptr, nullptr
+          bus,
+          "/JobViewServer",
+          serverNode->interfaces[0],
+          &serverVTable,
+          &capture,
+          nullptr,
+          nullptr
       );
       const guint viewRegId1 = g_dbus_connection_register_object(
-          bus, "/JobView/1", viewNode->interfaces[0], &viewVTable, &capture, nullptr, nullptr
+          bus,
+          "/JobView/1",
+          viewNode->interfaces[0],
+          &viewVTable,
+          &capture,
+          nullptr,
+          nullptr
       );
       const guint viewRegId2 = g_dbus_connection_register_object(
-          bus, "/JobView/2", viewNode->interfaces[0], &viewVTable, &capture, nullptr, nullptr
+          bus,
+          "/JobView/2",
+          viewNode->interfaces[0],
+          &viewVTable,
+          &capture,
+          nullptr,
+          nullptr
       );
       const guint nameOwnerId = g_bus_own_name_on_connection(
-          bus, "org.kde.JobViewServer", G_BUS_NAME_OWNER_FLAGS_NONE,
-          [](GDBusConnection*, const gchar*, gpointer data) { static_cast<Capture*>(data)->serverReady.store(true); },
-          nullptr, &capture, nullptr
+          bus,
+          "org.kde.JobViewServer",
+          G_BUS_NAME_OWNER_FLAGS_NONE,
+          [](GDBusConnection*, const gchar*, gpointer data) {
+            static_cast<Capture*>(data)->serverReady.store(true);
+          },
+          nullptr,
+          &capture,
+          nullptr
       );
 
       g_main_loop_run(serverLoop);
@@ -1152,8 +1318,11 @@ namespace {
     {
       bool serviceAvailable = false;
       filemanager::JobViewReporter reporter(
-          [&](bool available) { serviceAvailable = available; }, [](std::uint64_t) {}, [](std::uint64_t) {},
-          [](std::uint64_t) {}, [](std::uint64_t, std::string_view) {}
+          [&](bool available) { serviceAvailable = available; },
+          [](std::uint64_t) {},
+          [](std::uint64_t) {},
+          [](std::uint64_t) {},
+          [](std::uint64_t, std::string_view) {}
       );
       pumpUntil([&] { return serviceAvailable && reporter.available(); });
 
@@ -1190,7 +1359,10 @@ namespace {
           .destination = root.string(),
           .status = "Preparing Administrator operation…",
           .adminOrigin = FileOperationManager::AdminOperationOrigin{
-              .tabId = TabId{1}, .sessionGeneration = 1, .navigation = 1, .directory = root
+              .tabId = TabId{1},
+              .sessionGeneration = 1,
+              .navigation = 1,
+              .directory = root
           },
       };
       reporter.registerJob(adminOp, true, true);

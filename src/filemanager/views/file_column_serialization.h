@@ -16,7 +16,8 @@ namespace filemanager {
     const auto defaults = ViewColumns{};
     auto columns = std::span(widths.widths);
     const bool extended = !std::ranges::equal(
-        columns.subspan(kLegacyColumnCount), std::span(defaults.widths).subspan(kLegacyColumnCount)
+        columns.subspan(kLegacyColumnCount),
+        std::span(defaults.widths).subspan(kLegacyColumnCount)
     );
     for (float width : columns.first(extended ? columns.size() : kLegacyColumnCount)) {
       if (!text.empty())
@@ -45,7 +46,9 @@ namespace filemanager {
           || value > 10000.0F)
         return false;
       if (comma == std::string_view::npos) {
-        if (count != kDefaultViewColumns.size() && count != kLegacyColumnCount && count != parsed.widths.size())
+        if (count != kDefaultViewColumns.size()
+            && count != kLegacyColumnCount
+            && count != parsed.widths.size())
           return false;
         widths = parsed;
         return true;
@@ -58,9 +61,14 @@ namespace filemanager {
   inline std::string serializeFileColumnLayout(const ViewColumnLayout& layout) {
     std::string text;
     const auto columns = std::span(layout.order);
-    const bool extended =
-        !std::ranges::equal(columns.subspan(kLegacyColumnCount), std::span(kViewColumns).subspan(kLegacyColumnCount))
-        || std::ranges::any_of(std::span(layout.visible).subspan(kLegacyColumnCount), [](bool value) { return value; });
+    const bool extended = !std::ranges::equal(
+                              columns.subspan(kLegacyColumnCount),
+                              std::span(kViewColumns).subspan(kLegacyColumnCount)
+                          )
+        || std::ranges::any_of(
+            std::span(layout.visible).subspan(kLegacyColumnCount),
+            [](bool value) { return value; }
+        );
     for (auto column : columns.first(extended ? columns.size() : kLegacyColumnCount)) {
       if (!text.empty())
         text += ',';
@@ -93,7 +101,9 @@ namespace filemanager {
         if (i + 1 == kViewColumns.size())
           break;
         if (i + 1 != kLegacyColumnCount
-            || !std::ranges::all_of(std::span(seen).first(kLegacyColumnCount), [](bool value) { return value; }))
+            || !std::ranges::all_of(std::span(seen).first(kLegacyColumnCount), [](bool value) {
+                 return value;
+               }))
           return false;
         break;
       }
@@ -118,7 +128,8 @@ namespace filemanager {
     std::string normalized(text);
     normalized.replace(location, sizeof("Location") - 1, "Created");
     ViewColumnLayout parsed;
-    if (!parseFileColumnLayout(normalized, parsed) || parsed.visible[viewColumnIndex(ViewColumn::Accessed)])
+    if (!parseFileColumnLayout(normalized, parsed)
+        || parsed.visible[viewColumnIndex(ViewColumn::Accessed)])
       return false;
     layout = parsed;
     return true;

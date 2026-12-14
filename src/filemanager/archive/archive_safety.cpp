@@ -15,10 +15,14 @@
 namespace fs = std::filesystem;
 
 namespace {
-  bool asciiAlpha(char value) { return (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z'); }
+  bool asciiAlpha(char value) {
+    return (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z');
+  }
   bool absolute(const std::string& name) {
     return !name.empty()
-        && (name.front() == '/' || name.front() == '\\' || (name.size() >= 2 && asciiAlpha(name[0]) && name[1] == ':'));
+        && (name.front() == '/'
+            || name.front() == '\\'
+            || (name.size() >= 2 && asciiAlpha(name[0]) && name[1] == ':'));
   }
 } // namespace
 
@@ -72,7 +76,10 @@ namespace filemanager::archive_backend::detail {
   }
   std::vector<std::string> parts(const std::string& name) {
     if (absolute(name) || name.contains('\\')) {
-      throwFileError(FileErrorKind::InvalidArgument, "Archive contains an absolute or nonportable pathname.");
+      throwFileError(
+          FileErrorKind::InvalidArgument,
+          "Archive contains an absolute or nonportable pathname."
+      );
     }
     std::vector<std::string> result;
     for (std::size_t start = 0; start < name.size();) {
@@ -114,7 +121,10 @@ namespace filemanager::archive_backend::detail {
       const auto component = target.substr(start, end == std::string::npos ? end : end - start);
       if (component == "..") {
         if (resolved.empty()) {
-          throwFileError(FileErrorKind::InvalidArgument, "Archive link escapes the extraction folder.");
+          throwFileError(
+              FileErrorKind::InvalidArgument,
+              "Archive link escapes the extraction folder."
+          );
         }
         resolved.pop_back();
       } else if (!component.empty() && component != ".") {
@@ -134,7 +144,10 @@ namespace filemanager::archive_backend::detail {
       std::deque<std::string> remaining;
       const auto append = [&](const std::string& text) {
         if (absolute(text) || text.contains('\\')) {
-          throwFileError(FileErrorKind::InvalidArgument, "Archive link escapes the extraction folder.");
+          throwFileError(
+              FileErrorKind::InvalidArgument,
+              "Archive link escapes the extraction folder."
+          );
         }
         std::vector<std::string> tokens;
         for (std::size_t start = 0; start < text.size();) {
@@ -160,7 +173,10 @@ namespace filemanager::archive_backend::detail {
         remaining.pop_front();
         if (token == "..") {
           if (resolved.empty()) {
-            throwFileError(FileErrorKind::InvalidArgument, "Archive link escapes through another link.");
+            throwFileError(
+                FileErrorKind::InvalidArgument,
+                "Archive link escapes through another link."
+            );
           }
           resolved.pop_back();
           continue;
@@ -189,7 +205,8 @@ namespace filemanager::archive_backend::detail {
       std::rethrow_exception(work.failure);
     }
     throwFileError(
-        FileErrorKind::Other, archive_error_string(value) ? archive_error_string(value) : "Archive backend failed."
+        FileErrorKind::Other,
+        archive_error_string(value) ? archive_error_string(value) : "Archive backend failed."
     );
   }
   void requireArchive(int status, struct archive* value, Work& work) {
@@ -226,12 +243,17 @@ namespace filemanager::archive_backend::detail {
   }
 
   bool sameIdentity(const struct stat& a, const struct stat& b) {
-    return a.st_dev == b.st_dev && a.st_ino == b.st_ino && (a.st_mode & S_IFMT) == (b.st_mode & S_IFMT);
+    return a.st_dev == b.st_dev
+        && a.st_ino == b.st_ino
+        && (a.st_mode & S_IFMT) == (b.st_mode & S_IFMT);
   }
 
   Fd openDirectory(const std::filesystem::path& path) {
     if (!path.is_absolute() || path.native().contains('\0'))
-      throwFileError(FileErrorKind::InvalidArgument, "Archive operations require absolute native paths.");
+      throwFileError(
+          FileErrorKind::InvalidArgument,
+          "Archive operations require absolute native paths."
+      );
     return opened(::open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
   }
 
@@ -240,7 +262,9 @@ namespace filemanager::archive_backend::detail {
     const auto name = path.filename().native();
     if (name.empty() || name == "." || name == ".." || name.contains('\0'))
       throwFileError(FileErrorKind::InvalidArgument, "Invalid archive input name.");
-    auto file = opened(::openat(parent.get(), name.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC));
+    auto file = opened(
+        ::openat(parent.get(), name.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+    );
     const auto revision = statFd(file.get());
     if (!S_ISREG(revision.st_mode) || revision.st_size <= 0)
       throwFileError(FileErrorKind::Unsupported, "Archive input must be a nonempty regular file.");
@@ -249,10 +273,12 @@ namespace filemanager::archive_backend::detail {
 
   std::size_t Input::read(std::span<char> buffer) {
     m_work.check();
-    const auto length = std::min(buffer.size(), static_cast<std::size_t>(m_source.revision.st_size - m_position));
+    const auto length =
+        std::min(buffer.size(), static_cast<std::size_t>(m_source.revision.st_size - m_position));
     std::size_t total = 0;
     while (total < length) {
-      const auto count = ::pread(m_source.file.get(), buffer.data() + total, length - total, m_position);
+      const auto count =
+          ::pread(m_source.file.get(), buffer.data() + total, length - total, m_position);
       if (count < 0 && errno == EINTR)
         continue;
       if (count < 0)
@@ -268,7 +294,9 @@ namespace filemanager::archive_backend::detail {
   std::int64_t Input::seek(std::int64_t offset, int whence) {
     const auto size = m_source.revision.st_size;
     const auto base = whence == SEEK_END ? size : whence == SEEK_CUR ? m_position : 0;
-    if ((whence != SEEK_SET && whence != SEEK_CUR && whence != SEEK_END) || offset < -base || offset > size - base)
+    if ((whence != SEEK_SET && whence != SEEK_CUR && whence != SEEK_END)
+        || offset < -base
+        || offset > size - base)
       throwFileError(FileErrorKind::InvalidArgument, "Archive seeks outside the input.");
     return m_position = base + offset;
   }

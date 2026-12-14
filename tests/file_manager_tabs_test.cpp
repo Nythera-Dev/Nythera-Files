@@ -63,7 +63,9 @@ namespace {
 
   template <typename Predicate>
   void pumpUntil(
-      Predicate&& predicate, int timeoutMs = 5000, std::source_location caller = std::source_location::current()
+      Predicate&& predicate,
+      int timeoutMs = 5000,
+      std::source_location caller = std::source_location::current()
   ) {
     bool timedOut = false;
     const guint timer = g_timeout_add(
@@ -104,19 +106,39 @@ namespace {
   class StubTextures final : public TextureManager {
   public:
     TextureHandle loadFromFile(const std::string&, int, bool) override { return {}; }
-    TextureHandle loadFromEncodedBytes(const std::uint8_t*, std::size_t, bool) override { return {}; }
-    TextureHandle loadFromRgba(const std::uint8_t*, int, int, bool) override { return {}; }
-    TextureHandle loadFromRaw(const std::uint8_t*, std::size_t, int, int, int, PixmapFormat, bool) override {
+    TextureHandle loadFromEncodedBytes(const std::uint8_t*, std::size_t, bool) override {
       return {};
     }
-    TextureHandle loadFromPixels(const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
+    TextureHandle loadFromRgba(const std::uint8_t*, int, int, bool) override { return {}; }
+    TextureHandle
+    loadFromRaw(const std::uint8_t*, std::size_t, int, int, int, PixmapFormat, bool) override {
+      return {};
+    }
+    TextureHandle
+    loadFromPixels(const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
       return {};
     }
     TextureHandle createEmpty(int, int, TextureDataFormat, TextureFilter) override { return {}; }
-    bool replace(TextureHandle&, const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
+    bool replace(
+        TextureHandle&,
+        const std::uint8_t*,
+        int,
+        int,
+        TextureDataFormat,
+        TextureFilter,
+        bool
+    ) override {
       return false;
     }
-    bool updateSubImage(TextureHandle&, const std::uint8_t*, int, int, int, int, TextureDataFormat) override {
+    bool updateSubImage(
+        TextureHandle&,
+        const std::uint8_t*,
+        int,
+        int,
+        int,
+        int,
+        TextureDataFormat
+    ) override {
       return false;
     }
     void unload(TextureHandle& handle) override { handle = {}; }
@@ -130,7 +152,14 @@ namespace {
     explicit StubRenderer(bool insetInk = false) : m_insetInk(insetInk) {}
 
     TextMetrics measureText(
-        std::string_view text, float fontSize, const TextFont&, float maxWidth, int, TextAlign, TextEllipsize, bool
+        std::string_view text,
+        float fontSize,
+        const TextFont&,
+        float maxWidth,
+        int,
+        TextAlign,
+        TextEllipsize,
+        bool
     ) override {
       const float natural = static_cast<float>(text.size()) * fontSize * 0.5F;
       const float w = maxWidth > 0.0F ? std::min(natural, maxWidth) : natural;
@@ -139,7 +168,9 @@ namespace {
           .right = w,
           .bottom = fontSize,
           .inkTop = m_insetInk ? -2.0F : 0.0F,
-          .inkBottom = m_insetInk ? (text.find_first_of("gjpqy") == std::string_view::npos ? 0.0F : 3.0F) : fontSize,
+          .inkBottom = m_insetInk
+              ? (text.find_first_of("gjpqy") == std::string_view::npos ? 0.0F : 3.0F)
+              : fontSize,
           .inkLeft = m_insetInk ? 1.0F : 0.0F,
           .inkRight = m_insetInk ? w - 2.0F : w,
           .capHeight = fontSize * 0.72F,
@@ -157,8 +188,11 @@ namespace {
       };
     }
     void measureTextCursorStops(
-        std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets,
-        std::vector<float>& outStops, const TextFont&
+        std::string_view text,
+        float fontSize,
+        const std::vector<std::size_t>& byteOffsets,
+        std::vector<float>& outStops,
+        const TextFont&
     ) override {
       (void)text;
       outStops.clear();
@@ -166,8 +200,12 @@ namespace {
         outStops.push_back(static_cast<float>(offset) * fontSize * 0.5F);
     }
     void measureTextCursorStopsWrapped(
-        std::string_view, float, const std::vector<std::size_t>& byteOffsets, float,
-        std::vector<TextCursorStop>& outStops, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>& byteOffsets,
+        float,
+        std::vector<TextCursorStop>& outStops,
+        const TextFont&
     ) override {
       outStops.assign(byteOffsets.size(), TextCursorStop{});
     }
@@ -199,7 +237,8 @@ namespace {
     return nullptr;
   }
 
-  void dispatchClick(InputDispatcher& dispatcher, const Node* node, std::uint32_t button = BTN_LEFT) {
+  void
+  dispatchClick(InputDispatcher& dispatcher, const Node* node, std::uint32_t button = BTN_LEFT) {
     float x = 0.0F;
     float y = 0.0F;
     Node::absolutePosition(node, x, y);
@@ -215,14 +254,13 @@ namespace {
 class FileOperationManagerTestAccess {
 public:
   static void useIsolatedWastebinBackend(FileOperationManager& operations) {
-    operations.m_wastebinBackend.enumerateTopLevel = [](GCancellable*, std::vector<std::string>&, std::string&) {
-      return true;
-    };
-    operations.m_wastebinBackend.originalPath = [](const std::string&, GCancellable*, std::string&,
-                                                   std::string& error) {
-      error = "Fixture item does not exist.";
-      return false;
-    };
+    operations.m_wastebinBackend.enumerateTopLevel =
+        [](GCancellable*, std::vector<std::string>&, std::string&) { return true; };
+    operations.m_wastebinBackend.originalPath =
+        [](const std::string&, GCancellable*, std::string&, std::string& error) {
+          error = "Fixture item does not exist.";
+          return false;
+        };
   }
 };
 
@@ -268,7 +306,9 @@ public:
   struct SessionGridAdapter final : public VirtualGridAdapter {
     FileManager& manager;
     explicit SessionGridAdapter(FileManager& owner) : manager(owner) {}
-    [[nodiscard]] std::size_t itemCount() const override { return manager.activeSession().entries().size(); }
+    [[nodiscard]] std::size_t itemCount() const override {
+      return manager.activeSession().entries().size();
+    }
     [[nodiscard]] std::optional<bool> selectedState(std::size_t index) const override {
       const auto& tab = manager.activeTab();
       if (index >= tab.session.entries().size())
@@ -328,7 +368,8 @@ public:
     StubRenderer renderer;
     const FileEntry entry{.name = "Selection", .absPath = root / "Selection"};
     const auto findName = [&](auto&& self, const Node& node) -> const Label* {
-      if (const auto* label = dynamic_cast<const Label*>(&node); label && label->text() == entry.name)
+      if (const auto* label = dynamic_cast<const Label*>(&node);
+          label && label->text() == entry.name)
         return label;
       for (const auto& child : node.children()) {
         if (const auto* match = self(self, *child))
@@ -365,7 +406,9 @@ public:
     TEST_CHECK(toggle.label()->color() == white);
     auto transparent = Button::defaultPalette(ButtonVariant::Ghost);
     transparent.selected = Button::ButtonStateColors{
-        .bg = clearColorSpec(), .border = clearColorSpec(), .label = colorSpecFromRole(ColorRole::Primary)
+        .bg = clearColorSpec(),
+        .border = clearColorSpec(),
+        .label = colorSpecFromRole(ColorRole::Primary)
     };
     toggle.setCustomPalette(transparent);
     TEST_CHECK(toggle.label()->color() == red.primary);
@@ -392,13 +435,16 @@ public:
     unsigned closedMenus = 0;
     AddressBarMenuController menu({.closePopup = [&] { ++closedMenus; }});
     bool editing = false;
-    const auto sync = [&] { picker::syncAddressBarPreferences(bar, menu, pickerSettings, editing); };
+    const auto sync = [&] {
+      picker::syncAddressBarPreferences(bar, menu, pickerSettings, editing);
+    };
     pickerSettings.setReloadCallback([&](const auto&) { sync(); });
     sync();
     TEST_CHECK(bar.style() == AddressBarStyle::Precision && !bar.showingPath());
     TEST_CHECK(closedMenus == 0);
 
-    // Dispatch the picker monitor as the service loop would after the separate Files settings write.
+    // Dispatch the picker monitor as the service loop would after the separate Files settings
+    // write.
     const auto awaitPreference = [&](auto updated) {
       const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
       while (!updated() && std::chrono::steady_clock::now() < deadline) {
@@ -481,8 +527,10 @@ public:
     TEST_CHECK(bar.menuTrigger(parentIndex));
     TEST_CHECK(!bar.menuTrigger(std::nullopt));
 
-    // Check the gaps between drawn edges and the shared baseline for names with and without descenders.
-    const float textBaseline = 18.0F + renderer.measureFont(Style::fontSizeBody, {}).capHeight * 0.5F;
+    // Check the gaps between drawn edges and the shared baseline for names with and without
+    // descenders.
+    const float textBaseline =
+        18.0F + renderer.measureFont(Style::fontSizeBody, {}).capHeight * 0.5F;
     float previousRight = 0.0F;
     for (const auto& child : bar.children()) {
       const auto* button = dynamic_cast<const Button*>(child.get());
@@ -499,15 +547,22 @@ public:
         TEST_CHECK(std::abs(y + (ink.top + ink.bottom) * 0.5F - 18.0F) < 0.01F);
       } else {
         const auto* label = button->label();
-        const ColorRole role = label->text() == crumbs.back().label ? ColorRole::Primary : ColorRole::OnSurface;
+        const ColorRole role =
+            label->text() == crumbs.back().label ? ColorRole::Primary : ColorRole::OnSurface;
         TEST_CHECK(label->color() == colorForRole(role));
         Node::absolutePosition(label, x, y);
         x += label->textOriginX();
         y += label->baselineOffset();
         TEST_CHECK(std::abs(y - textBaseline) < 0.01F);
         ink = renderer.measureText(
-            label->text(), label->fontSize(), label->font(), label->textWrapWidth(), 1, label->textAlign(),
-            label->ellipsize(), false
+            label->text(),
+            label->fontSize(),
+            label->font(),
+            label->textWrapWidth(),
+            1,
+            label->textAlign(),
+            label->ellipsize(),
+            false
         );
       }
       if (previousRight > 0.0F)
@@ -524,7 +579,9 @@ public:
     };
     const auto* chevron = bar.menuTrigger(parentIndex);
     click(chevron->x() + chevron->width() * 0.5F, 16.0F);
-    TEST_CHECK(menus == 1 && menuIndex == parentIndex && menuSerial == 2U && edits == 0 && !navigated);
+    TEST_CHECK(
+        menus == 1 && menuIndex == parentIndex && menuSerial == 2U && edits == 0 && !navigated
+    );
     dispatcher.setFocus(chevron->inputArea());
     dispatcher.keyEvent(XKB_KEY_space, ' ', 0, true, false);
     TEST_CHECK(menus == 2 && menuIndex == parentIndex && !menuSerial);
@@ -598,7 +655,9 @@ public:
     const auto& rail = static_cast<const Box&>(*shapes.front());
     const auto& ancestorMarker = static_cast<const Box&>(*shapes[1]);
     const auto& currentMarker = static_cast<const Box&>(*shapes.back());
-    TEST_CHECK(rail.height() == 1.0F && rail.style().fill == colorForRole(ColorRole::OutlineVariant));
+    TEST_CHECK(
+        rail.height() == 1.0F && rail.style().fill == colorForRole(ColorRole::OutlineVariant)
+    );
     TEST_CHECK(ancestorMarker.style().fill == colorForRole(ColorRole::OnSurfaceVariant));
     TEST_CHECK(currentMarker.style().fill == colorForRole(ColorRole::Primary));
     TEST_CHECK(
@@ -615,13 +674,20 @@ public:
     }
     TEST_CHECK(currentLabel && currentLabel->color() == colorForRole(ColorRole::Primary));
     const auto labelInk = renderer.measureText(
-        currentLabel->text(), currentLabel->fontSize(), currentLabel->font(), currentLabel->textWrapWidth(), 1,
-        currentLabel->textAlign(), currentLabel->ellipsize(), false
+        currentLabel->text(),
+        currentLabel->fontSize(),
+        currentLabel->font(),
+        currentLabel->textWrapWidth(),
+        1,
+        currentLabel->textAlign(),
+        currentLabel->ellipsize(),
+        false
     );
     float labelX = 0.0F;
     float labelY = 0.0F;
     Node::absolutePosition(currentLabel, labelX, labelY);
-    const float inkCenter = labelX + currentLabel->textOriginX() + (labelInk.inkLeft + labelInk.inkRight) * 0.5F;
+    const float inkCenter =
+        labelX + currentLabel->textOriginX() + (labelInk.inkLeft + labelInk.inkRight) * 0.5F;
     TEST_CHECK(std::abs(markerX - inkCenter) < 0.01F);
     TEST_CHECK(std::abs(labelY + currentLabel->baselineOffset() - (textBaseline - 6.0F)) < 0.01F);
     TEST_CHECK(std::abs(markerY - (rail.y() + rail.height() * 0.5F)) < 0.01F);
@@ -641,12 +707,16 @@ public:
     click(markerX + currentMarker.width() * 0.5F + 1.0F, markerY);
     TEST_CHECK(navigated == before && edits == 4);
     click(markerX + 9.0F, markerY);
-    TEST_CHECK(edits == 5 && bar.editor().visible() && bar.hasBackgroundFill() && !pathline.visible());
+    TEST_CHECK(
+        edits == 5 && bar.editor().visible() && bar.hasBackgroundFill() && !pathline.visible()
+    );
 
     bar.showPath(false);
     bar.arrange(renderer, {0.0F, 0.0F, 105.0F, 36.0F});
     TEST_CHECK(bar.hiddenAncestors() == crumbs.size() - 1);
-    TEST_CHECK(std::ranges::count_if(shapes, [](const auto& shape) { return shape->visible(); }) == 2);
+    TEST_CHECK(
+        std::ranges::count_if(shapes, [](const auto& shape) { return shape->visible(); }) == 2
+    );
     overflow = bar.menuTrigger(std::nullopt);
     TEST_CHECK(overflow);
     click(overflow->x() + 6.0F, 14.0F);
@@ -662,7 +732,9 @@ public:
     bool complete = false;
     auto cancel = session.listChildDirectories(parent, [&](auto children, bool ok) {
       TEST_CHECK(ok && children.size() == 2);
-      TEST_CHECK(std::ranges::any_of(children, [&](const auto& child) { return child.target.path == current; }));
+      TEST_CHECK(std::ranges::any_of(children, [&](const auto& child) {
+        return child.target.path == current;
+      }));
       TEST_CHECK(std::ranges::any_of(children, [&](const auto& child) {
         return child.target.path == parent / "sibling";
       }));
@@ -674,7 +746,8 @@ public:
     TEST_CHECK(!session.canListChildDirectories(std::filesystem::path("recent:/")));
     TEST_CHECK(!session.canListChildDirectories(std::filesystem::path("trash:/")));
     bool cancelledCallback = false;
-    cancel = session.listChildDirectories(parent, [&](const auto&, bool) { cancelledCallback = true; });
+    cancel =
+        session.listChildDirectories(parent, [&](const auto&, bool) { cancelledCallback = true; });
     TEST_CHECK(cancel);
     cancel();
     pumpMs(50);
@@ -683,7 +756,8 @@ public:
     const std::filesystem::path server = "smb://fixture.local/";
     const std::filesystem::path share = "smb://fixture.local/folder";
     filemanager::DirectorySession remote(
-        current, {.browseSmbServer = [&](const auto& uri, auto*, const auto& reply) {
+        current,
+        {.browseSmbServer = [&](const auto& uri, auto*, const auto& reply) {
           TEST_CHECK(uri == server.native());
           reply({FileEntry{.name = "Shared Folder", .absPath = share, .isDir = true}}, {});
         }}
@@ -704,18 +778,25 @@ public:
     deeper[1].listChildren = true;
     deeper.push_back({"one", root / "work/one", {}, false, true});
     deeper.push_back({"two", root / "work/one/two", {}});
-    const std::vector<AddressBarCrumb> otherBranch{{"parent", root, {}, false, true}, {"other", root / "other", {}}};
+    const std::vector<AddressBarCrumb> otherBranch{
+        {"parent", root, {}, false, true},
+        {"other", root / "other", {}}
+    };
 
     auto& motion = MotionService::instance();
-    const auto restore = nythera::test::makeScopeExit([&motion, enabled = motion.enabled(), speed = motion.speed()] {
-      motion.setEnabled(enabled);
-      motion.setSpeed(speed);
-    });
+    const auto restore =
+        nythera::test::makeScopeExit([&motion, enabled = motion.enabled(), speed = motion.speed()] {
+          motion.setEnabled(enabled);
+          motion.setSpeed(speed);
+        });
     motion.setEnabled(true);
     motion.setSpeed(0.5F);
     StubRenderer renderer(true);
 
-    for (const auto style : {AddressBarStyle::ChevronSegments, AddressBarStyle::Pathline, AddressBarStyle::Precision}) {
+    for (const auto style :
+         {AddressBarStyle::ChevronSegments,
+          AddressBarStyle::Pathline,
+          AddressBarStyle::Precision}) {
       AnimationManager animations;
       filemanager::AddressBar bar({.openMenu = [](auto, auto) {}});
       bar.setStyle(style);
@@ -761,17 +842,24 @@ public:
       const auto checkIntermediate = [&](bool opening) {
         const auto* active = reveal();
         TEST_CHECK(active && active->progress() == (opening ? 0.0F : 1.0F));
-        tickUntil([&] { return opening ? active->progress() >= 0.2F : active->progress() <= 0.8F; });
+        tickUntil([&] {
+          return opening ? active->progress() >= 0.2F : active->progress() <= 0.8F;
+        });
         arrange();
         TEST_CHECK(reveal() == active && active->progress() > 0.0F && active->progress() < 1.0F);
         const auto& viewport = *active->children().front();
         const auto& content = *viewport.children().front();
-        TEST_CHECK(viewport.clipChildren() && !active->hitTestVisible() && active->excludeSubtreeFromTabOrder());
+        TEST_CHECK(
+            viewport.clipChildren()
+            && !active->hitTestVisible()
+            && active->excludeSubtreeFromTabOrder()
+        );
         TEST_CHECK(std::abs(viewport.width() - content.width() * active->progress()) < 0.01F);
         TEST_CHECK(findControl("work") == retained && std::abs(retained->x() - retainedX) < 0.01F);
         std::vector<std::string_view> labels;
         for (const auto& child : content.children()) {
-          if (const auto* button = dynamic_cast<const Button*>(child.get()); button && button->label())
+          if (const auto* button = dynamic_cast<const Button*>(child.get());
+              button && button->label())
             labels.push_back(button->label()->text());
         }
         TEST_CHECK(labels.size() == 2 && labels[0] == "one" && labels[1] == "two");
@@ -822,7 +910,8 @@ public:
     StubRenderer renderer;
     filemanager::AddressBar bar;
     bar.setCrumbs(
-        {{.label = "parent", .target = parent, .listChildren = true}, {.label = "current", .target = current}}
+        {{.label = "parent", .target = parent, .listChildren = true},
+         {.label = "current", .target = current}}
     );
     bar.arrange(renderer, {0.0F, 0.0F, 500.0F, 36.0F});
     TEST_CHECK(bar.menuTrigger(0) != nullptr);
@@ -849,10 +938,16 @@ public:
                 return std::function<void()>{[&] { ++cancellations; }};
               },
           .showPopup =
-              [&](auto rows, const Node& trigger, std::uint32_t serial, bool keyboard, auto onActivate) {
+              [&](auto rows,
+                  const Node& trigger,
+                  std::uint32_t serial,
+                  bool keyboard,
+                  auto onActivate) {
                 TEST_CHECK(&trigger == bar.menuTrigger(0));
                 TEST_CHECK(serial == context.inputSerial);
-                TEST_CHECK(rows.size() == 2 && rows[0].label == "Current" && rows[1].label == "Sibling");
+                TEST_CHECK(
+                    rows.size() == 2 && rows[0].label == "Current" && rows[1].label == "Sibling"
+                );
                 ++popups;
                 keyboardPopup = keyboard;
                 activate = std::move(onActivate);
@@ -958,7 +1053,9 @@ public:
     auto& navigation = manager.m_navigation;
     using Reply = filemanager::NavigationController::DestinationReply;
     std::vector<Reply> replies;
-    navigation.m_callbacks.openDestination = [&](const auto&, Reply reply) { replies.push_back(std::move(reply)); };
+    navigation.m_callbacks.openDestination = [&](const auto&, Reply reply) {
+      replies.push_back(std::move(reply));
+    };
     const net::discovery::FilesystemDestination share{.uri = "smb://example.invalid/share"};
 
     navigation.openNetworkDestination(share);
@@ -1039,10 +1136,15 @@ public:
     TEST_CHECK(manager.m_status.m_statusLabel->text() == "0 devices");
     TEST_CHECK(manager.m_status.m_statusDetailLabel->text().empty());
     TEST_CHECK(!manager.m_status.m_networkCoverageLabel->visible());
-    TEST_CHECK(manager.m_status.m_networkCoverageLabel->tooltipPlacement() == TooltipPlacement::Above);
+    TEST_CHECK(
+        manager.m_status.m_networkCoverageLabel->tooltipPlacement() == TooltipPlacement::Above
+    );
     const auto tooltip = manager.m_status.m_networkCoverageLabel->tooltipContent();
     const auto* tooltipText = std::get_if<std::string>(&tooltip);
-    TEST_CHECK(tooltipText && *tooltipText == "See Settings → Integrations → Optional Dependencies for details.");
+    TEST_CHECK(
+        tooltipText
+        && *tooltipText == "See Settings → Integrations → Optional Dependencies for details."
+    );
 
     manager.setStatus("Opening share…");
     TEST_CHECK(manager.m_status.m_statusLabel->text() == "0 devices");
@@ -1091,8 +1193,10 @@ public:
     const auto& tab = manager.activeTab();
     const auto original = tab.id;
     auto& pattern = manager.activeTab().patternSelection;
-    const auto set = [&](std::string text, Pattern::Mode mode = Pattern::Mode::Replace,
-                         Pattern::Syntax syntax = Pattern::Syntax::Wildcard, bool caseSensitive = false) {
+    const auto set = [&](std::string text,
+                         Pattern::Mode mode = Pattern::Mode::Replace,
+                         Pattern::Syntax syntax = Pattern::Syntax::Wildcard,
+                         bool caseSensitive = false) {
       manager.editPatternSelection({std::move(text), syntax, mode, caseSensitive});
     };
 
@@ -1102,7 +1206,9 @@ public:
     TimerManager::instance().tick();
     pumpUntil([&] { return manager.m_status.m_statusSelectionSize.result().has_value(); });
     const auto size = filemanager::calculateSelectionSize({alpha, folder});
-    TEST_CHECK(size.bytes == 7 && manager.m_status.m_statusSelectionSize.result()->bytes == size.bytes);
+    TEST_CHECK(
+        size.bytes == 7 && manager.m_status.m_statusSelectionSize.result()->bytes == size.bytes
+    );
     TEST_CHECK(manager.m_status.m_statusDetailLabel->text().ends_with(
         filemanager::formatCompactByteSize(size.bytes, manager.m_settings.sizeFormat())
     ));
@@ -1111,10 +1217,13 @@ public:
     const auto action = std::ranges::find(tools, kSelectByPattern, &ContextMenuControlEntry::id);
     TEST_CHECK(action != tools.end() && action->enabled);
     key(XKB_KEY_s, KeyMod::Ctrl);
-    TEST_CHECK(pattern.isOpen() && manager.m_dispatcher.focusedArea() == manager.m_patternBar.inputArea());
+    TEST_CHECK(
+        pattern.isOpen() && manager.m_dispatcher.focusedArea() == manager.m_patternBar.inputArea()
+    );
     TEST_CHECK(pattern.options().text.empty() && !pattern.options().caseSensitive);
     TEST_CHECK(
-        pattern.options().syntax == Pattern::Syntax::Wildcard && pattern.options().mode == Pattern::Mode::Replace
+        pattern.options().syntax == Pattern::Syntax::Wildcard
+        && pattern.options().mode == Pattern::Mode::Replace
     );
     check({});
     auto* input = dynamic_cast<Input*>(manager.m_patternBar.inputArea()->textInputClient());
@@ -1287,7 +1396,9 @@ public:
       manager.m_dispatcher.setSceneRoot(nullptr);
       manager.m_patternBar.detach();
     });
-    harness.grid.setOnSelectionChanged([&](auto index) { manager.m_selection.handleGridSelectionChanged(index); });
+    harness.grid.setOnSelectionChanged([&](auto index) {
+      manager.m_selection.handleGridSelectionChanged(index);
+    });
     auto& tab = manager.activeTab();
     const auto check = [&](std::initializer_list<std::filesystem::path> paths,
                            std::source_location caller = std::source_location::current()) {
@@ -1311,16 +1422,17 @@ public:
       TEST_CHECK(item != entries.end());
       return static_cast<std::size_t>(item - entries.begin());
     };
-    const auto click = [&](const std::filesystem::path& path, std::uint32_t time, std::uint32_t mods = 0) {
-      const auto index = indexOf(path);
-      manager.m_input.m_keyboardModifiers = mods;
-      // A plain press on a selected item preserves the selection until release.
-      if (!tab.isPathSelected(path.string()) || mods != 0)
-        manager.m_selection.handleGridSelectionChanged(index);
-      manager.m_selection.handleUnmovedDragClick(index, time);
-      manager.m_input.m_keyboardModifiers = 0;
-      manager.restoreSelection();
-    };
+    const auto click =
+        [&](const std::filesystem::path& path, std::uint32_t time, std::uint32_t mods = 0) {
+          const auto index = indexOf(path);
+          manager.m_input.m_keyboardModifiers = mods;
+          // A plain press on a selected item preserves the selection until release.
+          if (!tab.isPathSelected(path.string()) || mods != 0)
+            manager.m_selection.handleGridSelectionChanged(index);
+          manager.m_selection.handleUnmovedDragClick(index, time);
+          manager.m_input.m_keyboardModifiers = 0;
+          manager.restoreSelection();
+        };
 
     using Mode = PatternSelection::Mode;
     using Syntax = PatternSelection::Syntax;
@@ -1449,7 +1561,8 @@ public:
     pumpUntil([&] { return !manager.activeSession().m_loading; });
     harness.layout();
 
-    // Customize Tab A: view mode, sorting, foldersFirst, hiddenLast, zoom, showHidden, selection, scroll offset.
+    // Customize Tab A: view mode, sorting, foldersFirst, hiddenLast, zoom, showHidden, selection,
+    // scroll offset.
     manager.m_viewPreferences.setGridMode(true);
     manager.m_viewPreferences.setSortField(FileDialogSortField::Size);
     manager.m_viewPreferences.toggleSortOrder(); // Descending
@@ -1473,10 +1586,12 @@ public:
     manager.m_workspace.activeListHeader()
         .columnLayout()
         .visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Type)] = true;
-    manager.m_workspace.activeListHeader().m_preferredColumns[filemanager::ViewColumn::Size] = 148.0F;
+    manager.m_workspace.activeListHeader().m_preferredColumns[filemanager::ViewColumn::Size] =
+        148.0F;
     manager.m_workspace.activeListHeader().persistColumnLayout();
 
-    // Open Tab B directly via TabManager with default TabViewState so its view settings differ from Tab A.
+    // Open Tab B directly via TabManager with default TabViewState so its view settings differ from
+    // Tab A.
     const filemanager::TabId tabBId = tabManager.openTab(dirB, filemanager::TabViewState{}, true);
     TEST_CHECK(tabBId != filemanager::kInvalidTabId);
     TEST_CHECK(tabBId != tabAId);
@@ -1491,7 +1606,9 @@ public:
     TEST_CHECK(manager.activeTab().scrollState.offset == 0.0F);
     TEST_CHECK(!manager.m_workspace.activeListHeader().gridMode());
     TEST_CHECK(manager.m_workspace.activeListHeader().sortField() == FileDialogSortField::Name);
-    TEST_CHECK(manager.m_workspace.activeListHeader().sortOrder() == FileDialogSortOrder::Ascending);
+    TEST_CHECK(
+        manager.m_workspace.activeListHeader().sortOrder() == FileDialogSortOrder::Ascending
+    );
     TEST_CHECK(manager.activeSession().foldersFirst());
     TEST_CHECK(manager.activeSession().hiddenLast());
     TEST_CHECK(!manager.activeSession().showHidden());
@@ -1499,7 +1616,10 @@ public:
     TEST_CHECK(!manager.m_workspace.activeListHeader()
                     .columnLayout()
                     .visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Type)]);
-    TEST_CHECK(manager.m_workspace.activeListHeader().preferredColumns()[filemanager::ViewColumn::Size] == 96.0F);
+    TEST_CHECK(
+        manager.m_workspace.activeListHeader().preferredColumns()[filemanager::ViewColumn::Size]
+        == 96.0F
+    );
 
     // Switch back to Tab A and verify all per-tab state is restored intact.
     TEST_CHECK(manager.activateTab(tabAId));
@@ -1509,7 +1629,9 @@ public:
     TEST_CHECK(manager.activeSession().backHistory().front() == dirA);
     TEST_CHECK(manager.m_workspace.activeListHeader().gridMode());
     TEST_CHECK(manager.m_workspace.activeListHeader().sortField() == FileDialogSortField::Size);
-    TEST_CHECK(manager.m_workspace.activeListHeader().sortOrder() == FileDialogSortOrder::Descending);
+    TEST_CHECK(
+        manager.m_workspace.activeListHeader().sortOrder() == FileDialogSortOrder::Descending
+    );
     TEST_CHECK(!manager.activeSession().foldersFirst());
     TEST_CHECK(!manager.activeSession().hiddenLast());
     TEST_CHECK(manager.activeSession().showHidden());
@@ -1517,14 +1639,18 @@ public:
     TEST_CHECK(manager.m_workspace.activeListHeader()
                    .columnLayout()
                    .visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Type)]);
-    TEST_CHECK(manager.m_workspace.activeListHeader().preferredColumns()[filemanager::ViewColumn::Size] == 148.0F);
+    TEST_CHECK(
+        manager.m_workspace.activeListHeader().preferredColumns()[filemanager::ViewColumn::Size]
+        == 148.0F
+    );
     TEST_CHECK(manager.activeTab().m_selectedPath == chosenA);
     TEST_CHECK(manager.activeTab().scrollState.offset == savedScrollA);
 
     manager.m_tabs.shutdownAll();
   }
 
-  static void testLifecycleDuplicateReorderAndBoundedClosedHistory(const std::filesystem::path& root) {
+  static void
+  testLifecycleDuplicateReorderAndBoundedClosedHistory(const std::filesystem::path& root) {
     const auto startDir = root / "life_start";
     const auto midDir = root / "life_mid";
     const auto fwdDir = root / "life_fwd";
@@ -1544,14 +1670,18 @@ public:
     const filemanager::TabId newTabId = manager.openNewTab();
     TEST_CHECK(newTabId != tab1 && newTabId != filemanager::kInvalidTabId);
     TEST_CHECK(manager.m_tabs.activeTabId() == newTabId);
-    TEST_CHECK(manager.activeSession().path() == filemanager::normalizeTabPath(FileManager::defaultTabPath()));
+    TEST_CHECK(
+        manager.activeSession().path()
+        == filemanager::normalizeTabPath(FileManager::defaultTabPath())
+    );
     TEST_CHECK(!manager.activeTab().viewState.gridMode);
     TEST_CHECK(manager.activeTab().viewState.sortField == FileDialogSortField::Name);
     TEST_CHECK(manager.activeSession().backHistory().empty());
     TEST_CHECK(manager.activeSession().forwardHistory().empty());
     pumpUntil([&] { return !manager.activeSession().m_loading; });
 
-    // Duplicate Tab: inherits directory, view settings, and back/forward history, inserted right after source.
+    // Duplicate Tab: inherits directory, view settings, and back/forward history, inserted right
+    // after source.
     TEST_CHECK(manager.activateTab(tab1));
     manager.m_navigation.navigate(midDir, true);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
@@ -1597,7 +1727,8 @@ public:
     TEST_CHECK(manager.closeTabsToRight(newTabId));
     TEST_CHECK(manager.m_tabs.count() == 1);
 
-    // Open & close 18 distinct tabs; verify bounded closed-tab history == 16 and LIFO reopen restores settings+history.
+    // Open & close 18 distinct tabs; verify bounded closed-tab history == 16 and LIFO reopen
+    // restores settings+history.
     std::vector<std::filesystem::path> closedDirs;
     for (int i = 0; i < 18; ++i) {
       const auto dir = root / ("closed_dir_" + std::to_string(i));
@@ -1622,7 +1753,8 @@ public:
     }
     TEST_CHECK(manager.m_tabs.closedTabs().size() == filemanager::TabManager::kMaxClosedTabs);
 
-    // Closing from back() closed i=17..0 in order; LIFO top has i=0..15 while 17 and 16 were evicted.
+    // Closing from back() closed i=17..0 in order; LIFO top has i=0..15 while 17 and 16 were
+    // evicted.
     TEST_CHECK(manager.m_tabs.closedTabs().size() == 16);
     for (int i = 0; i < 16; ++i) {
       const auto reopenedId = manager.reopenClosedTab();
@@ -1698,7 +1830,8 @@ public:
     std::function<void(std::optional<std::uint64_t>)> pendingFreeA;
     std::function<void(std::optional<filemanager::SelectionInfo>)> pendingSelInfoA;
 
-    tabA.session.m_directoryWritableQueryHook = [&](const std::filesystem::path&, std::function<void(bool)> deliver) {
+    tabA.session.m_directoryWritableQueryHook = [&](const std::filesystem::path&,
+                                                    std::function<void(bool)> deliver) {
       pendingWritableA = std::move(deliver);
       return true;
     };
@@ -1707,11 +1840,12 @@ public:
       pendingFreeA = std::move(deliver);
       return true;
     };
-    tabA.m_selectionInfoQueryHook = [&](const std::filesystem::path&,
-                                        std::function<void(std::optional<filemanager::SelectionInfo>)> deliver) {
-      pendingSelInfoA = std::move(deliver);
-      return true;
-    };
+    tabA.m_selectionInfoQueryHook =
+        [&](const std::filesystem::path&,
+            std::function<void(std::optional<filemanager::SelectionInfo>)> deliver) {
+          pendingSelInfoA = std::move(deliver);
+          return true;
+        };
 
     tabA.m_selectedPaths = {(dirA / "a.txt").string()};
     tabA.session.queryDirectoryWritableAsync(dirA);
@@ -1723,7 +1857,8 @@ public:
     const filemanager::TabId tabBId = manager.openFolderInNewTab(dirB, true);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
     auto& tabB = *manager.m_tabs.findTab(tabBId);
-    tabB.session.m_navigationGeneration = genA; // Explicitly test matching generation across distinct TabIds.
+    tabB.session.m_navigationGeneration =
+        genA; // Explicitly test matching generation across distinct TabIds.
     const bool initialWritableB = tabB.session.currentDirectoryWritable();
     const auto initialFreeB = tabB.freeSpaceBytes();
     const auto initialTitle = manager.m_window.m_windowTitle;
@@ -1732,7 +1867,12 @@ public:
     pendingWritableA(!initialWritableB);
     pendingFreeA(std::uint64_t{987654321});
     pendingSelInfoA(
-        filemanager::SelectionInfo{.path = dirA / "a.txt", .type = "Plain text", .hasSize = true, .size = 5}
+        filemanager::SelectionInfo{
+            .path = dirA / "a.txt",
+            .type = "Plain text",
+            .hasSize = true,
+            .size = 5
+        }
     );
 
     TEST_CHECK(manager.m_tabs.activeTabId() == tabBId);
@@ -1761,7 +1901,8 @@ public:
     manager.m_tabs.shutdownAll();
   }
 
-  static void testCloseDuringEnumAndActiveOperationCutConsumption(const std::filesystem::path& root) {
+  static void
+  testCloseDuringEnumAndActiveOperationCutConsumption(const std::filesystem::path& root) {
     const auto srcDir = root / "close_op_src";
     const auto dstDir = root / "close_op_dst";
     const auto bigEnumDir = root / "close_enum";
@@ -1785,7 +1926,8 @@ public:
     TEST_CHECK(manager.m_tabs.activeTabId() == stayTabId);
     pumpMs(40);
 
-    // Start an async Move from an originating tab, record cut selection, close originating tab while move is active.
+    // Start an async Move from an originating tab, record cut selection, close originating tab
+    // while move is active.
     const filemanager::TabId opOriginId = manager.openFolderInNewTab(dstDir, true);
     pumpUntil([&] { return !manager.activeSession().m_loading; });
     const std::uint64_t cutSelectionGen = manager.m_transfer.selectionGeneration();
@@ -1793,7 +1935,10 @@ public:
     const auto opId = manager.m_operations.move({moveFile.string()}, dstDir.string());
     TEST_CHECK(opId != 0);
     manager.m_clipboard.m_cutOperations[opId] = cutSelectionGen;
-    manager.m_clipboard.registerPasteRequest(opId, filemanager::PasteRequest{opOriginId, dstDir, navGen});
+    manager.m_clipboard.registerPasteRequest(
+        opId,
+        filemanager::PasteRequest{opOriginId, dstDir, navGen}
+    );
 
     TEST_CHECK(manager.closeTab(opOriginId));
     TEST_CHECK(manager.m_tabs.findTab(opOriginId) == nullptr);
@@ -1801,7 +1946,9 @@ public:
 
     TEST_CHECK(!std::filesystem::exists(moveFile));
     TEST_CHECK(std::filesystem::exists(dstDir / "cut_item.txt"));
-    TEST_CHECK(manager.m_clipboard.m_consumedCutSelection == std::optional<std::uint64_t>{cutSelectionGen});
+    TEST_CHECK(
+        manager.m_clipboard.m_consumedCutSelection == std::optional<std::uint64_t>{cutSelectionGen}
+    );
     TEST_CHECK(manager.m_clipboard.m_cutOperations.empty());
     TEST_CHECK(manager.m_clipboard.m_pasteRequests.empty());
 
@@ -1836,7 +1983,8 @@ public:
     TEST_CHECK(harness.grid.beginRubberBand(20.0F, 350.0F));
     TEST_CHECK(harness.grid.rubberBandActive());
 
-    // Start animated scroll on ScrollView and confirm binding new tab state stops animations and cancels gestures.
+    // Start animated scroll on ScrollView and confirm binding new tab state stops animations and
+    // cancels gestures.
     manager.activeTab().scrollState.offset = 10.0F;
     harness.grid.scrollView().scrollBy(40.0F);
 
@@ -1857,14 +2005,19 @@ public:
     manager.m_transfers.m_dragOriginTab = tabAId;
     manager.m_transfers.m_dragSources = {(dirA / "rename_me.txt").native()};
     manager.m_transfers.updateLocalDragTarget(10.0F, 10.0F);
-    TEST_CHECK(manager.m_transfers.m_hoverDropTabTimer.active() && manager.activeTab().id == tabAId);
+    TEST_CHECK(
+        manager.m_transfers.m_hoverDropTabTimer.active() && manager.activeTab().id == tabAId
+    );
     manager.m_transfers.updateLocalDragTarget(30.0F, 10.0F);
     TEST_CHECK(!manager.m_transfers.m_hoverDropTabTimer.active());
     manager.m_transfers.updateLocalDragTarget(10.0F, 10.0F);
     pumpMs(500);
     TimerManager::instance().tick();
     TEST_CHECK(manager.activeTab().id == tabBId && manager.m_transfers.isDraggingFiles());
-    TEST_CHECK(manager.m_transfers.m_dragSources == std::vector<std::string>{(dirA / "rename_me.txt").native()});
+    TEST_CHECK(
+        manager.m_transfers.m_dragSources
+        == std::vector<std::string>{(dirA / "rename_me.txt").native()}
+    );
     manager.cancelFileGesture();
 
     manager.m_navigation.m_locationInput = nullptr;
@@ -1886,7 +2039,8 @@ public:
     // Verify file transfer clipboard payload codec preserves cut/copy URI lists across tabs.
     const auto encodedCopy = filemanager::encodeFileTransfer({src1.string()}, false);
     TEST_CHECK(encodedCopy.contains("text/uri-list"));
-    const auto decodedCopy = filemanager::decodeFileTransfer(encodedCopy.at("text/uri-list"), false, false);
+    const auto decodedCopy =
+        filemanager::decodeFileTransfer(encodedCopy.at("text/uri-list"), false, false);
     TEST_CHECK(!decodedCopy.cut && decodedCopy.paths == std::vector<std::string>{src1.string()});
 
     FileManager manager(dirA.string());
@@ -1916,7 +2070,8 @@ public:
     TEST_CHECK(manager.activeTab().m_selectedPaths.contains((dirB / "copy1.txt").string()));
     TEST_CHECK(manager.activeTab().scrollState.offset > 0.0F);
 
-    // Case (b): With dropScrollGeneration set, user scroll in Tab B keeps selection but suppresses reveal.
+    // Case (b): With dropScrollGeneration set, user scroll in Tab B keeps selection but suppresses
+    // reveal.
     manager.activeTab().scrollState.offset = 0.0F;
     harness.grid.scrollView().setScrollOffset(0.0F);
     harness.layout();
@@ -1925,7 +2080,12 @@ public:
     TEST_CHECK(opId2 != 0);
     manager.m_clipboard.registerPasteRequest(
         opId2,
-        filemanager::PasteRequest{tabBId, dirB, manager.activeTab().session.navigationGeneration(), dropScrollGen}
+        filemanager::PasteRequest{
+            tabBId,
+            dirB,
+            manager.activeTab().session.navigationGeneration(),
+            dropScrollGen
+        }
     );
     ++manager.activeTab().scrollState.userScrollGeneration;
 
@@ -1946,7 +2106,15 @@ public:
     std::filesystem::create_directories(source);
     writeFile(source / "sample.txt", "archive member");
     writeFile(source / "nested folder" / "child.txt", "archive child");
-    TEST_CHECK(archive::compress(std::array{source}, archiveFile, archive::Format::Tar, archive::Level::Balanced).ok);
+    TEST_CHECK(
+        archive::compress(
+            std::array{source},
+            archiveFile,
+            archive::Format::Tar,
+            archive::Level::Balanced
+        )
+            .ok
+    );
     std::filesystem::remove_all(source);
 
     Flex previewHost;
@@ -1964,22 +2132,32 @@ public:
     const auto& session = manager.activeSession();
     TEST_CHECK(session.archiveDirectory() == std::optional<std::string>{""});
     const auto tools = manager.m_menus.toolsMenuEntries();
-    const auto pattern = std::ranges::find(tools, filemanager::menu_id::kSelectByPattern, &ContextMenuControlEntry::id);
+    const auto pattern = std::ranges::find(
+        tools,
+        filemanager::menu_id::kSelectByPattern,
+        &ContextMenuControlEntry::id
+    );
     TEST_CHECK(pattern != tools.end() && !pattern->enabled);
     manager.activateContextMenuEntry(*pattern);
     TEST_CHECK(!manager.activeTab().patternSelection.isOpen());
     TEST_CHECK(session.entries().size() == 1 && session.entries().front().isDir);
     TEST_CHECK(session.entries().front().absPath == "project");
     bool listedArchiveDirectories = false;
-    auto cancel = session.listChildDirectories({archiveFile, std::string{}}, [&](auto children, bool ok) {
-      TEST_CHECK(ok && children.size() == 1);
-      TEST_CHECK(children.front().target == (filemanager::BrowserLocation{archiveFile, "project"}));
-      listedArchiveDirectories = true;
-    });
+    auto cancel =
+        session.listChildDirectories({archiveFile, std::string{}}, [&](auto children, bool ok) {
+          TEST_CHECK(ok && children.size() == 1);
+          TEST_CHECK(
+              children.front().target == (filemanager::BrowserLocation{archiveFile, "project"})
+          );
+          listedArchiveDirectories = true;
+        });
     TEST_CHECK(listedArchiveDirectories && !cancel && session.archiveDirectory()->empty());
     TEST_CHECK(std::ranges::any_of(breadcrumbs.children(), [](const auto& child) {
       const auto* button = dynamic_cast<const Button*>(child.get());
-      return button && button->label() && button->label()->text() == "project.tar" && button->glyph();
+      return button
+          && button->label()
+          && button->label()->text() == "project.tar"
+          && button->glyph();
     }));
     manager.m_preview.layoutPreviewPane(1000.0F, 4.0F);
     TEST_CHECK(!manager.m_preview.paneVisible() && !manager.m_preview.dividerVisible());
@@ -1993,12 +2171,15 @@ public:
     manager.activatePath("project");
     TEST_CHECK(session.archiveDirectory() == std::optional<std::string>{"project"});
     TEST_CHECK(session.entries().size() == 2);
-    TEST_CHECK(session.backHistory().back() == (filemanager::BrowserLocation{archiveFile, std::string{}}));
+    TEST_CHECK(
+        session.backHistory().back() == (filemanager::BrowserLocation{archiveFile, std::string{}})
+    );
 
     std::filesystem::path temporary;
-    manager.m_archive.materialiseArchiveSelection({"project/sample.txt"}, [&](const auto& operation) {
-      temporary = operation.completedEntries.front().path;
-    });
+    manager.m_archive.materialiseArchiveSelection(
+        {"project/sample.txt"},
+        [&](const auto& operation) { temporary = operation.completedEntries.front().path; }
+    );
     pumpUntil([&] { return !manager.m_operations.active(); });
     TEST_CHECK(temporary.filename() == "sample.txt" && std::filesystem::exists(temporary));
     const auto uris = filemanager::encodeFileTransfer({temporary.native()}, false);
@@ -2007,7 +2188,8 @@ public:
         == std::vector<std::string>{temporary.native()}
     );
     auto readDragUris = manager.m_transfers.prepareArchiveDrag(
-        {session.archiveCatalogue(), {"project/sample.txt", "project/nested folder"}}, session.archivePassword()
+        {session.archiveCatalogue(), {"project/sample.txt", "project/nested folder"}},
+        session.archivePassword()
     );
     TEST_CHECK(manager.m_operations.active());
     manager.m_transfers.m_draggingFiles = true;
@@ -2027,7 +2209,8 @@ public:
     TEST_CHECK(dragPaths.size() == 2);
     const auto dragDirectory = std::filesystem::path(dragPaths.front()).parent_path();
     TEST_CHECK(dragDirectory.filename().native().starts_with("nythera-archive-drag-"));
-    const auto cleanupDrag = nythera::test::makeScopeExit([&] { std::filesystem::remove_all(dragDirectory); });
+    const auto cleanupDrag =
+        nythera::test::makeScopeExit([&] { std::filesystem::remove_all(dragDirectory); });
     TEST_CHECK(dragUris == secondReply);
     std::string readyReply;
     readDragUris([&](std::string data) {
@@ -2038,10 +2221,13 @@ public:
     TEST_CHECK(manager.m_transfers.isDraggingFiles());
     manager.m_transfers.cancelFileGesture();
     readDragUris = {};
-    TEST_CHECK((
-        dragPaths
-        == std::vector<std::string>{(dragDirectory / "nested folder").native(), (dragDirectory / "sample.txt").native()}
-    ));
+    TEST_CHECK(
+        (dragPaths
+         == std::vector<std::string>{
+             (dragDirectory / "nested folder").native(),
+             (dragDirectory / "sample.txt").native()
+         })
+    );
     auto readExport = [](const auto& path) {
       std::ifstream stream(path);
       return std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
@@ -2060,7 +2246,9 @@ public:
       auto receive = target.m_transfers.receiveProtocolDrop(WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
       TEST_CHECK(receive);
       std::optional<bool> finished;
-      receive(NativeDataTransfer::Payload{{"text/uri-list", dragUris}}, [&](bool success) { finished = success; });
+      receive(NativeDataTransfer::Payload{{"text/uri-list", dragUris}}, [&](bool success) {
+        finished = success;
+      });
       pumpUntil([&] { return finished.has_value(); });
       TEST_CHECK(*finished);
     }
@@ -2068,7 +2256,8 @@ public:
     TEST_CHECK(readExport(otherWindowFolder / "nested folder" / "child.txt") == "archive child");
 
     auto cancelledDrag = manager.m_transfers.prepareArchiveDrag(
-        {session.archiveCatalogue(), {"project/sample.txt"}}, session.archivePassword()
+        {session.archiveCatalogue(), {"project/sample.txt"}},
+        session.archivePassword()
     );
     std::filesystem::path cancelledDirectory;
     cancelledDrag([&](const std::string& data) {
@@ -2090,19 +2279,25 @@ public:
     manager.activeTab().m_selectedPaths = {"project/sample.txt"};
     manager.m_input.m_keyboardModifiers = KeyMod::Shift;
     manager.m_transfers.beginFileDragPress(0, 0.0F, 0.0F, 1);
-    TEST_CHECK(
-        manager.m_transfers.handleFileDragPointer(PointerEvent{.type = PointerEvent::Type::Motion}, 10.0F, 10.0F)
-    );
+    TEST_CHECK(manager.m_transfers.handleFileDragPointer(
+        PointerEvent{.type = PointerEvent::Type::Motion},
+        10.0F,
+        10.0F
+    ));
     TEST_CHECK(manager.m_status.m_statusMessage.starts_with("Copy "));
     TEST_CHECK(manager.activeTab().id == archiveTab);
     pumpMs(500);
     TimerManager::instance().tick();
     TEST_CHECK(manager.activeTab().id == dropTab && manager.m_transfers.isDraggingFiles());
     TEST_CHECK(manager.m_transfers.handleFileDragPointer(
-        PointerEvent{.type = PointerEvent::Type::Button, .button = BTN_LEFT, .pressed = false}, 10.0F, 10.0F
+        PointerEvent{.type = PointerEvent::Type::Button, .button = BTN_LEFT, .pressed = false},
+        10.0F,
+        10.0F
     ));
     pumpUntil([&] { return !manager.m_operations.active(); });
-    TEST_CHECK(std::filesystem::exists(drop / "sample.txt") && !std::filesystem::exists(drop / "project"));
+    TEST_CHECK(
+        std::filesystem::exists(drop / "sample.txt") && !std::filesystem::exists(drop / "project")
+    );
     TEST_CHECK(session.archiveCatalogue()->entries.contains("project/sample.txt"));
     TEST_CHECK(manager.activateTab(archiveTab));
     manager.m_navigation.navigateUp();
@@ -2111,14 +2306,18 @@ public:
     pumpUntil([&] { return !session.loading(); });
     TEST_CHECK(!session.browsingArchive() && session.path() == here);
     manager.m_preview.layoutPreviewPane(1000.0F, 4.0F);
-    TEST_CHECK(manager.m_preview.paneVisible() && manager.m_settings.previewMode() == filemanager::PreviewMode::Full);
+    TEST_CHECK(
+        manager.m_preview.paneVisible()
+        && manager.m_settings.previewMode() == filemanager::PreviewMode::Full
+    );
     TEST_CHECK(std::filesystem::exists(temporary));
     manager.m_archive.m_temporary.clear();
     TEST_CHECK(!std::filesystem::exists(temporary));
   }
 #endif
 
-  static void testSameDirectoryTabsMonitorDirtyAndCreateIsolation(const std::filesystem::path& root) {
+  static void
+  testSameDirectoryTabsMonitorDirtyAndCreateIsolation(const std::filesystem::path& root) {
     const auto sharedDir = root / "same_dir";
     std::filesystem::create_directories(sharedDir);
     for (int i = 0; i < 30; ++i)
@@ -2145,8 +2344,11 @@ public:
     const auto newFolderPath = sharedDir / "CreatedInA";
     const auto createOp = manager.m_operations.createFolder(newFolderPath.string());
     TEST_CHECK(createOp != 0);
-    manager.m_inlineEdit.m_createRequests[createOp] = filemanager::InlineEditController::CreateRequest{
-        tabAId, manager.activeTab().session.navigationGeneration(), newFolderPath
+    manager.m_inlineEdit.m_createRequests[createOp] =
+        filemanager::InlineEditController::CreateRequest{
+            tabAId,
+            manager.activeTab().session.navigationGeneration(),
+            newFolderPath
     };
     pumpUntil([&] { return !manager.m_operations.active() && !manager.activeSession().m_loading; });
 
@@ -2157,7 +2359,8 @@ public:
     TEST_CHECK(tabB.needsRefresh);
     TEST_CHECK(tabB.m_selectedPath == selB);
 
-    // Reactivate Tab B: clears needsRefresh, refreshes preserving selection and scroll offset, no rename in B.
+    // Reactivate Tab B: clears needsRefresh, refreshes preserving selection and scroll offset, no
+    // rename in B.
     manager.m_inlineEdit.m_pendingInlineRenamePath.reset();
     TEST_CHECK(manager.activateTab(tabBId));
     pumpUntil([&] { return !manager.activeSession().m_loading; });
@@ -2214,7 +2417,9 @@ public:
     if (manager.m_operations.canUndo()) {
       const auto undoOp = manager.m_operations.undo();
       TEST_CHECK(undoOp != 0);
-      pumpUntil([&] { return !manager.m_operations.active() && !manager.activeSession().m_loading; });
+      pumpUntil([&] {
+        return !manager.m_operations.active() && !manager.activeSession().m_loading;
+      });
       TEST_CHECK(trashTab.needsRefresh);
       TEST_CHECK(std::filesystem::exists(trashTarget));
     }
@@ -2258,15 +2463,20 @@ public:
       manager.m_places.m_callbacks.onMountRemoved(mountRoot);
 
     TEST_CHECK(manager.m_tabs.findTab(localTabId)->session.path() == localDir);
-    TEST_CHECK(filemanager::normalizeTabPath(manager.m_tabs.findTab(subTabId)->session.path()) == fallback);
-    TEST_CHECK(filemanager::normalizeTabPath(manager.m_tabs.findTab(rootTabId)->session.path()) == fallback);
+    TEST_CHECK(
+        filemanager::normalizeTabPath(manager.m_tabs.findTab(subTabId)->session.path()) == fallback
+    );
+    TEST_CHECK(
+        filemanager::normalizeTabPath(manager.m_tabs.findTab(rootTabId)->session.path()) == fallback
+    );
     TEST_CHECK(manager.m_tabs.findTab(subTabId)->session.backHistory().empty());
     TEST_CHECK(manager.m_tabs.findTab(subTabId)->session.forwardHistory().empty());
 
     manager.m_tabs.shutdownAll();
   }
 
-  static void testBackgroundFolderCountPausePreservesCompletedCache(const std::filesystem::path& root) {
+  static void
+  testBackgroundFolderCountPausePreservesCompletedCache(const std::filesystem::path& root) {
     const auto parent = root / "fcount_parent";
     const auto doneSub = parent / "done_sub";
     const auto pendingSub = parent / "pending_sub";
@@ -2309,13 +2519,17 @@ public:
     TEST_CHECK(!sessionA.m_active);
     TEST_CHECK(!sessionA.m_folderCountRunning);
     TEST_CHECK(sessionA.m_folderCounts.contains(doneSub.string()));
-    TEST_CHECK(sessionA.m_folderCounts.at(doneSub.string()).items == std::optional<std::uint64_t>{1});
+    TEST_CHECK(
+        sessionA.m_folderCounts.at(doneSub.string()).items == std::optional<std::uint64_t>{1}
+    );
     TEST_CHECK(!sessionA.m_folderCounts.contains(pendingSub.string()));
 
     // Switching back preserves completed cache cleanly.
     TEST_CHECK(manager.activateTab(tabAId));
     TEST_CHECK(sessionA.m_active);
-    TEST_CHECK(sessionA.m_folderCounts.at(doneSub.string()).items == std::optional<std::uint64_t>{1});
+    TEST_CHECK(
+        sessionA.m_folderCounts.at(doneSub.string()).items == std::optional<std::uint64_t>{1}
+    );
 
     manager.m_tabs.shutdownAll();
   }
@@ -2434,9 +2648,12 @@ public:
       TEST_CHECK(scene.tabBarNode->participatesInLayout());
       TEST_CHECK(manager.m_tabBar.m_slots.size() == 1);
       TEST_CHECK(
-          manager.m_tabBar.m_slots[0].closeButton != nullptr && manager.m_tabBar.m_slots[0].closeButton->visible()
+          manager.m_tabBar.m_slots[0].closeButton != nullptr
+          && manager.m_tabBar.m_slots[0].closeButton->visible()
       );
-      TEST_CHECK(manager.m_tabBar.m_newTabButton != nullptr && manager.m_tabBar.m_newTabButton->visible());
+      TEST_CHECK(
+          manager.m_tabBar.m_newTabButton != nullptr && manager.m_tabBar.m_newTabButton->visible()
+      );
 
       // Click '+' button to open new tab.
       dispatchClick(manager.m_dispatcher, manager.m_tabBar.m_newTabButton);
@@ -2477,7 +2694,8 @@ public:
     pumpMs(30);
 
     {
-      // Simulate FileManager minWidth 560 px with 8 px root padding => 544 px mainPane (sidebar hidden < 760).
+      // Simulate FileManager minWidth 560 px with 8 px root padding => 544 px mainPane (sidebar
+      // hidden < 760).
       TabScene scene(manager, 560.0F, 400.0F, 8.0F);
       TEST_CHECK(manager.m_tabBar.m_slots.size() == 12);
       const float expectedMaxPane = 544.0F;
@@ -2495,7 +2713,8 @@ public:
       float stripY = 0.0F;
       Node::absolutePosition(manager.m_tabBar.m_stripRow, stripX, stripY);
       TEST_CHECK(
-          newBtnX + manager.m_tabBar.m_newTabButton->width() <= stripX + manager.m_tabBar.m_stripRow->width() + 0.5F
+          newBtnX + manager.m_tabBar.m_newTabButton->width()
+          <= stripX + manager.m_tabBar.m_stripRow->width() + 0.5F
       );
       TEST_CHECK(manager.m_tabBar.m_scroll->scrollable());
 
@@ -2560,7 +2779,12 @@ public:
       TEST_CHECK(badgeBg != nullptr);
       TEST_CHECK(
           badgeBg->style().fill
-          == rgba(cyanTheme.primaryContainer.r, cyanTheme.primaryContainer.g, cyanTheme.primaryContainer.b, 0.78F)
+          == rgba(
+              cyanTheme.primaryContainer.r,
+              cyanTheme.primaryContainer.g,
+              cyanTheme.primaryContainer.b,
+              0.78F
+          )
       );
       TEST_CHECK(activeSlot.paneCountLabel->color() == rgbHex(0xFFFFFF));
 
@@ -2589,8 +2813,11 @@ public:
     manager.m_tabBar.m_contextMenuTabId = tabAId;
     const auto canCloseRight = [&] {
       const auto rows = manager.m_tabBar.tabContextMenuEntries(manager.m_tabs.activeTabId());
-      const auto row =
-          std::ranges::find(rows, filemanager::menu_id::kTabContextCloseRight, &ContextMenuControlEntry::id);
+      const auto row = std::ranges::find(
+          rows,
+          filemanager::menu_id::kTabContextCloseRight,
+          &ContextMenuControlEntry::id
+      );
       TEST_CHECK(row != rows.end());
       return row->enabled;
     };
@@ -2605,7 +2832,9 @@ public:
     TEST_CHECK(manager.m_settings.resetShortcuts({}, "close-tabs-right"));
 
     // Ctrl+T opens new tab in foreground.
-    manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_t, .modifiers = KeyMod::Ctrl, .pressed = true});
+    manager.m_input.handleWindowKeyEvent(
+        KeyboardEvent{.sym = XKB_KEY_t, .modifiers = KeyMod::Ctrl, .pressed = true}
+    );
     TEST_CHECK(manager.m_tabs.count() == 2);
     const filemanager::TabId tabBId = manager.m_tabs.activeTabId();
     TEST_CHECK(tabBId != tabAId);
@@ -2617,18 +2846,30 @@ public:
     pumpUntil([&] { return !manager.activeSession().m_loading; });
 
     // Ctrl+Tab cycles forward [tabC -> tabA -> tabB].
-    manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Tab, .modifiers = KeyMod::Ctrl, .pressed = true});
+    manager.m_input.handleWindowKeyEvent(
+        KeyboardEvent{.sym = XKB_KEY_Tab, .modifiers = KeyMod::Ctrl, .pressed = true}
+    );
     TEST_CHECK(manager.m_tabs.activeTabId() == tabAId);
-    manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Tab, .modifiers = KeyMod::Ctrl, .pressed = true});
+    manager.m_input.handleWindowKeyEvent(
+        KeyboardEvent{.sym = XKB_KEY_Tab, .modifiers = KeyMod::Ctrl, .pressed = true}
+    );
     TEST_CHECK(manager.m_tabs.activeTabId() == tabBId);
 
     // Ctrl+Shift+Tab backward via Shift+Tab, Ctrl+Shift+ISO_Left_Tab, and Ctrl+ISO_Left_Tab.
     manager.m_input.handleWindowKeyEvent(
-        KeyboardEvent{.sym = XKB_KEY_Tab, .modifiers = KeyMod::Ctrl | KeyMod::Shift, .pressed = true}
+        KeyboardEvent{
+            .sym = XKB_KEY_Tab,
+            .modifiers = KeyMod::Ctrl | KeyMod::Shift,
+            .pressed = true
+        }
     );
     TEST_CHECK(manager.m_tabs.activeTabId() == tabAId);
     manager.m_input.handleWindowKeyEvent(
-        KeyboardEvent{.sym = XKB_KEY_ISO_Left_Tab, .modifiers = KeyMod::Ctrl | KeyMod::Shift, .pressed = true}
+        KeyboardEvent{
+            .sym = XKB_KEY_ISO_Left_Tab,
+            .modifiers = KeyMod::Ctrl | KeyMod::Shift,
+            .pressed = true
+        }
     );
     TEST_CHECK(manager.m_tabs.activeTabId() == tabCId);
     manager.m_input.handleWindowKeyEvent(
@@ -2636,7 +2877,8 @@ public:
     );
     TEST_CHECK(manager.m_tabs.activeTabId() == tabBId);
 
-    // Location edit active & focused still responds to Ctrl+Tab and cancels location editing cleanly.
+    // Location edit active & focused still responds to Ctrl+Tab and cancels location editing
+    // cleanly.
     auto locContainer = std::make_unique<Flex>();
     auto locInput = std::make_unique<Input>();
     manager.m_navigation.m_locationInput = locInput.get();
@@ -2646,14 +2888,18 @@ public:
     manager.m_dispatcher.setFocus(manager.m_navigation.m_locationInput->inputArea());
     TEST_CHECK(manager.m_navigation.m_editingLocation);
 
-    manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Tab, .modifiers = KeyMod::Ctrl, .pressed = true});
+    manager.m_input.handleWindowKeyEvent(
+        KeyboardEvent{.sym = XKB_KEY_Tab, .modifiers = KeyMod::Ctrl, .pressed = true}
+    );
     TEST_CHECK(manager.m_tabs.activeTabId() == tabCId);
     TEST_CHECK(!manager.m_navigation.m_editingLocation);
     manager.m_dispatcher.setSceneRoot(nullptr);
     manager.m_navigation.m_locationInput = nullptr;
 
     // Ctrl+W closes tabC, Ctrl+Shift+T reopens tabC at dirB.
-    manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_w, .modifiers = KeyMod::Ctrl, .pressed = true});
+    manager.m_input.handleWindowKeyEvent(
+        KeyboardEvent{.sym = XKB_KEY_w, .modifiers = KeyMod::Ctrl, .pressed = true}
+    );
     TEST_CHECK(manager.m_tabs.count() == 2);
     TEST_CHECK(manager.m_tabs.findTab(tabCId) == nullptr);
 
@@ -2667,7 +2913,8 @@ public:
     manager.m_tabs.shutdownAll();
   }
 
-  static void testTabMenusFolderPlacesMiddleClickAndBackgroundSetting(const std::filesystem::path& root) {
+  static void
+  testTabMenusFolderPlacesMiddleClickAndBackgroundSetting(const std::filesystem::path& root) {
     const auto dirA = root / "menus_A";
     const auto subFolder = dirA / "sub_folder";
     const auto regularFile = dirA / "plain.txt";
@@ -2688,25 +2935,41 @@ public:
     manager.activeTab().m_selectedPath = regularFile;
     manager.activeTab().m_selectedPaths = {regularFile.string()};
     const auto fileMenuRegular = manager.fileMenuEntries();
-    TEST_CHECK(findMenuEntry(fileMenuRegular, filemanager::menu_id::kNewTab) != fileMenuRegular.end());
-    TEST_CHECK(findMenuEntry(fileMenuRegular, filemanager::menu_id::kCloseTab) != fileMenuRegular.end());
-    const auto fileOpenTabReg = findMenuEntry(fileMenuRegular, filemanager::menu_id::kFileOpenInNewTab);
-    const auto reopenDisabled = findMenuEntry(fileMenuRegular, filemanager::menu_id::kReopenClosedTab);
+    TEST_CHECK(
+        findMenuEntry(fileMenuRegular, filemanager::menu_id::kNewTab) != fileMenuRegular.end()
+    );
+    TEST_CHECK(
+        findMenuEntry(fileMenuRegular, filemanager::menu_id::kCloseTab) != fileMenuRegular.end()
+    );
+    const auto fileOpenTabReg =
+        findMenuEntry(fileMenuRegular, filemanager::menu_id::kFileOpenInNewTab);
+    const auto reopenDisabled =
+        findMenuEntry(fileMenuRegular, filemanager::menu_id::kReopenClosedTab);
     TEST_CHECK(fileOpenTabReg != fileMenuRegular.end() && !fileOpenTabReg->enabled);
     TEST_CHECK(reopenDisabled != fileMenuRegular.end() && !reopenDisabled->enabled);
 
     manager.activeTab().m_selectedPath = subFolder;
     manager.activeTab().m_selectedPaths = {subFolder.string()};
     const auto fileMenuFolder = manager.fileMenuEntries();
-    const auto fileOpenTabFolder = findMenuEntry(fileMenuFolder, filemanager::menu_id::kFileOpenInNewTab);
+    const auto fileOpenTabFolder =
+        findMenuEntry(fileMenuFolder, filemanager::menu_id::kFileOpenInNewTab);
     TEST_CHECK(fileOpenTabFolder != fileMenuFolder.end() && fileOpenTabFolder->enabled);
 
     // View menu exposes Always Show Tab Bar and Open New Tabs in Background toggles.
     const auto viewBefore = manager.viewMenuEntries();
     const auto alwaysShowView = findMenuEntry(viewBefore, filemanager::menu_id::kAlwaysShowTabBar);
-    const auto bgViewBefore = findMenuEntry(viewBefore, filemanager::menu_id::kOpenTabsInBackground);
-    TEST_CHECK(alwaysShowView != viewBefore.end() && alwaysShowView->checkmark && alwaysShowView->toggleState == 0);
-    TEST_CHECK(bgViewBefore != viewBefore.end() && bgViewBefore->checkmark && bgViewBefore->toggleState == 0);
+    const auto bgViewBefore =
+        findMenuEntry(viewBefore, filemanager::menu_id::kOpenTabsInBackground);
+    TEST_CHECK(
+        alwaysShowView != viewBefore.end()
+        && alwaysShowView->checkmark
+        && alwaysShowView->toggleState == 0
+    );
+    TEST_CHECK(
+        bgViewBefore != viewBefore.end()
+        && bgViewBefore->checkmark
+        && bgViewBefore->toggleState == 0
+    );
 
     // Show Columns appears in details/list view and is hidden entirely in grid view,
     // and the column header bar hides in grid view and restores in details/column view.
@@ -2722,7 +2985,8 @@ public:
       TEST_CHECK(headerBar->participatesInLayout() == !initialGridMode);
       TEST_CHECK(headerBar->excludeSubtreeFromTabOrder() == initialGridMode);
       TEST_CHECK(
-          (findMenuEntry(viewBefore, filemanager::menu_id::kShowColumns) != viewBefore.end()) == !initialGridMode
+          (findMenuEntry(viewBefore, filemanager::menu_id::kShowColumns) != viewBefore.end())
+          == !initialGridMode
       );
 
       auto countLeafColumns = [](const std::vector<ContextMenuControlEntry>& entries) {
@@ -2771,7 +3035,8 @@ public:
       TEST_CHECK(headerBar->participatesInLayout());
       TEST_CHECK(!headerBar->excludeSubtreeFromTabOrder());
       const auto viewRestoredDetails = manager.viewMenuEntries();
-      const auto showColsRestored = findMenuEntry(viewRestoredDetails, filemanager::menu_id::kShowColumns);
+      const auto showColsRestored =
+          findMenuEntry(viewRestoredDetails, filemanager::menu_id::kShowColumns);
       TEST_CHECK(
           showColsRestored != viewRestoredDetails.end()
           && showColsRestored->hasSubmenu
@@ -2782,7 +3047,10 @@ public:
       // Tab switching updates header bar visibility to match each tab's view mode.
       const auto gridTab = manager.m_tabs.openTab(
           subFolder,
-          filemanager::TabViewState{.gridMode = true, .viewScale = manager.m_workspace.activeListHeader().viewScale()},
+          filemanager::TabViewState{
+              .gridMode = true,
+              .viewScale = manager.m_workspace.activeListHeader().viewScale()
+          },
           false
       );
       TEST_CHECK(gridTab != filemanager::kInvalidTabId);
@@ -2793,7 +3061,10 @@ public:
       TEST_CHECK(!headerBar->participatesInLayout());
       TEST_CHECK(headerBar->excludeSubtreeFromTabOrder());
       const auto gridTabViewMenu = manager.viewMenuEntries();
-      TEST_CHECK(findMenuEntry(gridTabViewMenu, filemanager::menu_id::kShowColumns) == gridTabViewMenu.end());
+      TEST_CHECK(
+          findMenuEntry(gridTabViewMenu, filemanager::menu_id::kShowColumns)
+          == gridTabViewMenu.end()
+      );
       TEST_CHECK(manager.activateTab(baseTabId));
       TEST_CHECK(headerBar->visible());
       TEST_CHECK(headerBar->participatesInLayout());
@@ -2801,7 +3072,8 @@ public:
       TEST_CHECK(manager.m_tabs.closeTab(gridTab));
     }
 
-    // Folder menu group order puts kOpenFolderInNewTab directly after Open (10) and before Open in New Window (60).
+    // Folder menu group order puts kOpenFolderInNewTab directly after Open (10) and before Open in
+    // New Window (60).
     std::vector<ContextMenuControlEntry> folderEntries{
         {.id = 10, .label = "Open"},
         {.id = 60, .label = "Open in New Window"},
@@ -2814,13 +3086,18 @@ public:
     TEST_CHECK(folderEntries[1].id == filemanager::menu_id::kOpenFolderInNewTab);
     TEST_CHECK(folderEntries[2].id == 60);
 
-    // Places menu includes Open in New Tab right after Open for mounted Places & Wastebin, excludes unmounted.
+    // Places menu includes Open in New Tab right after Open for mounted Places & Wastebin, excludes
+    // unmounted.
     std::vector<ContextMenuControlEntry> capturedPlaceMenu;
-    manager.m_places.m_callbacks.onShowMenu = [&](std::vector<ContextMenuControlEntry> entries, float, float) {
-      capturedPlaceMenu = std::move(entries);
-    };
+    manager.m_places.m_callbacks.onShowMenu =
+        [&](std::vector<ContextMenuControlEntry> entries, float, float) {
+          capturedPlaceMenu = std::move(entries);
+        };
     filemanager::Place mountedPlace{
-        .label = "Extra", .identity = "saved:extra", .path = extraPlaceDir, .mounted = true
+        .label = "Extra",
+        .identity = "saved:extra",
+        .path = extraPlaceDir,
+        .mounted = true
     };
     manager.m_places.openPlaceMenu(mountedPlace, 10.0F, 10.0F);
     TEST_CHECK(capturedPlaceMenu.size() >= 2);
@@ -2828,16 +3105,28 @@ public:
     TEST_CHECK(capturedPlaceMenu[1].id == filemanager::menu_id::kPlaceOpenInNewTab);
 
     filemanager::Place trashPlace{
-        .label = "Wastebin", .identity = "personal:trash", .path = "trash:/", .mounted = true, .personal = true
+        .label = "Wastebin",
+        .identity = "personal:trash",
+        .path = "trash:/",
+        .mounted = true,
+        .personal = true
     };
     manager.m_places.openPlaceMenu(trashPlace, 10.0F, 10.0F);
-    TEST_CHECK(findMenuEntry(capturedPlaceMenu, filemanager::menu_id::kPlaceOpenInNewTab) != capturedPlaceMenu.end());
+    TEST_CHECK(
+        findMenuEntry(capturedPlaceMenu, filemanager::menu_id::kPlaceOpenInNewTab)
+        != capturedPlaceMenu.end()
+    );
 
-    filemanager::Place unmountedPlace{.label = "Unmounted", .identity = "drive:u", .path = {}, .mounted = false};
+    filemanager::Place
+        unmountedPlace{.label = "Unmounted", .identity = "drive:u", .path = {}, .mounted = false};
     manager.m_places.openPlaceMenu(unmountedPlace, 10.0F, 10.0F);
-    TEST_CHECK(findMenuEntry(capturedPlaceMenu, filemanager::menu_id::kPlaceOpenInNewTab) == capturedPlaceMenu.end());
+    TEST_CHECK(
+        findMenuEntry(capturedPlaceMenu, filemanager::menu_id::kPlaceOpenInNewTab)
+        == capturedPlaceMenu.end()
+    );
 
-    // Open in New Tab opens in foreground by default, and in background when kOpenTabsInBackground is enabled.
+    // Open in New Tab opens in foreground by default, and in background when kOpenTabsInBackground
+    // is enabled.
     const filemanager::TabId firstId = manager.activeTab().id;
     manager.m_menus.setContextMenuTarget(subFolder);
     manager.activateContextMenuEntry({.id = filemanager::menu_id::kOpenFolderInNewTab});
@@ -2850,7 +3139,9 @@ public:
     TEST_CHECK(manager.m_openTabsInBackground);
     TEST_CHECK(manager.m_settings.openTabsInBackground());
     const auto viewAfter = manager.viewMenuEntries();
-    TEST_CHECK(findMenuEntry(viewAfter, filemanager::menu_id::kOpenTabsInBackground)->toggleState == 1);
+    TEST_CHECK(
+        findMenuEntry(viewAfter, filemanager::menu_id::kOpenTabsInBackground)->toggleState == 1
+    );
 
     TEST_CHECK(manager.activateTab(firstId));
     manager.m_places.m_placeMenuTarget = mountedPlace;
@@ -2861,7 +3152,8 @@ public:
     pumpMs(20);
 
     // Tab context menu enablement & actions.
-    const auto menuForLast = manager.m_tabBar.tabContextMenuEntries(manager.m_tabs.tabs().back()->id);
+    const auto menuForLast =
+        manager.m_tabBar.tabContextMenuEntries(manager.m_tabs.tabs().back()->id);
     TEST_CHECK(findMenuEntry(menuForLast, filemanager::menu_id::kTabContextCloseOthers)->enabled);
     TEST_CHECK(!findMenuEntry(menuForLast, filemanager::menu_id::kTabContextCloseRight)->enabled);
     const auto menuForFirst = manager.m_tabBar.tabContextMenuEntries(firstId);
@@ -2876,18 +3168,27 @@ public:
     manager.m_tabBar.m_contextMenuTabId = firstId;
     manager.activateContextMenuEntry({.id = filemanager::menu_id::kTabContextCloseRight});
     TEST_CHECK(manager.m_tabs.count() == 1);
-    TEST_CHECK(!findMenuEntry(manager.fileMenuEntries(), filemanager::menu_id::kReopenClosedTab)->enabled == false);
+    TEST_CHECK(
+        !findMenuEntry(manager.fileMenuEntries(), filemanager::menu_id::kReopenClosedTab)->enabled
+        == false
+    );
 
     // Middle-click folder entry, Places row callback, and Tab hitArea (via dispatcher).
-    const auto subIt = std::ranges::find(manager.activeSession().entries(), subFolder, &FileEntry::absPath);
+    const auto subIt =
+        std::ranges::find(manager.activeSession().entries(), subFolder, &FileEntry::absPath);
     TEST_CHECK(subIt != manager.activeSession().entries().end());
-    manager.activatePointerMiddleItem(static_cast<std::size_t>(subIt - manager.activeSession().entries().begin()));
+    manager.activatePointerMiddleItem(
+        static_cast<std::size_t>(subIt - manager.activeSession().entries().begin())
+    );
     TEST_CHECK(manager.m_tabs.count() == 2);
     TEST_CHECK(manager.m_tabs.activeTabId() == firstId);
 
-    const auto regIt = std::ranges::find(manager.activeSession().entries(), regularFile, &FileEntry::absPath);
+    const auto regIt =
+        std::ranges::find(manager.activeSession().entries(), regularFile, &FileEntry::absPath);
     TEST_CHECK(regIt != manager.activeSession().entries().end());
-    manager.activatePointerMiddleItem(static_cast<std::size_t>(regIt - manager.activeSession().entries().begin()));
+    manager.activatePointerMiddleItem(
+        static_cast<std::size_t>(regIt - manager.activeSession().entries().begin())
+    );
     TEST_CHECK(manager.m_tabs.count() == 2); // Regular files do not open tabs on middle-click.
 
     if (manager.m_places.m_callbacks.onMiddleClickPlace) {
@@ -2949,7 +3250,9 @@ public:
 
       // Sub-threshold motion does not initiate reorder drag.
       TEST_CHECK(!manager.m_tabBar.handlePointer(
-          PointerEvent{.type = PointerEvent::Type::Motion, .sx = startX + 3.0F, .sy = startY}, startX + 3.0F, startY
+          PointerEvent{.type = PointerEvent::Type::Motion, .sx = startX + 3.0F, .sy = startY},
+          startX + 3.0F,
+          startY
       ));
       TEST_CHECK(!manager.m_tabBar.m_dragging);
 
@@ -2958,10 +3261,14 @@ public:
       Node::absolutePosition(slotC, cx, cy);
       const float pastC = cx + slotC->width() * 0.75F;
       TEST_CHECK(manager.m_tabBar.handlePointer(
-          PointerEvent{.type = PointerEvent::Type::Motion, .sx = pastC, .sy = startY}, pastC, startY
+          PointerEvent{.type = PointerEvent::Type::Motion, .sx = pastC, .sy = startY},
+          pastC,
+          startY
       ));
       TEST_CHECK(manager.m_tabBar.m_dragging);
-      TEST_CHECK(manager.m_tabBar.m_dropIndicator != nullptr && manager.m_tabBar.m_dropIndicator->visible());
+      TEST_CHECK(
+          manager.m_tabBar.m_dropIndicator != nullptr && manager.m_tabBar.m_dropIndicator->visible()
+      );
 
       // Pressing Escape cancels drag without reordering.
       manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_Escape, .pressed = true});
@@ -2980,14 +3287,21 @@ public:
       Node::absolutePosition(slotB, bx, by);
       const float pastB = bx + slotB->width() * 0.75F;
       TEST_CHECK(manager.m_tabBar.handlePointer(
-          PointerEvent{.type = PointerEvent::Type::Motion, .sx = pastB, .sy = startY}, pastB, startY
+          PointerEvent{.type = PointerEvent::Type::Motion, .sx = pastB, .sy = startY},
+          pastB,
+          startY
       ));
       TEST_CHECK(manager.m_tabBar.m_dragging);
       TEST_CHECK(manager.m_tabBar.handlePointer(
           PointerEvent{
-              .type = PointerEvent::Type::Button, .sx = pastB, .sy = startY, .button = BTN_LEFT, .pressed = false
+              .type = PointerEvent::Type::Button,
+              .sx = pastB,
+              .sy = startY,
+              .button = BTN_LEFT,
+              .pressed = false
           },
-          pastB, startY
+          pastB,
+          startY
       ));
       TEST_CHECK(!manager.m_tabBar.gestureActive());
       TEST_CHECK(manager.m_tabs.tabs()[0]->id == tabB);
@@ -3069,7 +3383,8 @@ public:
     auto sendWindowPointer = [&](const PointerEvent& event) {
       const auto x = static_cast<float>(event.sx);
       const auto y = static_cast<float>(event.sy);
-      if (manager.m_transfers.isDraggingFiles() && manager.m_transfers.handleFileDragPointer(event, x, y))
+      if (manager.m_transfers.isDraggingFiles()
+          && manager.m_transfers.handleFileDragPointer(event, x, y))
         return;
       if (manager.m_tabBar.handlePointer(event, x, y))
         return;
@@ -3091,7 +3406,8 @@ public:
         manager.m_dispatcher.pointerMotion(x, y, event.serial);
         break;
       case PointerEvent::Type::Button:
-        manager.m_dispatcher.pointerButton(x, y, event.button, event.pressed, event.serial, event.time, false);
+        manager.m_dispatcher
+            .pointerButton(x, y, event.button, event.pressed, event.serial, event.time, false);
         break;
       default:
         break;
@@ -3099,7 +3415,9 @@ public:
     };
 
     auto clickAt = [&](float x, float y, std::uint32_t& serial, std::uint32_t& time) {
-      sendWindowPointer(PointerEvent{.type = PointerEvent::Type::Motion, .serial = serial++, .sx = x, .sy = y});
+      sendWindowPointer(
+          PointerEvent{.type = PointerEvent::Type::Motion, .serial = serial++, .sx = x, .sy = y}
+      );
       sendWindowPointer(
           PointerEvent{
               .type = PointerEvent::Type::Button,

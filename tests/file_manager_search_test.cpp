@@ -71,7 +71,9 @@ namespace {
     g_autoptr(GDesktopAppInfo) handler = g_desktop_app_info_new_from_filename(desktopFile.c_str());
     TEST_CHECK(handler);
     TEST_CHECK(g_app_info_set_as_default_for_type(G_APP_INFO(handler), "text/plain", nullptr));
-    TEST_CHECK(g_app_info_set_as_default_for_type(G_APP_INFO(handler), "application/octet-stream", nullptr));
+    TEST_CHECK(
+        g_app_info_set_as_default_for_type(G_APP_INFO(handler), "application/octet-stream", nullptr)
+    );
 
     const auto videoPlayer = apps / "nythera-video-test.desktop";
     writeFile(
@@ -86,8 +88,10 @@ namespace {
         "[Desktop Entry]\nType=Application\nName=Alternate video player\nExec=/bin/true %f\n"
         "MimeType=video/mp4;\n"
     );
-    g_autoptr(GDesktopAppInfo) videoHandler = g_desktop_app_info_new_from_filename(videoPlayer.c_str());
-    g_autoptr(GDesktopAppInfo) alternateHandler = g_desktop_app_info_new_from_filename(alternate.c_str());
+    g_autoptr(GDesktopAppInfo) videoHandler =
+        g_desktop_app_info_new_from_filename(videoPlayer.c_str());
+    g_autoptr(GDesktopAppInfo) alternateHandler =
+        g_desktop_app_info_new_from_filename(alternate.c_str());
     TEST_CHECK(videoHandler && alternateHandler);
     TEST_CHECK(g_app_info_set_as_default_for_type(G_APP_INFO(videoHandler), "video/mp4", nullptr));
     TEST_CHECK(g_app_info_add_supports_type(G_APP_INFO(alternateHandler), "video/mp4", nullptr));
@@ -100,18 +104,38 @@ namespace {
       return {.id = TextureId{1}, .width = width, .height = height};
     }
     TextureHandle loadFromFile(const std::string&, int, bool) override { return {}; }
-    TextureHandle loadFromEncodedBytes(const std::uint8_t*, std::size_t, bool) override { return {}; }
-    TextureHandle loadFromRaw(const std::uint8_t*, std::size_t, int, int, int, PixmapFormat, bool) override {
+    TextureHandle loadFromEncodedBytes(const std::uint8_t*, std::size_t, bool) override {
       return {};
     }
-    TextureHandle loadFromPixels(const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
+    TextureHandle
+    loadFromRaw(const std::uint8_t*, std::size_t, int, int, int, PixmapFormat, bool) override {
+      return {};
+    }
+    TextureHandle
+    loadFromPixels(const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
       return {};
     }
     TextureHandle createEmpty(int, int, TextureDataFormat, TextureFilter) override { return {}; }
-    bool replace(TextureHandle&, const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
+    bool replace(
+        TextureHandle&,
+        const std::uint8_t*,
+        int,
+        int,
+        TextureDataFormat,
+        TextureFilter,
+        bool
+    ) override {
       return false;
     }
-    bool updateSubImage(TextureHandle&, const std::uint8_t*, int, int, int, int, TextureDataFormat) override {
+    bool updateSubImage(
+        TextureHandle&,
+        const std::uint8_t*,
+        int,
+        int,
+        int,
+        int,
+        TextureDataFormat
+    ) override {
       return false;
     }
     void unload(TextureHandle& handle) override {
@@ -129,19 +153,37 @@ namespace {
   class TestRenderer final : public Renderer {
   public:
     TextMetrics measureText(
-        std::string_view text, float size, const TextFont&, float maxWidth, int, TextAlign, TextEllipsize, bool
+        std::string_view text,
+        float size,
+        const TextFont&,
+        float maxWidth,
+        int,
+        TextAlign,
+        TextEllipsize,
+        bool
     ) override {
       const auto natural = static_cast<float>(text.size()) * size * 0.5F;
       const auto width = maxWidth > 0.0F ? std::min(maxWidth, natural) : natural;
       return {.width = width, .right = width, .bottom = size, .lineCount = 1};
     }
     TextMetrics measureFont(float size, const TextFont&) override { return {.bottom = size}; }
-    TextMetrics measureGlyph(char32_t, float size) override { return {.width = size, .right = size, .bottom = size}; }
+    TextMetrics measureGlyph(char32_t, float size) override {
+      return {.width = size, .right = size, .bottom = size};
+    }
     void measureTextCursorStops(
-        std::string_view, float, const std::vector<std::size_t>&, std::vector<float>&, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>&,
+        std::vector<float>&,
+        const TextFont&
     ) override {}
     void measureTextCursorStopsWrapped(
-        std::string_view, float, const std::vector<std::size_t>&, float, std::vector<TextCursorStop>&, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>&,
+        float,
+        std::vector<TextCursorStop>&,
+        const TextFont&
     ) override {}
     TextureManager& textureManager() override { return m_textures; }
     float renderScale() const noexcept override { return 1.0F; }
@@ -159,7 +201,9 @@ namespace {
     g_file_info_set_attribute_boolean(filesystem, G_FILE_ATTRIBUTE_FILESYSTEM_REMOTE, false);
     TEST_CHECK(SearchThumbnails::permitsAutomaticPreview(filesystem));
     g_file_info_set_attribute_uint32(
-        filesystem, G_FILE_ATTRIBUTE_FILESYSTEM_USE_PREVIEW, G_FILESYSTEM_PREVIEW_TYPE_NEVER
+        filesystem,
+        G_FILE_ATTRIBUTE_FILESYSTEM_USE_PREVIEW,
+        G_FILESYSTEM_PREVIEW_TYPE_NEVER
     );
     TEST_CHECK(!SearchThumbnails::permitsAutomaticPreview(filesystem));
 
@@ -169,7 +213,11 @@ namespace {
     const std::array next{(root / "visible-without-extension").string()};
     writeFile(old.front(), svg);
     writeFile(next.front(), svg);
-    FileEntry entry{.absPath = next.front(), .size = std::string_view(svg).size(), .type = "image/svg+xml"};
+    FileEntry entry{
+        .absPath = next.front(),
+        .size = std::string_view(svg).size(),
+        .type = "image/svg+xml"
+    };
     TEST_CHECK(SearchThumbnails::eligible(entry));
     entry.isSymlink = true;
     TEST_CHECK(!SearchThumbnails::eligible(entry));
@@ -211,9 +259,12 @@ namespace {
     const std::weak_ptr<int> outstanding = token;
     bool called = false;
     discovery.start(
-        root, false,
+        root,
+        false,
         [token, &called](const auto&, auto, const auto&, GCancellable*)
-            -> filemanager::RecursiveFileDiscovery::Publish { return [&called] { called = true; }; },
+            -> filemanager::RecursiveFileDiscovery::Publish {
+          return [&called] { called = true; };
+        },
         [&called](const std::string&, std::size_t) { called = true; }
     );
     // Cancel while the first GIO request is in flight and wait for its owner to drain.
@@ -248,7 +299,8 @@ class FileManagerTestAccess {
     return *result;
   }
 
-  static void testMatchesAndActions(FileManager& manager, const fs::path& root, const fs::path& outside) {
+  static void
+  testMatchesAndActions(FileManager& manager, const fs::path& root, const fs::path& outside) {
     auto& session = manager.activeSession();
     key(manager, XKB_KEY_f, KeyMod::Ctrl);
     TEST_CHECK(session.searchOpen() && session.search().status() == Status::Idle);
@@ -263,19 +315,28 @@ class FileManagerTestAccess {
     TEST_CHECK(session.search().status() == Status::Finished);
     TEST_CHECK(session.entries().size() == 5);
     TEST_CHECK(find(session, root / "Needle Folder").isDir);
-    TEST_CHECK(find(session, root / "Needle Link").isSymlink && find(session, root / "Needle Link").isDir);
-    TEST_CHECK(find(session, root / "Needle Folder" / "Deep" / "another NEEDLE.txt").name == "another NEEDLE.txt");
     TEST_CHECK(
-        find(session, root / "Needle Folder" / "needle.txt").absPath != find(session, root / "needle.txt").absPath
+        find(session, root / "Needle Link").isSymlink && find(session, root / "Needle Link").isDir
+    );
+    TEST_CHECK(
+        find(session, root / "Needle Folder" / "Deep" / "another NEEDLE.txt").name
+        == "another NEEDLE.txt"
+    );
+    TEST_CHECK(
+        find(session, root / "Needle Folder" / "needle.txt").absPath
+        != find(session, root / "needle.txt").absPath
     );
     TEST_CHECK(session.search().skippedFolders() == (getuid() == 0 ? 0U : 1U));
     TEST_CHECK(!manager.m_searchBarController.m_searchSpinner->spinning());
     TEST_CHECK(manager.m_status.m_statusLabel->text() == "2 folders");
     TEST_CHECK(manager.m_status.m_statusDetailLabel->text().starts_with("  |  3 files"));
     if (getuid() != 0) {
-      TEST_CHECK(manager.m_searchBarController.m_searchStatus->text() == "Partial results · 5 found");
-      const auto rows =
-          std::get<std::vector<TooltipRow>>(manager.m_searchBarController.m_searchStatus->tooltipContent());
+      TEST_CHECK(
+          manager.m_searchBarController.m_searchStatus->text() == "Partial results · 5 found"
+      );
+      const auto rows = std::get<std::vector<TooltipRow>>(
+          manager.m_searchBarController.m_searchStatus->tooltipContent()
+      );
       TEST_CHECK(std::ranges::any_of(rows, [](const TooltipRow& row) {
         return row.key == "Folders skipped" && row.value == "1";
       }));
@@ -293,7 +354,9 @@ class FileManagerTestAccess {
     TEST_CHECK(manager.m_status.m_statusLabel->text() == "2 folders");
     manager.activeTab().m_selectedPaths = {folder.string(), (folder / "needle.txt").string()};
     TEST_CHECK(manager.selectedPaths().size() == 2);
-    TEST_CHECK(manager.m_selection.selectedOperationPaths() == std::vector<std::string>{folder.string()});
+    TEST_CHECK(
+        manager.m_selection.selectedOperationPaths() == std::vector<std::string>{folder.string()}
+    );
 
     query(manager, "needle folder");
     key(manager, XKB_KEY_Return);
@@ -308,13 +371,18 @@ class FileManagerTestAccess {
     key(manager, XKB_KEY_f, KeyMod::Ctrl);
     query(manager, "other needle");
     finish(manager);
-    const auto target = find(session, root / "Needle Folder" / "Deep" / "another NEEDLE.txt").absPath;
+    const auto target =
+        find(session, root / "Needle Folder" / "Deep" / "another NEEDLE.txt").absPath;
     manager.activeTab().m_selectedPaths.insert(target.string());
     manager.activeTab().m_selectedPath = target;
-    TEST_CHECK(manager.activeTab().selectedPathsOrdered() == std::vector<std::string>{target.string()});
+    TEST_CHECK(
+        manager.activeTab().selectedPathsOrdered() == std::vector<std::string>{target.string()}
+    );
     g_autoptr(GFile) file = g_file_new_for_path(target.c_str());
     g_autoptr(GAppInfo) handler = g_file_query_default_handler(file, nullptr, nullptr);
-    TEST_CHECK(handler && std::string_view(g_app_info_get_id(handler)) == "nythera-search-test.desktop");
+    TEST_CHECK(
+        handler && std::string_view(g_app_info_get_id(handler)) == "nythera-search-test.desktop"
+    );
     manager.activatePath(target);
     const auto opened = fs::path(target.string() + ".opened");
     waitFor([&] {
@@ -363,7 +431,8 @@ class FileManagerTestAccess {
     g_auto(GStrv) savedMimeDirs = g_strdupv(const_cast<char**>(g_content_type_get_mime_dirs()));
     const char* mimeDirs[] = {"/usr/share/mime", nullptr};
     g_content_type_set_mime_dirs(mimeDirs);
-    auto restoreMimeDirs = nythera::test::makeScopeExit([&] { g_content_type_set_mime_dirs(savedMimeDirs); });
+    auto restoreMimeDirs =
+        nythera::test::makeScopeExit([&] { g_content_type_set_mime_dirs(savedMimeDirs); });
 
     const auto folder = root / "metadata";
     TEST_CHECK(fs::create_directory(folder));
@@ -397,8 +466,13 @@ class FileManagerTestAccess {
     TEST_CHECK(find(session, broken).isSymlink && !find(session, broken).hasIdentity);
 
     g_autoptr(GFile) handle = g_file_new_for_path(extensionless.c_str());
-    g_autoptr(GFileInfo) full =
-        g_file_query_info(handle, G_FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE, G_FILE_QUERY_INFO_NONE, nullptr, nullptr);
+    g_autoptr(GFileInfo) full = g_file_query_info(
+        handle,
+        G_FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE,
+        G_FILE_QUERY_INFO_NONE,
+        nullptr,
+        nullptr
+    );
     TEST_CHECK(full && std::string_view(g_file_info_get_content_type(full)) == "image/gif");
 
     manager.activeTab().searchViewState.sortField = FileDialogSortField::Size;
@@ -430,25 +504,32 @@ class FileManagerTestAccess {
     key(manager, XKB_KEY_f, KeyMod::Ctrl);
     TEST_CHECK(!header.searchView() && header.gridMode());
     TEST_CHECK(
-        manager.m_searchBarController.m_searchBar->visible() && !manager.m_searchBarController.m_searchStatus->visible()
+        manager.m_searchBarController.m_searchBar->visible()
+        && !manager.m_searchBarController.m_searchStatus->visible()
     );
     query(manager, "needle");
     TEST_CHECK(header.searchView() && !header.gridMode());
     const std::vector defaults{
-        ViewColumn::Name, kSearchViewLocationSlot, ViewColumn::Size, ViewColumn::Modified, ViewColumn::Type
+        ViewColumn::Name,
+        kSearchViewLocationSlot,
+        ViewColumn::Size,
+        ViewColumn::Modified,
+        ViewColumn::Type
     };
     TEST_CHECK(header.columnLayout().displayed() == defaults);
     TEST_CHECK(header.columnLabel(kSearchViewLocationSlot) == "Location");
     TEST_CHECK(header.columnSortField(kSearchViewLocationSlot) == FileDialogSortField::Location);
     TEST_CHECK(
-        manager.m_searchBarController.m_searchStatus->parent() == manager.m_searchBarController.m_searchStatusArea
+        manager.m_searchBarController.m_searchStatus->parent()
+        == manager.m_searchBarController.m_searchStatusArea
     );
 
     finish(manager);
     manager.activateContextMenuEntry({.id = 63});
     TEST_CHECK(header.sortField() == FileDialogSortField::Location);
     waitFor([&] {
-      const auto firstFile = std::ranges::find_if(session.entries(), [](const auto& entry) { return !entry.isDir; });
+      const auto firstFile =
+          std::ranges::find_if(session.entries(), [](const auto& entry) { return !entry.isDir; });
       return firstFile != session.entries().end() && firstFile->absPath == root / "needle.txt";
     });
     manager.m_viewPreferences.toggleSortOrder();
@@ -473,7 +554,8 @@ class FileManagerTestAccess {
 
     TEST_CHECK(header.columnLayout().move(kSearchViewLocationSlot, 3));
     manager.activateContextMenuEntry(
-        {.id = filemanager::menu_id::kFirstColumnAction + static_cast<int>(viewColumnIndex(ViewColumn::Type))}
+        {.id = filemanager::menu_id::kFirstColumnAction
+             + static_cast<int>(viewColumnIndex(ViewColumn::Type))}
     );
     const auto expectedLayout = header.columnLayout().displayed();
     ViewColumns widths;
@@ -509,11 +591,15 @@ class FileManagerTestAccess {
 
   static void checkDropdownLabelFits(const Button& button, Renderer& renderer) {
     const auto& label = *button.label();
-    const float textWidth = renderer.measureText(label.text(), label.fontSize(), label.font()).width;
+    const float textWidth =
+        renderer.measureText(label.text(), label.fontSize(), label.font()).width;
     TEST_CHECK(label.width() >= textWidth);
     TEST_CHECK(
-        button.width()
-        >= textWidth + button.paddingLeft() + button.paddingRight() + button.gap() + button.glyph()->width()
+        button.width() >= textWidth
+            + button.paddingLeft()
+            + button.paddingRight()
+            + button.gap()
+            + button.glyph()->width()
     );
   }
 
@@ -535,19 +621,27 @@ class FileManagerTestAccess {
     TEST_CHECK(scope.label()->text() == "Current folder & subfolders");
     scope.layout(renderer);
     checkDropdownLabelFits(scope, renderer);
-    manager.activateContextMenuEntry({.id = kFirstSearchScope + static_cast<int>(SearchScope::Local)});
+    manager.activateContextMenuEntry(
+        {.id = kFirstSearchScope + static_cast<int>(SearchScope::Local)}
+    );
     TEST_CHECK(!session.searchSelection().includeSystem);
     manager.activateContextMenuEntry({.id = kSearchIncludeSystem});
     TEST_CHECK(session.searchSelection().includeSystem);
-    manager.activateContextMenuEntry({.id = kFirstSearchScope + static_cast<int>(SearchScope::Recursive)});
+    manager.activateContextMenuEntry(
+        {.id = kFirstSearchScope + static_cast<int>(SearchScope::Recursive)}
+    );
     TEST_CHECK(!session.searchSelection().includeSystem);
     query(manager, "scoped fixture");
-    manager.activateContextMenuEntry({.id = kFirstSearchScope + static_cast<int>(SearchScope::Folder)});
+    manager.activateContextMenuEntry(
+        {.id = kFirstSearchScope + static_cast<int>(SearchScope::Folder)}
+    );
     session.submitSearch();
     finish(manager);
     TEST_CHECK(session.entries().empty());
 
-    manager.activateContextMenuEntry({.id = kFirstSearchScope + static_cast<int>(SearchScope::Recursive)});
+    manager.activateContextMenuEntry(
+        {.id = kFirstSearchScope + static_cast<int>(SearchScope::Recursive)}
+    );
     session.submitSearch();
     finish(manager);
     TEST_CHECK(session.entries().size() == 1);
@@ -556,10 +650,14 @@ class FileManagerTestAccess {
         == (root / "Needle Folder" / "Deep").native()
     );
     TEST_CHECK(
-        filemanager::fileColumnText(session, session.entries().front(), ViewColumn::Name) == "scoped fixture.txt"
+        filemanager::fileColumnText(session, session.entries().front(), ViewColumn::Name)
+        == "scoped fixture.txt"
     );
     TEST_CHECK(searchLocationText("/etc/test.conf") == "/etc");
-    TEST_CHECK(searchLocationText("/mnt/Goku/SteamLibrary/steamapps/test") == "/mnt/Goku/SteamLibrary/steamapps");
+    TEST_CHECK(
+        searchLocationText("/mnt/Goku/SteamLibrary/steamapps/test")
+        == "/mnt/Goku/SteamLibrary/steamapps"
+    );
     TEST_CHECK(manager.m_searchBarController.m_searchInput->value() == "scoped fixture");
 
     const CustomSearch profile{"Needles", {root / "Needle Folder"}};
@@ -599,10 +697,18 @@ class FileManagerTestAccess {
     tab.scrollState.offset = 54.0F;
 
     manager.m_search.toggleSearch();
-    TEST_CHECK(tab.session.searchOpen() && !manager.m_workspace.activeListHeader().searchView() && tab.m_selectedPath);
+    TEST_CHECK(
+        tab.session.searchOpen()
+        && !manager.m_workspace.activeListHeader().searchView()
+        && tab.m_selectedPath
+    );
     manager.activateContextMenuEntry({.id = kSearchShowHidden});
     TEST_CHECK(tab.session.searchOptions() == SearchOptions{true, false});
-    TEST_CHECK(!manager.m_workspace.activeListHeader().searchView() && !tab.session.showHidden() && tab.m_selectedPath);
+    TEST_CHECK(
+        !manager.m_workspace.activeListHeader().searchView()
+        && !tab.session.showHidden()
+        && tab.m_selectedPath
+    );
     const CustomSearch profile{"Link policy", {root}, {}, false, {false, true}};
     TEST_CHECK(manager.m_settings.editCustomSearch(std::nullopt, profile));
     manager.activateContextMenuEntry({.id = kUseCustomSearch, .label = profile.name});
@@ -618,7 +724,10 @@ class FileManagerTestAccess {
     TEST_CHECK(manager.m_workspace.activeListHeader().searchView() && !tab.m_selectedPath);
     manager.activateContextMenuEntry({.id = kSearchFollowLinks});
     TEST_CHECK(tab.session.search().status() == Status::Searching && tab.session.entries().empty());
-    TEST_CHECK(tab.session.search().query() == "needle" && tab.session.searchOptions() == SearchOptions{true, true});
+    TEST_CHECK(
+        tab.session.search().query() == "needle"
+        && tab.session.searchOptions() == SearchOptions{true, true}
+    );
     tab.session.submitSearch();
     manager.activateContextMenuEntry({.id = kSearchShowHidden});
     TEST_CHECK(tab.session.search().status() == Status::Searching && tab.session.entries().empty());
@@ -636,7 +745,8 @@ class FileManagerTestAccess {
     TEST_CHECK(tab.m_selectedPath == root / "needle.txt");
     manager.m_search.toggleSearch();
     query(manager, "needle");
-    auto* close = static_cast<Button*>(manager.m_searchBarController.m_searchBar->children().back().get());
+    auto* close =
+        static_cast<Button*>(manager.m_searchBarController.m_searchBar->children().back().get());
     manager.m_dispatcher.setFocus(close->inputArea());
     key(manager, XKB_KEY_Return);
     TEST_CHECK(!tab.session.searchOpen() && !tab.session.search().active());
@@ -644,8 +754,12 @@ class FileManagerTestAccess {
     FileManagerSettings reopened(manager.m_configService);
     TEST_CHECK(reopened.searchSettings().standardOptions == SearchOptions{false, true});
     TEST_CHECK(manager.m_settings.saveStandardSearchOptions({}));
-    const auto stored = std::ranges::find(reopened.searchSettings().profiles, profile.name, &CustomSearch::name);
-    TEST_CHECK(stored != reopened.searchSettings().profiles.end() && stored->options == SearchOptions{true, true});
+    const auto stored =
+        std::ranges::find(reopened.searchSettings().profiles, profile.name, &CustomSearch::name);
+    TEST_CHECK(
+        stored != reopened.searchSettings().profiles.end()
+        && stored->options == SearchOptions{true, true}
+    );
   }
 
   static void testSearchDropdownPlacement() {
@@ -662,9 +776,12 @@ class FileManagerTestAccess {
     TEST_CHECK(request.placement->gravity == XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT);
     TEST_CHECK(request.placement->offsetY == Style::spaceXs && request.fitAvailableHeight);
     const auto geometry = popup_chrome::computeGeometry(203, 292, ShellConfig::ShadowConfig{});
-    const auto x = popup_chrome::adjustedOffsetX(0, geometry, request.placement->chromeAttachment.horizontal);
+    const auto x =
+        popup_chrome::adjustedOffsetX(0, geometry, request.placement->chromeAttachment.horizontal);
     const auto y = popup_chrome::adjustedOffsetY(
-        request.placement->offsetY, geometry, request.placement->chromeAttachment.vertical
+        request.placement->offsetY,
+        geometry,
+        request.placement->chromeAttachment.vertical
     );
     TEST_CHECK(x + geometry.contentX() == 0);
     TEST_CHECK(y + geometry.contentY() == Style::spaceXs);
@@ -714,26 +831,34 @@ class FileManagerTestAccess {
       tab.m_selectedPaths.clear();
     });
 
-    const auto checkJoinedActions = [&](std::string_view secondaryLabel, std::string_view primaryLabel,
+    const auto checkJoinedActions = [&](std::string_view secondaryLabel,
+                                        std::string_view primaryLabel,
                                         bool secondaryVisible = true) {
       dialog.m_root->arrange(
-          renderer, {0, 0, static_cast<float>(presented.first), static_cast<float>(presented.second)}
+          renderer,
+          {0, 0, static_cast<float>(presented.first), static_cast<float>(presented.second)}
       );
-      const auto* joined = dynamic_cast<const JoinedActionRow*>(dialog.m_footer->children().back().get());
+      const auto* joined =
+          dynamic_cast<const JoinedActionRow*>(dialog.m_footer->children().back().get());
       TEST_CHECK(joined && joined->children().size() == 2);
       const auto& pair = *joined->children().back();
       TEST_CHECK(pair.children().size() == 2);
       const auto* secondaryAction = pair.children().front().get();
       TEST_CHECK(secondaryAction->visible() == secondaryVisible);
-      while (secondaryAction->children().size() == 1 && !dynamic_cast<const Button*>(secondaryAction))
+      while (secondaryAction->children().size() == 1
+             && !dynamic_cast<const Button*>(secondaryAction))
         secondaryAction = secondaryAction->children().front().get();
       const auto* secondary = dynamic_cast<const Button*>(secondaryAction);
       const auto* primary = dynamic_cast<const Button*>(pair.children().back().get());
       TEST_CHECK(secondary && secondary->label()->text() == secondaryLabel);
       TEST_CHECK(secondary->enabled() == secondaryVisible);
       TEST_CHECK(primary && primary->label()->text() == primaryLabel);
-      TEST_CHECK(secondary->variant() == ButtonVariant::Embedded && !secondary->hasBackgroundFill());
-      TEST_CHECK(primary->variant() == ButtonVariant::PrimaryCapsule && primary->hasBackgroundFill());
+      TEST_CHECK(
+          secondary->variant() == ButtonVariant::Embedded && !secondary->hasBackgroundFill()
+      );
+      TEST_CHECK(
+          primary->variant() == ButtonVariant::PrimaryCapsule && primary->hasBackgroundFill()
+      );
     };
 
     manager.activateContextMenuEntry({.id = kQuickLookMenuId});
@@ -753,7 +878,9 @@ class FileManagerTestAccess {
     dialog.setCompactHeight(std::nullopt);
     TEST_CHECK(dialog.m_normalDialogSize == ModalDialogHost::DialogSize{810, 660});
     dialog.forceCloseImmediate();
-    TEST_CHECK(manager.m_runtimeState.loadDialogSize("quick_look") == ModalDialogHost::DialogSize{810, 660});
+    TEST_CHECK(
+        manager.m_runtimeState.loadDialogSize("quick_look") == ModalDialogHost::DialogSize{810, 660}
+    );
 
     key(manager, XKB_KEY_space);
     TEST_CHECK(dialog.isOpen() && !dialog.surface());
@@ -778,7 +905,9 @@ class FileManagerTestAccess {
     dialog.recordConfiguredSize(presented.first, presented.second);
     TEST_CHECK(dialog.normalHeight() == 660);
     dialog.forceCloseImmediate();
-    TEST_CHECK(manager.m_runtimeState.loadDialogSize("quick_look") == ModalDialogHost::DialogSize{810, 660});
+    TEST_CHECK(
+        manager.m_runtimeState.loadDialogSize("quick_look") == ModalDialogHost::DialogSize{810, 660}
+    );
 #ifdef NYTHERA_FILES_ARCHIVES
     manager.m_compression.show({selected.string()}, "fixture", false);
     TEST_CHECK(dialog.isOpen());
@@ -806,7 +935,8 @@ class FileManagerTestAccess {
       editor.m_presentToplevelForTest = {};
     });
     const auto longLocation = folder / std::string(180, 'x');
-    const CustomSearch profile{"Editable root", {longLocation, "/"}, {folder / "exclude"}, true, {true, true}};
+    const CustomSearch
+        profile{"Editable root", {longLocation, "/"}, {folder / "exclude"}, true, {true, true}};
     TEST_CHECK(manager.m_settings.editCustomSearch(std::nullopt, profile));
 
     manager.m_customSearches.manageCustomSearches();
@@ -817,15 +947,21 @@ class FileManagerTestAccess {
     const auto hasLabel = [&](std::string_view text) {
       std::vector<Label*> labels;
       collect(*parent.m_root, labels);
-      return std::ranges::any_of(labels, [text](const auto* label) { return label->text() == text; });
+      return std::ranges::any_of(labels, [text](const auto* label) {
+        return label->text() == text;
+      });
     };
     const auto profileCount = manager.m_settings.searchSettings().profiles.size();
     const auto checkCount = [&](std::size_t count) {
-      TEST_CHECK(hasLabel(std::to_string(count) + (count == 1 ? " saved profile" : " saved profiles")));
+      TEST_CHECK(
+          hasLabel(std::to_string(count) + (count == 1 ? " saved profile" : " saved profiles"))
+      );
     };
     TEST_CHECK(parent.hoverTooltipsEnabled());
     TEST_CHECK(hasLabel("Saved search profiles") && hasLabel("+1 more"));
-    TEST_CHECK(hasLabel("1 additional exclusion · Mounted filesystems · Hidden items · Follow symbolic links"));
+    TEST_CHECK(hasLabel(
+        "1 additional exclusion · Mounted filesystems · Hidden items · Follow symbolic links"
+    ));
     checkCount(profileCount);
 
     const auto rowHit = [&](std::string_view profileName) -> InputArea* {
@@ -834,7 +970,10 @@ class FileManagerTestAccess {
       for (auto* area : areas) {
         const auto content = area->tooltipContent();
         const auto* rows = std::get_if<std::vector<TooltipRow>>(&content);
-        if (rows && !rows->empty() && rows->front().key == "Profile" && rows->front().value == profileName)
+        if (rows
+            && !rows->empty()
+            && rows->front().key == "Profile"
+            && rows->front().value == profileName)
           return area;
       }
       TEST_CHECK(false);
@@ -845,7 +984,8 @@ class FileManagerTestAccess {
     std::string fullLocation;
     const auto pathStart = std::ranges::find(tooltip, "Location 1", &TooltipRow::key);
     TEST_CHECK(pathStart != tooltip.end());
-    for (auto part = pathStart; part != tooltip.end() && (part == pathStart || part->key.empty()); ++part)
+    for (auto part = pathStart; part != tooltip.end() && (part == pathStart || part->key.empty());
+         ++part)
       fullLocation += part->value;
     TEST_CHECK(fullLocation == longLocation.native());
     const auto secondLocation = std::ranges::find(tooltip, "Location 2", &TooltipRow::key);
@@ -858,7 +998,8 @@ class FileManagerTestAccess {
       const auto button = std::ranges::find_if(buttons, [action](auto* candidate) {
         const auto content = candidate->inputArea()->tooltipContent();
         const auto* tooltipText = std::get_if<std::string>(&content);
-        return (candidate->label() && candidate->label()->text() == action) || (tooltipText && *tooltipText == action);
+        return (candidate->label() && candidate->label()->text() == action)
+            || (tooltipText && *tooltipText == action);
       });
       TEST_CHECK(button != buttons.end());
       parent.setFocus((*button)->inputArea());
@@ -929,7 +1070,9 @@ class FileManagerTestAccess {
     included->selectAll();
     included->textInputApplyEdit({.commitText = "/", .hasCommitText = true});
     TEST_CHECK(!checkbox->parent()->parent()->visible() && !checkbox->checked());
-    TEST_CHECK(checkboxes[0]->parent()->parent()->visible() && checkboxes[1]->parent()->parent()->visible());
+    TEST_CHECK(
+        checkboxes[0]->parent()->parent()->visible() && checkboxes[1]->parent()->parent()->visible()
+    );
     editor.setFocus(included->inputArea());
     editor.handleKeyboard({.sym = XKB_KEY_Return, .pressed = true});
     TEST_CHECK(checkbox->parent()->parent()->visible() && !checkbox->checked());
@@ -944,7 +1087,9 @@ class FileManagerTestAccess {
     TEST_CHECK(parent.surface() == original);
     std::vector<Label*> labels;
     collect(*parent.m_root, labels);
-    TEST_CHECK(std::ranges::any_of(labels, [](const auto* label) { return label->text() == "Renamed profile"; }));
+    TEST_CHECK(std::ranges::any_of(labels, [](const auto* label) {
+      return label->text() == "Renamed profile";
+    }));
     const auto& profiles = manager.m_settings.searchSettings().profiles;
     const auto edited = std::ranges::find(profiles, "Renamed profile", &CustomSearch::name);
     TEST_CHECK(edited != profiles.end() && edited->options == SearchOptions{true, true});
@@ -1003,10 +1148,16 @@ class FileManagerTestAccess {
     waitFor([&] { return !parent.isOpen(); });
     const auto& saved = manager.m_settings.searchSettings().profiles;
     const auto final = std::ranges::find(saved, "Final line", &CustomSearch::name);
-    TEST_CHECK(final != saved.end() && final->included == SearchLocations{"/"} && !final->includeMounts);
+    TEST_CHECK(
+        final != saved.end() && final->included == SearchLocations{"/"} && !final->includeMounts
+    );
     filemanager::FilesRuntimeState reopened;
-    TEST_CHECK(reopened.loadDialogSize("custom_search_editor") == ModalDialogHost::DialogSize{930, 760});
-    TEST_CHECK(reopened.loadDialogSize("custom_search_management") == ModalDialogHost::DialogSize{830, 630});
+    TEST_CHECK(
+        reopened.loadDialogSize("custom_search_editor") == ModalDialogHost::DialogSize{930, 760}
+    );
+    TEST_CHECK(
+        reopened.loadDialogSize("custom_search_management") == ModalDialogHost::DialogSize{830, 630}
+    );
     TEST_CHECK(ModalDialogHost::initialExtent(930, 690, 420, 750) == 750);
   }
 
@@ -1031,14 +1182,24 @@ class FileManagerTestAccess {
     };
     const auto bounds = [&](ViewColumn column) {
       return listColumnBounds(
-          column, header.listColumns(), header.visibleColumns(), Style::spaceSm, header.scrollOffset()
+          column,
+          header.listColumns(),
+          header.visibleColumns(),
+          Style::spaceSm,
+          header.scrollOffset()
       );
     };
-    const auto event = [&](PointerEvent::Type type, float x, bool pressed = false, std::uint32_t time = 0) {
-      return header.handlePointer({.type = type, .time = time, .button = BTN_LEFT, .pressed = pressed}, x, 14.0F);
-    };
+    const auto event =
+        [&](PointerEvent::Type type, float x, bool pressed = false, std::uint32_t time = 0) {
+          return header.handlePointer(
+              {.type = type, .time = time, .button = BTN_LEFT, .pressed = pressed},
+              x,
+              14.0F
+          );
+        };
     const auto divider = [&](ViewColumn column) {
-      return bounds(column).right + (column == header.visibleColumns().back() ? 0.0F : Style::spaceSm * 0.5F);
+      return bounds(column).right
+          + (column == header.visibleColumns().back() ? 0.0F : Style::spaceSm * 0.5F);
     };
     layout(405.0F);
     TEST_CHECK(scrollbar->visible() && header.listColumns().widths == initial.widths);
@@ -1049,7 +1210,10 @@ class FileManagerTestAccess {
     const auto x = divider(ViewColumn::Size);
     TEST_CHECK(event(PointerEvent::Type::Button, x, true, 100));
     TEST_CHECK(event(PointerEvent::Type::Motion, x + 40, false, 110));
-    TEST_CHECK(bounds(ViewColumn::Size).left == left && bounds(ViewColumn::Modified).left == modifiedLeft + 40);
+    TEST_CHECK(
+        bounds(ViewColumn::Size).left == left
+        && bounds(ViewColumn::Modified).left == modifiedLeft + 40
+    );
     TEST_CHECK(header.listColumns()[ViewColumn::Name] == initial[ViewColumn::Name]);
     TEST_CHECK(header.listColumns()[ViewColumn::Modified] == initial[ViewColumn::Modified]);
     TEST_CHECK(event(PointerEvent::Type::Button, x + 40, false, 120));
@@ -1065,7 +1229,9 @@ class FileManagerTestAccess {
     TEST_CHECK(event(PointerEvent::Type::Button, finalEdge, true, 1000));
     TEST_CHECK(event(PointerEvent::Type::Motion, finalEdge - 300, false, 1010));
     TEST_CHECK(bounds(ViewColumn::Modified).left == finalLeft);
-    TEST_CHECK(header.listColumns()[ViewColumn::Modified] == listColumnWidth(ViewColumn::Modified, 0.0F));
+    TEST_CHECK(
+        header.listColumns()[ViewColumn::Modified] == listColumnWidth(ViewColumn::Modified, 0.0F)
+    );
     TEST_CHECK(event(PointerEvent::Type::Button, finalEdge - 300, false, 1020));
     TEST_CHECK(header.listColumns()[ViewColumn::Size] == 144.0F);
 
@@ -1094,7 +1260,9 @@ class FileManagerTestAccess {
     FileEntryRow row(1.0F);
     row.setAllowThumbnailsAndMetadata(false);
     const FileEntry entry{.name = "file.txt", .absPath = root / "file.txt"};
-    row.setColumns(fileRowCells(manager.activeSession(), entry, header.visibleColumns(), header.listColumns()));
+    row.setColumns(
+        fileRowCells(manager.activeSession(), entry, header.visibleColumns(), header.listColumns())
+    );
     row.bind(renderer, entry, 0, 315, false, false, false);
     row.setColumnViewport(renderer, header.contentWidth(), header.scrollOffset());
     auto* cells = row.children()[1].get();
@@ -1140,13 +1308,21 @@ class FileManagerTestAccess {
     TEST_CHECK(!manager.m_searchBarController.m_searchModeButton->visible());
     session.configureSearchBackend(executable, StartsWith);
     manager.syncSearchUi();
-    TEST_CHECK(manager.m_searchBarController.m_searchModeButton->visible() && session.searchMode() == StartsWith);
-    manager.activateContextMenuEntry({.id = filemanager::menu_id::kFirstSearchMode + static_cast<int>(Fuzzy)});
+    TEST_CHECK(
+        manager.m_searchBarController.m_searchModeButton->visible()
+        && session.searchMode() == StartsWith
+    );
+    manager.activateContextMenuEntry(
+        {.id = filemanager::menu_id::kFirstSearchMode + static_cast<int>(Fuzzy)}
+    );
     query(manager, "^metadata$");
     TEST_CHECK(session.searchMode() == Exact);
     TEST_CHECK(manager.m_searchBarController.m_searchInput->value() == "^metadata$");
     query(manager, "metadata");
-    TEST_CHECK(session.searchMode() == Fuzzy && manager.m_searchBarController.m_searchInput->value() == "metadata");
+    TEST_CHECK(
+        session.searchMode() == Fuzzy
+        && manager.m_searchBarController.m_searchInput->value() == "metadata"
+    );
     query(manager, "");
     TEST_CHECK(session.searchMode() == Fuzzy);
     key(manager, XKB_KEY_Escape);
@@ -1181,7 +1357,9 @@ class FileManagerTestAccess {
     TEST_CHECK(manager.m_settings.setFzfSearchEnabled(true));
     search.syncUi();
     TEST_CHECK(search.m_filenameDependencyHint->visible());
-    TEST_CHECK(search.m_filenameDependencyHint->message().text() == "fzf fuzzy search unavailable —");
+    TEST_CHECK(
+        search.m_filenameDependencyHint->message().text() == "fzf fuzzy search unavailable —"
+    );
     TEST_CHECK(manager.m_settings.setFzfSearchEnabled(false));
     manager.m_search.configureSearchBackend(session);
     search.syncUi();
@@ -1203,8 +1381,9 @@ class FileManagerTestAccess {
     TEST_CHECK(ui.dependencyHint->visible());
     TEST_CHECK(ui.dependencyHint->message().text() == "Extended document search unavailable —");
     auto& preferences = manager.settingsWindow();
-    const auto openSettings =
-        std::exchange(search.m_callbacks.openOptionalDependencies, [&] { preferences.showOptionalDependencies(); });
+    const auto openSettings = std::exchange(search.m_callbacks.openOptionalDependencies, [&] {
+      preferences.showOptionalDependencies();
+    });
     auto& link = ui.dependencyHint->settingsLink();
     TEST_CHECK(link.text() == "see Settings" && link.hitTestVisible() && link.focusable());
     manager.m_dispatcher.setFocus(&link);
@@ -1281,8 +1460,12 @@ class FileManagerTestAccess {
     search.syncFilters();
     InputArea* caseArea = manager.m_dispatcher.firstTabFocusUnder(ui.contentOptions[0]);
     InputArea* regexArea = manager.m_dispatcher.firstTabFocusUnder(ui.contentOptions[1]);
-    TEST_CHECK(caseArea && caseArea == manager.m_dispatcher.lastTabFocusUnder(ui.contentOptions[0]));
-    TEST_CHECK(regexArea && regexArea == manager.m_dispatcher.lastTabFocusUnder(ui.contentOptions[1]));
+    TEST_CHECK(
+        caseArea && caseArea == manager.m_dispatcher.lastTabFocusUnder(ui.contentOptions[0])
+    );
+    TEST_CHECK(
+        regexArea && regexArea == manager.m_dispatcher.lastTabFocusUnder(ui.contentOptions[1])
+    );
     const auto findToggleLabel = [](const Node& toggle) -> const Label* {
       for (const auto& child : toggle.children()) {
         if (const auto* label = dynamic_cast<const Label*>(child.get()))
@@ -1321,7 +1504,9 @@ class FileManagerTestAccess {
     float addressX = 0, addressY = 0, searchX = 0, searchY = 0;
     Node::absolutePosition(addressBar, addressX, addressY);
     Node::absolutePosition(manager.m_searchBarController.m_searchBar, searchX, searchY);
-    TEST_CHECK(searchX == addressX && searchY - (addressY + addressBar->height()) == Style::spaceSm);
+    TEST_CHECK(
+        searchX == addressX && searchY - (addressY + addressBar->height()) == Style::spaceSm
+    );
     const auto edit = [&](Input* input, std::string_view text) {
       manager.m_dispatcher.setFocus(input->inputArea());
       input->selectAll();
@@ -1367,9 +1552,13 @@ class FileManagerTestAccess {
         filters.dateFirst = {2000, 1, 1};
       });
       TEST_CHECK(ui.toggle->label()->text() == "1");
-      manager.m_searchBarController.changeMetadata([](auto& filters) { filters.dateSecond = {1999, 1, 1}; });
+      manager.m_searchBarController.changeMetadata([](auto& filters) {
+        filters.dateSecond = {1999, 1, 1};
+      });
       TEST_CHECK(ui.toggle->label()->text() == "1");
-      manager.m_searchBarController.changeMetadata([](auto& filters) { filters.dateSecond = {2099, 12, 31}; });
+      manager.m_searchBarController.changeMetadata([](auto& filters) {
+        filters.dateSecond = {2099, 12, 31};
+      });
       TEST_CHECK(ui.toggle->label()->text() == "2");
       query(manager, "txt");
       finish(manager);
@@ -1379,7 +1568,11 @@ class FileManagerTestAccess {
       edit(content, "needlex");
       key(manager, XKB_KEY_BackSpace);
       TEST_CHECK(session.path() == folder && content->value() == "needle");
-      TEST_CHECK(session.search().status() == Status::Finished && !draft.submitted && session.entries().size() == 2);
+      TEST_CHECK(
+          session.search().status() == Status::Finished
+          && !draft.submitted
+          && session.entries().size() == 2
+      );
       key(manager, XKB_KEY_Return);
       TEST_CHECK(manager.m_searchBarController.m_searchSpinner->spinning());
       finish(manager);
@@ -1390,7 +1583,10 @@ class FileManagerTestAccess {
       TEST_CHECK(session.entries().size() == 1 && session.entries().front().name == "one.txt");
       TEST_CHECK(draft.submitted && ui.toggle->label()->text() == "3");
       edit(content, "other");
-      TEST_CHECK(session.search().status() == Status::Finished && session.entries().front().name == "one.txt");
+      TEST_CHECK(
+          session.search().status() == Status::Finished
+          && session.entries().front().name == "one.txt"
+      );
       click(ui.submit);
       finish(manager);
       TEST_CHECK(session.entries().size() == 1 && session.entries().front().name == "two.txt");
@@ -1407,7 +1603,9 @@ class FileManagerTestAccess {
       edit(ui.values[0], "");
       TEST_CHECK(ui.toggle->label()->text() == "0");
       click(ui.clear);
-      TEST_CHECK(session.search().query() == "one" && !draft.dateFirst.year && draft.sizeFirst.empty());
+      TEST_CHECK(
+          session.search().query() == "one" && !draft.dateFirst.year && draft.sizeFirst.empty()
+      );
     }
     manager.m_search.closeSearch();
     TEST_CHECK(!ui.panel->visible() && !session.search().active());
@@ -1415,25 +1613,37 @@ class FileManagerTestAccess {
 
   static void testContentResultActions(FileManager& manager, const fs::path& root) {
     g_autofree char* ffmpeg = g_find_program_in_path("ffmpeg");
-    if (!ffmpeg || !filemanager::findContentBackends().supports(filemanager::ContentMode::Extracted))
+    if (!ffmpeg
+        || !filemanager::findContentBackends().supports(filemanager::ContentMode::Extracted))
       return;
 
     g_auto(GStrv) savedMimeDirs = g_strdupv(const_cast<char**>(g_content_type_get_mime_dirs()));
     const char* mimeDirs[] = {"/usr/share/mime", nullptr};
     g_content_type_set_mime_dirs(mimeDirs);
-    auto restoreMimeDirs = nythera::test::makeScopeExit([&] { g_content_type_set_mime_dirs(savedMimeDirs); });
+    auto restoreMimeDirs =
+        nythera::test::makeScopeExit([&] { g_content_type_set_mime_dirs(savedMimeDirs); });
 
     const auto folder = root / "content-actions";
     TEST_CHECK(fs::create_directory(folder));
     const auto video = folder / "metadata-fixture.mp4";
-    const char* args[] = {ffmpeg,        "-nostdin",
-                          "-v",          "error",
-                          "-f",          "lavfi",
-                          "-i",          "color=c=black:s=16x16:r=1",
-                          "-t",          "1",
-                          "-c:v",        "mpeg4",
-                          "-metadata",   "title=Tagged search fixture",
-                          video.c_str(), nullptr};
+    const char* args[] = {
+        ffmpeg,
+        "-nostdin",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=black:s=16x16:r=1",
+        "-t",
+        "1",
+        "-c:v",
+        "mpeg4",
+        "-metadata",
+        "title=Tagged search fixture",
+        video.c_str(),
+        nullptr
+    };
     g_autoptr(GSubprocess) encoder = g_subprocess_newv(args, G_SUBPROCESS_FLAGS_NONE, nullptr);
     TEST_CHECK(encoder && g_subprocess_wait_check(encoder, nullptr, nullptr));
 
@@ -1447,13 +1657,17 @@ class FileManagerTestAccess {
     finish(manager);
     TEST_CHECK(session.entries().size() == 1);
     const auto& entry = session.entries().front();
-    TEST_CHECK(entry.absPath == video && entry.type == "video/mp4" && entry.hasIdentity && !entry.isSymlink);
+    TEST_CHECK(
+        entry.absPath == video && entry.type == "video/mp4" && entry.hasIdentity && !entry.isSymlink
+    );
     g_autoptr(GIcon) icon = g_content_type_get_icon(entry.type.c_str());
     TEST_CHECK(icon && G_IS_THEMED_ICON(icon));
     const auto* names = g_themed_icon_get_names(G_THEMED_ICON(icon));
     TEST_CHECK(names && names[0] && std::string_view(names[0]) == "video-mp4");
 
-    std::vector<ContextMenuControlEntry> entries{{.id = filemanager::menu_id::kOpen, .label = "Open"}};
+    std::vector<ContextMenuControlEntry> entries{
+        {.id = filemanager::menu_id::kOpen, .label = "Open"}
+    };
     manager.m_launcher.appendOpenWithEntries(entry, entries);
     TEST_CHECK(entries.front().label == "Open with Isolated video player");
     TEST_CHECK(entries.size() == 2 && entries.back().label == "Open With");
@@ -1509,7 +1723,9 @@ class FileManagerTestAccess {
     TEST_CHECK(session.entries().empty());
     query(manager, "replacement");
     finish(manager);
-    TEST_CHECK(session.entries().size() == 1 && session.entries().front().name == "Replacement.txt");
+    TEST_CHECK(
+        session.entries().size() == 1 && session.entries().front().name == "Replacement.txt"
+    );
 
     query(manager, "fixture");
     const int beatsBefore = heartbeats;
@@ -1549,7 +1765,9 @@ class FileManagerTestAccess {
         manager.activeTab().m_selectedPaths.insert(entry.absPath.string());
       manager.updateSelectionSummary();
       TEST_CHECK(manager.m_status.m_statusLabel->text() == "1,000 selected");
-      TEST_CHECK(manager.m_status.m_statusDetailLabel->text().starts_with("  |  0 folders, 1,000 files"));
+      TEST_CHECK(
+          manager.m_status.m_statusDetailLabel->text().starts_with("  |  0 folders, 1,000 files")
+      );
     }
     TEST_CHECK(heartbeats - beatsBefore > 5);
     TEST_CHECK(session.entries().front().name == "fixture-0");
@@ -1561,8 +1779,13 @@ class FileManagerTestAccess {
     const auto found = session.entries().size();
     key(manager, XKB_KEY_Escape);
     TEST_CHECK(session.searchOpen() && session.search().status() == Status::Cancelled);
-    TEST_CHECK(session.entries().size() == found && !manager.m_searchBarController.m_searchSpinner->spinning());
-    TEST_CHECK(manager.m_searchBarController.m_searchStatus->text().starts_with("Search cancelled"));
+    TEST_CHECK(
+        session.entries().size() == found
+        && !manager.m_searchBarController.m_searchSpinner->spinning()
+    );
+    TEST_CHECK(
+        manager.m_searchBarController.m_searchStatus->text().starts_with("Search cancelled")
+    );
     key(manager, XKB_KEY_Escape);
     TEST_CHECK(!session.searchOpen() && !session.search().active());
     TEST_CHECK(
@@ -1575,7 +1798,9 @@ class FileManagerTestAccess {
     key(manager, XKB_KEY_f, KeyMod::Ctrl);
     query(manager, "replacement");
     finish(manager);
-    TEST_CHECK(session.entries().size() == 1 && session.entries().front().name == "Replacement.txt");
+    TEST_CHECK(
+        session.entries().size() == 1 && session.entries().front().name == "Replacement.txt"
+    );
     key(manager, XKB_KEY_Escape);
 
     if (grouped) {
@@ -1594,7 +1819,10 @@ class FileManagerTestAccess {
     fs::create_directories(other);
     fs::create_directories(bin);
     for (int index = 0; index < 128; ++index)
-      writeFile(folder / ("fixture-" + std::to_string(index) + ".txt"), std::string((index * 53) % 128 + 1, 'x'));
+      writeFile(
+          folder / ("fixture-" + std::to_string(index) + ".txt"),
+          std::string((index * 53) % 128 + 1, 'x')
+      );
     writeFile(other / "other-result.txt", "other");
     const auto rg = bin / "rg";
     writeFile(rg, R"sh(#!/bin/sh
@@ -1618,7 +1846,8 @@ for path; do printf '%s\000' "$path"; done
     const nythera::test::ScopedEnvVar gateEnv("NYTHERA_TEST_GATES", work.native());
     const nythera::test::ScopedEnvVar pathEnv("PATH", bin.native() + ":" + g_getenv("PATH"));
     auto release = nythera::test::makeScopeExit([&] {
-      for (const auto* name : {"continuation", "stop", "navigation", "close", "shutdown", "shutdown-other"})
+      for (const auto* name :
+           {"continuation", "stop", "navigation", "close", "shutdown", "shutdown-other"})
         std::ofstream(work / (std::string(name) + ".release"));
     });
 
@@ -1629,7 +1858,9 @@ for path; do printf '%s\000' "$path"; done
     const auto otherId = manager.openFolderInNewTab(other, false);
     TEST_CHECK(otherId != kInvalidTabId);
     manager.m_tabBar.rebuildIfDirty();
-    const auto searchingSpinner = [&] { return manager.m_tabBar.findSlot(searchingId)->searchSpinner; };
+    const auto searchingSpinner = [&] {
+      return manager.m_tabBar.findSlot(searchingId)->searchSpinner;
+    };
 
     const auto begin = [&](BrowserTab& tab, std::string_view name) {
       manager.m_search.focusSearch();
@@ -1649,15 +1880,26 @@ for path; do printf '%s\000' "$path"; done
       waitFor([&] {
         std::ifstream descendant("/proc/" + std::to_string(pids[1]) + "/stat");
         std::string status;
-        const bool stopped = !std::getline(descendant, status) || status.substr(status.rfind(')') + 2).starts_with('Z');
+        const bool stopped = !std::getline(descendant, status)
+            || status.substr(status.rfind(')') + 2).starts_with('Z');
         return stopped && !fs::exists("/proc/" + std::to_string(pids[0]));
       });
     };
 
     const auto orderMatches = [&](FileDialogSortField field, FileDialogSortOrder direction) {
-      return std::ranges::is_sorted(searching.session.entries(), [&](const FileEntry& a, const FileEntry& b) {
-        return fileEntryLess(a, b, field, direction, searching.session.foldersFirst(), searching.session.hiddenLast());
-      });
+      return std::ranges::is_sorted(
+          searching.session.entries(),
+          [&](const FileEntry& a, const FileEntry& b) {
+            return fileEntryLess(
+                a,
+                b,
+                field,
+                direction,
+                searching.session.foldersFirst(),
+                searching.session.hiddenLast()
+            );
+          }
+      );
     };
     const auto browsingField = searching.viewState.sortField;
     const auto browsingDirection = searching.viewState.sortOrder;
@@ -1675,21 +1917,36 @@ for path; do printf '%s\000' "$path"; done
       manager.m_dispatcher.keyEvent(XKB_KEY_Return, 0, 0, true);
     };
     clickHeader(ViewColumn::Name);
-    waitFor([&] { return orderMatches(FileDialogSortField::Name, FileDialogSortOrder::Descending); });
-    TEST_CHECK(searching.session.entries().size() == 64 && searching.session.entries().back().absPath == firstBatch);
+    waitFor([&] {
+      return orderMatches(FileDialogSortField::Name, FileDialogSortOrder::Descending);
+    });
+    TEST_CHECK(
+        searching.session.entries().size() == 64
+        && searching.session.entries().back().absPath == firstBatch
+    );
     TEST_CHECK(searching.session.search().status() == Status::Searching);
     clickHeader(ViewColumn::Size);
-    waitFor([&] { return orderMatches(FileDialogSortField::Size, FileDialogSortOrder::Descending); });
+    waitFor([&] {
+      return orderMatches(FileDialogSortField::Size, FileDialogSortOrder::Descending);
+    });
     clickHeader(ViewColumn::Name);
-    waitFor([&] { return orderMatches(FileDialogSortField::Name, FileDialogSortOrder::Descending); });
+    waitFor([&] {
+      return orderMatches(FileDialogSortField::Name, FileDialogSortOrder::Descending);
+    });
     clickHeader(ViewColumn::Name);
-    waitFor([&] { return orderMatches(FileDialogSortField::Name, FileDialogSortOrder::Ascending); });
+    waitFor([&] {
+      return orderMatches(FileDialogSortField::Name, FileDialogSortOrder::Ascending);
+    });
     clickHeader(ViewColumn::Name);
-    waitFor([&] { return orderMatches(FileDialogSortField::Name, FileDialogSortOrder::Descending); });
+    waitFor([&] {
+      return orderMatches(FileDialogSortField::Name, FileDialogSortOrder::Descending);
+    });
 
     TEST_CHECK(manager.activateTab(otherId));
     manager.m_tabBar.rebuildIfDirty();
-    TEST_CHECK(searchingSpinner()->spinning() && !manager.m_searchBarController.m_searchSpinner->spinning());
+    TEST_CHECK(
+        searchingSpinner()->spinning() && !manager.m_searchBarController.m_searchSpinner->spinning()
+    );
     manager.m_search.focusSearch();
     query(manager, "other-result");
     finish(manager);
@@ -1713,18 +1970,35 @@ for path; do printf '%s\000' "$path"; done
     TEST_CHECK(!searchingSpinner()->spinning() && !searchingSpinner()->visible());
     TEST_CHECK(searching.session.entries().size() == 128);
     TEST_CHECK(orderMatches(FileDialogSortField::Name, FileDialogSortOrder::Descending));
-    TEST_CHECK(otherTab.session.search().query() == "other-result" && otherTab.session.entries().size() == 1);
+    TEST_CHECK(
+        otherTab.session.search().query() == "other-result"
+        && otherTab.session.entries().size() == 1
+    );
     TEST_CHECK(manager.activateTab(searchingId));
     TEST_CHECK(manager.m_searchBarController.m_searchStatus->text() == "128 found");
     clickHeader(ViewColumn::Name);
-    waitFor([&] { return orderMatches(FileDialogSortField::Name, FileDialogSortOrder::Ascending); });
-    TEST_CHECK(searching.session.search().status() == Status::Finished && searching.session.entries().size() == 128);
-    TEST_CHECK(searching.viewState.sortField == browsingField && searching.viewState.sortOrder == browsingDirection);
+    waitFor([&] {
+      return orderMatches(FileDialogSortField::Name, FileDialogSortOrder::Ascending);
+    });
+    TEST_CHECK(
+        searching.session.search().status() == Status::Finished
+        && searching.session.entries().size() == 128
+    );
+    TEST_CHECK(
+        searching.viewState.sortField == browsingField
+        && searching.viewState.sortOrder == browsingDirection
+    );
 
     const auto stop = begin(searching, "stop");
     key(manager, XKB_KEY_Escape);
-    TEST_CHECK(searching.session.search().status() == Status::Cancelled && searching.session.entries().size() == 64);
-    TEST_CHECK(!searchingSpinner()->spinning() && !manager.m_searchBarController.m_searchSpinner->spinning());
+    TEST_CHECK(
+        searching.session.search().status() == Status::Cancelled
+        && searching.session.entries().size() == 64
+    );
+    TEST_CHECK(
+        !searchingSpinner()->spinning()
+        && !manager.m_searchBarController.m_searchSpinner->spinning()
+    );
     cleanedUp(stop);
 
     const auto navigation = begin(searching, "navigation");
@@ -1749,7 +2023,9 @@ for path; do printf '%s\000' "$path"; done
     auto& secondary = manager.activeTab();
     waitFor([&] { return !secondary.session.loading(); });
     const auto shutdownOther = begin(secondary, "shutdown-other");
-    TEST_CHECK(searching.session.search().status() == Status::Searching && searchingSpinner()->spinning());
+    TEST_CHECK(
+        searching.session.search().status() == Status::Searching && searchingSpinner()->spinning()
+    );
     // Exercise window shutdown with an owned process group in each of two tabs.
     manager.m_tabs.shutdownAll();
     TEST_CHECK(!searching.session.search().active() && !secondary.session.search().active());

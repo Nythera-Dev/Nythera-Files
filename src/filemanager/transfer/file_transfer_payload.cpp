@@ -72,7 +72,8 @@ namespace filemanager {
     }
   } // namespace
 
-  std::map<std::string, std::string> encodeFileTransfer(const std::vector<std::string>& paths, bool cut) {
+  std::map<std::string, std::string>
+  encodeFileTransfer(const std::vector<std::string>& paths, bool cut) {
     std::string uriList;
     std::string gnomeList = cut ? "cut\n" : "copy\n";
     for (const auto& path : paths) {
@@ -81,7 +82,8 @@ namespace filemanager {
       GError* error = nullptr;
       gchar* uri = g_filename_to_uri(path.c_str(), nullptr, &error);
       if (!uri) {
-        const std::string message = error ? error->message : "Path cannot be represented as a file URI";
+        const std::string message =
+            error ? error->message : "Path cannot be represented as a file URI";
         g_clear_error(&error);
         throw std::invalid_argument(message);
       }
@@ -92,7 +94,11 @@ namespace filemanager {
       g_free(uri);
     }
 
-    return {{uriListMime, std::move(uriList)}, {gnomeMime, std::move(gnomeList)}, {kdeMime, cut ? "1" : "0"}};
+    return {
+        {uriListMime, std::move(uriList)},
+        {gnomeMime, std::move(gnomeList)},
+        {kdeMime, cut ? "1" : "0"}
+    };
   }
 
   FileTransferPayload decodeFileTransfer(std::string_view payload, bool gnome, bool kdeCut) {

@@ -38,10 +38,15 @@ int main() {
   TEST_CHECK(!fs::exists(disabledBus));
 
   {
-    const std::vector<std::pair<std::string, int>> choices{{"Delete", 0},      {"Cancel", 5},
-                                                           {"Quit", 2},        {"Empty Wastebin", 4},
-                                                           {"Replace all", 3}, {"Delete item", 1},
-                                                           {"OK", 6}};
+    const std::vector<std::pair<std::string, int>> choices{
+        {"Delete", 0},
+        {"Cancel", 5},
+        {"Quit", 2},
+        {"Empty Wastebin", 4},
+        {"Replace all", 3},
+        {"Delete item", 1},
+        {"OK", 6}
+    };
     const auto places = mountDialogChoices(choices, MountPromptSource::Places);
     const auto network = mountDialogChoices(choices, MountPromptSource::Network);
     TEST_CHECK(places.size() == choices.size() && network.size() == choices.size());
@@ -69,13 +74,19 @@ int main() {
     });
     std::vector<GMountOperationResult> replies;
     g_signal_connect(
-        operation.get(), "reply", G_CALLBACK(+[](GMountOperation*, GMountOperationResult result, void* data) {
+        operation.get(),
+        "reply",
+        G_CALLBACK(+[](GMountOperation*, GMountOperationResult result, void* data) {
           static_cast<std::vector<GMountOperationResult>*>(data)->push_back(result);
         }),
         &replies
     );
     g_signal_emit_by_name(
-        operation.get(), "ask-password", "Authentication Required", "kangy", "WORKGROUP",
+        operation.get(),
+        "ask-password",
+        "Authentication Required",
+        "kangy",
+        "WORKGROUP",
         G_ASK_PASSWORD_NEED_USERNAME | G_ASK_PASSWORD_NEED_DOMAIN | G_ASK_PASSWORD_NEED_PASSWORD
     );
     while (g_main_context_iteration(nullptr, FALSE)) {
@@ -95,7 +106,9 @@ int main() {
     TEST_CHECK(replies == std::vector{G_MOUNT_OPERATION_HANDLED});
     TEST_CHECK(std::string_view(g_mount_operation_get_username(operation.get())) == "kangy");
     TEST_CHECK(std::string_view(g_mount_operation_get_domain(operation.get())) == "WORKGROUP");
-    TEST_CHECK(std::string_view(g_mount_operation_get_password(operation.get())) == "fixture-password");
+    TEST_CHECK(
+        std::string_view(g_mount_operation_get_password(operation.get())) == "fixture-password"
+    );
   }
 
   {
@@ -108,14 +121,15 @@ int main() {
     DirectorySession session(
         env.root(),
         {
-            .browseSmbServer = [&](const std::string& uri, GCancellable* cancellable, const auto& complete) {
-              TEST_CHECK(uri == serverUri && !g_cancellable_is_cancelled(cancellable));
-              FileEntry share;
-              share.name = "Broly";
-              share.absPath = shareUri;
-              share.isDir = true;
-              complete({share}, {});
-            },
+            .browseSmbServer =
+                [&](const std::string& uri, GCancellable* cancellable, const auto& complete) {
+                  TEST_CHECK(uri == serverUri && !g_cancellable_is_cancelled(cancellable));
+                  FileEntry share;
+                  share.name = "Broly";
+                  share.absPath = shareUri;
+                  share.isDir = true;
+                  complete({share}, {});
+                },
         }
     );
     session.navigate(serverUri);
@@ -123,7 +137,9 @@ int main() {
     TEST_CHECK(session.path().native() == serverUri && !session.canSearch());
     TEST_CHECK(normalizeTabPath(session.path()).native() == serverUri);
     TEST_CHECK(tabDisplayLabel(session.path(), env.root()) == "nas.local");
-    TEST_CHECK(session.entries().size() == 1 && session.entries().front().absPath.native() == shareUri);
+    TEST_CHECK(
+        session.entries().size() == 1 && session.entries().front().absPath.native() == shareUri
+    );
     TEST_CHECK(session.backHistory().back().path == env.root());
     TEST_CHECK(fileBreadcrumbs(session.path()).front().label == "nas.local");
   }
@@ -224,7 +240,9 @@ int main() {
 
     TEST_CHECK(!parseNetworkUri("http://192.168.50.1/").has_value());
     TEST_CHECK(!parseNetworkUri("smb://").has_value());
-    TEST_CHECK(buildSmbChildUri("smb://192.168.50.11:4445/", "Public") == "smb://192.168.50.11:4445/Public");
+    TEST_CHECK(
+        buildSmbChildUri("smb://192.168.50.11:4445/", "Public") == "smb://192.168.50.11:4445/Public"
+    );
     TEST_CHECK(buildSmbChildUri("smb://192.168.50.11/", "Public") == "smb://192.168.50.11/Public");
   }
 
@@ -255,9 +273,13 @@ int main() {
 
     const std::vector<Place> places{smbPlace, nfsPlace, gvfsPlace};
 
-    TEST_CHECK(matchMountedPlace("smb://192.168.50.11/media", places) == std::optional<fs::path>("/mnt/media"));
     TEST_CHECK(
-        matchMountedPlace("nfs://fileserver.local:12049/srv/exports", places) == std::optional<fs::path>("/mnt/exports")
+        matchMountedPlace("smb://192.168.50.11/media", places)
+        == std::optional<fs::path>("/mnt/media")
+    );
+    TEST_CHECK(
+        matchMountedPlace("nfs://fileserver.local:12049/srv/exports", places)
+        == std::optional<fs::path>("/mnt/exports")
     );
     TEST_CHECK(
         matchMountedPlace("smb://nas/Docs", places)
@@ -282,7 +304,10 @@ int main() {
     TEST_CHECK(devices[0].destinations[0].mountedPath == "/mnt/media");
     TEST_CHECK(devices[0].destinations.size() == 2);
     TEST_CHECK(devices[0].destinations[1].protocol == FilesystemProtocol::MountedLocal);
-    TEST_CHECK(devices[0].destinations[1].mountedPath == "/run/user/1000/gvfs/smb-share:server=nas.local,share=Docs");
+    TEST_CHECK(
+        devices[0].destinations[1].mountedPath
+        == "/run/user/1000/gvfs/smb-share:server=nas.local,share=Docs"
+    );
   }
 
   // 3. network:/ virtual location & capabilities
@@ -294,19 +319,27 @@ int main() {
     TEST_CHECK(tabDisplayLabel("network:/", "/home/test") == "Network");
     TEST_CHECK(tabTooltipForPath("network:/") == "Network");
     const auto crumbs = fileBreadcrumbs("network:/");
-    TEST_CHECK(crumbs.size() == 1 && crumbs[0].label == "Network" && crumbs[0].path == fs::path("network:/"));
+    TEST_CHECK(
+        crumbs.size() == 1
+        && crumbs[0].label == "Network"
+        && crumbs[0].path == fs::path("network:/")
+    );
 
     const auto caps = TabCapabilities::forNetwork();
     TEST_CHECK(!caps.canCreate && !caps.canMutate && !caps.canDragSource && !caps.canAcceptDrop);
   }
 
-  // 4. NetworkDiscoveryController lifecycle (initial scan, coalescing, main-loop delivery, mount enrichment)
+  // 4. NetworkDiscoveryController lifecycle (initial scan, coalescing, main-loop delivery, mount
+  // enrichment)
   {
     std::atomic<bool> release{false};
     NetworkDiscoveryService::Providers providers{
         .readSystem = [] { return NetworkSystemSnapshot{}; },
         .runWsDiscovery =
-            [&release](const std::atomic<bool>& cancel, const std::function<void(DiscoveryObservation)>& onObs) {
+            [&release](
+                const std::atomic<bool>& cancel,
+                const std::function<void(DiscoveryObservation)>& onObs
+            ) {
               while (!release.load() && !cancel.load())
                 std::this_thread::sleep_for(5ms);
               if (cancel.load())
@@ -315,18 +348,27 @@ int main() {
               obs.source = DiscoverySource::WsDiscovery;
               obs.displayName = "WIN-SERVER";
               obs.ipv4Addresses = {"192.168.50.25"};
-              obs.destinations.push_back({FilesystemProtocol::Smb, "Share", "smb://192.168.50.25/Share", ""});
+              obs.destinations.push_back(
+                  {FilesystemProtocol::Smb, "Share", "smb://192.168.50.25/Share", ""}
+              );
               onObs(obs);
               return WsDiscoveryResult{.observations = {obs}, .warnings = {}};
             },
         .runNmap =
-            [](const std::vector<AdapterInfo>&, const std::shared_ptr<std::atomic<bool>>&,
+            [](const std::vector<AdapterInfo>&,
+               const std::shared_ptr<std::atomic<bool>>&,
                const std::function<void(DiscoveryObservation)>& onObs) {
-              onObs(DiscoveryObservation{.source = DiscoverySource::Nmap, .ipv4Addresses = {"192.0.2.50"}});
+              onObs(
+                  DiscoveryObservation{
+                      .source = DiscoverySource::Nmap,
+                      .ipv4Addresses = {"192.0.2.50"}
+                  }
+              );
               return NmapDiscoveryResult{};
             },
         .runAvahi =
-            [](const std::shared_ptr<std::atomic<bool>>&, const std::function<void(DiscoveryObservation)>& onObs) {
+            [](const std::shared_ptr<std::atomic<bool>>&,
+               const std::function<void(DiscoveryObservation)>& onObs) {
               constexpr std::array excluded{
                   "_spotify-connect._tcp",
                   "_googlecast._tcp",
@@ -351,18 +393,26 @@ int main() {
                     + address
                     + ";8000;\n";
               }
-              records += "=;eth0;IPv4;Nmap Host;_GOOGLECAST._TCP.;local;nmap-host.local;192.0.2.50;8009;\n"
-                         "=;eth0;IPv4;Music;_daap._tcp;local;fileserver.local;192.0.2.51;3689;\n"
-                         "=;eth0;IPv4;File Server;_smb._tcp;local;fileserver.local;192.0.2.51;445;\n"
-                         "=;eth0;IPv4;File Server;_googlezone._tcp;local;fileserver.local;192.0.2.51;8008;\n"
-                         "=;eth0;IPv4;NFS Server;_nfs._tcp;local;nfsserver.local;192.0.2.52;2049;\"path=/export\"\n"
-                         "=;eth0;IPv4;ZenWiFi ET12;_alexa._tcp;local;router.local;192.0.2.53;80;\n"
-                         "=;eth0;IPv4;Cross Device;_googcrossdevice._tcp;local;cross-device.local;192.0.2.54;8008;\n"
-                         "=;eth0;IPv4;Zone Device;_GOOGLEZONE._TCP.;local;zone-device.local;192.0.2.55;8008;\n";
+              records +=
+                  "=;eth0;IPv4;Nmap Host;_GOOGLECAST._TCP.;local;nmap-host.local;192.0.2.50;8009;\n"
+                  "=;eth0;IPv4;Music;_daap._tcp;local;fileserver.local;192.0.2.51;3689;\n"
+                  "=;eth0;IPv4;File Server;_smb._tcp;local;fileserver.local;192.0.2.51;445;\n"
+                  "=;eth0;IPv4;File "
+                  "Server;_googlezone._tcp;local;fileserver.local;192.0.2.51;8008;\n"
+                  "=;eth0;IPv4;NFS "
+                  "Server;_nfs._tcp;local;nfsserver.local;192.0.2.52;2049;\"path=/export\"\n"
+                  "=;eth0;IPv4;ZenWiFi ET12;_alexa._tcp;local;router.local;192.0.2.53;80;\n"
+                  "=;eth0;IPv4;Cross "
+                  "Device;_googcrossdevice._tcp;local;cross-device.local;192.0.2.54;8008;\n"
+                  "=;eth0;IPv4;Zone "
+                  "Device;_GOOGLEZONE._TCP.;local;zone-device.local;192.0.2.55;8008;\n";
               auto observations = parseAvahiBrowseOutput(records);
               for (const auto& obs : observations)
                 onObs(obs);
-              return AvahiDiscoveryResult{.available = true, .observations = std::move(observations)};
+              return AvahiDiscoveryResult{
+                  .available = true,
+                  .observations = std::move(observations)
+              };
             },
         .isNmapAvailable = [] { return true; },
         .isAvahiAvailable = [] { return true; },
@@ -385,9 +435,11 @@ int main() {
     controller.setOnSnapshotChanged([&](const NetworkDiscoverySnapshot& snap) {
       for (const auto& device : snap.devices) {
         for (const auto& address : device.ipv4Addresses)
-          sawUnexpectedDeviceOrService |= address.starts_with("192.0.2.10") || address == "192.0.2.110";
+          sawUnexpectedDeviceOrService |=
+              address.starts_with("192.0.2.10") || address == "192.0.2.110";
         for (const auto& service : device.avahiServices)
-          sawUnexpectedDeviceOrService |= service != "_smb._tcp" && service != "_nfs._tcp" && service != "_alexa._tcp";
+          sawUnexpectedDeviceOrService |=
+              service != "_smb._tcp" && service != "_nfs._tcp" && service != "_alexa._tcp";
       }
       if (!snap.scanning && snap.devices.size() == 7)
         sawFinal = true;
@@ -451,10 +503,25 @@ int main() {
                 .macAddresses = {"02:00:00:00:00:20"},
             }
         );
-        onObservation(DiscoveryObservation{.source = DiscoverySource::WsDiscovery, .ipv4Addresses = {"192.0.2.21"}});
+        onObservation(
+            DiscoveryObservation{
+                .source = DiscoverySource::WsDiscovery,
+                .ipv4Addresses = {"192.0.2.21"}
+            }
+        );
       } else {
-        onObservation(DiscoveryObservation{.source = DiscoverySource::WsDiscovery, .ipv4Addresses = {"192.0.2.20"}});
-        onObservation(DiscoveryObservation{.source = DiscoverySource::WsDiscovery, .ipv4Addresses = {"192.0.2.22"}});
+        onObservation(
+            DiscoveryObservation{
+                .source = DiscoverySource::WsDiscovery,
+                .ipv4Addresses = {"192.0.2.20"}
+            }
+        );
+        onObservation(
+            DiscoveryObservation{
+                .source = DiscoverySource::WsDiscovery,
+                .ipv4Addresses = {"192.0.2.22"}
+            }
+        );
         while (!finishRefresh.load() && !cancel.load())
           std::this_thread::sleep_for(2ms);
       }
@@ -470,7 +537,8 @@ int main() {
       }
       return condition();
     };
-    const auto deviceCount = [](const NetworkDiscoverySnapshot& snapshot, std::string_view address) {
+    const auto deviceCount = [](const NetworkDiscoverySnapshot& snapshot,
+                                std::string_view address) {
       return std::ranges::count_if(snapshot.devices, [address](const auto& device) {
         return std::ranges::find(device.ipv4Addresses, address) != device.ipv4Addresses.end();
       });
@@ -480,12 +548,16 @@ int main() {
     controller.setOnSnapshotChanged([&](const NetworkDiscoverySnapshot& snapshot) {
       if (!refreshing.load() || !snapshot.scanning)
         return;
-      lostDeviceDuringRefresh |= deviceCount(snapshot, "192.0.2.20") != 1 || deviceCount(snapshot, "192.0.2.21") != 1;
-      sawRetainedDevices |= snapshot.devices.size() == 2 && deviceCount(snapshot, "192.0.2.22") == 0;
+      lostDeviceDuringRefresh |=
+          deviceCount(snapshot, "192.0.2.20") != 1 || deviceCount(snapshot, "192.0.2.21") != 1;
+      sawRetainedDevices |=
+          snapshot.devices.size() == 2 && deviceCount(snapshot, "192.0.2.22") == 0;
     });
 
     TEST_CHECK(controller.startInitialScan());
-    TEST_CHECK(waitFor([&] { return !controller.isScanning() && controller.snapshot().devices.size() == 2; }));
+    TEST_CHECK(waitFor([&] {
+      return !controller.isScanning() && controller.snapshot().devices.size() == 2;
+    }));
     refreshing.store(true);
     TEST_CHECK(controller.refresh());
     TEST_CHECK(waitFor([&] { return deviceCount(controller.snapshot(), "192.0.2.22") == 1; }));

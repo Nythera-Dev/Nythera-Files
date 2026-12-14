@@ -15,9 +15,12 @@ public:
   static bool artworkLoaded(const FileIcon& icon) { return icon.m_normalArtworkLoaded; }
   static bool isSymlink(const FileIcon& icon) { return icon.m_symlink; }
   static bool isBroken(const FileIcon& icon) { return icon.m_broken; }
-  static const std::vector<std::string>& baseIconNames(const FileIcon& icon) { return icon.m_baseIconNames; }
-  static void
-  setArtworkQueryHook(std::function<bool(const std::filesystem::path&, bool, std::function<void(FileArtwork)>)> hook) {
+  static const std::vector<std::string>& baseIconNames(const FileIcon& icon) {
+    return icon.m_baseIconNames;
+  }
+  static void setArtworkQueryHook(
+      std::function<bool(const std::filesystem::path&, bool, std::function<void(FileArtwork)>)> hook
+  ) {
     FileIcon::s_artworkQueryHook = std::move(hook);
   }
 };
@@ -29,7 +32,8 @@ namespace {
       const std::string& name;
       GMainLoop* loop;
       bool matched = false;
-      std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+      std::chrono::steady_clock::time_point deadline =
+          std::chrono::steady_clock::now() + std::chrono::seconds(5);
     } wait{icon, name, g_main_loop_new(nullptr, false)};
     g_timeout_add(
         1,
@@ -53,7 +57,8 @@ namespace {
 int main() {
   return nythera::test::runTest([] {
     nythera::test::ScopedTestEnv env({.prefix = "nythera-artwork-test"});
-    const auto hookGuard = nythera::test::makeScopeExit([] { FileIconTestAccess::setArtworkQueryHook({}); });
+    const auto hookGuard =
+        nythera::test::makeScopeExit([] { FileIconTestAccess::setArtworkQueryHook({}); });
     g_log_set_always_fatal(static_cast<GLogLevelFlags>(G_LOG_FATAL_MASK | G_LOG_LEVEL_CRITICAL));
     GFileInfo* missingType = g_file_info_new();
     TEST_CHECK(gFileInfoTypeOrUnknown(missingType) == G_FILE_TYPE_UNKNOWN);
@@ -76,7 +81,9 @@ int main() {
     const auto maximum = filemanager::view_zoom::metrics(3.0F);
     TEST_CHECK(minimum.listIcon == 16 && normal.listIcon == 22 && maximum.listIcon == 107);
     TEST_CHECK(minimum.gridIcon == 38 && normal.gridIcon == 48 && maximum.gridIcon == 144);
-    TEST_CHECK(minimum.gridCellWidth < normal.gridCellWidth && normal.gridCellWidth < maximum.gridCellWidth);
+    TEST_CHECK(
+        minimum.gridCellWidth < normal.gridCellWidth && normal.gridCellWidth < maximum.gridCellWidth
+    );
     TEST_CHECK(maximum.gridCellWidth - normal.gridCellWidth < maximum.gridIcon - normal.gridIcon);
     for (const auto metrics : {minimum, normal, maximum}) {
       TEST_CHECK(metrics.listRowHeight >= metrics.listIcon + 10);
@@ -85,7 +92,10 @@ int main() {
     }
     TEST_CHECK(filemanager::view_zoom::metrics(0.5F).gridIcon == minimum.gridIcon);
     TEST_CHECK(filemanager::view_zoom::metrics(4.0F).gridIcon == maximum.gridIcon);
-    TEST_CHECK(filemanager::view_zoom::metrics(std::numeric_limits<float>::infinity()).listIcon == normal.listIcon);
+    TEST_CHECK(
+        filemanager::view_zoom::metrics(std::numeric_limits<float>::infinity()).listIcon
+        == normal.listIcon
+    );
 
     const auto& root = env.work();
     std::filesystem::create_directory(root / "target");
@@ -101,7 +111,10 @@ int main() {
     const auto folder = queryFileArtwork(root / "folder-link", true);
     TEST_CHECK(folder.symlink && !folder.broken);
     TEST_CHECK(std::ranges::find(folder.names, "folder") != folder.names.end());
-    TEST_CHECK(queryFileTypeDescription(root / "folder-link") == "Folder (link to " + (root / "target").string() + ")");
+    TEST_CHECK(
+        queryFileTypeDescription(root / "folder-link")
+        == "Folder (link to " + (root / "target").string() + ")"
+    );
     const auto fileType = queryFileTypeDescription(root / "file-link");
     TEST_CHECK(fileType.contains("link to " + (root / "target/readme.txt").string()));
     TEST_CHECK(!fileType.starts_with("Folder"));
@@ -114,13 +127,15 @@ int main() {
     // Exercise the real async read AND close callback without a Wayland window.
     // The former close call could release its request before accessing its stream.
     {
-      std::ofstream(root / "target/.directory") << "[Desktop Entry]\nType=Directory\nIcon=folder-games\n";
+      std::ofstream(root / "target/.directory")
+          << "[Desktop Entry]\nType=Directory\nIcon=folder-games\n";
       FileIcon icon;
       icon.setFile(root / "target", true);
       TEST_CHECK(waitForIcon(icon, "folder-games"));
       // Rebinding cancels the previous request and rejects stale completions.
       std::filesystem::create_directory(root / "second");
-      std::ofstream(root / "second/.directory") << "[Desktop Entry]\nType=Directory\nIcon=folder-music\n";
+      std::ofstream(root / "second/.directory")
+          << "[Desktop Entry]\nType=Directory\nIcon=folder-music\n";
       icon.setFile(root / "target", false);
       icon.setFile(root / "target", true);
       icon.setFile(root / "second", true);
@@ -141,7 +156,8 @@ int main() {
           const std::function<bool()>& pred;
           GMainLoop* loop;
           bool matched = false;
-          std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+          std::chrono::steady_clock::time_point deadline =
+              std::chrono::steady_clock::now() + std::chrono::seconds(5);
         } wait{pred, g_main_loop_new(nullptr, false)};
         g_timeout_add(
             1,
@@ -165,19 +181,25 @@ int main() {
       FileIcon asyncIcon;
       asyncIcon.setFile(root / "folder-link", true);
       TEST_CHECK(waitForPredicate([&] { return FileIconTestAccess::artworkLoaded(asyncIcon); }));
-      TEST_CHECK(FileIconTestAccess::isSymlink(asyncIcon) && !FileIconTestAccess::isBroken(asyncIcon));
+      TEST_CHECK(
+          FileIconTestAccess::isSymlink(asyncIcon) && !FileIconTestAccess::isBroken(asyncIcon)
+      );
 
       asyncIcon.setFile(root / "broken", true);
       TEST_CHECK(waitForPredicate([&] { return FileIconTestAccess::artworkLoaded(asyncIcon); }));
-      TEST_CHECK(FileIconTestAccess::isSymlink(asyncIcon) && FileIconTestAccess::isBroken(asyncIcon));
+      TEST_CHECK(
+          FileIconTestAccess::isSymlink(asyncIcon) && FileIconTestAccess::isBroken(asyncIcon)
+      );
 
-      // Deterministic delayed artwork response: non-blocking lexical fallback, stale rejection, and safe destruction.
+      // Deterministic delayed artwork response: non-blocking lexical fallback, stale rejection, and
+      // safe destruction.
       std::vector<std::pair<std::filesystem::path, std::function<void(FileArtwork)>>> pending;
-      FileIconTestAccess::setArtworkQueryHook([&](const std::filesystem::path& path, bool,
-                                                  std::function<void(FileArtwork)> complete) {
-        pending.emplace_back(path, std::move(complete));
-        return true;
-      });
+      FileIconTestAccess::setArtworkQueryHook(
+          [&](const std::filesystem::path& path, bool, std::function<void(FileArtwork)> complete) {
+            pending.emplace_back(path, std::move(complete));
+            return true;
+          }
+      );
 
       FileIcon delayed;
       delayed.setFile(root / "first.txt", false);
@@ -199,7 +221,9 @@ int main() {
       );
 
       // Current completion for second.png must apply.
-      pending[1].second(FileArtwork{.names = {"image-x-generic"}, .symlink = false, .broken = false});
+      pending[1].second(
+          FileArtwork{.names = {"image-x-generic"}, .symlink = false, .broken = false}
+      );
       TEST_CHECK(FileIconTestAccess::artworkLoaded(delayed));
       TEST_CHECK(
           std::ranges::find(FileIconTestAccess::baseIconNames(delayed), "image-x-generic")

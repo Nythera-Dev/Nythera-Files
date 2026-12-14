@@ -3,7 +3,10 @@
 #include <algorithm>
 
 GioPollSource::GioPollSource(GMainContext* context)
-    : m_context(context != nullptr ? g_main_context_ref(context) : g_main_context_ref(g_main_context_default())) {}
+    : m_context(
+          context != nullptr ? g_main_context_ref(context)
+                             : g_main_context_ref(g_main_context_default())
+      ) {}
 
 GioPollSource::~GioPollSource() {
   finishPoll();
@@ -42,11 +45,13 @@ void GioPollSource::doAddPollFds(std::vector<pollfd>& fds) {
 void GioPollSource::dispatch(const std::vector<pollfd>& fds, std::size_t startIdx) {
   if (!m_contextAcquired)
     return;
-  const std::size_t available = std::min(m_fds.size(), fds.size() > startIdx ? fds.size() - startIdx : 0);
+  const std::size_t available =
+      std::min(m_fds.size(), fds.size() > startIdx ? fds.size() - startIdx : 0);
   for (std::size_t i = 0; i < available; ++i) {
     m_fds[i].revents = static_cast<gushort>(fds[startIdx + i].revents);
   }
-  const gboolean checked = g_main_context_check(m_context, m_priority, m_fds.data(), static_cast<gint>(m_fds.size()));
+  const gboolean checked =
+      g_main_context_check(m_context, m_priority, m_fds.data(), static_cast<gint>(m_fds.size()));
   if (m_preparedReady || checked) {
     g_main_context_dispatch(m_context);
   }

@@ -37,7 +37,8 @@ namespace filemanager {
     static void showForActiveTab(const Context& context);
     void show(
         std::function<std::optional<SymlinkError>(const std::string&, const std::string&)> onSubmit,
-        std::function<void(const std::string&)> onBrowseTarget, std::function<void()> onDismiss
+        std::function<void(const std::string&)> onBrowseTarget,
+        std::function<void()> onDismiss
     );
     void setTargetPath(std::string_view path);
     void showTargetError(std::string_view message);
@@ -50,7 +51,8 @@ namespace filemanager {
     void dismiss();
 
     ModalDialogHost& m_host;
-    std::function<std::optional<SymlinkError>(const std::string&, const std::string&)> m_symlinkSubmitCallback;
+    std::function<std::optional<SymlinkError>(const std::string&, const std::string&)>
+        m_symlinkSubmitCallback;
     std::function<void(const std::string&)> m_symlinkBrowseCallback;
     std::function<void()> m_symlinkDismissCallback;
     Input* m_symlinkName = nullptr;

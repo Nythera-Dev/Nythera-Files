@@ -34,9 +34,12 @@ namespace filemanager {
     static constexpr int kAboutMenuId = 30204;
     static constexpr int kPatchNotesMenuId = 30205;
 
-    static constexpr std::string_view kPatchNotesUrl = "https://github.com/Nythera-Dev/Nythera-Files/tree/changelog";
-    static constexpr std::string_view kReportBugUrl = "https://github.com/Nythera-Dev/Nythera-Files/issues";
-    static constexpr std::string_view kRepositoryUrl = "https://github.com/Nythera-Dev/Nythera-Files";
+    static constexpr std::string_view kPatchNotesUrl =
+        "https://github.com/Nythera-Dev/Nythera-Files/tree/changelog";
+    static constexpr std::string_view kReportBugUrl =
+        "https://github.com/Nythera-Dev/Nythera-Files/issues";
+    static constexpr std::string_view kRepositoryUrl =
+        "https://github.com/Nythera-Dev/Nythera-Files";
     static constexpr std::string_view kAppIconAssetPath = "concepts/nythera-files-icon.png";
     static constexpr std::string_view kLicenceAssetPath = "LICENSE";
 
@@ -72,7 +75,11 @@ namespace filemanager {
       std::function<const shortcuts::Overrides&()> shortcutOverrides;
     };
 
-    HelpDialogController(ModalDialogHost& dialogHost, WaylandConnection& wayland, Callbacks callbacks);
+    HelpDialogController(
+        ModalDialogHost& dialogHost,
+        WaylandConnection& wayland,
+        Callbacks callbacks
+    );
     ~HelpDialogController();
 
     [[nodiscard]] static std::vector<ContextMenuControlEntry> menuEntries();

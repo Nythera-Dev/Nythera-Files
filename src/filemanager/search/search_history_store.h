@@ -24,7 +24,9 @@ namespace filemanager {
 
     void setStoragePath(std::filesystem::path storagePath);
     void setLockPath(std::filesystem::path lockPath) { m_lockPath = std::move(lockPath); }
-    [[nodiscard]] const std::filesystem::path& storagePath() const noexcept { return m_storagePath; }
+    [[nodiscard]] const std::filesystem::path& storagePath() const noexcept {
+      return m_storagePath;
+    }
 
     void setRetention(RecentRetention retention) noexcept { m_retention = retention; }
     [[nodiscard]] RecentRetention retention() const noexcept { return m_retention; }
@@ -39,7 +41,9 @@ namespace filemanager {
     recentQueries(std::size_t limit = 20, std::int64_t nowSec = currentEpochSeconds()) const;
     bool clear();
 
-    [[nodiscard]] const std::vector<SearchHistoryEntry>& entries() const noexcept { return m_entries; }
+    [[nodiscard]] const std::vector<SearchHistoryEntry>& entries() const noexcept {
+      return m_entries;
+    }
     [[nodiscard]] static std::int64_t currentEpochSeconds();
 
   private:

@@ -24,7 +24,8 @@ namespace {
     pid_t parent;
     rlim_t fileBytes;
     unsigned maxCpus;
-    // Launch ordinal: concurrent helpers take successive CPU groups instead of all sharing the first ones.
+    // Launch ordinal: concurrent helpers take successive CPU groups instead of all sharing the
+    // first ones.
     unsigned rotation;
   };
   std::atomic<unsigned> launches{0};
@@ -40,7 +41,8 @@ namespace {
     if (::nice(10) == -1 && errno != 0) {
       ::_exit(1);
     }
-    // Keep nested decoder thread pools, and so their stacks and arenas, within the image worker's memory budget.
+    // Keep nested decoder thread pools, and so their stacks and arenas, within the image worker's
+    // memory budget.
     if (limits.maxCpus) {
       cpu_set_t available, selected;
       if (::sched_getaffinity(0, sizeof(available), &available) < 0) {
@@ -66,15 +68,19 @@ namespace {
       }
     }
     const rlimit cpu{5, 5},
-        memory{filemanager::preview::kProviderMemoryBytes, filemanager::preview::kProviderMemoryBytes},
+        memory{
+            filemanager::preview::kProviderMemoryBytes,
+            filemanager::preview::kProviderMemoryBytes
+        },
         file{limits.fileBytes, limits.fileBytes};
     if (::setrlimit(RLIMIT_CPU, &cpu) < 0) {
       ::_exit(1);
     }
 #ifndef __SANITIZE_ADDRESS__
-    // Cap private writable memory, not address space: glycin's thread pools and malloc arenas reserve far more than
-    // they touch (VmPeak around 850 MiB for a 20 MP JPEG), so RLIMIT_AS failed large images at random with
-    // "mmap() failed". ASan maps its shadow region before the helper enters main.
+    // Cap private writable memory, not address space: glycin's thread pools and malloc arenas
+    // reserve far more than they touch (VmPeak around 850 MiB for a 20 MP JPEG), so RLIMIT_AS
+    // failed large images at random with "mmap() failed". ASan maps its shadow region before the
+    // helper enters main.
     if (::setrlimit(RLIMIT_DATA, &memory) < 0) {
       ::_exit(1);
     }
@@ -88,8 +94,13 @@ namespace {
 } // namespace
 
 std::expected<void, std::string> filemanager::preview::runProviderProcess(
-    std::vector<std::string> args, int input, const std::function<bool()>& canceled, std::uint64_t fileBytes,
-    unsigned maxCpus, int output, std::chrono::milliseconds timeout
+    std::vector<std::string> args,
+    int input,
+    const std::function<bool()>& canceled,
+    std::uint64_t fileBytes,
+    unsigned maxCpus,
+    int output,
+    std::chrono::milliseconds timeout
 ) {
   if (canceled()) {
     return std::unexpected("thumbnail request cancelled");
@@ -113,7 +124,8 @@ std::expected<void, std::string> filemanager::preview::runProviderProcess(
     g_subprocess_launcher_take_stdout_fd(launcher, destination);
     g_subprocess_launcher_setenv(launcher, "LC_ALL", "C", true);
   }
-  ChildLimits limits{::getpid(), fileBytes, maxCpus, launches.fetch_add(1, std::memory_order_relaxed)};
+  ChildLimits
+      limits{::getpid(), fileBytes, maxCpus, launches.fetch_add(1, std::memory_order_relaxed)};
   g_subprocess_launcher_set_child_setup(launcher, childSetup, &limits, nullptr);
   const int source = ::fcntl(input, F_DUPFD_CLOEXEC, 4);
   if (source < 0) {
@@ -163,7 +175,11 @@ std::expected<void, std::string> filemanager::preview::runProviderProcess(
   }
   if (!done && g_subprocess_get_if_signaled(process)) {
     Logger("files-preview")
-        .error("Preview worker '{}' crashed with signal {}", argv[0], g_subprocess_get_term_sig(process));
+        .error(
+            "Preview worker '{}' crashed with signal {}",
+            argv[0],
+            g_subprocess_get_term_sig(process)
+        );
   }
   if (!done) {
     return std::unexpected(failure);

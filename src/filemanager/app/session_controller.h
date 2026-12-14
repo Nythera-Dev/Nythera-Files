@@ -55,12 +55,16 @@ namespace filemanager {
       std::function<void(std::string)> setStatus;
     };
 
-    explicit SessionController(Dependencies dependencies) : m_dependencies(std::move(dependencies)) {}
+    explicit SessionController(Dependencies dependencies)
+        : m_dependencies(std::move(dependencies)) {}
 
-    [[nodiscard]] static std::filesystem::path
-    resolveStartupLocationPath(const FileManagerSettings& settings, const FilesRuntimeState& runtimeState);
+    [[nodiscard]] static std::filesystem::path resolveStartupLocationPath(
+        const FileManagerSettings& settings,
+        const FilesRuntimeState& runtimeState
+    );
     [[nodiscard]] static std::filesystem::path initialWindowLocation(
-        const std::optional<std::filesystem::path>& explicitPath, const FileManagerSettings& settings,
+        const std::optional<std::filesystem::path>& explicitPath,
+        const FileManagerSettings& settings,
         const FilesRuntimeState& runtimeState
     );
     [[nodiscard]] static std::filesystem::path defaultTabPath();

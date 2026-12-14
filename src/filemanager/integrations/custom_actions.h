@@ -31,11 +31,15 @@ namespace filemanager {
 
     // Argument substitution occurs only after command parsing, and never invokes a shell.
     std::string validationError(const CustomAction& action);
-    std::optional<std::vector<std::string>> arguments(const CustomAction& action, std::span<const std::string> paths);
-    bool eligible(const CustomAction& action, Placement placement, std::span<const std::string> paths);
+    std::optional<std::vector<std::string>>
+    arguments(const CustomAction& action, std::span<const std::string> paths);
+    bool
+    eligible(const CustomAction& action, Placement placement, std::span<const std::string> paths);
     // An empty result means the command was started, not that it completed.
     std::string execute(
-        const CustomAction& action, Placement placement, std::span<const std::string> paths,
+        const CustomAction& action,
+        Placement placement,
+        std::span<const std::string> paths,
         const std::filesystem::path& workingDirectory
     );
   } // namespace custom_actions

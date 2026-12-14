@@ -75,7 +75,9 @@ namespace {
 
   template <typename Predicate>
   void pumpUntil(
-      Predicate&& predicate, int timeoutMs = 5000, std::source_location caller = std::source_location::current()
+      Predicate&& predicate,
+      int timeoutMs = 5000,
+      std::source_location caller = std::source_location::current()
   ) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
     while (!predicate() && std::chrono::steady_clock::now() < deadline) {
@@ -102,19 +104,39 @@ namespace {
   class StubTextures final : public TextureManager {
   public:
     TextureHandle loadFromFile(const std::string&, int, bool) override { return {}; }
-    TextureHandle loadFromEncodedBytes(const std::uint8_t*, std::size_t, bool) override { return {}; }
-    TextureHandle loadFromRgba(const std::uint8_t*, int, int, bool) override { return {}; }
-    TextureHandle loadFromRaw(const std::uint8_t*, std::size_t, int, int, int, PixmapFormat, bool) override {
+    TextureHandle loadFromEncodedBytes(const std::uint8_t*, std::size_t, bool) override {
       return {};
     }
-    TextureHandle loadFromPixels(const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
+    TextureHandle loadFromRgba(const std::uint8_t*, int, int, bool) override { return {}; }
+    TextureHandle
+    loadFromRaw(const std::uint8_t*, std::size_t, int, int, int, PixmapFormat, bool) override {
+      return {};
+    }
+    TextureHandle
+    loadFromPixels(const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
       return {};
     }
     TextureHandle createEmpty(int, int, TextureDataFormat, TextureFilter) override { return {}; }
-    bool replace(TextureHandle&, const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
+    bool replace(
+        TextureHandle&,
+        const std::uint8_t*,
+        int,
+        int,
+        TextureDataFormat,
+        TextureFilter,
+        bool
+    ) override {
       return false;
     }
-    bool updateSubImage(TextureHandle&, const std::uint8_t*, int, int, int, int, TextureDataFormat) override {
+    bool updateSubImage(
+        TextureHandle&,
+        const std::uint8_t*,
+        int,
+        int,
+        int,
+        int,
+        TextureDataFormat
+    ) override {
       return false;
     }
     void unload(TextureHandle& handle) override { handle = {}; }
@@ -126,7 +148,14 @@ namespace {
   class StubRenderer final : public Renderer {
   public:
     TextMetrics measureText(
-        std::string_view text, float fontSize, const TextFont&, float maxWidth, int, TextAlign, TextEllipsize, bool
+        std::string_view text,
+        float fontSize,
+        const TextFont&,
+        float maxWidth,
+        int,
+        TextAlign,
+        TextEllipsize,
+        bool
     ) override {
       const float natural = static_cast<float>(text.size()) * fontSize * 0.5F;
       const float w = maxWidth > 0.0F ? std::min(natural, maxWidth) : natural;
@@ -151,8 +180,11 @@ namespace {
       };
     }
     void measureTextCursorStops(
-        std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets,
-        std::vector<float>& outStops, const TextFont&
+        std::string_view text,
+        float fontSize,
+        const std::vector<std::size_t>& byteOffsets,
+        std::vector<float>& outStops,
+        const TextFont&
     ) override {
       (void)text;
       outStops.clear();
@@ -160,13 +192,22 @@ namespace {
         outStops.push_back(static_cast<float>(offset) * fontSize * 0.5F);
     }
     void measureTextCursorStopsWrapped(
-        std::string_view, float, const std::vector<std::size_t>& byteOffsets, float,
-        std::vector<TextCursorStop>& outStops, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>& byteOffsets,
+        float,
+        std::vector<TextCursorStop>& outStops,
+        const TextFont&
     ) override {
       outStops.assign(byteOffsets.size(), TextCursorStop{});
     }
     TextMetrics measureGlyph(char32_t, float fontSize) override {
-      return TextMetrics{.width = fontSize, .right = fontSize, .bottom = fontSize, .capHeight = fontSize};
+      return TextMetrics{
+          .width = fontSize,
+          .right = fontSize,
+          .bottom = fontSize,
+          .capHeight = fontSize
+      };
     }
     TextureManager& textureManager() override { return m_textures; }
     float renderScale() const noexcept override { return 1.0F; }
@@ -175,7 +216,8 @@ namespace {
     StubTextures m_textures;
   };
 
-  void dispatchClick(InputDispatcher& dispatcher, const Node* node, std::uint32_t button = BTN_LEFT) {
+  void
+  dispatchClick(InputDispatcher& dispatcher, const Node* node, std::uint32_t button = BTN_LEFT) {
     float x = 0.0F;
     float y = 0.0F;
     Node::absolutePosition(node, x, y);
@@ -246,14 +288,17 @@ namespace {
     std::vector<std::shared_ptr<SharedChannelState>> activeStates;
 
     AdminTransportLauncher makeLauncher(
-        const AdminHelperSessionConfig& baseOpts = {.helperPid = 5000, .invokingUid = 1000}, int authDelayMs = 0,
+        const AdminHelperSessionConfig& baseOpts = {.helperPid = 5000, .invokingUid = 1000},
+        int authDelayMs = 0,
         AdminSessionFailureReason simulatedFailure = AdminSessionFailureReason::None,
         const std::string& simulatedError = {}
     ) {
-      return [this, baseOpts, authDelayMs, simulatedFailure,
-              simulatedError](GCancellable* cancellable) -> AdminTransportLaunchResult {
+      return [this, baseOpts, authDelayMs, simulatedFailure, simulatedError](
+                 GCancellable* cancellable
+             ) -> AdminTransportLaunchResult {
         if (authDelayMs > 0) {
-          const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(authDelayMs);
+          const auto deadline =
+              std::chrono::steady_clock::now() + std::chrono::milliseconds(authDelayMs);
           while (std::chrono::steady_clock::now() < deadline) {
             if (g_cancellable_is_cancelled(cancellable))
               return AdminTransportLaunchResult{
@@ -313,7 +358,8 @@ namespace {
         }
 
         state->helperThread = std::thread([this, state, opts] {
-          state->sessionResult = runAdminHelperSession(state->helperReadFd, state->helperWriteFd, opts);
+          state->sessionResult =
+              runAdminHelperSession(state->helperReadFd, state->helperWriteFd, opts);
           state->closeHelperWrite();
           state->finished.store(true);
           activeHelpers.fetch_sub(1);
@@ -350,7 +396,8 @@ namespace {
     }
   };
 
-  const ContextMenuControlEntry* findEntryById(const std::vector<ContextMenuControlEntry>& entries, int id) noexcept {
+  const ContextMenuControlEntry*
+  findEntryById(const std::vector<ContextMenuControlEntry>& entries, int id) noexcept {
     for (const auto& entry : entries) {
       if (entry.id == id)
         return &entry;
@@ -412,8 +459,9 @@ private:
   static void testProtocolStage2ValidationAndMalformedRequests() {
     // 1. Round-trip encoding/decoding of Stage 2 commands and server frames.
     AdminParseError err;
-    const auto encRenew =
-        encodeAdminClientRequest(AdminClientRequest{.command = AdminClientCommand::RenewActivity, .requestId = 10});
+    const auto encRenew = encodeAdminClientRequest(
+        AdminClientRequest{.command = AdminClientCommand::RenewActivity, .requestId = 10}
+    );
     TEST_CHECK(encRenew.has_value());
     AdminClientRequest decRenew;
     TEST_CHECK(decodeAdminClientRequest(*encRenew, decRenew, &err));
@@ -457,17 +505,29 @@ private:
         && decStat.path == "/etc/shadow"
     );
 
-    // 2. Reject relative paths, parent traversal (".."), virtual trash:/ paths, and out-of-range batch sizes.
+    // 2. Reject relative paths, parent traversal (".."), virtual trash:/ paths, and out-of-range
+    // batch sizes.
     for (const auto* const path : {"", "relative/path", "/etc/../shadow", "/etc/..", "trash:/"}) {
-      TEST_CHECK(!encodeAdminClientRequest({.command = AdminClientCommand::StatInfo, .requestId = 1, .path = path}));
+      TEST_CHECK(!encodeAdminClientRequest(
+          {.command = AdminClientCommand::StatInfo, .requestId = 1, .path = path}
+      ));
     }
     for (const auto* const name : {"", ".", "..", "sub/name", "valid_file.txt"}) {
-      AdminServerFrame frame{.kind = AdminServerFrameKind::DirBatch, .requestId = 1, .entries = {{.name = name}}};
-      TEST_CHECK(encodeAdminServerFrame(frame).has_value() == (std::string_view(name) == "valid_file.txt"));
+      AdminServerFrame frame{
+          .kind = AdminServerFrameKind::DirBatch,
+          .requestId = 1,
+          .entries = {{.name = name}}
+      };
+      TEST_CHECK(
+          encodeAdminServerFrame(frame).has_value() == (std::string_view(name) == "valid_file.txt")
+      );
     }
     for (const auto size : {0U, kAdminMaxDirBatchEntries + 1U}) {
       TEST_CHECK(!encodeAdminClientRequest(
-          {.command = AdminClientCommand::ListDir, .requestId = 1, .path = "/etc", .maxBatchEntries = size}
+          {.command = AdminClientCommand::ListDir,
+           .requestId = 1,
+           .path = "/etc",
+           .maxBatchEntries = size}
       ));
     }
 
@@ -489,7 +549,10 @@ private:
     bool listDone = false;
     AdminStatusCode listCode = AdminStatusCode::Ok;
     client.listDirectoryAsync(
-        regularFile, true, 16, [](const auto&) {},
+        regularFile,
+        true,
+        16,
+        [](const auto&) {},
         [&](bool ok, bool, std::uint64_t, AdminStatusCode code, const std::string&) {
           TEST_CHECK(!ok);
           listCode = code;
@@ -502,7 +565,10 @@ private:
     // LIST_DIR on a nonexistent directory -> NotFound
     listDone = false;
     client.listDirectoryAsync(
-        tmp.path / "does_not_exist", true, 16, [](const auto&) {},
+        tmp.path / "does_not_exist",
+        true,
+        16,
+        [](const auto&) {},
         [&](bool ok, bool, std::uint64_t, AdminStatusCode code, const std::string&) {
           TEST_CHECK(!ok);
           listCode = code;
@@ -521,8 +587,8 @@ private:
     const auto largeDir = tmp.path / "large_dir";
     std::filesystem::create_directories(largeDir);
 
-    // Populate 140 files, 1 subdirectory (with 3 items inside), 1 valid symlink, and 1 broken symlink,
-    // plus 1 filename with control characters to verify filename sanitisation.
+    // Populate 140 files, 1 subdirectory (with 3 items inside), 1 valid symlink, and 1 broken
+    // symlink, plus 1 filename with control characters to verify filename sanitisation.
     for (int i = 0; i < 140; ++i)
       writeFile(largeDir / ("file_" + std::to_string(i) + ".txt"), "payload-" + std::to_string(i));
     const auto subDir = largeDir / "nested_folder";
@@ -544,7 +610,8 @@ private:
     client.startSessionAsync([&](bool ok, const AdminSessionStatus&) { started = ok; });
     pumpUntil([&] { return started; });
 
-    // 1. Bounded batch enumeration: request maxBatchEntries = 20 -> must arrive in multiple batches of <= 20.
+    // 1. Bounded batch enumeration: request maxBatchEntries = 20 -> must arrive in multiple batches
+    // of <= 20.
     std::size_t batchCalls = 0;
     std::size_t totalReceived = 0;
     bool dirWritable = false;
@@ -552,7 +619,9 @@ private:
     bool foundValidLink = false;
     bool foundBrokenLink = false;
     client.listDirectoryAsync(
-        largeDir, true, 20,
+        largeDir,
+        true,
+        20,
         [&](const std::vector<AdminDirEntryRecord>& batch) {
           TEST_CHECK(!batch.empty() && batch.size() <= 20);
           ++batchCalls;
@@ -583,7 +652,9 @@ private:
     bool statDone = false;
     AdminStatRecord statRec;
     client.statInfoAsync(
-        largeDir / "valid_link", true, [&](bool ok, const AdminStatRecord& rec, AdminStatusCode, const std::string&) {
+        largeDir / "valid_link",
+        true,
+        [&](bool ok, const AdminStatRecord& rec, AdminStatusCode, const std::string&) {
           TEST_CHECK(ok);
           statRec = rec;
           statDone = true;
@@ -596,21 +667,27 @@ private:
 
     bool vfsDone = false;
     AdminStatVfsRecord vfsRec;
-    client.statVfsAsync(largeDir, [&](bool ok, const AdminStatVfsRecord& rec, AdminStatusCode, const std::string&) {
-      TEST_CHECK(ok);
-      vfsRec = rec;
-      vfsDone = true;
-    });
+    client.statVfsAsync(
+        largeDir,
+        [&](bool ok, const AdminStatVfsRecord& rec, AdminStatusCode, const std::string&) {
+          TEST_CHECK(ok);
+          vfsRec = rec;
+          vfsDone = true;
+        }
+    );
     pumpUntil([&] { return vfsDone; });
     TEST_CHECK(vfsRec.totalBytes > 0 && vfsRec.freeBytes > 0);
 
     bool countDone = false;
     std::uint64_t subCount = 0;
-    client.countDirectoryItemsAsync(subDir, [&](bool ok, std::uint64_t count, AdminStatusCode, const std::string&) {
-      TEST_CHECK(ok);
-      subCount = count;
-      countDone = true;
-    });
+    client.countDirectoryItemsAsync(
+        subDir,
+        [&](bool ok, std::uint64_t count, AdminStatusCode, const std::string&) {
+          TEST_CHECK(ok);
+          subCount = count;
+          countDone = true;
+        }
+    );
     pumpUntil([&] { return countDone; });
     TEST_CHECK(subCount == 3);
 
@@ -625,7 +702,8 @@ private:
     std::filesystem::create_directory_symlink("/proc/self/fd/0", tmp.path / "magic_link");
 
     InProcessHelperFixture fixture;
-    auto transport = fixture.makeLauncher({.invokingUid = 1000, .inactivityTimeoutMs = 1000})(nullptr);
+    auto transport =
+        fixture.makeLauncher({.invokingUid = 1000, .inactivityTimeoutMs = 1000})(nullptr);
     TEST_CHECK(transport.channel != nullptr);
     auto& channel = *transport.channel;
     TEST_CHECK(fcntl(channel.readFd, F_SETPIPE_SZ, 4096) >= 4096);
@@ -643,7 +721,9 @@ private:
       int error = 0;
       std::string line;
       AdminServerFrame frame;
-      TEST_CHECK(readAdminFrameFd(channel.readFd, buffer, line, error) == AdminFrameReadStatus::FrameReady);
+      TEST_CHECK(
+          readAdminFrameFd(channel.readFd, buffer, line, error) == AdminFrameReadStatus::FrameReady
+      );
       TEST_CHECK(decodeAdminServerFrame(line, frame));
       return frame;
     };
@@ -655,10 +735,19 @@ private:
     writeFrame("LIST_DIR 3 65 0 Lw==\n");
     const auto invalidBatch = response();
     TEST_CHECK(invalidBatch.requestId == 3 && invalidBatch.status == AdminStatusCode::BadRequest);
-    request({.command = AdminClientCommand::StatInfo, .requestId = 4, .path = (tmp.path / "magic_link").string()});
+    request(
+        {.command = AdminClientCommand::StatInfo,
+         .requestId = 4,
+         .path = (tmp.path / "magic_link").string()}
+    );
     const auto magic = response();
     TEST_CHECK(magic.kind == AdminServerFrameKind::StatResult && magic.statInfo.brokenSymlink);
-    request({.command = AdminClientCommand::ListDir, .requestId = 5, .path = tmp.path.string(), .maxBatchEntries = 4});
+    request(
+        {.command = AdminClientCommand::ListDir,
+         .requestId = 5,
+         .path = tmp.path.string(),
+         .maxBatchEntries = 4}
+    );
     TEST_CHECK(response().kind == AdminServerFrameKind::DirBatch);
     request({.command = AdminClientCommand::Cancel, .requestId = 6, .targetRequestId = 5});
     bool acknowledged = false;
@@ -709,9 +798,12 @@ private:
     pumpUntil([&] { return !manager.m_tabs.findTab(tab2Id)->session.loading(); });
 
     // 1. Denied authentication via Tools -> Act as Administrator leaves tab unprivileged.
-    manager.m_tabs.setAdminTransportLauncherForTesting(
-        fixture.makeLauncher({}, 0, AdminSessionFailureReason::AuthDenied, "Polkit authentication denied.")
-    );
+    manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher(
+        {},
+        0,
+        AdminSessionFailureReason::AuthDenied,
+        "Polkit authentication denied."
+    ));
     const auto toolsBefore = manager.toolsMenuEntries();
     const auto* actEntryBefore = findEntryById(toolsBefore, kActAsAdministrator);
     TEST_CHECK(actEntryBefore != nullptr && actEntryBefore->enabled);
@@ -729,14 +821,20 @@ private:
         fixture.makeLauncher({}, 0, AdminSessionFailureReason::AuthCancelled, "Cancelled")
     );
     manager.activateContextMenuEntry(ContextMenuControlEntry{.id = kActAsAdministrator});
-    pumpUntil([&] { return manager.activeTab().adminSessionState() == AdminSessionState::Inactive; });
+    pumpUntil([&] {
+      return manager.activeTab().adminSessionState() == AdminSessionState::Inactive;
+    });
     TEST_CHECK(!manager.activeTab().hasActiveAdminSession());
 
-    // 3. Successful authentication via Tools -> Act as Administrator retains current tab & directory,
-    //    re-enumerates through the privileged helper, and affects only Tab 1 (Tab 2 remains unprivileged).
+    // 3. Successful authentication via Tools -> Act as Administrator retains current tab &
+    // directory,
+    //    re-enumerates through the privileged helper, and affects only Tab 1 (Tab 2 remains
+    //    unprivileged).
     manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher());
     manager.activateContextMenuEntry(ContextMenuControlEntry{.id = kActAsAdministrator});
-    pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
+    pumpUntil([&] {
+      return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading();
+    });
     TEST_CHECK(manager.activeTab().id == tab1Id);
     TEST_CHECK(manager.activeSession().path() == dirA);
     TEST_CHECK(manager.activeTab().hasActiveAdminSession());
@@ -747,7 +845,8 @@ private:
     const auto* actEntryActive = findEntryById(toolsActive, kActAsAdministrator);
     TEST_CHECK(actEntryActive != nullptr && !actEntryActive->enabled);
 
-    // 4. Switch to Tab 2 (unprivileged) and activate Folder context menu -> Open as Administrator on dirB.
+    // 4. Switch to Tab 2 (unprivileged) and activate Folder context menu -> Open as Administrator
+    // on dirB.
     TEST_CHECK(manager.activateTab(tab2Id));
     TEST_CHECK(!manager.activeTab().hasActiveAdminSession());
     manager.m_menus.setContextMenuTarget(dirB);
@@ -833,7 +932,9 @@ private:
     manager.m_navigation.navigate(other);
     TEST_CHECK(manager.activeSession().loading());
     TEST_CHECK(manager.activateTab(normalId));
-    TEST_CHECK(manager.activeSession().path() == shared && !manager.activeTab().hasActiveAdminSession());
+    TEST_CHECK(
+        manager.activeSession().path() == shared && !manager.activeTab().hasActiveAdminSession()
+    );
     pumpUntil([&] { return !manager.m_tabs.findTab(secondId)->session.loading(); });
     TEST_CHECK(manager.activateTab(secondId));
     TEST_CHECK(manager.activeSession().entries().size() == 1);
@@ -845,7 +946,9 @@ private:
     TEST_CHECK(manager.activateTab(normalId));
     pumpUntil([&] { return fixture.activeHelpers == 1; });
     TEST_CHECK(manager.m_tabs.findTab(firstId)->adminSession.status().helperPid == firstHelper);
-    TEST_CHECK(manager.activeSession().path() == shared && manager.activeTab().capabilities().canCopyItems);
+    TEST_CHECK(
+        manager.activeSession().path() == shared && manager.activeTab().capabilities().canCopyItems
+    );
     TEST_CHECK(manager.activeSession().entries().size() == oldEntryCount + 1);
 
     manager.m_tabs.shutdownAll();
@@ -871,37 +974,52 @@ private:
 
     HeaderAndTabScene scene(manager, 1120.0F, 760.0F);
 
-    // Initially unprivileged: header status hidden, branding visible, normal tab label color, normal title.
+    // Initially unprivileged: header status hidden, branding visible, normal tab label color,
+    // normal title.
     TEST_CHECK(
-        manager.m_window.m_adminHeaderContainer != nullptr && !manager.m_window.m_adminHeaderContainer->visible()
+        manager.m_window.m_adminHeaderContainer != nullptr
+        && !manager.m_window.m_adminHeaderContainer->visible()
     );
-    TEST_CHECK(manager.m_window.m_appBrandContainer != nullptr && manager.m_window.m_appBrandContainer->visible());
+    TEST_CHECK(
+        manager.m_window.m_appBrandContainer != nullptr
+        && manager.m_window.m_appBrandContainer->visible()
+    );
     TEST_CHECK(manager.m_window.m_windowTitle == "alpha \xE2\x80\x94 Nythera Files");
 
     // Enter Administrator Mode on Tab A.
     TEST_CHECK(manager.m_adminMode.enterAdministratorMode(tabA));
-    pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
+    pumpUntil([&] {
+      return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading();
+    });
     scene.relayout(manager, 1120.0F, 760.0F);
 
-    // Header status is now visible beside the NYTHERA FILES branding with shield, "Administrator Mode", and "Finish".
+    // Header status is now visible beside the NYTHERA FILES branding with shield, "Administrator
+    // Mode", and "Finish".
     TEST_CHECK(manager.m_window.m_adminHeaderContainer->visible());
     TEST_CHECK(manager.m_window.m_appBrandContainer->visible());
     TEST_CHECK(manager.m_window.m_adminHeaderSeparator->visible());
-    TEST_CHECK(manager.m_window.m_adminHeaderShield != nullptr && manager.m_window.m_adminHeaderShield->visible());
+    TEST_CHECK(
+        manager.m_window.m_adminHeaderShield != nullptr
+        && manager.m_window.m_adminHeaderShield->visible()
+    );
     TEST_CHECK(
         manager.m_window.m_adminHeaderLabel != nullptr
         && manager.m_window.m_adminHeaderLabel->text() == "Administrator Mode"
     );
-    TEST_CHECK(manager.m_window.m_adminHeaderLabel->color() == colorForRole(kAdminWarningColorRole));
+    TEST_CHECK(
+        manager.m_window.m_adminHeaderLabel->color() == colorForRole(kAdminWarningColorRole)
+    );
     TEST_CHECK(
         manager.m_window.m_adminFinishButton != nullptr
         && manager.m_window.m_adminFinishButton->label() != nullptr
         && manager.m_window.m_adminFinishButton->label()->text() == "Finish"
     );
-    TEST_CHECK(manager.m_window.m_windowTitle == "alpha \xE2\x80\x94 Nythera Files [Administrator]");
+    TEST_CHECK(
+        manager.m_window.m_windowTitle == "alpha \xE2\x80\x94 Nythera Files [Administrator]"
+    );
 
-    // Narrow window width (< 760): branding and vertical separator collapse so Administrator status + Finish remain
-    // accessible.
+    // Narrow window width (< 760): branding and vertical separator collapse so Administrator status
+    // + Finish remain accessible.
     scene.relayout(manager, 560.0F, 760.0F);
     TEST_CHECK(manager.m_window.m_adminHeaderContainer->visible());
     TEST_CHECK(!manager.m_window.m_appBrandContainer->visible());
@@ -920,7 +1038,9 @@ private:
 
     // The shield marks Administrator Mode independently of the active tab colour.
     TEST_CHECK(manager.m_tabBar.m_slots.size() == 2);
-    TEST_CHECK(manager.m_tabBar.m_slots[0].tabId == tabA && manager.m_tabBar.m_slots[0].administrator);
+    TEST_CHECK(
+        manager.m_tabBar.m_slots[0].tabId == tabA && manager.m_tabBar.m_slots[0].administrator
+    );
     TEST_CHECK(!manager.m_tabBar.m_slots[1].administrator);
 
     // Switch to unprivileged Tab B:
@@ -934,19 +1054,29 @@ private:
     TEST_CHECK(manager.m_tabBar.m_slots[0].administrator);
     const auto& adminSlot = manager.m_tabBar.m_slots[0];
     TEST_CHECK(adminSlot.label->color() == rgbHex(0xFFFFFF));
-    TEST_CHECK(adminSlot.adminShield && adminSlot.adminShield->visible() && !adminSlot.adminShield->children().empty());
-    const auto* shield = dynamic_cast<const GlyphNode*>(adminSlot.adminShield->children().front().get());
+    TEST_CHECK(
+        adminSlot.adminShield
+        && adminSlot.adminShield->visible()
+        && !adminSlot.adminShield->children().empty()
+    );
+    const auto* shield =
+        dynamic_cast<const GlyphNode*>(adminSlot.adminShield->children().front().get());
     TEST_CHECK(shield && shield->color() == colorForRole(kAdminWarningColorRole));
     TEST_CHECK(manager.m_tabs.findTab(tabA)->hasActiveAdminSession());
 
-    // Switch back to Tab A and click Finish in the header -> exits Administrator Mode and restores normal appearance.
+    // Switch back to Tab A and click Finish in the header -> exits Administrator Mode and restores
+    // normal appearance.
     TEST_CHECK(manager.activateTab(tabA));
     scene.relayout(manager, 1120.0F, 760.0F);
     TEST_CHECK(manager.m_window.m_adminHeaderContainer->visible());
-    TEST_CHECK(manager.m_window.m_windowTitle == "alpha \xE2\x80\x94 Nythera Files [Administrator]");
+    TEST_CHECK(
+        manager.m_window.m_windowTitle == "alpha \xE2\x80\x94 Nythera Files [Administrator]"
+    );
 
     dispatchClick(manager.m_dispatcher, manager.m_window.m_adminFinishButton);
-    pumpUntil([&] { return !manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
+    pumpUntil([&] {
+      return !manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading();
+    });
     scene.relayout(manager, 1120.0F, 760.0F);
 
     TEST_CHECK(!manager.m_window.m_adminHeaderContainer->visible());
@@ -965,7 +1095,8 @@ private:
     const auto regFile = dir / "notes.txt";
     std::filesystem::create_directories(subFolder);
     writeFile(regFile, "important");
-    // Place a custom .directory file in subFolder that would normally override its icon to "custom-secret-icon".
+    // Place a custom .directory file in subFolder that would normally override its icon to
+    // "custom-secret-icon".
     writeFile(subFolder / ".directory", "[Desktop Entry]\nIcon=custom-secret-icon\n");
 
     InProcessHelperFixture fixture;
@@ -974,7 +1105,9 @@ private:
     manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher());
 
     TEST_CHECK(manager.m_adminMode.enterAdministratorMode(manager.activeTab().id));
-    pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
+    pumpUntil([&] {
+      return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading();
+    });
 
     auto& tab = manager.activeTab();
     const auto caps = tab.capabilities();
@@ -999,7 +1132,13 @@ private:
     tab.m_selectedPaths = {regFile.string()};
 
     const auto fileMenu = manager.fileMenuEntries();
-    for (int id : {110, 111, 112, 113, static_cast<int>(kManualSymlink), static_cast<int>(kSelectionSymlink)}) {
+    for (int id :
+         {110,
+          111,
+          112,
+          113,
+          static_cast<int>(kManualSymlink),
+          static_cast<int>(kSelectionSymlink)}) {
       const auto* entry = findEntryById(fileMenu, id);
       TEST_CHECK(entry != nullptr && entry->enabled);
     }
@@ -1029,7 +1168,9 @@ private:
     const auto toolsMenu = manager.toolsMenuEntries();
     const auto* checksum = findEntryById(toolsMenu, kChecksum);
     TEST_CHECK(checksum != nullptr && checksum->enabled && checksum->label == "Checksum…");
-    TEST_CHECK(filemanager::ChecksumDialogController::eligibleTarget(manager.activeTab()) == regFile);
+    TEST_CHECK(
+        filemanager::ChecksumDialogController::eligibleTarget(manager.activeTab()) == regFile
+    );
 
     // Paste with no clipboard offer must leave the directory unchanged.
     const std::size_t opsBefore = manager.m_operations.operations().size();
@@ -1065,7 +1206,9 @@ private:
     TEST_CHECK(::chmod(regFile.c_str(), 0000) == 0);
     manager.activatePath(regFile);
     TEST_CHECK(manager.activeSession().path() == dir);
-    pumpUntil([&] { return manager.m_status.m_statusMessage.contains("Could not open the file for transfer"); });
+    pumpUntil([&] {
+      return manager.m_status.m_statusMessage.contains("Could not open the file for transfer");
+    });
     TEST_CHECK(::chmod(regFile.c_str(), 0600) == 0);
 
     // Verify FileIcon with setAllowFilesystemQueries(false) does NOT load custom .directory icon.
@@ -1077,7 +1220,9 @@ private:
 
     // Activating subFolder navigates into it via the privileged helper.
     manager.activatePath(subFolder);
-    pumpUntil([&] { return !manager.activeSession().loading() && manager.activeSession().path() == subFolder; });
+    pumpUntil([&] {
+      return !manager.activeSession().loading() && manager.activeSession().path() == subFolder;
+    });
     TEST_CHECK(manager.activeSession().path() == subFolder);
 
     manager.m_tabs.shutdownAll();
@@ -1152,8 +1297,11 @@ private:
         TEST_CHECK(manager.activeSession().entries().size() == 2);
         TEST_CHECK(manager.activeSession().entries()[0].absPath == folder);
       };
-      const auto pressEnter = [&](std::uint32_t key) { manager.m_input.handleKeyboard({.sym = key, .pressed = true}); };
-      const auto verifyFolderOpened = [&](std::source_location caller = std::source_location::current()) {
+      const auto pressEnter = [&](std::uint32_t key) {
+        manager.m_input.handleKeyboard({.sym = key, .pressed = true});
+      };
+      const auto verifyFolderOpened = [&](std::source_location caller =
+                                              std::source_location::current()) {
         if (manager.activeSession().path() != folder)
           nythera::test::failCheck("the folder opened", caller);
         pumpUntil([&] { return !manager.activeSession().loading(); });
@@ -1171,7 +1319,9 @@ private:
       showParent();
       manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher());
       TEST_CHECK(manager.m_adminMode.enterAdministratorMode(manager.activeTab().id));
-      pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
+      pumpUntil([&] {
+        return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading();
+      });
       grid.layout(renderer);
       clickItem(0);
       TEST_CHECK(manager.activeSession().path() == tmp.path);
@@ -1192,10 +1342,14 @@ private:
       showParent();
       clickItem(1);
       clickItem(1);
-      pumpUntil([&] { return manager.m_status.m_statusMessage.contains("Could not open the file for transfer"); });
+      pumpUntil([&] {
+        return manager.m_status.m_statusMessage.contains("Could not open the file for transfer");
+      });
       manager.setStatus({});
       pressEnter(XKB_KEY_Return);
-      pumpUntil([&] { return manager.m_status.m_statusMessage.contains("Could not open the file for transfer"); });
+      pumpUntil([&] {
+        return manager.m_status.m_statusMessage.contains("Could not open the file for transfer");
+      });
       TEST_CHECK(manager.activeSession().path() == tmp.path);
 
       manager.m_dispatcher.setSceneRoot(nullptr);
@@ -1204,7 +1358,8 @@ private:
   }
 
   static void testInactivityTimeoutAndMeaningfulActivityRenewal() {
-    // 1. Validate FileManagerSettings finite bounds [60, 3600] and default 600s (no unlimited option).
+    // 1. Validate FileManagerSettings finite bounds [60, 3600] and default 600s (no unlimited
+    // option).
     ConfigService cfg;
     FileManagerSettings settings(cfg);
     TEST_CHECK(settings.adminInactivityTimeoutSeconds() == 600);
@@ -1215,7 +1370,8 @@ private:
     TEST_CHECK(settings.setAdminInactivityTimeoutSeconds(300));
     TEST_CHECK(settings.adminInactivityTimeoutSeconds() == 300);
 
-    // 2. Helper-enforced inactivity expiry when only background PING / STATVFS_INFO / COUNT_DIR traffic occurs,
+    // 2. Helper-enforced inactivity expiry when only background PING / STATVFS_INFO / COUNT_DIR
+    // traffic occurs,
     //    vs. renewal when meaningful user activity (RENEW_ACTIVITY) occurs.
     TempDir tmp("nythera-stage2-timeout");
     writeFile(tmp.path / "item.txt", "hello");
@@ -1236,21 +1392,28 @@ private:
     // Meaningful user activity at +45ms and +90ms keeps the 90ms session alive past 120ms.
     std::this_thread::sleep_for(std::chrono::milliseconds(45));
     bool renewOk = false;
-    client.renewActivityAsync(true, [&](bool ok, AdminStatusCode, const std::string&) { renewOk = ok; });
+    client.renewActivityAsync(true, [&](bool ok, AdminStatusCode, const std::string&) {
+      renewOk = ok;
+    });
     pumpUntil([&] { return renewOk; });
     std::this_thread::sleep_for(std::chrono::milliseconds(45));
     renewOk = false;
-    client.renewActivityAsync(true, [&](bool ok, AdminStatusCode, const std::string&) { renewOk = ok; });
+    client.renewActivityAsync(true, [&](bool ok, AdminStatusCode, const std::string&) {
+      renewOk = ok;
+    });
     pumpUntil([&] { return renewOk; });
     TEST_CHECK(client.isActive());
 
-    // Now send only background PING and STATVFS_INFO every 25ms — these must NOT renew the inactivity timer,
-    // so the helper must still expire within ~150ms.
+    // Now send only background PING and STATVFS_INFO every 25ms — these must NOT renew the
+    // inactivity timer, so the helper must still expire within ~150ms.
     const auto bgStart = std::chrono::steady_clock::now();
     while (client.state() == AdminSessionState::Active
            && std::chrono::steady_clock::now() - bgStart < std::chrono::milliseconds(400)) {
       (void)client.pingAsync([](const AdminHealthStatus&) {});
-      (void)client.statVfsAsync(tmp.path, [](bool, const AdminStatVfsRecord&, AdminStatusCode, const std::string&) {});
+      (void)client.statVfsAsync(
+          tmp.path,
+          [](bool, const AdminStatVfsRecord&, AdminStatusCode, const std::string&) {}
+      );
       std::this_thread::sleep_for(std::chrono::milliseconds(20));
       while (g_main_context_iteration(nullptr, FALSE)) {
       }
@@ -1258,7 +1421,8 @@ private:
     TEST_CHECK(client.state() == AdminSessionState::Failed);
     client.waitForSettled();
     TEST_CHECK(
-        !fixture.results.empty() && fixture.results.back().reason == AdminHelperSessionExitReason::InactivityTimeout
+        !fixture.results.empty()
+        && fixture.results.back().reason == AdminHelperSessionExitReason::InactivityTimeout
     );
   }
 
@@ -1269,14 +1433,20 @@ private:
     FileManager manager(tmp.path.string());
     const auto administratorId = manager.activeTab().id;
     const auto normalId = manager.openFolderInNewTab(tmp.path, false);
-    manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher({.inactivityTimeoutMs = 250}));
+    manager.m_tabs.setAdminTransportLauncherForTesting(
+        fixture.makeLauncher({.inactivityTimeoutMs = 250})
+    );
     TEST_CHECK(manager.m_adminMode.enterAdministratorMode(administratorId));
-    pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
+    pumpUntil([&] {
+      return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading();
+    });
     TEST_CHECK(manager.activateTab(normalId));
     auto& origin = *manager.m_tabs.findTab(administratorId);
     TEST_CHECK(origin.hasActiveAdminSession());
     pumpUntil([&] { return !origin.hasActiveAdminSession() && !origin.session.loading(); });
-    TEST_CHECK(manager.activeTab().id == normalId && manager.activeTab().capabilities().canCopyItems);
+    TEST_CHECK(
+        manager.activeTab().id == normalId && manager.activeTab().capabilities().canCopyItems
+    );
     TEST_CHECK(origin.session.path() == tmp.path && origin.capabilities().canCopyItems);
     TEST_CHECK(origin.session.entries().size() == 1);
     TEST_CHECK(origin.adminSession.status().helperPid == 0);
@@ -1318,7 +1488,10 @@ private:
 
     const auto generation = first.adminSession.sessionGeneration();
     auto copy = first.adminSession.runOperation(
-        {.kind = engine::Kind::Copy, .sources = {source.string()}, .destination = accessible.string()}, generation
+        {.kind = engine::Kind::Copy,
+         .sources = {source.string()},
+         .destination = accessible.string()},
+        generation
     );
     std::uint64_t conflictId = 0;
     pumpUntil([&] {
@@ -1350,7 +1523,8 @@ private:
     TEST_CHECK(actAsAdministrator && !actAsAdministrator->enabled);
     TEST_CHECK(!manager.m_adminMode.enterAdministratorMode(first.id));
     auto blocked = first.adminSession.runOperation(
-        {.kind = engine::Kind::CreateFolder, .destination = (accessible / "blocked").string()}, generation
+        {.kind = engine::Kind::CreateFolder, .destination = (accessible / "blocked").string()},
+        generation
     );
     TEST_CHECK(blocked.requestId == kInvalidAdminRequestId);
     TEST_CHECK(blocked.takeFrames().front().status == AdminStatusCode::Unauthorized);
@@ -1364,7 +1538,10 @@ private:
           copyFinished = true;
         }
       }
-      return copyFinished && !first.session.loading() && !second.session.loading() && fixture.activeHelpers == 0;
+      return copyFinished
+          && !first.session.loading()
+          && !second.session.loading()
+          && fixture.activeHelpers == 0;
     });
     TEST_CHECK(second.session.path() == restricted);
     if (::geteuid() != 0) {
@@ -1404,12 +1581,15 @@ private:
     pumpUntil([&] { return !manager.activeSession().loading(); });
     manager.m_tabs.setAdminTransportLauncherForTesting(fixture.makeLauncher());
 
-    // Simulate restrictedDir being inaccessible to the unprivileged backend while accessible to the privileged helper.
-    manager.m_adminMode.setUnprivilegedDirectoryAccessibleHook([restrictedDir](const std::filesystem::path& candidate) {
-      if (normalizeTabPath(candidate) == normalizeTabPath(restrictedDir))
-        return std::optional<bool>(false);
-      return std::optional<bool>(std::nullopt);
-    });
+    // Simulate restrictedDir being inaccessible to the unprivileged backend while accessible to the
+    // privileged helper.
+    manager.m_adminMode.setUnprivilegedDirectoryAccessibleHook(
+        [restrictedDir](const std::filesystem::path& candidate) {
+          if (normalizeTabPath(candidate) == normalizeTabPath(restrictedDir))
+            return std::optional<bool>(false);
+          return std::optional<bool>(std::nullopt);
+        }
+    );
 
     const TabId tabId = manager.activeTab().id;
     TEST_CHECK(manager.m_adminMode.enterAdministratorMode(tabId, restrictedDir));
@@ -1427,22 +1607,30 @@ private:
     //    - fall back to the default opening location (accessible through the normal backend).
     manager.m_adminMode.finishAdministratorMode(tabId, "Exited Administrator Mode.");
     TEST_CHECK(manager.activeSession().entries().empty());
-    TEST_CHECK(manager.activeTab().m_selectedPaths.empty() && !manager.activeTab().freeSpaceBytes());
+    TEST_CHECK(
+        manager.activeTab().m_selectedPaths.empty() && !manager.activeTab().freeSpaceBytes()
+    );
     TEST_CHECK(manager.activeTab().adminSession.status().helperPid == 0);
     pumpUntil([&] { return !manager.activeSession().loading(); });
     TEST_CHECK(!manager.activeTab().hasActiveAdminSession());
     TEST_CHECK(manager.activeSession().path() != restrictedDir);
     TEST_CHECK(manager.activeSession().path() == normalizeTabPath(manager.defaultTabPath()));
 
-    // 2. Navigate back to accessibleDir, enter Administrator Mode, and simulate unexpected helper termination:
-    //    tab must recover automatically and retain accessibleDir through the normal unprivileged backend.
+    // 2. Navigate back to accessibleDir, enter Administrator Mode, and simulate unexpected helper
+    // termination:
+    //    tab must recover automatically and retain accessibleDir through the normal unprivileged
+    //    backend.
     manager.m_navigation.navigate(accessibleDir, true);
     pumpUntil([&] { return !manager.activeSession().loading(); });
     TEST_CHECK(manager.m_adminMode.enterAdministratorMode(tabId));
-    pumpUntil([&] { return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
+    pumpUntil([&] {
+      return manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading();
+    });
 
     fixture.killAllActiveHelpersUnexpectedly();
-    pumpUntil([&] { return !manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading(); });
+    pumpUntil([&] {
+      return !manager.activeTab().hasActiveAdminSession() && !manager.activeSession().loading();
+    });
     TEST_CHECK(manager.activeSession().path() == accessibleDir);
     TEST_CHECK(manager.activeSession().entries().size() == 1);
     TEST_CHECK(manager.activeSession().entries().front().name == "pub.txt");

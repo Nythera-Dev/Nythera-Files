@@ -33,10 +33,14 @@ namespace filemanager {
     }
 
     void addDiagnosticsAndLocations(Flex& parent, Flex& logging, const SettingsPageContext& ctx) {
-      const auto actionRow = [&](Flex& card, std::string title, std::string subtitle, std::string button,
+      const auto actionRow = [&](Flex& card,
+                                 std::string title,
+                                 std::string subtitle,
+                                 std::string button,
                                  std::function<void()> action) {
         addPreferenceRow(
-            card, ctx,
+            card,
+            ctx,
             {
                 .title = std::move(title),
                 .subtitle = std::move(subtitle),
@@ -53,51 +57,75 @@ namespace filemanager {
         if (auto error = openTextFile(path); !error.empty())
           status(std::move(error), true);
       };
-      const auto openFolder = [open = ctx.openDirectory, status = ctx.showStatus](const auto& path) {
+      const auto openFolder = [open = ctx.openDirectory,
+                               status = ctx.showStatus](const auto& path) {
         std::error_code ec;
         if (path.empty() || !std::filesystem::is_directory(path, ec) || !open || !open(path))
           status("Could not open the folder.", true);
       };
 
       actionRow(logging, "Current log", {}, "Open", [openFile] { openFile(currentLogFilePath()); });
-      actionRow(logging, "Log folder", {}, "Open", [openFolder] { openFolder(currentLogFilePath().parent_path()); });
+      actionRow(logging, "Log folder", {}, "Open", [openFolder] {
+        openFolder(currentLogFilePath().parent_path());
+      });
 
       auto& diagnostics = *addPreferenceCard(parent, "Diagnostic Export", "stethoscope", ctx);
-      actionRow(diagnostics, "Diagnostic report", {}, "Export…", [choose = ctx.chooseFile, status = ctx.showStatus] {
-        choose(
-            {.mode = FileDialogMode::Save,
-             .extensions = {"txt"},
-             .defaultFilename = "nythera-files-diagnostics.txt",
-             .title = "Export Diagnostic Report"},
-            [status](const auto& path) {
-              const bool saved = exportDiagnosticReport(path);
-              status(saved ? "Diagnostic report exported." : "Could not save the diagnostic report.", !saved);
-            }
-        );
-      });
+      actionRow(
+          diagnostics,
+          "Diagnostic report",
+          {},
+          "Export…",
+          [choose = ctx.chooseFile, status = ctx.showStatus] {
+            choose(
+                {.mode = FileDialogMode::Save,
+                 .extensions = {"txt"},
+                 .defaultFilename = "nythera-files-diagnostics.txt",
+                 .title = "Export Diagnostic Report"},
+                [status](const auto& path) {
+                  const bool saved = exportDiagnosticReport(path);
+                  status(
+                      saved ? "Diagnostic report exported."
+                            : "Could not save the diagnostic report.",
+                      !saved
+                  );
+                }
+            );
+          }
+      );
 
       auto& locations = *addPreferenceCard(parent, "Locations", "folder", ctx);
       const auto configPath = [&](const char* name) {
-        return ctx.settings.configDir().empty() ? std::filesystem::path{} : ctx.settings.configDir() / name;
+        return ctx.settings.configDir().empty() ? std::filesystem::path{}
+                                                : ctx.settings.configDir() / name;
       };
       const auto fileRow = [&](std::string label, const std::filesystem::path& path) {
-        actionRow(locations, std::move(label), path.empty() ? "Unavailable" : path.string(), "Open", [openFile, path] {
-          openFile(path);
-        });
+        actionRow(
+            locations,
+            std::move(label),
+            path.empty() ? "Unavailable" : path.string(),
+            "Open",
+            [openFile, path] { openFile(path); }
+        );
       };
       fileRow("Configuration file", configPath("config.toml"));
       fileRow("Theme file", configPath("theme.toml"));
       fileRow("Runtime state file", ctx.statePath);
       const auto cache = std::filesystem::path(g_get_user_cache_dir()) / "nythera-files";
-      actionRow(locations, "Cache directory", cache.string(), "Open", [openFolder, cache, status = ctx.showStatus] {
-        std::error_code error;
-        std::filesystem::create_directories(cache, error);
-        if (error) {
-          status("Could not open the cache directory.", true);
-          return;
-        }
-        openFolder(cache);
-      });
+      actionRow(
+          locations,
+          "Cache directory",
+          cache.string(),
+          "Open",
+          [openFolder, cache, status = ctx.showStatus] {
+            std::error_code error;
+            std::filesystem::create_directories(cache, error);
+            if (error) {
+              status("Could not open the cache directory.", true);
+              return;
+            }
+            openFolder(cache);
+          }
+      );
     }
 
   } // namespace
@@ -106,8 +134,13 @@ namespace filemanager {
     auto* adminCard = addPreferenceCard(parent, "Administrator Mode", "shield", ctx);
 
     togglePreference(
-        *adminCard, ctx, "Enable Administrator Mode", "Allow Administrator Mode for supported file operations.",
-        {"files", "admin_mode_enabled"}, ctx.settings.adminModeEnabled(), &FileManagerSettings::setAdminModeEnabled
+        *adminCard,
+        ctx,
+        "Enable Administrator Mode",
+        "Allow Administrator Mode for supported file operations.",
+        {"files", "admin_mode_enabled"},
+        ctx.settings.adminModeEnabled(),
+        &FileManagerSettings::setAdminModeEnabled
     );
 
     const int timeoutMinutes = std::clamp(ctx.settings.adminInactivityTimeoutSeconds() / 60, 1, 60);
@@ -119,17 +152,22 @@ namespace filemanager {
     timeoutStepper->setValue(timeoutMinutes);
     timeoutStepper->setOnValueCommitted([mutate = ctx.mutate](int minutes) {
       const int seconds = std::clamp(minutes, 1, 60) * 60;
-      mutate([seconds](FileManagerSettings& settings) { return settings.setAdminInactivityTimeoutSeconds(seconds); });
+      mutate([seconds](FileManagerSettings& settings) {
+        return settings.setAdminInactivityTimeoutSeconds(seconds);
+      });
     });
 
     addPreferenceRow(
-        *adminCard, ctx,
+        *adminCard,
+        ctx,
         {
             .title = "Inactivity timeout",
-            .subtitle = "End an elevated session after this period of inactivity. Applies to new sessions.",
+            .subtitle =
+                "End an elevated session after this period of inactivity. Applies to new sessions.",
             .control = std::move(timeoutStepper),
             .scale = ctx.scale,
-            .showReset = ctx.settings.hasPreferenceKey({"files", "admin_inactivity_timeout_seconds"}),
+            .showReset =
+                ctx.settings.hasPreferenceKey({"files", "admin_inactivity_timeout_seconds"}),
             .onReset = [mutate = ctx.mutate] {
               mutate([](FileManagerSettings& settings) {
                 return settings.reset({"files", "admin_inactivity_timeout_seconds"});
@@ -140,18 +178,31 @@ namespace filemanager {
 
     auto* transferCard = addPreferenceCard(parent, "Transfer Verification", "shield-check", ctx);
     togglePreference(
-        *transferCard, ctx, "Verify transfer checksums", "Compare file contents before publishing copied files.",
-        {"files", "verify_transfer_checksums"}, ctx.settings.verifyTransferChecksums(),
+        *transferCard,
+        ctx,
+        "Verify transfer checksums",
+        "Compare file contents before publishing copied files.",
+        {"files", "verify_transfer_checksums"},
+        ctx.settings.verifyTransferChecksums(),
         &FileManagerSettings::setVerifyTransferChecksums
     );
-    const std::vector algorithms(std::begin(checksum::automaticAlgorithms), std::end(checksum::automaticAlgorithms));
+    const std::vector algorithms(
+        std::begin(checksum::automaticAlgorithms),
+        std::end(checksum::automaticAlgorithms)
+    );
     std::vector<std::string> labels;
     labels.reserve(algorithms.size());
     for (const auto algorithm : algorithms)
       labels.emplace_back(checksum::label(algorithm));
     choicePreference(
-        *transferCard, ctx, "Checksum algorithm", "XXH3-128 is non-cryptographic.",
-        {"files", "transfer_checksum_algorithm"}, labels, algorithms, ctx.settings.transferChecksumAlgorithm(),
+        *transferCard,
+        ctx,
+        "Checksum algorithm",
+        "XXH3-128 is non-cryptographic.",
+        {"files", "transfer_checksum_algorithm"},
+        labels,
+        algorithms,
+        ctx.settings.transferChecksumAlgorithm(),
         &FileManagerSettings::setTransferChecksumAlgorithm
     );
   }
@@ -159,16 +210,25 @@ namespace filemanager {
   void buildMaintenanceSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
     auto& logging = *addPreferenceCard(parent, "Logging", "file-text", ctx);
     choicePreference(
-        logging, ctx, "Logging level", "Minimum severity written to disk.", {"files", "log_level"},
+        logging,
+        ctx,
+        "Logging level",
+        "Minimum severity written to disk.",
+        {"files", "log_level"},
         {"Debug", "Info", "Warn", "Error"},
-        std::vector{LogLevel::Debug, LogLevel::Info, LogLevel::Warn, LogLevel::Error}, ctx.settings.diskLogLevel(),
+        std::vector{LogLevel::Debug, LogLevel::Info, LogLevel::Warn, LogLevel::Error},
+        ctx.settings.diskLogLevel(),
         &FileManagerSettings::setDiskLogLevel
     );
     if (!ctx.modifiedOnly)
       addDiagnosticsAndLocations(parent, logging, ctx);
 
     auto& cacheCard = *addPreferenceCard(parent, "Cache Management", "database", ctx);
-    const auto budget = [&](std::string title, std::string subtitle, const char* key, int value, int minimum,
+    const auto budget = [&](std::string title,
+                            std::string subtitle,
+                            const char* key,
+                            int value,
+                            int minimum,
                             bool (FileManagerSettings::*set)(int)) {
       auto stepper = std::make_unique<Stepper>();
       stepper->setScale(ctx.scale);
@@ -180,7 +240,8 @@ namespace filemanager {
         mutate([set, mib](FileManagerSettings& settings) { return (settings.*set)(mib); });
       });
       addPreferenceRow(
-          cacheCard, ctx,
+          cacheCard,
+          ctx,
           {
               .title = std::move(title),
               .subtitle = std::move(subtitle),
@@ -188,19 +249,29 @@ namespace filemanager {
               .scale = ctx.scale,
               .showReset = ctx.settings.hasPreferenceKey({"files", key}),
               .onReset = [mutate = ctx.mutate, key] {
-                mutate([key](FileManagerSettings& settings) { return settings.reset({"files", key}); });
+                mutate([key](FileManagerSettings& settings) {
+                  return settings.reset({"files", key});
+                });
               },
           }
       );
     };
     budget(
-        "Files thumbnail budget", "Oldest Files thumbnails are removed first.", "thumbnail_cache_mib",
-        ctx.settings.thumbnailCacheMiB(), 16, &FileManagerSettings::setThumbnailCacheMiB
+        "Files thumbnail budget",
+        "Oldest Files thumbnails are removed first.",
+        "thumbnail_cache_mib",
+        ctx.settings.thumbnailCacheMiB(),
+        16,
+        &FileManagerSettings::setThumbnailCacheMiB
     );
     budget(
         "Metadata cache budget",
-        "Least recently used metadata is removed first. Entries expire after 90 days of inactivity.",
-        "metadata_cache_mib", ctx.settings.metadataCacheMiB(), 1, &FileManagerSettings::setMetadataCacheMiB
+        "Least recently used metadata is removed first. Entries expire after 90 days of "
+        "inactivity.",
+        "metadata_cache_mib",
+        ctx.settings.metadataCacheMiB(),
+        1,
+        &FileManagerSettings::setMetadataCacheMiB
     );
 
     if (ctx.modifiedOnly)
@@ -235,7 +306,8 @@ namespace filemanager {
       if (ctx.cacheMessages && !(*ctx.cacheMessages)[i].empty())
         subtitle = (*ctx.cacheMessages)[i];
       addPreferenceRow(
-          cacheCard, ctx,
+          cacheCard,
+          ctx,
           {
               .title = names[i],
               .subtitle = std::move(subtitle),
@@ -245,7 +317,8 @@ namespace filemanager {
       );
     }
     addPreferenceRow(
-        cacheCard, ctx,
+        cacheCard,
+        ctx,
         {
             .title = "All Files caches",
             .control = controls(std::nullopt),

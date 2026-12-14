@@ -32,7 +32,14 @@ namespace filemanager {
 
   namespace {
 
-    enum Choice : std::size_t { SizeOp, SizeFirstUnit, SizeSecondUnit, DateOp, RelativeUnit, TextMode };
+    enum Choice : std::size_t {
+      SizeOp,
+      SizeFirstUnit,
+      SizeSecondUnit,
+      DateOp,
+      RelativeUnit,
+      TextMode
+    };
     enum Value : std::size_t { SizeFirst, SizeSecond, RelativeAmount, ContentText };
     enum ContentOption : std::size_t { CaseSensitive, Regex };
 
@@ -46,22 +53,32 @@ namespace filemanager {
 
     constexpr int kFirstFilterChoice = menu_id::kFirstSearchFilterChoice;
     constexpr int kChoiceStride = menu_id::kSearchFilterChoiceStride;
-    constexpr std::array<std::string_view, 4> kSizeOps{"Larger than", "Smaller than", "Exactly", "Between"};
-    constexpr std::array<std::string_view, 9> kSizeUnits{"Bytes", "KB", "MB", "GB", "TB", "KiB", "MiB", "GiB", "TiB"};
-    constexpr std::array<std::string_view, 5> kDateOps{"Within the last", "Older than", "Before", "After", "Between"};
-    constexpr std::array<std::string_view, 5> kDateUnits{"Hours", "Days", "Weeks", "Months", "Years"};
+    constexpr std::array<std::string_view, 4>
+        kSizeOps{"Larger than", "Smaller than", "Exactly", "Between"};
+    constexpr std::array<std::string_view, 9>
+        kSizeUnits{"Bytes", "KB", "MB", "GB", "TB", "KiB", "MiB", "GiB", "TiB"};
+    constexpr std::array<std::string_view, 5>
+        kDateOps{"Within the last", "Older than", "Before", "After", "Between"};
+    constexpr std::array<std::string_view, 5>
+        kDateUnits{"Hours", "Days", "Weeks", "Months", "Years"};
     constexpr std::array<std::string_view, 3> kContentModes{
-        "Plain text only", "Extracted text only", "All supported files"
+        "Plain text only",
+        "Extracted text only",
+        "All supported files"
     };
-    constexpr std::array<std::span<const std::string_view>, 6> kChoices{kSizeOps, kSizeUnits, kSizeUnits,
-                                                                        kDateOps, kDateUnits, kContentModes};
+    constexpr std::array<std::span<const std::string_view>, 6>
+        kChoices{kSizeOps, kSizeUnits, kSizeUnits, kDateOps, kDateUnits, kContentModes};
 
     float dropdownWidth(Button& button, Renderer& renderer, std::string_view option) {
       const auto& label = *button.label();
       button.glyph()->measure(renderer);
       const auto text = renderer.measureText(option, label.fontSize(), label.font());
       return std::ceil(
-          text.width + button.paddingLeft() + button.paddingRight() + button.gap() + button.glyph()->width()
+          text.width
+          + button.paddingLeft()
+          + button.paddingRight()
+          + button.gap()
+          + button.glyph()->width()
       );
     }
 
@@ -70,16 +87,26 @@ namespace filemanager {
       button.setMaxWidth(width);
     }
 
-    void fitDropdown(Button& button, Renderer& renderer, std::span<const std::string_view> options, float width) {
+    void fitDropdown(
+        Button& button,
+        Renderer& renderer,
+        std::span<const std::string_view> options,
+        float width
+    ) {
       for (const auto option : options)
         width = std::max(width, dropdownWidth(button, renderer, option));
       setDropdownWidth(button, width);
     }
 
     std::array<std::size_t, kChoices.size()> selection(const SearchFilterDraft& draft) {
-      return {static_cast<std::size_t>(draft.sizeComparison), static_cast<std::size_t>(draft.sizeFirstUnit),
-              static_cast<std::size_t>(draft.sizeSecondUnit), static_cast<std::size_t>(draft.dateComparison),
-              static_cast<std::size_t>(draft.dateUnit),       static_cast<std::size_t>(draft.content.mode)};
+      return {
+          static_cast<std::size_t>(draft.sizeComparison),
+          static_cast<std::size_t>(draft.sizeFirstUnit),
+          static_cast<std::size_t>(draft.sizeSecondUnit),
+          static_cast<std::size_t>(draft.dateComparison),
+          static_cast<std::size_t>(draft.dateUnit),
+          static_cast<std::size_t>(draft.content.mode)
+      };
     }
 
     Flex& row(Flex& parent, float gap = Style::spaceXs) {
@@ -95,21 +122,38 @@ namespace filemanager {
     }
 
     std::string dateLabel(SearchDate date, std::string_view empty) {
-      return date.year ? std::format("{:04}-{:02}-{:02}", date.year, date.month, date.day) : std::string(empty);
+      return date.year ? std::format("{:04}-{:02}-{:02}", date.year, date.month, date.day)
+                       : std::string(empty);
     }
 
-    bool driveScope(SearchScope scope) { return scope == SearchScope::Local || scope == SearchScope::All; }
+    bool driveScope(SearchScope scope) {
+      return scope == SearchScope::Local || scope == SearchScope::All;
+    }
 
   } // namespace
 
   SearchBarController::SearchBarController(
-      WaylandConnection& wayland, AnimationManager& animations, InputDispatcher& dispatcher,
-      FileManagerSettings& settings, SearchHistoryStore& searchHistory, TabManager& tabs, FileMenuController& menus,
-      ModalDialogHost& modalDialog, CustomSearchDialogController& customSearches, Callbacks callbacks
+      WaylandConnection& wayland,
+      AnimationManager& animations,
+      InputDispatcher& dispatcher,
+      FileManagerSettings& settings,
+      SearchHistoryStore& searchHistory,
+      TabManager& tabs,
+      FileMenuController& menus,
+      ModalDialogHost& modalDialog,
+      CustomSearchDialogController& customSearches,
+      Callbacks callbacks
   )
-      : m_wayland(wayland), m_animations(animations), m_dispatcher(dispatcher), m_settings(settings),
-        m_searchHistory(searchHistory), m_tabs(tabs), m_menus(menus), m_modalDialog(modalDialog),
-        m_customSearches(customSearches), m_callbacks(std::move(callbacks)) {}
+      : m_wayland(wayland),
+        m_animations(animations),
+        m_dispatcher(dispatcher),
+        m_settings(settings),
+        m_searchHistory(searchHistory),
+        m_tabs(tabs),
+        m_menus(menus),
+        m_modalDialog(modalDialog),
+        m_customSearches(customSearches),
+        m_callbacks(std::move(callbacks)) {}
 
   void SearchBarController::detachUi() {
     m_searchBar = nullptr;
@@ -158,7 +202,9 @@ namespace filemanager {
     }
   }
 
-  bool SearchBarController::isStatusAreaVisible() const { return m_searchStatusArea && m_searchStatusArea->visible(); }
+  bool SearchBarController::isStatusAreaVisible() const {
+    return m_searchStatusArea && m_searchStatusArea->visible();
+  }
 
   float SearchBarController::measureStatusAreaWidth(Renderer& renderer) const {
     return m_searchStatusArea ? m_searchStatusArea->measure(renderer, {}).width : 0.0F;
@@ -175,11 +221,12 @@ namespace filemanager {
     bar->setAlign(FlexAlign::Center);
     bar->setGap(Style::spaceSm);
     m_searchBar = static_cast<Flex*>(m_searchTools->addChild(std::move(bar)));
-    m_filenameDependencyHint =
-        static_cast<InlineSettingsHint*>(m_searchTools->addChild(std::make_unique<InlineSettingsHint>([this] {
+    m_filenameDependencyHint = static_cast<InlineSettingsHint*>(
+        m_searchTools->addChild(std::make_unique<InlineSettingsHint>([this] {
           if (m_callbacks.openOptionalDependencies)
             m_callbacks.openOptionalDependencies();
-        })));
+        }))
+    );
 
     auto input = std::make_unique<Input>();
     m_searchInput = input.get();
@@ -192,7 +239,8 @@ namespace filemanager {
     });
     input->setFlexGrow(1.0F);
     input->setOnKeyEvent([this](std::uint32_t key, std::uint32_t modifiers) {
-      if ((modifiers & (KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super)) != 0 || !m_settings.searchHistoryEnabled())
+      if ((modifiers & (KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super)) != 0
+          || !m_settings.searchHistoryEnabled())
         return false;
       if (KeySymbol::isUp(key))
         return stepHistory(true);
@@ -330,7 +378,10 @@ namespace filemanager {
       label->setColor(colorSpecFromRole(ColorRole::OnSurface));
       return static_cast<Label*>(parent.addChild(std::move(label)));
     };
-    const auto contentOption = [&](Flex& parent, ContentOption field, std::string_view text, std::string_view tooltip,
+    const auto contentOption = [&](Flex& parent,
+                                   ContentOption field,
+                                   std::string_view text,
+                                   std::string_view tooltip,
                                    bool ContentFilter::* member) {
       auto control = makeStandardToggle({
           .out = &ui.contentOptions[field],
@@ -420,7 +471,9 @@ namespace filemanager {
     caption(dateHeading, "Date modified");
     choose(dateHeading, DateOp, kDateOpWidth);
     auto& relative = row(date);
-    input(relative, RelativeAmount, "Amount", [](auto& draft) -> auto& { return draft.dateAmount; });
+    input(relative, RelativeAmount, "Amount", [](auto& draft) -> auto& {
+      return draft.dateAmount;
+    });
     choose(relative, RelativeUnit, 84.0F);
     for (std::size_t index = 0; index < ui.dates.size(); ++index) {
       auto button = std::make_unique<Button>();
@@ -438,7 +491,9 @@ namespace filemanager {
     auto& contentsQuery = row(content, Style::spaceSm);
     contentsQuery.setFlexGrow(1.0F);
     caption(contentsQuery, "File contents");
-    input(contentsQuery, ContentText, "Search file contents", [](auto& draft) -> auto& { return draft.content.query; });
+    input(contentsQuery, ContentText, "Search file contents", [](auto& draft) -> auto& {
+      return draft.content.query;
+    });
     auto& options = row(content);
     ui.options = &options;
     options.setWrap(true);
@@ -453,11 +508,12 @@ namespace filemanager {
     ui.submit = submit.get();
     options.addChild(std::move(submit));
 
-    ui.dependencyHint =
-        static_cast<InlineSettingsHint*>(ui.panel->addChild(std::make_unique<InlineSettingsHint>([this] {
+    ui.dependencyHint = static_cast<InlineSettingsHint*>(
+        ui.panel->addChild(std::make_unique<InlineSettingsHint>([this] {
           if (m_callbacks.openOptionalDependencies)
             m_callbacks.openOptionalDependencies();
-        })));
+        }))
+    );
 
     show(*ui.panel, false);
   }
@@ -483,7 +539,9 @@ namespace filemanager {
       if (!open) {
         for (const Node* node = m_dispatcher.focusedArea(); node; node = node->parent()) {
           if (node == m_searchTools) {
-            m_dispatcher.setFocus(m_callbacks.gridFocusArea ? m_callbacks.gridFocusArea() : nullptr);
+            m_dispatcher.setFocus(
+                m_callbacks.gridFocusArea ? m_callbacks.gridFocusArea() : nullptr
+            );
             break;
           }
         }
@@ -501,19 +559,23 @@ namespace filemanager {
 
     syncScopeButton();
     m_searchInput->setPlaceholder(
-        session.searchSelection().scope == SearchScope::Recursive ? "Search this folder and subfolders"
-                                                                  : "Search files and folders"
+        session.searchSelection().scope == SearchScope::Recursive
+            ? "Search this folder and subfolders"
+            : "Search files and folders"
     );
 
     const bool fzf = session.fzfSearchActive();
     m_filenameDependencyHint->setMessage(
-        !fzf && m_settings.fzfSearchEnabled() && m_callbacks.openOptionalDependencies ? "fzf fuzzy search unavailable —"
-                                                                                      : ""
+        !fzf && m_settings.fzfSearchEnabled() && m_callbacks.openOptionalDependencies
+            ? "fzf fuzzy search unavailable —"
+            : ""
     );
     m_searchModeButton->setVisible(fzf);
     m_searchModeButton->setParticipatesInLayout(fzf);
     if (fzf)
-      m_searchModeButton->setText(kSearchModeLabels[static_cast<std::size_t>(session.searchMode())]);
+      m_searchModeButton->setText(
+          kSearchModeLabels[static_cast<std::size_t>(session.searchMode())]
+      );
   }
 
   void SearchBarController::syncFilters() {
@@ -529,8 +591,9 @@ namespace filemanager {
         for (const Node* node = m_dispatcher.focusedArea(); node; node = node->parent()) {
           if (node == ui.panel) {
             m_dispatcher.setFocus(
-                session.searchOpen() ? m_searchInput->inputArea()
-                                     : (m_callbacks.gridFocusArea ? m_callbacks.gridFocusArea() : nullptr)
+                session.searchOpen()
+                    ? m_searchInput->inputArea()
+                    : (m_callbacks.gridFocusArea ? m_callbacks.gridFocusArea() : nullptr)
             );
             break;
           }
@@ -556,9 +619,8 @@ namespace filemanager {
     const auto selected = selection(draft);
     for (std::size_t index = 0; index < selected.size(); ++index)
       ui.choices[index]->setText(kChoices[index][selected[index]]);
-    const std::array<std::string_view, 4> values{
-        draft.sizeFirst, draft.sizeSecond, draft.dateAmount, draft.content.query
-    };
+    const std::array<std::string_view, 4>
+        values{draft.sizeFirst, draft.sizeSecond, draft.dateAmount, draft.content.query};
     for (std::size_t index = 0; index < values.size(); ++index) {
       if (ui.values[index]->value() != values[index])
         ui.values[index]->setValue(values[index]);
@@ -568,12 +630,13 @@ namespace filemanager {
 
     const bool sizeBetween = draft.sizeComparison == SizeComparison::Between;
     show(*ui.values[SizeSecond]->parent(), sizeBetween);
-    const bool invalidSizes = !draft.sizeFirst.empty() && (!sizeBetween || !draft.sizeSecond.empty()) && !filters.size;
+    const bool invalidSizes =
+        !draft.sizeFirst.empty() && (!sizeBetween || !draft.sizeSecond.empty()) && !filters.size;
     ui.values[SizeFirst]->setInvalid(invalidSizes);
     ui.values[SizeSecond]->setInvalid(invalidSizes);
 
-    const bool relative =
-        draft.dateComparison == DateComparison::Within || draft.dateComparison == DateComparison::Older;
+    const bool relative = draft.dateComparison == DateComparison::Within
+        || draft.dateComparison == DateComparison::Older;
     const bool dateBetween = draft.dateComparison == DateComparison::Between;
     show(*ui.values[RelativeAmount]->parent(), relative);
     ui.values[RelativeAmount]->setInvalid(!draft.dateAmount.empty() && !filters.modified);
@@ -611,10 +674,16 @@ namespace filemanager {
         invalidSizes ? "Enter valid sizes in ascending order" : "Maximum size"
     );
     ui.values[RelativeAmount]->inputArea()->setTooltip("Enter a valid positive time period");
-    const bool invalidDates =
-        !relative && draft.dateFirst.year && (!dateBetween || draft.dateSecond.year) && !filters.modified;
-    ui.dates[0]->setTooltip(invalidDates ? "Select valid dates in ascending order" : "Select the modified date");
-    ui.dates[1]->setTooltip(invalidDates ? "Select valid dates in ascending order" : "Select the end date");
+    const bool invalidDates = !relative
+        && draft.dateFirst.year
+        && (!dateBetween || draft.dateSecond.year)
+        && !filters.modified;
+    ui.dates[0]->setTooltip(
+        invalidDates ? "Select valid dates in ascending order" : "Select the modified date"
+    );
+    ui.dates[1]->setTooltip(
+        invalidDates ? "Select valid dates in ascending order" : "Select the end date"
+    );
     ui.choices[TextMode]->setTooltip(
         !rg ? "Content search requires ripgrep (rg)"
             : !rga ? "Extracted text requires ripgrep-all (rga). Plain-text search is available."
@@ -638,8 +707,9 @@ namespace filemanager {
         : (selection.includeSystem || m_settings.searchGlobalIncludeSystem());
     m_searchScopeButton->setText(m_compactSearchScope ? "Scope" : label);
     m_searchScopeButton->setTooltip(
-        driveScope(selection.scope) && includeSystem ? std::string(label) + " · Includes system directories"
-                                                     : std::string(label)
+        driveScope(selection.scope) && includeSystem
+            ? std::string(label) + " · Includes system directories"
+            : std::string(label)
     );
   }
 
@@ -650,7 +720,8 @@ namespace filemanager {
     const auto& search = m_tabs.activeTab().session.search();
     const auto& issues = search.contentIssues();
     const bool searching = search.status() == Status::Searching;
-    const bool partial = search.skippedFolders() > 0 || issues.partial() || !search.contentNotice().empty();
+    const bool partial =
+        search.skippedFolders() > 0 || issues.partial() || !search.contentNotice().empty();
     const auto countStr = [&](std::size_t n) {
       return m_callbacks.formatCount ? m_callbacks.formatCount(n) : std::to_string(n);
     };
@@ -662,7 +733,8 @@ namespace filemanager {
       status = "Searching… " + countStr(search.entries().size()) + " found";
       break;
     case Status::Finished:
-      status = search.entries().empty() ? "No matches" : countStr(search.entries().size()) + " found";
+      status =
+          search.entries().empty() ? "No matches" : countStr(search.entries().size()) + " found";
       if (partial)
         status = "Partial results · " + status;
       break;
@@ -699,7 +771,8 @@ namespace filemanager {
         m_searchStatus->clearTooltip();
     } else if (warnings.empty() || search.status() == Status::Failed) {
       std::string tooltip = status;
-      const auto& detail = search.status() == Status::Failed ? search.error() : search.contentNotice();
+      const auto& detail =
+          search.status() == Status::Failed ? search.error() : search.contentNotice();
       if (!detail.empty())
         tooltip += "\n" + detail;
       const auto* currentText = std::get_if<std::string>(&currentTooltip);
@@ -717,9 +790,14 @@ namespace filemanager {
       }
       warnings.insert(warnings.begin(), {"Matches", countStr(search.entries().size())});
       const auto* currentRows = std::get_if<std::vector<TooltipRow>>(&currentTooltip);
-      if (!currentRows || !std::ranges::equal(*currentRows, warnings, [](const TooltipRow& a, const TooltipRow& b) {
-            return a.key == b.key && a.value == b.value;
-          })) {
+      if (!currentRows
+          || !std::ranges::equal(
+              *currentRows,
+              warnings,
+              [](const TooltipRow& a, const TooltipRow& b) {
+                return a.key == b.key && a.value == b.value;
+              }
+          )) {
         m_searchStatus->setTooltip(std::move(warnings));
       }
     }
@@ -777,8 +855,11 @@ namespace filemanager {
     ui.metadata->setAlign(metadataInline ? FlexAlign::Center : FlexAlign::Stretch);
     show(*ui.separator, metadataInline);
 
-    const bool contentInline =
-        labelWidth + query->gap() + kContentInputMinWidth + ui.content->gap() + ui.options->measure(renderer, {}).width
+    const bool contentInline = labelWidth
+            + query->gap()
+            + kContentInputMinWidth
+            + ui.content->gap()
+            + ui.options->measure(renderer, {}).width
         <= width;
     ui.content->setDirection(contentInline ? FlexDirection::Horizontal : FlexDirection::Vertical);
     ui.content->setAlign(contentInline ? FlexAlign::Center : FlexAlign::Stretch);
@@ -787,7 +868,11 @@ namespace filemanager {
   }
 
   void SearchBarController::layoutForFrame(
-      float headerWidth, float fallbackScopeBudget, float statusWidth, Renderer& renderer, float& summaryWidth
+      float headerWidth,
+      float fallbackScopeBudget,
+      float statusWidth,
+      Renderer& renderer,
+      float& summaryWidth
   ) {
     updateFilterWidth(headerWidth, renderer);
     if (m_searchFilterUi.clear && m_searchBar) {
@@ -819,7 +904,9 @@ namespace filemanager {
       });
     }
     m_menus.openSearchDropdown(
-        std::move(entries), *m_searchModeButton, m_wayland.lastInputSource() == WaylandSeat::InputSource::Keyboard
+        std::move(entries),
+        *m_searchModeButton,
+        m_wayland.lastInputSource() == WaylandSeat::InputSource::Keyboard
     );
   }
 
@@ -857,7 +944,8 @@ namespace filemanager {
           .id = menu_id::kUseCustomSearch,
           .label = profile.name,
           .radio = true,
-          .toggleState = selection.scope == SearchScope::Custom && selection.profile == profile.name ? 1 : 0,
+          .toggleState =
+              selection.scope == SearchScope::Custom && selection.profile == profile.name ? 1 : 0,
       });
     }
     if (!custom.empty())
@@ -887,7 +975,9 @@ namespace filemanager {
          .toggleState = options.followSymlinks ? 1 : 0}
     );
     m_menus.openSearchDropdown(
-        std::move(entries), *m_searchScopeButton, m_wayland.lastInputSource() == WaylandSeat::InputSource::Keyboard
+        std::move(entries),
+        *m_searchScopeButton,
+        m_wayland.lastInputSource() == WaylandSeat::InputSource::Keyboard
     );
   }
 
@@ -897,15 +987,19 @@ namespace filemanager {
     entries.reserve(kChoices[field].size());
     for (std::size_t index = 0; index < kChoices[field].size(); ++index) {
       entries.push_back({
-          .id = kFirstFilterChoice + static_cast<int>(field) * kChoiceStride + static_cast<int>(index),
+          .id = kFirstFilterChoice
+              + static_cast<int>(field) * kChoiceStride
+              + static_cast<int>(index),
           .label = std::string(kChoices[field][index]),
-          .enabled = field != TextMode || m_searchFilterUi.backends.supports(static_cast<ContentMode>(index)),
+          .enabled = field != TextMode
+              || m_searchFilterUi.backends.supports(static_cast<ContentMode>(index)),
           .radio = true,
           .toggleState = index == selected ? 1 : 0,
       });
     }
     m_menus.openSearchDropdown(
-        std::move(entries), *m_searchFilterUi.choices[field],
+        std::move(entries),
+        *m_searchFilterUi.choices[field],
         m_wayland.lastInputSource() == WaylandSeat::InputSource::Keyboard
     );
   }
@@ -921,18 +1015,22 @@ namespace filemanager {
     if (option) {
       if (m_callbacks.toggleSearchOption)
         m_callbacks.toggleSearchOption(
-            entry.id == kSearchShowHidden ? &SearchOptions::showHidden : &SearchOptions::followSymlinks
+            entry.id == kSearchShowHidden ? &SearchOptions::showHidden
+                                          : &SearchOptions::followSymlinks
         );
     } else if (entry.id < kFirstSearchScope + static_cast<int>(SearchScope::Custom)) {
       const auto scope = static_cast<SearchScope>(entry.id - kFirstSearchScope);
       const auto& previous = session.searchSelection();
       const bool keepPreviousSystem = driveScope(scope) && driveScope(previous.scope);
-      const bool includeSystem =
-          keepPreviousSystem ? previous.includeSystem : (driveScope(scope) && m_settings.searchGlobalIncludeSystem());
+      const bool includeSystem = keepPreviousSystem
+          ? previous.includeSystem
+          : (driveScope(scope) && m_settings.searchGlobalIncludeSystem());
       const bool includeSystemExplicit = keepPreviousSystem && previous.includeSystemExplicit;
       if (m_callbacks.selectSearchScope)
         m_callbacks.selectSearchScope(
-            {.scope = scope, .includeSystem = includeSystem, .includeSystemExplicit = includeSystemExplicit}
+            {.scope = scope,
+             .includeSystem = includeSystem,
+             .includeSystemExplicit = includeSystemExplicit}
         );
     } else if (entry.id == kSearchIncludeSystem) {
       auto selection = session.searchSelection();
@@ -962,7 +1060,9 @@ namespace filemanager {
     const auto field = static_cast<std::size_t>(id / kChoiceStride);
     const auto value = static_cast<std::size_t>(id % kChoiceStride);
     auto& session = m_tabs.activeTab().session;
-    if (!session.searchOpen() || !session.searchFiltersExpanded() || value >= kChoices[field].size())
+    if (!session.searchOpen()
+        || !session.searchFiltersExpanded()
+        || value >= kChoices[field].size())
       return true;
     if (field == TextMode) {
       if (m_searchFilterUi.backends.supports(static_cast<ContentMode>(value)))
@@ -1057,7 +1157,9 @@ namespace filemanager {
       entries.push_back({.id = menu_id::kSearchHistoryClear, .label = "Clear search history"});
     }
     m_menus.openSearchDropdown(
-        std::move(entries), *m_searchHistoryButton, m_wayland.lastInputSource() == WaylandSeat::InputSource::Keyboard
+        std::move(entries),
+        *m_searchHistoryButton,
+        m_wayland.lastInputSource() == WaylandSeat::InputSource::Keyboard
     );
   }
 
@@ -1068,10 +1170,13 @@ namespace filemanager {
       (void)m_searchHistory.update([](auto& store) { return store.clear(); });
       return true;
     }
-    if (entry.id < menu_id::kFirstSearchHistoryEntry || entry.id >= menu_id::kFirstSearchHistoryEntry + 20)
+    if (entry.id < menu_id::kFirstSearchHistoryEntry
+        || entry.id >= menu_id::kFirstSearchHistoryEntry + 20)
       return false;
     const auto index = static_cast<std::size_t>(entry.id - menu_id::kFirstSearchHistoryEntry);
-    if (index >= m_historyItems.size() || !m_searchInput || !m_tabs.activeTab().session.searchOpen())
+    if (index >= m_historyItems.size()
+        || !m_searchInput
+        || !m_tabs.activeTab().session.searchOpen())
       return true;
     m_historyIndex.reset();
     m_recallingHistory = true;
@@ -1085,7 +1190,8 @@ namespace filemanager {
   void SearchBarController::submitFilters() {
     auto& session = m_tabs.activeTab().session;
     auto& draft = session.searchFilters();
-    if (validContentQuery(draft.content.query) && m_searchFilterUi.backends.supports(draft.content.mode)) {
+    if (validContentQuery(draft.content.query)
+        && m_searchFilterUi.backends.supports(draft.content.mode)) {
       draft.submitted = draft.content;
       if (m_callbacks.refreshSearchQuery)
         m_callbacks.refreshSearchQuery(session.search().query());
@@ -1113,10 +1219,14 @@ namespace filemanager {
     const auto& draft = m_tabs.activeTab().session.searchFilters();
     const auto origin = m_tabs.activeTab().id;
     showSearchDatePicker(
-        m_modalDialog, second ? draft.dateSecond : draft.dateFirst, second,
+        m_modalDialog,
+        second ? draft.dateSecond : draft.dateFirst,
+        second,
         [this, origin, second](std::optional<SearchDate> selected) {
           const bool windowOpen = m_callbacks.isWindowOpen && m_callbacks.isWindowOpen();
-          if (!windowOpen || m_tabs.activeTab().id != origin || !m_tabs.activeTab().session.searchOpen())
+          if (!windowOpen
+              || m_tabs.activeTab().id != origin
+              || !m_tabs.activeTab().session.searchOpen())
             return;
           changeMetadata([&](auto& filters) {
             (second ? filters.dateSecond : filters.dateFirst) = selected.value_or(SearchDate{});

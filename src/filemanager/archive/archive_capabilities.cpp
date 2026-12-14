@@ -21,7 +21,10 @@ namespace filemanager::archive_backend {
 
     bool canRead(Format format) {
       using A = struct archive;
-      const std::unique_ptr<A, decltype(&archive_read_free)> reader(archive_read_new(), archive_read_free);
+      const std::unique_ptr<A, decltype(&archive_read_free)> reader(
+          archive_read_new(),
+          archive_read_free
+      );
       if (!reader || !detail::nativeFilter(format))
         return false;
       auto* a = reader.get();
@@ -31,9 +34,11 @@ namespace filemanager::archive_backend {
       case Format::SevenZip:
         return archive_liblzma_version() && archive_read_support_format_7zip(a) == ARCHIVE_OK;
       case Format::Gzip:
-        return archive_read_support_format_raw(a) == ARCHIVE_OK && archive_read_support_format_empty(a) == ARCHIVE_OK;
+        return archive_read_support_format_raw(a) == ARCHIVE_OK
+            && archive_read_support_format_empty(a) == ARCHIVE_OK;
       case Format::Rar:
-        return archive_read_support_format_rar(a) == ARCHIVE_OK && archive_read_support_format_rar5(a) == ARCHIVE_OK;
+        return archive_read_support_format_rar(a) == ARCHIVE_OK
+            && archive_read_support_format_rar5(a) == ARCHIVE_OK;
       case Format::TarBzip2:
         if (archive_read_support_filter_bzip2(a) != ARCHIVE_OK)
           return false;
@@ -52,9 +57,11 @@ namespace filemanager::archive_backend {
   std::optional<Format> formatFromName(std::string_view name) {
     const auto endsWith = [name](std::string_view suffix) {
       return name.size() > suffix.size()
-          && std::ranges::equal(name.substr(name.size() - suffix.size()), suffix, [](char a, char b) {
-               return g_ascii_tolower(a) == b;
-             });
+          && std::ranges::equal(
+                 name.substr(name.size() - suffix.size()),
+                 suffix,
+                 [](char a, char b) { return g_ascii_tolower(a) == b; }
+          );
     };
     if (endsWith(".tgz"))
       return Format::TarGzip;
@@ -66,14 +73,17 @@ namespace filemanager::archive_backend {
   }
 
   std::string_view extension(Format format) {
-    const auto* const it = std::ranges::find(formats, format, &decltype(formats)::value_type::first);
+    const auto* const it =
+        std::ranges::find(formats, format, &decltype(formats)::value_type::first);
     return it == formats.end() ? std::string_view{} : it->second;
   }
 
   std::string archiveStem(std::string_view name) {
     if (const auto format = formatFromName(name)) {
       const auto suffix =
-          *format == Format::TarGzip && name.size() > 4 && name[name.size() - 4] == '.' ? 4 : extension(*format).size();
+          *format == Format::TarGzip && name.size() > 4 && name[name.size() - 4] == '.'
+          ? 4
+          : extension(*format).size();
       return std::string(name.substr(0, name.size() - suffix));
     }
     return std::filesystem::path(name).stem().native();
@@ -110,7 +120,10 @@ namespace filemanager::archive_backend {
         item = {format, suffix, canRead(format), false, {}};
         for (const auto level : {Level::Fast, Level::Balanced, Level::Maximum}) {
           using A = struct archive;
-          const std::unique_ptr<A, decltype(&archive_write_free)> writer(archive_write_new(), archive_write_free);
+          const std::unique_ptr<A, decltype(&archive_write_free)> writer(
+              archive_write_new(),
+              archive_write_free
+          );
           const bool usable = writer
               && detail::setFormat(writer.get(), format, level) == ARCHIVE_OK
               && detail::addFilter(writer.get(), format, level) == ARCHIVE_OK;
@@ -187,11 +200,13 @@ namespace filemanager::archive_backend::detail {
     default:
       return archive_write_add_filter_none(writer);
     }
-    return status == ARCHIVE_OK
-        ? archive_write_set_filter_option(
-              writer, name, "compression-level", compressionLevel(level, format == Format::TarZstd)
-          )
-        : status;
+    return status == ARCHIVE_OK ? archive_write_set_filter_option(
+                                      writer,
+                                      name,
+                                      "compression-level",
+                                      compressionLevel(level, format == Format::TarZstd)
+                                  )
+                                : status;
   }
 
   int setFormat(struct archive* writer, Format format, Level level, Method method) {
@@ -205,12 +220,17 @@ namespace filemanager::archive_backend::detail {
       auto status = archive_write_set_format_zip(writer);
       if (status == ARCHIVE_OK && method == Method::Store)
         return archive_write_set_format_option(writer, "zip", "compression", "store");
-      return status == ARCHIVE_OK
-          ? archive_write_set_format_option(writer, "zip", "compression-level", compressionLevel(level))
-          : status;
+      return status == ARCHIVE_OK ? archive_write_set_format_option(
+                                        writer,
+                                        "zip",
+                                        "compression-level",
+                                        compressionLevel(level)
+                                    )
+                                  : status;
     }
     if (format != Format::SevenZip)
-      return method == Method::Default ? archive_write_set_format_pax_restricted(writer) : ARCHIVE_FATAL;
+      return method == Method::Default ? archive_write_set_format_pax_restricted(writer)
+                                       : ARCHIVE_FATAL;
     const char* codec = nullptr;
     switch (method) {
     case Method::Default:
@@ -235,7 +255,12 @@ namespace filemanager::archive_backend::detail {
     if (status == ARCHIVE_OK)
       status = archive_write_set_format_option(writer, "7zip", "compression", codec);
     if (status == ARCHIVE_OK && method != Method::Copy)
-      status = archive_write_set_format_option(writer, "7zip", "compression-level", compressionLevel(level));
+      status = archive_write_set_format_option(
+          writer,
+          "7zip",
+          "compression-level",
+          compressionLevel(level)
+      );
     // Older libarchive 7z encoders only support a single thread.
     if (status == ARCHIVE_OK && archive_version_number() >= 3008000)
       status = archive_write_set_format_option(writer, "7zip", "threads", "1");

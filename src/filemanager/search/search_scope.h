@@ -14,7 +14,12 @@ namespace filemanager {
 
   enum class SearchScope { Recursive, Folder, Home, Local, All, Custom };
   inline constexpr std::array<std::string_view, 6> kSearchScopeLabels{
-      "Current folder & subfolders", "Current folder only", "Home", "Local drives", "All drives", "Custom searches"
+      "Current folder & subfolders",
+      "Current folder only",
+      "Home",
+      "Local drives",
+      "All drives",
+      "Custom searches"
   };
 
   using SearchLocations = std::vector<std::filesystem::path>;
@@ -69,7 +74,9 @@ namespace filemanager {
 
   struct SearchPathHash {
     using is_transparent = void;
-    std::size_t operator()(std::string_view path) const noexcept { return std::hash<std::string_view>{}(path); }
+    std::size_t operator()(std::string_view path) const noexcept {
+      return std::hash<std::string_view>{}(path);
+    }
   };
 
   using SearchPathSet = std::unordered_set<std::string, SearchPathHash, std::equal_to<>>;
@@ -90,8 +97,10 @@ namespace filemanager {
   [[nodiscard]] bool validSearchLocation(const std::filesystem::path& path);
   [[nodiscard]] bool validCustomSearchName(std::string_view name);
   [[nodiscard]] bool explicitlyIncludesRoot(const SearchLocations& paths);
-  [[nodiscard]] std::vector<SearchMount>
-  readSearchMounts(std::istream& input, const std::function<bool(const SearchMount&)>& isRemovable = {});
+  [[nodiscard]] std::vector<SearchMount> readSearchMounts(
+      std::istream& input,
+      const std::function<bool(const SearchMount&)>& isRemovable = {}
+  );
   [[nodiscard]] std::vector<SearchMount> discoverSearchMounts();
   [[nodiscard]] bool searchPathExcluded(const SearchPlan& plan, const std::filesystem::path& path);
   [[nodiscard]] int openSearchDescendant(int root, const char* relative, unsigned long flags);
@@ -106,7 +115,9 @@ namespace filemanager {
   class OpenSearchPath {
   public:
     OpenSearchPath(
-        const SearchPlan& plan, const std::filesystem::path& path, const SearchPathBoundary* boundary = nullptr
+        const SearchPlan& plan,
+        const std::filesystem::path& path,
+        const SearchPathBoundary* boundary = nullptr
     );
     ~OpenSearchPath();
     OpenSearchPath(const OpenSearchPath&) = delete;
@@ -122,9 +133,14 @@ namespace filemanager {
     std::filesystem::path m_resolved;
   };
   [[nodiscard]] SearchPlan resolveSearchScope(
-      const SearchSelection& selection, const std::filesystem::path& current, const std::filesystem::path& home,
-      const CustomSearch* profile, const SearchLocations& globalExclusions, const std::vector<SearchMount>& mounts,
-      bool followSymlinks = false, const GlobalSearchPolicy& globalPolicy = {}
+      const SearchSelection& selection,
+      const std::filesystem::path& current,
+      const std::filesystem::path& home,
+      const CustomSearch* profile,
+      const SearchLocations& globalExclusions,
+      const std::vector<SearchMount>& mounts,
+      bool followSymlinks = false,
+      const GlobalSearchPolicy& globalPolicy = {}
   );
 
 } // namespace filemanager

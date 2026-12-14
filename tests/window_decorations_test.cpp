@@ -32,11 +32,14 @@ namespace {
         == DesktopDecorationPolicy::PreferClientSide
     );
     TEST_CHECK(
-        filemanager::detectDesktopDecorationPolicy({.umbrielSocket = "/run/user/1000/umbriel-wayland-0.sock"})
+        filemanager::detectDesktopDecorationPolicy(
+            {.umbrielSocket = "/run/user/1000/umbriel-wayland-0.sock"}
+        )
         == DesktopDecorationPolicy::Frameless
     );
     TEST_CHECK(
-        filemanager::detectDesktopDecorationPolicy({.hyprlandSignature = "sig"}) == DesktopDecorationPolicy::Frameless
+        filemanager::detectDesktopDecorationPolicy({.hyprlandSignature = "sig"})
+        == DesktopDecorationPolicy::Frameless
     );
     TEST_CHECK(
         filemanager::detectDesktopDecorationPolicy({.niriSocket = "/run/user/1000/niri.sock"})
@@ -47,37 +50,50 @@ namespace {
         == DesktopDecorationPolicy::Frameless
     );
     TEST_CHECK(
-        filemanager::detectDesktopDecorationPolicy({.xdgCurrentDesktop = "niri"}) == DesktopDecorationPolicy::Frameless
+        filemanager::detectDesktopDecorationPolicy({.xdgCurrentDesktop = "niri"})
+        == DesktopDecorationPolicy::Frameless
     );
-    TEST_CHECK(filemanager::detectDesktopDecorationPolicy({}) == DesktopDecorationPolicy::Frameless);
+    TEST_CHECK(
+        filemanager::detectDesktopDecorationPolicy({}) == DesktopDecorationPolicy::Frameless
+    );
   }
 
   void testResolutionMatrix() {
-    // Auto on KDE Plasma: requests server-side; hides client strip when server provides it, falls back otherwise.
+    // Auto on KDE Plasma: requests server-side; hides client strip when server provides it, falls
+    // back otherwise.
     {
       const auto withServer = filemanager::resolveWindowDecorations(
-          WindowDecorationsMode::Auto, DesktopDecorationPolicy::PreferServerSide, ToplevelDecorationMode::ServerSide
+          WindowDecorationsMode::Auto,
+          DesktopDecorationPolicy::PreferServerSide,
+          ToplevelDecorationMode::ServerSide
       );
       TEST_CHECK(withServer.requestedPreference == ToplevelDecorationPreference::ServerSide);
       TEST_CHECK(!withServer.showClientDecorationStrip);
 
       const auto withoutServer = filemanager::resolveWindowDecorations(
-          WindowDecorationsMode::Auto, DesktopDecorationPolicy::PreferServerSide, ToplevelDecorationMode::ClientSide
+          WindowDecorationsMode::Auto,
+          DesktopDecorationPolicy::PreferServerSide,
+          ToplevelDecorationMode::ClientSide
       );
       TEST_CHECK(withoutServer.requestedPreference == ToplevelDecorationPreference::ServerSide);
       TEST_CHECK(withoutServer.showClientDecorationStrip);
     }
 
-    // Auto on GNOME: requests client-side and shows Files strip unless compositor forces server-side.
+    // Auto on GNOME: requests client-side and shows Files strip unless compositor forces
+    // server-side.
     {
       const auto client = filemanager::resolveWindowDecorations(
-          WindowDecorationsMode::Auto, DesktopDecorationPolicy::PreferClientSide, ToplevelDecorationMode::ClientSide
+          WindowDecorationsMode::Auto,
+          DesktopDecorationPolicy::PreferClientSide,
+          ToplevelDecorationMode::ClientSide
       );
       TEST_CHECK(client.requestedPreference == ToplevelDecorationPreference::ClientSide);
       TEST_CHECK(client.showClientDecorationStrip);
 
       const auto forcedServer = filemanager::resolveWindowDecorations(
-          WindowDecorationsMode::Auto, DesktopDecorationPolicy::PreferClientSide, ToplevelDecorationMode::ServerSide
+          WindowDecorationsMode::Auto,
+          DesktopDecorationPolicy::PreferClientSide,
+          ToplevelDecorationMode::ServerSide
       );
       TEST_CHECK(forcedServer.requestedPreference == ToplevelDecorationPreference::ClientSide);
       TEST_CHECK(!forcedServer.showClientDecorationStrip);
@@ -86,31 +102,41 @@ namespace {
     // Auto on tiling compositors: frameless, requests client-side and hides Files strip.
     {
       const auto tiling = filemanager::resolveWindowDecorations(
-          WindowDecorationsMode::Auto, DesktopDecorationPolicy::Frameless, ToplevelDecorationMode::Unknown
+          WindowDecorationsMode::Auto,
+          DesktopDecorationPolicy::Frameless,
+          ToplevelDecorationMode::Unknown
       );
       TEST_CHECK(tiling.requestedPreference == ToplevelDecorationPreference::ClientSide);
       TEST_CHECK(!tiling.showClientDecorationStrip);
     }
 
-    // On: requests server-side; shows Files strip only when compositor does not provide server-side.
+    // On: requests server-side; shows Files strip only when compositor does not provide
+    // server-side.
     {
       const auto onServer = filemanager::resolveWindowDecorations(
-          WindowDecorationsMode::On, DesktopDecorationPolicy::Frameless, ToplevelDecorationMode::ServerSide
+          WindowDecorationsMode::On,
+          DesktopDecorationPolicy::Frameless,
+          ToplevelDecorationMode::ServerSide
       );
       TEST_CHECK(onServer.requestedPreference == ToplevelDecorationPreference::ServerSide);
       TEST_CHECK(!onServer.showClientDecorationStrip);
 
       const auto onClient = filemanager::resolveWindowDecorations(
-          WindowDecorationsMode::On, DesktopDecorationPolicy::Frameless, ToplevelDecorationMode::ClientSide
+          WindowDecorationsMode::On,
+          DesktopDecorationPolicy::Frameless,
+          ToplevelDecorationMode::ClientSide
       );
       TEST_CHECK(onClient.requestedPreference == ToplevelDecorationPreference::ServerSide);
       TEST_CHECK(onClient.showClientDecorationStrip);
     }
 
-    // Off: requests client-side and keeps Files strip hidden even if compositor enforces server-side.
+    // Off: requests client-side and keeps Files strip hidden even if compositor enforces
+    // server-side.
     {
       const auto off = filemanager::resolveWindowDecorations(
-          WindowDecorationsMode::Off, DesktopDecorationPolicy::PreferServerSide, ToplevelDecorationMode::ServerSide
+          WindowDecorationsMode::Off,
+          DesktopDecorationPolicy::PreferServerSide,
+          ToplevelDecorationMode::ServerSide
       );
       TEST_CHECK(off.requestedPreference == ToplevelDecorationPreference::ClientSide);
       TEST_CHECK(!off.showClientDecorationStrip);

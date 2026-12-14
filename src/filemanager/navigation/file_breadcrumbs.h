@@ -36,7 +36,9 @@ namespace filemanager {
   }
 
   inline std::vector<FileBreadcrumb> smbBreadcrumbs(
-      const std::filesystem::path& path, const std::filesystem::path& mountRoot, const std::string& mountUri
+      const std::filesystem::path& path,
+      const std::filesystem::path& mountRoot,
+      const std::string& mountUri
   ) {
     if (!std::string_view(mountUri).starts_with("smb://"))
       return {};
@@ -55,10 +57,21 @@ namespace filemanager {
       return {};
 
     g_autofree gchar* serverUri = g_uri_join_with_user(
-        G_URI_FLAGS_HAS_PASSWORD, "smb", g_uri_get_user(uri), nullptr, nullptr, g_uri_get_host(uri),
-        g_uri_get_port(uri), "/", nullptr, nullptr
+        G_URI_FLAGS_HAS_PASSWORD,
+        "smb",
+        g_uri_get_user(uri),
+        nullptr,
+        nullptr,
+        g_uri_get_host(uri),
+        g_uri_get_port(uri),
+        "/",
+        nullptr,
+        nullptr
     );
-    std::vector<FileBreadcrumb> crumbs{{std::move(host), serverUri}, {std::string(share), mountRoot}};
+    std::vector<FileBreadcrumb> crumbs{
+        {std::move(host), serverUri},
+        {std::string(share), mountRoot}
+    };
     auto current = mountRoot;
     for (const auto& part : path.lexically_relative(mountRoot)) {
       if (part.empty() || part == ".")
@@ -84,7 +97,8 @@ namespace filemanager {
     if (isNetworkTabPath(path))
       return {{"Network", std::filesystem::path("network:/")}};
     auto normalized = path.lexically_normal();
-    std::filesystem::path current = trash ? std::filesystem::path("trash:/") : normalized.root_path();
+    std::filesystem::path current =
+        trash ? std::filesystem::path("trash:/") : normalized.root_path();
     std::vector<FileBreadcrumb> crumbs;
     if (!current.empty())
       crumbs.push_back({trash ? "Wastebin" : "/", current});

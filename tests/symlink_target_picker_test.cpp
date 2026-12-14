@@ -35,19 +35,39 @@ namespace {
   class StubTextures final : public TextureManager {
   public:
     TextureHandle loadFromFile(const std::string&, int, bool) override { return {}; }
-    TextureHandle loadFromEncodedBytes(const std::uint8_t*, std::size_t, bool) override { return {}; }
-    TextureHandle loadFromRgba(const std::uint8_t*, int, int, bool) override { return {}; }
-    TextureHandle loadFromRaw(const std::uint8_t*, std::size_t, int, int, int, PixmapFormat, bool) override {
+    TextureHandle loadFromEncodedBytes(const std::uint8_t*, std::size_t, bool) override {
       return {};
     }
-    TextureHandle loadFromPixels(const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
+    TextureHandle loadFromRgba(const std::uint8_t*, int, int, bool) override { return {}; }
+    TextureHandle
+    loadFromRaw(const std::uint8_t*, std::size_t, int, int, int, PixmapFormat, bool) override {
+      return {};
+    }
+    TextureHandle
+    loadFromPixels(const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
       return {};
     }
     TextureHandle createEmpty(int, int, TextureDataFormat, TextureFilter) override { return {}; }
-    bool replace(TextureHandle&, const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
+    bool replace(
+        TextureHandle&,
+        const std::uint8_t*,
+        int,
+        int,
+        TextureDataFormat,
+        TextureFilter,
+        bool
+    ) override {
       return false;
     }
-    bool updateSubImage(TextureHandle&, const std::uint8_t*, int, int, int, int, TextureDataFormat) override {
+    bool updateSubImage(
+        TextureHandle&,
+        const std::uint8_t*,
+        int,
+        int,
+        int,
+        int,
+        TextureDataFormat
+    ) override {
       return false;
     }
     void unload(TextureHandle& handle) override { handle = {}; }
@@ -59,25 +79,43 @@ namespace {
   class StubRenderer final : public Renderer {
   public:
     TextMetrics measureText(
-        std::string_view text, float fontSize, const TextFont&, float maxWidth, int, TextAlign, TextEllipsize, bool
+        std::string_view text,
+        float fontSize,
+        const TextFont&,
+        float maxWidth,
+        int,
+        TextAlign,
+        TextEllipsize,
+        bool
     ) override {
       const float natural = static_cast<float>(text.size()) * fontSize * 0.5F;
       return {.width = maxWidth > 0.0F ? std::min(natural, maxWidth) : natural, .bottom = fontSize};
     }
-    TextMetrics measureFont(float size, const TextFont&) override { return {.width = size, .bottom = size}; }
+    TextMetrics measureFont(float size, const TextFont&) override {
+      return {.width = size, .bottom = size};
+    }
     void measureTextCursorStops(
-        std::string_view, float, const std::vector<std::size_t>& byteOffsets, std::vector<float>& outStops,
+        std::string_view,
+        float,
+        const std::vector<std::size_t>& byteOffsets,
+        std::vector<float>& outStops,
         const TextFont&
     ) override {
       outStops.assign(byteOffsets.size(), 0.0F);
     }
     void measureTextCursorStopsWrapped(
-        std::string_view, float, const std::vector<std::size_t>& byteOffsets, float,
-        std::vector<TextCursorStop>& outStops, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>& byteOffsets,
+        float,
+        std::vector<TextCursorStop>& outStops,
+        const TextFont&
     ) override {
       outStops.assign(byteOffsets.size(), TextCursorStop{});
     }
-    TextMetrics measureGlyph(char32_t, float size) override { return {.width = size, .bottom = size}; }
+    TextMetrics measureGlyph(char32_t, float size) override {
+      return {.width = size, .bottom = size};
+    }
     TextureManager& textureManager() override { return m_textures; }
     float renderScale() const noexcept override { return 1.0F; }
 
@@ -103,7 +141,9 @@ namespace {
 
   template <typename Predicate>
   void pumpUntil(
-      Predicate&& predicate, int timeoutMs = 5000, std::source_location caller = std::source_location::current()
+      Predicate&& predicate,
+      int timeoutMs = 5000,
+      std::source_location caller = std::source_location::current()
   ) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
     while (!predicate() && std::chrono::steady_clock::now() < deadline) {
@@ -151,7 +191,9 @@ public:
     });
     dialog.m_presentToplevelForTest = [](auto&, auto*, auto) {};
     dialog.showSymlinkDialog(
-        std::move(handlers.onSubmit), std::move(handlers.onBrowseTarget), std::move(handlers.onDismiss)
+        std::move(handlers.onSubmit),
+        std::move(handlers.onBrowseTarget),
+        std::move(handlers.onDismiss)
     );
     dialog.m_root->setSize(640.0F, 480.0F);
     dialog.m_root->layout(renderer);
@@ -162,9 +204,15 @@ public:
     dialog.m_root->layout(renderer);
     float absX = 0.0F;
     float absY = 0.0F;
-    Node::absolutePosition(dialog.m_symlinkController->m_symlinkBrowseButton->inputArea(), absX, absY);
-    const float clickX = absX + dialog.m_symlinkController->m_symlinkBrowseButton->inputArea()->width() * 0.5F;
-    const float clickY = absY + dialog.m_symlinkController->m_symlinkBrowseButton->inputArea()->height() * 0.5F;
+    Node::absolutePosition(
+        dialog.m_symlinkController->m_symlinkBrowseButton->inputArea(),
+        absX,
+        absY
+    );
+    const float clickX =
+        absX + dialog.m_symlinkController->m_symlinkBrowseButton->inputArea()->width() * 0.5F;
+    const float clickY =
+        absY + dialog.m_symlinkController->m_symlinkBrowseButton->inputArea()->height() * 0.5F;
     TEST_CHECK(dialog.m_dispatcher.pointerButton(clickX, clickY, BTN_LEFT, true, 1, 10, false));
     TEST_CHECK(dialog.m_dispatcher.pointerButton(clickX, clickY, BTN_LEFT, false, 2, 20, false));
   }
@@ -190,37 +238,79 @@ public:
     writeEmptyFile(homeGuide);
 
     // 1. Start-directory resolution for the Browse... target picker.
-    TEST_CHECK(filemanager::resolveSymlinkTargetPickerStartDirectory("", work, env.home().c_str()) == work);
     TEST_CHECK(
-        filemanager::resolveSymlinkTargetPickerStartDirectory(std::string_view("a\0b", 3), work, env.home().c_str())
-        == work
-    );
-    TEST_CHECK(
-        filemanager::resolveSymlinkTargetPickerStartDirectory(subDir.string(), work, env.home().c_str()) == subDir
-    );
-    TEST_CHECK(
-        filemanager::resolveSymlinkTargetPickerStartDirectory(targetFile.string(), work, env.home().c_str()) == subDir
-    );
-    TEST_CHECK(filemanager::resolveSymlinkTargetPickerStartDirectory("sub_dir", work, env.home().c_str()) == subDir);
-    TEST_CHECK(
-        filemanager::resolveSymlinkTargetPickerStartDirectory("sub_dir/target.txt", work, env.home().c_str()) == subDir
-    );
-    {
-      std::error_code ec;
-      const auto resolvedSibling =
-          filemanager::resolveSymlinkTargetPickerStartDirectory("../sibling/notes.md", work, env.home().c_str());
-      TEST_CHECK(std::filesystem::equivalent(resolvedSibling, siblingDir, ec) && !ec);
-    }
-    TEST_CHECK(filemanager::resolveSymlinkTargetPickerStartDirectory("~/docs", work, env.home().c_str()) == homeDocs);
-    TEST_CHECK(
-        filemanager::resolveSymlinkTargetPickerStartDirectory("~/docs/guide.txt", work, env.home().c_str()) == homeDocs
-    );
-    TEST_CHECK(
-        filemanager::resolveSymlinkTargetPickerStartDirectory("~/missing/nested/file", work, env.home().c_str()) == work
+        filemanager::resolveSymlinkTargetPickerStartDirectory("", work, env.home().c_str()) == work
     );
     TEST_CHECK(
         filemanager::resolveSymlinkTargetPickerStartDirectory(
-            (work / "nonexistent" / "file").string(), work, env.home().c_str()
+            std::string_view("a\0b", 3),
+            work,
+            env.home().c_str()
+        )
+        == work
+    );
+    TEST_CHECK(
+        filemanager::resolveSymlinkTargetPickerStartDirectory(
+            subDir.string(),
+            work,
+            env.home().c_str()
+        )
+        == subDir
+    );
+    TEST_CHECK(
+        filemanager::resolveSymlinkTargetPickerStartDirectory(
+            targetFile.string(),
+            work,
+            env.home().c_str()
+        )
+        == subDir
+    );
+    TEST_CHECK(
+        filemanager::resolveSymlinkTargetPickerStartDirectory("sub_dir", work, env.home().c_str())
+        == subDir
+    );
+    TEST_CHECK(
+        filemanager::resolveSymlinkTargetPickerStartDirectory(
+            "sub_dir/target.txt",
+            work,
+            env.home().c_str()
+        )
+        == subDir
+    );
+    {
+      std::error_code ec;
+      const auto resolvedSibling = filemanager::resolveSymlinkTargetPickerStartDirectory(
+          "../sibling/notes.md",
+          work,
+          env.home().c_str()
+      );
+      TEST_CHECK(std::filesystem::equivalent(resolvedSibling, siblingDir, ec) && !ec);
+    }
+    TEST_CHECK(
+        filemanager::resolveSymlinkTargetPickerStartDirectory("~/docs", work, env.home().c_str())
+        == homeDocs
+    );
+    TEST_CHECK(
+        filemanager::resolveSymlinkTargetPickerStartDirectory(
+            "~/docs/guide.txt",
+            work,
+            env.home().c_str()
+        )
+        == homeDocs
+    );
+    TEST_CHECK(
+        filemanager::resolveSymlinkTargetPickerStartDirectory(
+            "~/missing/nested/file",
+            work,
+            env.home().c_str()
+        )
+        == work
+    );
+    TEST_CHECK(
+        filemanager::resolveSymlinkTargetPickerStartDirectory(
+            (work / "nonexistent" / "file").string(),
+            work,
+            env.home().c_str()
         )
         == work
     );
@@ -259,16 +349,23 @@ public:
       TEST_CHECK(dialog.m_runtimeState.saveDialogSize("conflict_dialog_size", 640, 620));
       dialog.m_initialLayoutRendererForTest = &renderer;
       std::pair<std::uint32_t, std::uint32_t> configured;
-      dialog.m_presentToplevelForTest = [&](auto&, auto*, auto size) { configured = std::move(size); };
+      dialog.m_presentToplevelForTest = [&](auto&, auto*, auto size) {
+        configured = std::move(size);
+      };
       dialog.m_conflictController->present(
-          {.incoming = {.name = "incoming", .path = targetFile}, .existing = {.name = "existing", .path = targetFile}},
-          false, nullptr, [](int, const std::string&) {}
+          {.incoming = {.name = "incoming", .path = targetFile},
+           .existing = {.name = "existing", .path = targetFile}},
+          false,
+          nullptr,
+          [](int, const std::string&) {}
       );
       TEST_CHECK(dialog.m_root && !dialog.m_spacer->participatesInLayout());
       auto* error = dialog.m_conflictController->m_alternativeNameError;
       TEST_CHECK(error && !error->visible());
       auto* scroll = findEnclosingScrollView(error);
-      TEST_CHECK(scroll && scroll->viewportPaddingV() == 0.0F && scroll->viewportPaddingH() == 0.0F);
+      TEST_CHECK(
+          scroll && scroll->viewportPaddingV() == 0.0F && scroll->viewportPaddingH() == 0.0F
+      );
       TEST_CHECK(configured.first == 640 && configured.second > 260 && configured.second < 620);
       const auto width = static_cast<float>(configured.first);
       const auto height = static_cast<float>(configured.second);
@@ -283,23 +380,28 @@ public:
       dialog.m_initialLayoutRendererForTest = nullptr;
     }
 
-    // 2. Dialog layout, Browse... opens SelectFileOrFolder, file selection populates field and clears errors.
+    // 2. Dialog layout, Browse... opens SelectFileOrFolder, file selection populates field and
+    // clears errors.
     openHeadlessSymlinkDialog(manager, renderer);
     TEST_CHECK(
-        dialog.m_symlinkController->m_symlinkName != nullptr && dialog.m_symlinkController->m_symlinkTarget != nullptr
+        dialog.m_symlinkController->m_symlinkName != nullptr
+        && dialog.m_symlinkController->m_symlinkTarget != nullptr
     );
     TEST_CHECK(
         dialog.m_symlinkController->m_symlinkBrowseButton != nullptr
         && dialog.m_symlinkController->m_symlinkError != nullptr
     );
     TEST_CHECK(dialog.m_symlinkController->m_symlinkBrowseButton->label()->text() == "Browse…");
-    TEST_CHECK(dialog.m_symlinkController->m_symlinkBrowseButton->variant() == ButtonVariant::Outline);
+    TEST_CHECK(
+        dialog.m_symlinkController->m_symlinkBrowseButton->variant() == ButtonVariant::Outline
+    );
     TEST_CHECK(dialog.m_symlinkController->m_symlinkTarget->flexGrow() == 1.0F);
     TEST_CHECK(
         dialog.m_symlinkController->m_symlinkTarget->parent()
         == dialog.m_symlinkController->m_symlinkBrowseButton->parent()
     );
-    const auto* targetRow = dynamic_cast<const Flex*>(dialog.m_symlinkController->m_symlinkTarget->parent());
+    const auto* targetRow =
+        dynamic_cast<const Flex*>(dialog.m_symlinkController->m_symlinkTarget->parent());
     TEST_CHECK(targetRow != nullptr && targetRow->direction() == FlexDirection::Horizontal);
 
     // Trigger target validation error first, then clear it via Browse... selection.
@@ -320,9 +422,13 @@ public:
     TEST_CHECK(dialog.m_symlinkController->m_symlinkTarget->value() == targetFile.string());
     TEST_CHECK(!dialog.m_symlinkController->m_symlinkTarget->invalid());
     TEST_CHECK(dialog.m_symlinkController->m_symlinkError->text() == " ");
-    TEST_CHECK(dialog.m_dispatcher.focusedArea() == dialog.m_symlinkController->m_symlinkTarget->inputArea());
+    TEST_CHECK(
+        dialog.m_dispatcher.focusedArea()
+        == dialog.m_symlinkController->m_symlinkTarget->inputArea()
+    );
 
-    // Selecting a directory via Browse... uses the relative path's parent directory as startDirectory and populates it.
+    // Selecting a directory via Browse... uses the relative path's parent directory as
+    // startDirectory and populates it.
     dialog.m_symlinkController->m_symlinkTarget->setValue("sub_dir/target.txt");
     clickBrowseButton(dialog, renderer);
     TEST_CHECK(presenter.openCalls == 2);
@@ -381,11 +487,14 @@ public:
     TEST_CHECK(FileDialog::currentOptions().title.empty());
     FileDialog::complete(targetFile); // Late result after close must be a safe no-op.
 
-    // 4. Presenter failure shows non-destructive error message; forceCloseImmediate also dismisses pending picker.
+    // 4. Presenter failure shows non-destructive error message; forceCloseImmediate also dismisses
+    // pending picker.
     openHeadlessSymlinkDialog(manager, renderer);
     presenter.openResult = false;
     clickBrowseButton(dialog, renderer);
-    TEST_CHECK(dialog.m_symlinkController->m_symlinkError->text() == "Could not open the target picker.");
+    TEST_CHECK(
+        dialog.m_symlinkController->m_symlinkError->text() == "Could not open the target picker."
+    );
 
     presenter.openResult = true;
     clickBrowseButton(dialog, renderer);
@@ -401,7 +510,9 @@ public:
     tab.m_selectedPaths = {subDir.string()};
     const std::size_t opCountBeforeSel = ops.operations().size();
     manager.createSelectionSymlink();
-    pumpUntil([&] { return ops.operations().size() == opCountBeforeSel + 1 && ops.operations().back().finished; });
+    pumpUntil([&] {
+      return ops.operations().size() == opCountBeforeSel + 1 && ops.operations().back().finished;
+    });
     TEST_CHECK(ops.operations().back().succeeded);
     const auto selLink = work / "sub_dir-link";
     TEST_CHECK(std::filesystem::is_symlink(std::filesystem::symlink_status(selLink)));

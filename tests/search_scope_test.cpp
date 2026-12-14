@@ -16,7 +16,8 @@ namespace {
   using namespace std::chrono_literals;
   namespace fs = std::filesystem;
 
-  constexpr FileSearchSession::Order kOrder{FileDialogSortField::Name, FileDialogSortOrder::Ascending, true, true};
+  constexpr FileSearchSession::Order
+      kOrder{FileDialogSortField::Name, FileDialogSortOrder::Ascending, true, true};
 
   bool waitFor(const std::function<bool()>& done, std::chrono::milliseconds timeout = 3000ms) {
     const auto deadline = std::chrono::steady_clock::now() + timeout;
@@ -57,9 +58,17 @@ namespace {
 
     constexpr auto home = "/home/user";
     constexpr auto current = "/home/user/current";
-    const auto resolve = [&](SearchScope scope, bool system = false, const CustomSearch* profile = nullptr) {
-      return resolveSearchScope({scope, system}, current, home, profile, {"/home/user/global"}, mounts);
-    };
+    const auto resolve =
+        [&](SearchScope scope, bool system = false, const CustomSearch* profile = nullptr) {
+          return resolveSearchScope(
+              {scope, system},
+              current,
+              home,
+              profile,
+              {"/home/user/global"},
+              mounts
+          );
+        };
     const auto direct = resolve(SearchScope::Folder);
     TEST_CHECK(!direct.recursive && direct.roots.size() == 1 && containsRoot(direct, current));
     const auto recursive = resolve(SearchScope::Recursive);
@@ -69,20 +78,27 @@ namespace {
     TEST_CHECK(containsRoot(local, home) && containsRoot(local, "/media/USB Disk"));
     TEST_CHECK(!containsRoot(local, "/") && !containsRoot(local, "/net/nfs"));
     const auto all = resolve(SearchScope::All, true);
-    TEST_CHECK(containsRoot(all, "/") && containsRoot(all, "/net/nfs") && containsRoot(all, "/net/smb"));
+    TEST_CHECK(
+        containsRoot(all, "/") && containsRoot(all, "/net/nfs") && containsRoot(all, "/net/smb")
+    );
     TEST_CHECK(containsRoot(all, "/run/user/1000/gvfs"));
     TEST_CHECK(containsRoot(all, "/net/idle/already-mounted"));
     TEST_CHECK(!containsRoot(all, "/net/idle") && !containsRoot(all, "/tmp"));
     TEST_CHECK(searchPathExcluded(all, "/proc/kcore") && searchPathExcluded(all, "/dev/shm"));
     TEST_CHECK(!searchPathExcluded(all, "/procurement"));
-    TEST_CHECK(searchPathExcluded(all, "/mnt/bound/global") && !searchPathExcluded(all, "/mnt/bound/globally"));
+    TEST_CHECK(
+        searchPathExcluded(all, "/mnt/bound/global")
+        && !searchPathExcluded(all, "/mnt/bound/globally")
+    );
 
     CustomSearch custom{"Root", searchLocationLines(" / \r\n /net/nfs\n"), {"/net/smb/private"}};
     TEST_CHECK(explicitlyIncludesRoot(custom.included));
     TEST_CHECK(!explicitlyIncludesRoot(searchLocationLines("/./\n//")));
     const auto withoutMounts = resolve(SearchScope::Custom, false, &custom);
     TEST_CHECK(
-        withoutMounts.roots.size() == 2 && containsRoot(withoutMounts, "/") && containsRoot(withoutMounts, "/net/nfs")
+        withoutMounts.roots.size() == 2
+        && containsRoot(withoutMounts, "/")
+        && containsRoot(withoutMounts, "/net/nfs")
     );
     TEST_CHECK(withoutMounts.boundaries.contains("/net/smb"));
     custom.includeMounts = true;
@@ -93,10 +109,17 @@ namespace {
     TEST_CHECK(searchPathExcluded(withMounts, "/home/user/global"));
   }
 
-  std::unordered_set<std::string> results(const SearchPlan& plan, const std::string& fzf = {}, bool hidden = false) {
+  std::unordered_set<std::string>
+  results(const SearchPlan& plan, const std::string& fzf = {}, bool hidden = false) {
     FileSearchSession session;
     session.edit(
-        plan.roots.front().path, "needle", hidden, kOrder, [](bool) {}, [] { return true; }, {fzf},
+        plan.roots.front().path,
+        "needle",
+        hidden,
+        kOrder,
+        [](bool) {},
+        [] { return true; },
+        {fzf},
         [plan] { return plan; }
     );
     session.submit();
@@ -112,7 +135,8 @@ namespace {
     const auto mount = root / "nested-mount";
     const auto blocked = root / "excluded";
     const auto ordinary = root / "ordinary";
-    for (const auto& folder : {mount, blocked, root / "excluded-sibling", ordinary, ordinary / "also-excluded"}) {
+    for (const auto& folder :
+         {mount, blocked, root / "excluded-sibling", ordinary, ordinary / "also-excluded"}) {
       fs::create_directories(folder);
       std::ofstream(folder / "needle") << "example";
     }
@@ -121,7 +145,8 @@ namespace {
     fs::create_directory_symlink(blocked, root / "hidden-target");
 
     const std::vector<SearchMount> mounts{
-        {root, "/", "8:1", SearchMount::Kind::Local}, {mount, "/", "0:2", SearchMount::Kind::Network}
+        {root, "/", "8:1", SearchMount::Kind::Local},
+        {mount, "/", "0:2", SearchMount::Kind::Network}
     };
     CustomSearch custom{
         "Fixtures",
@@ -129,9 +154,14 @@ namespace {
         {ordinary / "also-excluded"}
     };
     for (const auto& backend : {std::string{}, findFzf()}) {
-      const auto direct = resolveSearchScope({SearchScope::Folder}, root, root, nullptr, {}, mounts);
-      TEST_CHECK(results(direct, backend) == std::unordered_set<std::string>{(root / "needle-top").native()});
-      const auto plan = resolveSearchScope({SearchScope::Custom}, root, root, &custom, {blocked}, mounts);
+      const auto direct =
+          resolveSearchScope({SearchScope::Folder}, root, root, nullptr, {}, mounts);
+      TEST_CHECK(
+          results(direct, backend)
+          == std::unordered_set<std::string>{(root / "needle-top").native()}
+      );
+      const auto plan =
+          resolveSearchScope({SearchScope::Custom}, root, root, &custom, {blocked}, mounts);
       const auto found = results(plan, backend);
       TEST_CHECK(found.size() == 4);
       TEST_CHECK(found.contains((ordinary / "needle").native()));
@@ -154,7 +184,8 @@ namespace {
     std::ofstream(nested / "needle-remote") << "remote";
     fs::create_directory_symlink(actual, link);
     const std::vector<SearchMount> mounts{
-        {root, "/", "8:1", SearchMount::Kind::Local}, {nested, "/", "0:2", SearchMount::Kind::Network}
+        {root, "/", "8:1", SearchMount::Kind::Local},
+        {nested, "/", "0:2", SearchMount::Kind::Network}
     };
     CustomSearch custom{"Alias", {link}};
     const auto plan = resolveSearchScope({SearchScope::Custom}, root, root, &custom, {}, mounts);
@@ -200,16 +231,20 @@ namespace {
     fs::create_directory_symlink(deep.lexically_relative(root), root / "shortcut-relative");
 
     const std::vector<SearchMount> mounts{
-        {root, "/", "8:1", SearchMount::Kind::Local}, {mount, "/", "0:2", SearchMount::Kind::Network}
+        {root, "/", "8:1", SearchMount::Kind::Local},
+        {mount, "/", "0:2", SearchMount::Kind::Network}
     };
-    const auto disabled = resolveSearchScope({SearchScope::Local}, root, root, nullptr, {excluded}, mounts);
-    const auto enabled = resolveSearchScope({SearchScope::Local}, root, root, nullptr, {excluded}, mounts, true);
+    const auto disabled =
+        resolveSearchScope({SearchScope::Local}, root, root, nullptr, {excluded}, mounts);
+    const auto enabled =
+        resolveSearchScope({SearchScope::Local}, root, root, nullptr, {excluded}, mounts, true);
     const auto hiddenResults = results(enabled, {}, true);
     for (const auto& backend : {std::string{}, findFzf()}) {
       const auto before = results(disabled, backend);
       TEST_CHECK(!before.contains((deep / "needle-deep").native()));
       TEST_CHECK(
-          before.contains((root / "needle-alias").native()) && before.contains((root / "needle-broken").native())
+          before.contains((root / "needle-alias").native())
+          && before.contains((root / "needle-broken").native())
       );
       auto expected = before;
       expected.insert((deep / "needle-deep").native());
@@ -217,16 +252,19 @@ namespace {
       TEST_CHECK(after == expected);
       TEST_CHECK(after.contains((root / "needle-proc").native()));
       TEST_CHECK(
-          !after.contains((hidden / "needle-file").native()) && !after.contains((listed / "needle-file").native())
+          !after.contains((hidden / "needle-file").native())
+          && !after.contains((listed / "needle-file").native())
       );
       expected.insert((hidden / "needle-file").native());
       expected.insert((listed / "needle-file").native());
       TEST_CHECK(results(enabled, backend, true) == expected && hiddenResults == expected);
       TEST_CHECK(
-          !after.contains((outside / "needle-file").native()) && !after.contains((mount / "needle-file").native())
+          !after.contains((outside / "needle-file").native())
+          && !after.contains((mount / "needle-file").native())
       );
       TEST_CHECK(!after.contains((excluded / "needle-file").native()));
-      const auto direct = resolveSearchScope({SearchScope::Folder}, root, root, nullptr, {}, mounts, true);
+      const auto direct =
+          resolveSearchScope({SearchScope::Folder}, root, root, nullptr, {}, mounts, true);
       TEST_CHECK(!results(direct, backend).contains((local / "needle-file").native()));
     }
   }
@@ -252,12 +290,12 @@ namespace {
     const std::weak_ptr<State> outstanding = state;
     RecursiveFileDiscovery discovery;
     discovery.startPlan(
-        plan, false,
+        plan,
+        false,
         [state] {
           return RecursiveFileDiscovery::Consumer{
-              [state](
-                  const fs::path& parent, auto, const auto&, GCancellable* token
-              ) -> RecursiveFileDiscovery::Publish {
+              [state](const fs::path& parent, auto, const auto&, GCancellable* token)
+                  -> RecursiveFileDiscovery::Publish {
                 if (parent.filename() == "4")
                   return [state] { state->localPublished = true; };
                 ++state->networkStarted;
@@ -270,16 +308,20 @@ namespace {
         },
         [state](const auto&, auto) { state->completed = true; }
     );
-    const bool progressive = waitFor([&] { return state->localPublished && state->networkStarted == 2; });
+    const bool progressive =
+        waitFor([&] { return state->localPublished && state->networkStarted == 2; });
     discovery.cancel();
     bool replacementCompleted = false;
     auto replacement = std::make_shared<SearchPlan>();
     replacement->roots.push_back(plan->roots.back());
     discovery.startPlan(
-        replacement, false,
+        replacement,
+        false,
         [] {
           return RecursiveFileDiscovery::Consumer{
-              [](const auto&, auto, const auto&, GCancellable*) -> RecursiveFileDiscovery::Publish { return {}; }
+              [](const auto&, auto, const auto&, GCancellable*) -> RecursiveFileDiscovery::Publish {
+                return {};
+              }
           };
         },
         [&](const auto&, auto) { replacementCompleted = true; }

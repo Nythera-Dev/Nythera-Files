@@ -21,7 +21,9 @@ namespace filemanager {
     struct stat state{};
     if (fstat(fd, &state) != 0)
       return {std::strerror(errno)};
-    if ((!S_ISREG(state.st_mode) && !S_ISDIR(state.st_mode)) || state.st_dev != device || state.st_ino != inode)
+    if ((!S_ISREG(state.st_mode) && !S_ISDIR(state.st_mode))
+        || state.st_dev != device
+        || state.st_ino != inode)
       return {"The item was replaced or is no longer a regular file or folder. Reopen Properties."};
     if (geteuid() != 0 && geteuid() != state.st_uid)
       return {"Only the owner can change these permissions."};
@@ -49,12 +51,19 @@ namespace filemanager {
     if (fstat(fd, &state) != 0)
       return {"Permissions were submitted, but could not be verified. Reopen Properties."};
     if ((state.st_mode & 07777) != next)
-      return {"The filesystem did not retain all requested permission bits. Reopen Properties.", state.st_mode};
+      return {
+          "The filesystem did not retain all requested permission bits. Reopen Properties.",
+          state.st_mode
+      };
     return {{}, state.st_mode};
   }
   // Pin the inode without requiring read access; never follow a symlink.
   inline PermissionResult applyPropertyPermissions(
-      const std::filesystem::path& path, dev_t device, ino_t inode, mode_t original, mode_t edited
+      const std::filesystem::path& path,
+      dev_t device,
+      ino_t inode,
+      mode_t original,
+      mode_t edited
   ) {
     const int fd = open(path.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC);
     if (fd < 0)

@@ -47,7 +47,8 @@ int main(int argc, char** argv) {
         if (now - last < std::chrono::milliseconds(100))
           return;
         last = now;
-        const auto line = std::format("P {} {} {}\n", update.succeeded, update.failed, update.skipped);
+        const auto line =
+            std::format("P {} {} {}\n", update.succeeded, update.failed, update.skipped);
         std::fputs(line.c_str(), stdout);
         std::fflush(stdout);
       });
@@ -56,8 +57,13 @@ int main(int argc, char** argv) {
   const auto message = result.error.substr(0, 2048);
   char* encoded = g_base64_encode(reinterpret_cast<const guchar*>(message.data()), message.size());
   const auto line = std::format(
-      "R {} {} {} {} {} {}\n", result.succeeded, result.failed, result.skipped, result.cancelled ? 1U : 0U,
-      result.ownershipEffects ? 1U : 0U, *encoded ? encoded : "-"
+      "R {} {} {} {} {} {}\n",
+      result.succeeded,
+      result.failed,
+      result.skipped,
+      result.cancelled ? 1U : 0U,
+      result.ownershipEffects ? 1U : 0U,
+      *encoded ? encoded : "-"
   );
   std::fputs(line.c_str(), stdout);
   g_free(encoded);

@@ -29,7 +29,8 @@ namespace filemanager {
     constexpr const MenuInfo& info(Menu menu) { return menuInfos[static_cast<std::size_t>(menu)]; }
 
     struct Row {
-      // An empty action is a separator. Custom actions use "custom:" followed by their persistent ID.
+      // An empty action is a separator. Custom actions use "custom:" followed by their persistent
+      // ID.
       std::string action;
       bool shown = true;
       bool operator==(const Row&) const = default;
@@ -45,10 +46,12 @@ namespace filemanager {
     Layout editableLayout(Layout saved, const Layout& defaults);
     std::string actionLabel(std::string_view key, std::span<const CustomAction> customActions);
 
-    // Only transform rows already produced by the menu owner, preserving their payload and enabled state.
-    // The callback resolves a transient custom menu ID to its persistent action ID for this invocation.
+    // Only transform rows already produced by the menu owner, preserving their payload and enabled
+    // state. The callback resolves a transient custom menu ID to its persistent action ID for this
+    // invocation.
     void apply(
-        std::vector<ContextMenuControlEntry>& entries, const Layout& layout,
+        std::vector<ContextMenuControlEntry>& entries,
+        const Layout& layout,
         const std::function<std::string_view(int)>& customId = {}
     );
   } // namespace context_menus

@@ -20,8 +20,11 @@ namespace filemanager {
   class ProgressWindow {
   public:
     ProgressWindow(
-        WaylandConnection& wayland, RenderContext& renderContext, const FileManagerSettings& settings,
-        FileOperationManager& operations, std::function<void(ToplevelSurface*)> onRequestQuit
+        WaylandConnection& wayland,
+        RenderContext& renderContext,
+        const FileManagerSettings& settings,
+        FileOperationManager& operations,
+        std::function<void(ToplevelSurface*)> onRequestQuit
     );
     ~ProgressWindow();
 
@@ -32,7 +35,9 @@ namespace filemanager {
 
     [[nodiscard]] bool isOpen() const noexcept { return m_surface != nullptr; }
     [[nodiscard]] ToplevelSurface* surface() const noexcept { return m_surface.get(); }
-    [[nodiscard]] wl_surface* wlSurface() const noexcept { return m_surface ? m_surface->wlSurface() : nullptr; }
+    [[nodiscard]] wl_surface* wlSurface() const noexcept {
+      return m_surface ? m_surface->wlSurface() : nullptr;
+    }
     [[nodiscard]] bool ownsSurface(wl_surface* surface) const noexcept {
       return m_surface && surface == m_surface->wlSurface();
     }

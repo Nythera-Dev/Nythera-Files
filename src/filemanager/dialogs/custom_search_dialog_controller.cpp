@@ -53,7 +53,8 @@ namespace filemanager {
     }
 
     std::string profileSummary(const CustomSearch& profile) {
-      auto summary = countLabel(profile.excluded.size(), "additional exclusion", "additional exclusions");
+      auto summary =
+          countLabel(profile.excluded.size(), "additional exclusion", "additional exclusions");
       if (explicitlyIncludesRoot(profile.included))
         summary += profile.includeMounts ? " · Mounted filesystems" : " · Skip mounts from /";
       if (profile.options.showHidden)
@@ -65,15 +66,23 @@ namespace filemanager {
 
     // The shared key/value tooltip draws one line per value. Break long paths into
     // continuation rows so the tooltip can show every component without ellipsizing it.
-    void addTooltipValue(std::vector<TooltipRow>& rows, std::string key, std::string_view value, int maxColumns) {
+    void addTooltipValue(
+        std::vector<TooltipRow>& rows,
+        std::string key,
+        std::string_view value,
+        int maxColumns
+    ) {
       const auto display = sanitizeFilenameForDisplay(value);
-      g_autofree gchar* utf8 = g_utf8_make_valid(display.data(), static_cast<gssize>(display.size()));
+      g_autofree gchar* utf8 =
+          g_utf8_make_valid(display.data(), static_cast<gssize>(display.size()));
       const char* start = utf8;
       const char* cursor = start;
       int columns = 0;
       while (*cursor) {
         const auto character = g_utf8_get_char(cursor);
-        const int width = g_unichar_iszerowidth(character) ? 0 : g_unichar_iswide(character) ? 2 : 1;
+        const int width = g_unichar_iszerowidth(character) ? 0
+            : g_unichar_iswide(character)                  ? 2
+                                                           : 1;
         if (columns + width > maxColumns) {
           rows.push_back({std::exchange(key, {}), std::string(start, cursor)});
           start = cursor;
@@ -90,10 +99,20 @@ namespace filemanager {
       std::vector<TooltipRow> rows;
       addTooltipValue(rows, "Profile", profile.name, columns);
       for (std::size_t i = 0; i < profile.included.size(); ++i)
-        addTooltipValue(rows, "Location " + std::to_string(i + 1), profile.included[i].native(), columns);
+        addTooltipValue(
+            rows,
+            "Location " + std::to_string(i + 1),
+            profile.included[i].native(),
+            columns
+        );
       rows.push_back({"Exclusions", std::to_string(profile.excluded.size())});
       for (std::size_t i = 0; i < profile.excluded.size(); ++i)
-        addTooltipValue(rows, "Exclusion " + std::to_string(i + 1), profile.excluded[i].native(), columns);
+        addTooltipValue(
+            rows,
+            "Exclusion " + std::to_string(i + 1),
+            profile.excluded[i].native(),
+            columns
+        );
       if (explicitlyIncludesRoot(profile.included))
         rows.push_back({"Root mounts", profile.includeMounts ? "Included" : "Excluded"});
       rows.push_back({"Hidden items", profile.options.showHidden ? "Shown" : "Hidden"});
@@ -127,8 +146,11 @@ namespace filemanager {
     class SearchProfileRow final : public Flex {
     public:
       SearchProfileRow(
-          const CustomSearch& profile, float uiScale, std::function<void(SearchProfileRow&)> select,
-          std::function<void()> edit, std::function<void()> remove
+          const CustomSearch& profile,
+          float uiScale,
+          std::function<void(SearchProfileRow&)> select,
+          std::function<void()> edit,
+          std::function<void()> remove
       ) {
         setAlign(FlexAlign::Center);
         setGap(Style::spaceMd);
@@ -148,7 +170,9 @@ namespace filemanager {
           m_lastClick.reset();
           updateColors();
         });
-        hit->setOnClick([this, select = std::move(select), edit](const InputArea::PointerData& click) {
+        hit->setOnClick([this,
+                         select = std::move(select),
+                         edit](const InputArea::PointerData& click) {
           select(*this);
           constexpr std::uint32_t doubleClickMs = 400;
           constexpr float doubleClickDistance = 6.0F;
@@ -184,7 +208,9 @@ namespace filemanager {
           locations->setAlign(FlexAlign::Center);
           locations->setGap(Style::spaceXs);
           auto* path = addLabel(
-              *locations, sanitizeFilenameForDisplay(profile.included.front().native()), Style::fontSizeCaption
+              *locations,
+              sanitizeFilenameForDisplay(profile.included.front().native()),
+              Style::fontSizeCaption
           );
           path->setMaxLines(1);
           path->setEllipsize(TextEllipsize::Middle);
@@ -192,7 +218,9 @@ namespace filemanager {
           m_secondary.push_back(path);
           if (profile.included.size() > 1) {
             auto* remaining = addLabel(
-                *locations, "+" + std::to_string(profile.included.size() - 1) + " more", Style::fontSizeCaption
+                *locations,
+                "+" + std::to_string(profile.included.size() - 1) + " more",
+                Style::fontSizeCaption
             );
             m_secondary.push_back(remaining);
           }
@@ -216,7 +244,8 @@ namespace filemanager {
       }
 
     private:
-      void addAction(std::string_view icon, std::string_view tooltip, std::function<void()> action) {
+      void
+      addAction(std::string_view icon, std::string_view tooltip, std::function<void()> action) {
         auto button = std::make_unique<Button>();
         button->setVariant(ButtonVariant::Ghost);
         button->useForegroundHover();
@@ -266,13 +295,23 @@ namespace filemanager {
   } // namespace
 
   CustomSearchDialogController::CustomSearchDialogController(
-      WaylandConnection& wayland, RenderContext& renderContext, ConfigService& configService,
-      FileManagerSettings& settings, FilesRuntimeState& runtimeState, ModalDialogHost& modalDialog, Callbacks callbacks
+      WaylandConnection& wayland,
+      RenderContext& renderContext,
+      ConfigService& configService,
+      FileManagerSettings& settings,
+      FilesRuntimeState& runtimeState,
+      ModalDialogHost& modalDialog,
+      Callbacks callbacks
   )
-      : m_configService(configService), m_settings(settings), m_modalDialog(modalDialog),
-        m_customSearchChild(wayland, renderContext, settings, runtimeState, {}), m_callbacks(std::move(callbacks)) {}
+      : m_configService(configService),
+        m_settings(settings),
+        m_modalDialog(modalDialog),
+        m_customSearchChild(wayland, renderContext, settings, runtimeState, {}),
+        m_callbacks(std::move(callbacks)) {}
 
-  void CustomSearchDialogController::forceCloseImmediate() { m_customSearchChild.forceCloseImmediate(); }
+  void CustomSearchDialogController::forceCloseImmediate() {
+    m_customSearchChild.forceCloseImmediate();
+  }
 
   void CustomSearchDialogController::updateTheme() { m_customSearchChild.updateTheme(); }
 
@@ -283,7 +322,9 @@ namespace filemanager {
 
   bool CustomSearchDialogController::isChildOpen() const { return m_customSearchChild.isOpen(); }
 
-  wl_surface* CustomSearchDialogController::childSurface() const { return m_customSearchChild.wlSurface(); }
+  wl_surface* CustomSearchDialogController::childSurface() const {
+    return m_customSearchChild.wlSurface();
+  }
 
   void CustomSearchDialogController::handleChildPointer(const PointerEvent& event) {
     m_customSearchChild.handlePointer(event);
@@ -294,12 +335,14 @@ namespace filemanager {
   }
 
   void CustomSearchDialogController::editCustomSearch(
-      std::optional<CustomSearch> profile, std::function<void()> refreshParent
+      std::optional<CustomSearch> profile,
+      std::function<void()> refreshParent
   ) {
     auto& host = refreshParent ? m_customSearchChild : m_modalDialog;
     auto* parent = refreshParent ? m_modalDialog.surface() : nullptr;
     const auto origin = m_callbacks.activeTabId ? m_callbacks.activeTabId() : kInvalidTabId;
-    const auto activeProfile = m_callbacks.activeCustomProfile ? m_callbacks.activeCustomProfile() : std::nullopt;
+    const auto activeProfile =
+        m_callbacks.activeCustomProfile ? m_callbacks.activeCustomProfile() : std::nullopt;
     const bool selectSaved = !profile || activeProfile == profile->name;
     const auto editor = std::make_shared<Editor>();
     const auto refresh = [&host, editor] {
@@ -311,9 +354,9 @@ namespace filemanager {
       editor->rootOption->setVisible(root);
       editor->rootOption->setParticipatesInLayout(root);
       editor->warning->setText(
-          editor->mounts->checked()
-              ? "Searching the root filesystem and mounted local and network storage may take significantly longer."
-              : "Searching the root filesystem may take significantly longer."
+          editor->mounts->checked() ? "Searching the root filesystem and mounted local and network "
+                                      "storage may take significantly longer."
+                                    : "Searching the root filesystem may take significantly longer."
       );
       editor->save->setEnabled(
           validCustomSearchName(trimSearchText(editor->name->value()))
@@ -325,7 +368,8 @@ namespace filemanager {
       host.requestLayout();
     };
 
-    const auto startDir = m_callbacks.currentPath ? m_callbacks.currentPath() : std::filesystem::path{};
+    const auto startDir =
+        m_callbacks.currentPath ? m_callbacks.currentPath() : std::filesystem::path{};
     const auto browse = [&host, editor, refresh, startDir](bool exclusions) {
       if (editor->picker || host.closeQueued())
         return;
@@ -353,7 +397,8 @@ namespace filemanager {
               value += '\n';
             field->setValue(value);
             if (!exclusions) {
-              const auto completedLine = static_cast<std::size_t>(std::ranges::count(value, '\n') - 1);
+              const auto completedLine =
+                  static_cast<std::size_t>(std::ranges::count(value, '\n') - 1);
               editor->locations.edit(value, value.size(), completedLine);
             }
             refresh();
@@ -409,11 +454,13 @@ namespace filemanager {
                   });
                   input->setOnChange([editor, refresh](const std::string& value) {
                     std::optional<std::size_t> completedLine;
-                    const auto cursor = static_cast<std::size_t>(editor->included->textInputState().cursor);
+                    const auto cursor =
+                        static_cast<std::size_t>(editor->included->textInputState().cursor);
                     if (std::exchange(editor->completingLine, false)) {
                       const auto before = std::string_view(value).substr(0, cursor);
                       if (before.ends_with('\n'))
-                        completedLine = static_cast<std::size_t>(std::ranges::count(before, '\n') - 1);
+                        completedLine =
+                            static_cast<std::size_t>(std::ranges::count(before, '\n') - 1);
                     }
                     editor->locations.edit(value, cursor, completedLine);
                     refresh();
@@ -443,8 +490,10 @@ namespace filemanager {
                 preferences->addChild(std::move(row));
                 return control;
               };
-              editor->showHidden = addCheckbox("Show hidden items", profile && profile->options.showHidden);
-              editor->followLinks = addCheckbox("Follow symbolic links", profile && profile->options.followSymlinks);
+              editor->showHidden =
+                  addCheckbox("Show hidden items", profile && profile->options.showHidden);
+              editor->followLinks =
+                  addCheckbox("Follow symbolic links", profile && profile->options.followSymlinks);
               root.addChild(std::move(preferences));
               auto option = std::make_unique<Flex>();
               option->setDirection(FlexDirection::Vertical);
@@ -502,11 +551,14 @@ namespace filemanager {
                   false,
                   {editor->showHidden->checked(), editor->followLinks->checked()},
               };
-              replacement.includeMounts =
-                  CustomSearchEditorState::saveWithMounts(replacement.included, editor->mounts->checked());
+              replacement.includeMounts = CustomSearchEditorState::saveWithMounts(
+                  replacement.included,
+                  editor->mounts->checked()
+              );
               if (!m_settings.editCustomSearch(profile, replacement)) {
                 editor->setError(
-                    "Could not save the search. Check that its name is unique and the configuration is writable."
+                    "Could not save the search. Check that its name is unique and the "
+                    "configuration is writable."
                 );
                 host.requestLayout();
                 return true;
@@ -531,17 +583,23 @@ namespace filemanager {
         .sizeStateKey = "custom_search_editor",
     };
     host.showDialog(
-        profile ? "Edit Custom Search" : "Define Custom Search", "",
+        profile ? "Edit Custom Search" : "Define Custom Search",
+        "",
         {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Save", 1, DialogChoiceStyle::Primary}},
         [this, editor, origin, selectSaved, refreshParent = std::move(refreshParent)](int result) {
           if (result == 1 && refreshParent)
             refreshParent();
           const bool windowOpen = m_callbacks.isWindowOpen && m_callbacks.isWindowOpen();
           const auto activeId = m_callbacks.activeTabId ? m_callbacks.activeTabId() : kInvalidTabId;
-          if (result == 1 && selectSaved && windowOpen && activeId == origin && m_callbacks.selectCustomSearch)
+          if (result == 1
+              && selectSaved
+              && windowOpen
+              && activeId == origin
+              && m_callbacks.selectCustomSearch)
             m_callbacks.selectCustomSearch(std::move(editor->savedName));
         },
-        parent, std::move(content)
+        parent,
+        std::move(content)
     );
   }
 
@@ -567,7 +625,8 @@ namespace filemanager {
             ->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
       for (const auto& profile : profiles) {
         auto row = std::make_unique<SearchProfileRow>(
-            profile, m_configService.config().accessibility.uiScale,
+            profile,
+            m_configService.config().accessibility.uiScale,
             [model = list.get()](SearchProfileRow& chosen) {
               if (model->selected && model->selected != &chosen)
                 model->selected->setSelected(false);
@@ -582,8 +641,10 @@ namespace filemanager {
             [this, profile] {
               TooltipManager::instance().forceDestroy();
               m_customSearchChild.showDialog(
-                  "Delete Custom Search?", "Delete the saved search “" + profile.name + "”?",
-                  {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Delete", 1, DialogChoiceStyle::Destructive}},
+                  "Delete Custom Search?",
+                  "Delete the saved search “" + profile.name + "”?",
+                  {{"Cancel", 0, DialogChoiceStyle::Cancel},
+                   {"Delete", 1, DialogChoiceStyle::Destructive}},
                   [this, profile](int answer) {
                     if (answer != 1)
                       return;
@@ -652,7 +713,8 @@ namespace filemanager {
         .minHeight = 240,
         .sizeStateKey = "custom_search_management",
     };
-    m_modalDialog.showDialog("Manage Custom Searches", "", {{"Close", 0}}, {}, nullptr, std::move(content));
+    m_modalDialog
+        .showDialog("Manage Custom Searches", "", {{"Close", 0}}, {}, nullptr, std::move(content));
     if (!m_modalDialog.isOpen())
       m_refreshSearchProfileList = {};
     refresh();

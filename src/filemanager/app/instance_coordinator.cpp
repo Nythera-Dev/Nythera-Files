@@ -27,7 +27,11 @@ namespace filemanager {
       std::string out;
       out.reserve(display.size());
       for (const unsigned char c : display) {
-        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_') {
+        if ((c >= 'A' && c <= 'Z')
+            || (c >= 'a' && c <= 'z')
+            || (c >= '0' && c <= '9')
+            || c == '-'
+            || c == '_') {
           out.push_back(static_cast<char>(c));
         } else {
           out.push_back('_');
@@ -65,11 +69,15 @@ namespace filemanager {
       return {};
     }
     const char* waylandDisplay = std::getenv("WAYLAND_DISPLAY");
-    const std::string suffix = sanitizeDisplayName(waylandDisplay != nullptr ? waylandDisplay : "wayland-0");
+    const std::string suffix =
+        sanitizeDisplayName(waylandDisplay != nullptr ? waylandDisplay : "wayland-0");
     return std::filesystem::path(runtimeDir) / ("nythera-files-" + suffix + ".sock");
   }
 
-  bool InstanceCoordinator::start(std::filesystem::path socketPath, OpenDirectoryCallback onOpenDirectory) {
+  bool InstanceCoordinator::start(
+      std::filesystem::path socketPath,
+      OpenDirectoryCallback onOpenDirectory
+  ) {
     stop();
     if (socketPath.empty()) {
       socketPath = defaultSocketPath();
@@ -95,7 +103,9 @@ namespace filemanager {
 
     struct stat entry{};
     if (::lstat(socketPath.c_str(), &entry) == 0
-        && (!S_ISSOCK(entry.st_mode) || entry.st_uid != ::getuid() || ::unlink(socketPath.c_str()) != 0)) {
+        && (!S_ISSOCK(entry.st_mode)
+            || entry.st_uid != ::getuid()
+            || ::unlink(socketPath.c_str()) != 0)) {
       ::close(lock);
       return false;
     }
@@ -191,7 +201,11 @@ namespace filemanager {
               const std::filesystem::path directory(dirStr);
               std::error_code error;
               Logger("files-ipc")
-                  .debug("Received IPC open request for '{}' (hasToken={})", directory.string(), !token.empty());
+                  .debug(
+                      "Received IPC open request for '{}' (hasToken={})",
+                      directory.string(),
+                      !token.empty()
+                  );
               if (directory.is_absolute() && std::filesystem::is_directory(directory, error))
                 ok = m_onOpenDirectory(directory, token);
               if (!ok)
@@ -214,7 +228,9 @@ namespace filemanager {
   }
 
   bool InstanceCoordinator::tryForwardOpenTab(
-      const std::filesystem::path& directory, const std::filesystem::path& socketPath, std::string_view activationToken
+      const std::filesystem::path& directory,
+      const std::filesystem::path& socketPath,
+      std::string_view activationToken
   ) {
     if (!activationToken.empty() && !isValidActivationToken(activationToken)) {
       return false;
@@ -233,7 +249,8 @@ namespace filemanager {
     }
     if (::connect(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0) {
       if (errno != ENOENT && errno != ECONNREFUSED)
-        Logger("files-ipc").warn("IPC connect failed for '{}': {}", resolved.string(), std::strerror(errno));
+        Logger("files-ipc")
+            .warn("IPC connect failed for '{}': {}", resolved.string(), std::strerror(errno));
       ::close(fd);
       return false;
     }
@@ -258,7 +275,10 @@ namespace filemanager {
       Logger("files-ipc").debug("Forwarded IPC open request for '{}'", directory.string());
     else
       Logger("files-ipc")
-          .warn("IPC open request for '{}' was not acknowledged by existing instance", directory.string());
+          .warn(
+              "IPC open request for '{}' was not acknowledged by existing instance",
+              directory.string()
+          );
     ::close(fd);
     return ok;
   }

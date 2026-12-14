@@ -12,10 +12,14 @@
 namespace filemanager {
 
   WastebinMaintenanceController::WastebinMaintenanceController(
-      FileManagerSettings& settings, FilesRuntimeState& runtimeState, FileOperationManager& operations,
+      FileManagerSettings& settings,
+      FilesRuntimeState& runtimeState,
+      FileOperationManager& operations,
       Callbacks callbacks
   )
-      : m_settings(settings), m_runtimeState(runtimeState), m_operations(operations),
+      : m_settings(settings),
+        m_runtimeState(runtimeState),
+        m_operations(operations),
         m_callbacks(std::move(callbacks)) {}
 
   WastebinMaintenanceController::~WastebinMaintenanceController() { shutdown(); }
@@ -49,19 +53,25 @@ namespace filemanager {
         token += ";unset";
         continue;
       }
-      token += std::format(";{}:{}:{}", winner->origin.file, winner->origin.line, winner->origin.column);
+      token +=
+          std::format(";{}:{}:{}", winner->origin.file, winner->origin.line, winner->origin.column);
       struct stat st{};
       if (::stat(winner->origin.file.c_str(), &st) == 0) {
         token += std::format(
-            "@dev={}:ino={}:{}.{}:sz={}", static_cast<std::uint64_t>(st.st_dev), static_cast<std::uint64_t>(st.st_ino),
-            static_cast<std::int64_t>(st.st_mtim.tv_sec), static_cast<std::int64_t>(st.st_mtim.tv_nsec),
+            "@dev={}:ino={}:{}.{}:sz={}",
+            static_cast<std::uint64_t>(st.st_dev),
+            static_cast<std::uint64_t>(st.st_ino),
+            static_cast<std::int64_t>(st.st_mtim.tv_sec),
+            static_cast<std::int64_t>(st.st_mtim.tv_nsec),
             static_cast<std::int64_t>(st.st_size)
         );
       }
       struct stat lst{};
       if (::lstat(winner->origin.file.c_str(), &lst) == 0 && S_ISLNK(lst.st_mode)) {
         token += std::format(
-            "#lnk={}:{}.{}", static_cast<std::uint64_t>(lst.st_ino), static_cast<std::int64_t>(lst.st_mtim.tv_sec),
+            "#lnk={}:{}.{}",
+            static_cast<std::uint64_t>(lst.st_ino),
+            static_cast<std::int64_t>(lst.st_mtim.tv_sec),
             static_cast<std::int64_t>(lst.st_mtim.tv_nsec)
         );
       }
@@ -89,7 +99,8 @@ namespace filemanager {
         .policyToken = forPreferenceChange ? computePreferencePolicyToken() : std::string{},
         .statePath = m_runtimeState.statePath(),
         .completed = [this, alive = std::weak_ptr<bool>(m_alive)](
-                         const wastebin_operations::AutoCleanupResult& result, bool deferred
+                         const wastebin_operations::AutoCleanupResult& result,
+                         bool deferred
                      ) {
           (void)deferred;
           const auto token = alive.lock();

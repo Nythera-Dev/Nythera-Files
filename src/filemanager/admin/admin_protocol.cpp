@@ -140,7 +140,8 @@ namespace filemanager {
                   && request.operationKind != Kind::Move
                   && request.operationKind != Kind::Duplicate)))
         return false;
-      if (request.operationKind == Kind::ExportProtectedFile || request.operationKind == Kind::SaveProtectedFile)
+      if (request.operationKind == Kind::ExportProtectedFile
+          || request.operationKind == Kind::SaveProtectedFile)
         return !request.properties
             && !request.keepBoth
             && !request.expectedDevice
@@ -152,7 +153,8 @@ namespace filemanager {
             && (request.operationKind == Kind::ExportProtectedFile
                     ? (request.contentRevision.empty() || request.contentRevision == "thumbnail")
                     : (!request.contentRevision.empty() && request.contentRevision != "thumbnail"));
-      if (request.operationKind == Kind::ProtectedChecksum || request.operationKind == Kind::ProtectedFolderSize) {
+      if (request.operationKind == Kind::ProtectedChecksum
+          || request.operationKind == Kind::ProtectedFolderSize) {
         if (request.properties
             || request.keepBoth
             || request.sourceCount != 0
@@ -235,7 +237,10 @@ namespace filemanager {
           + encodeBase64OrDash(item.contentType);
     }
 
-    bool decodeConflictItem(const std::string_view* fields, file_operation_engine::ConflictItemMetadata& item) {
+    bool decodeConflictItem(
+        const std::string_view* fields,
+        file_operation_engine::ConflictItemMetadata& item
+    ) {
       unsigned type = 0;
       if (!parseUnsigned(fields[0], type)
           || type > G_FILE_TYPE_MOUNTABLE
@@ -261,7 +266,10 @@ namespace filemanager {
     }
 
     void setParseError(
-        AdminParseError* errorOut, AdminParseStatus status, AdminRequestId requestId, std::string_view message
+        AdminParseError* errorOut,
+        AdminParseStatus status,
+        AdminRequestId requestId,
+        std::string_view message
     ) {
       if (errorOut != nullptr) {
         errorOut->status = status;
@@ -274,18 +282,28 @@ namespace filemanager {
       if (!line.empty() && line.back() == '\n')
         line.remove_suffix(1);
       if (line.empty()) {
-        setParseError(errorOut, AdminParseStatus::EmptyFrame, kInvalidAdminRequestId, "Empty protocol frame.");
+        setParseError(
+            errorOut,
+            AdminParseStatus::EmptyFrame,
+            kInvalidAdminRequestId,
+            "Empty protocol frame."
+        );
         return false;
       }
       if (line.size() + 1U > kAdminMaxFrameBytes) {
         setParseError(
-            errorOut, AdminParseStatus::OversizedFrame, kInvalidAdminRequestId, "Protocol frame exceeds size limit."
+            errorOut,
+            AdminParseStatus::OversizedFrame,
+            kInvalidAdminRequestId,
+            "Protocol frame exceeds size limit."
         );
         return false;
       }
       if (hasDisallowedLineChars(line)) {
         setParseError(
-            errorOut, AdminParseStatus::ControlCharacter, kInvalidAdminRequestId,
+            errorOut,
+            AdminParseStatus::ControlCharacter,
+            kInvalidAdminRequestId,
             "Protocol frame contains disallowed control characters."
         );
         return false;
@@ -473,7 +491,10 @@ namespace filemanager {
     case AdminClientCommand::Cancel:
       if (request.targetRequestId == kInvalidAdminRequestId)
         return std::nullopt;
-      line = "CANCEL " + std::to_string(request.requestId) + " " + std::to_string(request.targetRequestId);
+      line = "CANCEL "
+          + std::to_string(request.requestId)
+          + " "
+          + std::to_string(request.targetRequestId);
       break;
     case AdminClientCommand::Shutdown:
       line = "SHUTDOWN " + std::to_string(request.requestId);
@@ -507,12 +528,16 @@ namespace filemanager {
     case AdminClientCommand::StatVfs:
       if (!validAbsoluteRequestPath(request.path))
         return std::nullopt;
-      line = "STATVFS_INFO " + std::to_string(request.requestId) + " " + encodeBase64OrDash(request.path);
+      line = "STATVFS_INFO "
+          + std::to_string(request.requestId)
+          + " "
+          + encodeBase64OrDash(request.path);
       break;
     case AdminClientCommand::CountDir:
       if (!validAbsoluteRequestPath(request.path))
         return std::nullopt;
-      line = "COUNT_DIR " + std::to_string(request.requestId) + " " + encodeBase64OrDash(request.path);
+      line =
+          "COUNT_DIR " + std::to_string(request.requestId) + " " + encodeBase64OrDash(request.path);
       break;
     case AdminClientCommand::OpBegin:
       if (!validOperationBegin(request))
@@ -550,12 +575,18 @@ namespace filemanager {
       if (!request.contentRevision.empty())
         line += " " + encodeBase64OrDash(request.contentRevision);
       if (request.verificationAlgorithm)
-        line += " " + encodeBase64OrDash(std::string("checksum:") + checksum::name(*request.verificationAlgorithm));
+        line += " "
+            + encodeBase64OrDash(
+                    std::string("checksum:") + checksum::name(*request.verificationAlgorithm)
+            );
       break;
     case AdminClientCommand::OpSource:
-      if (request.path.empty() || request.path.size() > kAdminMaxPathBytes || request.path.contains('\0'))
+      if (request.path.empty()
+          || request.path.size() > kAdminMaxPathBytes
+          || request.path.contains('\0'))
         return std::nullopt;
-      line = "OP_SOURCE " + std::to_string(request.requestId) + " " + encodeBase64OrDash(request.path);
+      line =
+          "OP_SOURCE " + std::to_string(request.requestId) + " " + encodeBase64OrDash(request.path);
       if (!request.retryTarget.empty()) {
         if (!validAbsoluteRequestPath(request.retryTarget))
           return std::nullopt;
@@ -569,7 +600,8 @@ namespace filemanager {
     case AdminClientCommand::OpResume:
       if (request.targetRequestId == 0 || request.targetRequestId == request.requestId)
         return std::nullopt;
-      line = std::string(request.command == AdminClientCommand::OpPause ? "OP_PAUSE " : "OP_RESUME ")
+      line =
+          std::string(request.command == AdminClientCommand::OpPause ? "OP_PAUSE " : "OP_RESUME ")
           + std::to_string(request.requestId)
           + " "
           + std::to_string(request.targetRequestId);
@@ -598,20 +630,34 @@ namespace filemanager {
     return line;
   }
 
-  bool decodeAdminClientRequest(std::string_view line, AdminClientRequest& out, AdminParseError* errorOut) {
+  bool decodeAdminClientRequest(
+      std::string_view line,
+      AdminClientRequest& out,
+      AdminParseError* errorOut
+  ) {
     out = {};
     if (!stripTrailingNewline(line, errorOut))
       return false;
 
     std::vector<std::string_view> tokens;
     if (!splitTokensExact(line, tokens) || tokens.size() < 2) {
-      setParseError(errorOut, AdminParseStatus::MalformedFields, kInvalidAdminRequestId, "Malformed client request.");
+      setParseError(
+          errorOut,
+          AdminParseStatus::MalformedFields,
+          kInvalidAdminRequestId,
+          "Malformed client request."
+      );
       return false;
     }
 
     AdminRequestId reqId = kInvalidAdminRequestId;
     if (!parseUnsigned(tokens[1], reqId) || reqId == kInvalidAdminRequestId) {
-      setParseError(errorOut, AdminParseStatus::MalformedFields, kInvalidAdminRequestId, "Invalid request identifier.");
+      setParseError(
+          errorOut,
+          AdminParseStatus::MalformedFields,
+          kInvalidAdminRequestId,
+          "Invalid request identifier."
+      );
       return false;
     }
 
@@ -620,7 +666,12 @@ namespace filemanager {
       if (tokens.size() == 4) {
         if (!parseUnsigned(tokens[2], out.protocolVersion)
             || !decodeBase64OrDash(tokens[3], kAdminMaxNonceBytes, out.nonce)) {
-          setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed HELLO request.");
+          setParseError(
+              errorOut,
+              AdminParseStatus::MalformedFields,
+              reqId,
+              "Malformed HELLO request."
+          );
           return false;
         }
       } else if (tokens.size() == 5) {
@@ -628,11 +679,21 @@ namespace filemanager {
             || !parseUnsigned(tokens[3], out.inactivityTimeoutMs)
             || out.inactivityTimeoutMs == 0
             || !decodeBase64OrDash(tokens[4], kAdminMaxNonceBytes, out.nonce)) {
-          setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed HELLO request.");
+          setParseError(
+              errorOut,
+              AdminParseStatus::MalformedFields,
+              reqId,
+              "Malformed HELLO request."
+          );
           return false;
         }
       } else {
-        setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed HELLO request.");
+        setParseError(
+            errorOut,
+            AdminParseStatus::MalformedFields,
+            reqId,
+            "Malformed HELLO request."
+        );
         return false;
       }
       out.command = AdminClientCommand::Hello;
@@ -642,7 +703,12 @@ namespace filemanager {
     }
     if (cmd == "PING") {
       if (tokens.size() != 2) {
-        setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed PING request.");
+        setParseError(
+            errorOut,
+            AdminParseStatus::MalformedFields,
+            reqId,
+            "Malformed PING request."
+        );
         return false;
       }
       out.command = AdminClientCommand::Ping;
@@ -652,7 +718,12 @@ namespace filemanager {
     }
     if (cmd == "RENEW_ACTIVITY") {
       if (tokens.size() != 2) {
-        setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed RENEW_ACTIVITY request.");
+        setParseError(
+            errorOut,
+            AdminParseStatus::MalformedFields,
+            reqId,
+            "Malformed RENEW_ACTIVITY request."
+        );
         return false;
       }
       out.command = AdminClientCommand::RenewActivity;
@@ -664,7 +735,12 @@ namespace filemanager {
       if (tokens.size() != 3
           || !parseUnsigned(tokens[2], out.targetRequestId)
           || out.targetRequestId == kInvalidAdminRequestId) {
-        setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed CANCEL request.");
+        setParseError(
+            errorOut,
+            AdminParseStatus::MalformedFields,
+            reqId,
+            "Malformed CANCEL request."
+        );
         return false;
       }
       out.command = AdminClientCommand::Cancel;
@@ -674,7 +750,12 @@ namespace filemanager {
     }
     if (cmd == "SHUTDOWN") {
       if (tokens.size() != 2) {
-        setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed SHUTDOWN request.");
+        setParseError(
+            errorOut,
+            AdminParseStatus::MalformedFields,
+            reqId,
+            "Malformed SHUTDOWN request."
+        );
         return false;
       }
       out.command = AdminClientCommand::Shutdown;
@@ -690,7 +771,12 @@ namespace filemanager {
           || !parseBoolFlag(tokens[3], out.userInitiated)
           || !decodeBase64OrDash(tokens[4], kAdminMaxPathBytes, out.path)
           || !validAbsoluteRequestPath(out.path)) {
-        setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed LIST_DIR request.");
+        setParseError(
+            errorOut,
+            AdminParseStatus::MalformedFields,
+            reqId,
+            "Malformed LIST_DIR request."
+        );
         return false;
       }
       out.command = AdminClientCommand::ListDir;
@@ -706,7 +792,12 @@ namespace filemanager {
           || !parseBoolFlag(tokens[2], out.userInitiated)
           || !decodeBase64OrDash(tokens[3], kAdminMaxPathBytes, out.path)
           || !validAbsoluteRequestPath(out.path)) {
-        setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed STAT_INFO request.");
+        setParseError(
+            errorOut,
+            AdminParseStatus::MalformedFields,
+            reqId,
+            "Malformed STAT_INFO request."
+        );
         return false;
       }
       out.command = AdminClientCommand::StatInfo;
@@ -719,7 +810,12 @@ namespace filemanager {
       if (tokens.size() != 3
           || !decodeBase64OrDash(tokens[2], kAdminMaxPathBytes, out.path)
           || !validAbsoluteRequestPath(out.path)) {
-        setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed STATVFS_INFO request.");
+        setParseError(
+            errorOut,
+            AdminParseStatus::MalformedFields,
+            reqId,
+            "Malformed STATVFS_INFO request."
+        );
         return false;
       }
       out.command = AdminClientCommand::StatVfs;
@@ -731,7 +827,12 @@ namespace filemanager {
       if (tokens.size() != 3
           || !decodeBase64OrDash(tokens[2], kAdminMaxPathBytes, out.path)
           || !validAbsoluteRequestPath(out.path)) {
-        setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed COUNT_DIR request.");
+        setParseError(
+            errorOut,
+            AdminParseStatus::MalformedFields,
+            reqId,
+            "Malformed COUNT_DIR request."
+        );
         return false;
       }
       out.command = AdminClientCommand::CountDir;
@@ -821,14 +922,24 @@ namespace filemanager {
         return std::nullopt;
       }();
       if (!operation) {
-        setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed shared operation request.");
+        setParseError(
+            errorOut,
+            AdminParseStatus::MalformedFields,
+            reqId,
+            "Malformed shared operation request."
+        );
         return false;
       }
       out.command = *operation;
       out.requestId = reqId;
       return true;
     }
-    setParseError(errorOut, AdminParseStatus::UnsupportedCommand, reqId, "Unknown or unsupported client command.");
+    setParseError(
+        errorOut,
+        AdminParseStatus::UnsupportedCommand,
+        reqId,
+        "Unknown or unsupported client command."
+    );
     return false;
   }
 
@@ -867,7 +978,8 @@ namespace filemanager {
       break;
     case AdminServerFrameKind::Response: {
       const std::string_view truncatedDetail =
-          std::string_view(frame.detail).substr(0, std::min(frame.detail.size(), kAdminMaxMessageBytes));
+          std::string_view(frame.detail)
+              .substr(0, std::min(frame.detail.size(), kAdminMaxMessageBytes));
       if (truncatedDetail.contains('\0'))
         return std::nullopt;
       line = "RESP "
@@ -881,9 +993,14 @@ namespace filemanager {
     case AdminServerFrameKind::DirBatch:
       if (frame.entries.empty() || frame.entries.size() > kAdminMaxDirBatchEntries)
         return std::nullopt;
-      line = "DIR_BATCH " + std::to_string(frame.requestId) + " " + std::to_string(frame.entries.size());
+      line = "DIR_BATCH "
+          + std::to_string(frame.requestId)
+          + " "
+          + std::to_string(frame.entries.size());
       for (const auto& entry : frame.entries) {
-        if (!validSingleEntryName(entry.name) || entry.contentType.size() > 256 || entry.contentType.contains('\0')) {
+        if (!validSingleEntryName(entry.name)
+            || entry.contentType.size() > 256
+            || entry.contentType.contains('\0')) {
           return std::nullopt;
         }
         line += " "
@@ -985,7 +1102,8 @@ namespace filemanager {
           + (frame.statVfsInfo.readOnly ? "1" : "0");
       break;
     case AdminServerFrameKind::CountResult:
-      line = "COUNT_RESULT " + std::to_string(frame.requestId) + " " + std::to_string(frame.itemCount);
+      line =
+          "COUNT_RESULT " + std::to_string(frame.requestId) + " " + std::to_string(frame.itemCount);
       break;
     case AdminServerFrameKind::OpConflict:
       if (!frame.conflictId
@@ -1078,7 +1196,10 @@ namespace filemanager {
     case AdminServerFrameKind::OpMovedSource:
       if (!validAbsoluteRequestPath(frame.sourcePath))
         return std::nullopt;
-      line = "OP_MOVED_SOURCE " + std::to_string(frame.requestId) + " " + encodeBase64OrDash(frame.sourcePath);
+      line = "OP_MOVED_SOURCE "
+          + std::to_string(frame.requestId)
+          + " "
+          + encodeBase64OrDash(frame.sourcePath);
       break;
     case AdminServerFrameKind::OpResult:
       if (!frame.destinationPath.empty() && !validAbsoluteRequestPath(frame.destinationPath))
@@ -1122,20 +1243,31 @@ namespace filemanager {
     return line;
   }
 
-  bool decodeAdminServerFrame(std::string_view line, AdminServerFrame& out, AdminParseError* errorOut) {
+  bool
+  decodeAdminServerFrame(std::string_view line, AdminServerFrame& out, AdminParseError* errorOut) {
     out = {};
     if (!stripTrailingNewline(line, errorOut))
       return false;
 
     std::vector<std::string_view> tokens;
     if (!splitTokensExact(line, tokens) || tokens.size() < 2) {
-      setParseError(errorOut, AdminParseStatus::MalformedFields, kInvalidAdminRequestId, "Malformed server frame.");
+      setParseError(
+          errorOut,
+          AdminParseStatus::MalformedFields,
+          kInvalidAdminRequestId,
+          "Malformed server frame."
+      );
       return false;
     }
 
     AdminRequestId reqId = kInvalidAdminRequestId;
     if (!parseUnsigned(tokens[1], reqId) || reqId == kInvalidAdminRequestId) {
-      setParseError(errorOut, AdminParseStatus::MalformedFields, kInvalidAdminRequestId, "Invalid frame request ID.");
+      setParseError(
+          errorOut,
+          AdminParseStatus::MalformedFields,
+          kInvalidAdminRequestId,
+          "Invalid frame request ID."
+      );
       return false;
     }
 
@@ -1161,7 +1293,12 @@ namespace filemanager {
           || !parseUnsigned(tokens[4], out.invokingUid)
           || !parseUnsigned(tokens[5], out.uptimeMs)
           || !parseUnsigned(tokens[6], out.activeRequestId)) {
-        setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed STATUS frame.");
+        setParseError(
+            errorOut,
+            AdminParseStatus::MalformedFields,
+            reqId,
+            "Malformed STATUS frame."
+        );
         return false;
       }
       out.kind = AdminServerFrameKind::Status;
@@ -1190,7 +1327,12 @@ namespace filemanager {
           || count == 0
           || count > kAdminMaxDirBatchEntries
           || tokens.size() != 3U + static_cast<std::size_t>(count) * kDirBatchTokensPerEntry) {
-        setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed DIR_BATCH frame.");
+        setParseError(
+            errorOut,
+            AdminParseStatus::MalformedFields,
+            reqId,
+            "Malformed DIR_BATCH frame."
+        );
         return false;
       }
       out.entries.reserve(count);
@@ -1212,7 +1354,12 @@ namespace filemanager {
             || !parseBoolFlag(tokens[idx + 11], rec.hasAccessed)
             || !parseUnsigned(tokens[idx + 12], rec.accessedSec)
             || !decodeBase64OrDash(tokens[idx + 13], 256, rec.contentType)) {
-          setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed entry in DIR_BATCH frame.");
+          setParseError(
+              errorOut,
+              AdminParseStatus::MalformedFields,
+              reqId,
+              "Malformed entry in DIR_BATCH frame."
+          );
           return false;
         }
         out.entries.push_back(std::move(rec));
@@ -1227,7 +1374,12 @@ namespace filemanager {
       if (tokens.size() != 4
           || !parseBoolFlag(tokens[2], out.directoryWritable)
           || !parseUnsigned(tokens[3], out.totalEntries)) {
-        setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed DIR_END frame.");
+        setParseError(
+            errorOut,
+            AdminParseStatus::MalformedFields,
+            reqId,
+            "Malformed DIR_END frame."
+        );
         return false;
       }
       out.kind = AdminServerFrameKind::DirEnd;
@@ -1237,7 +1389,8 @@ namespace filemanager {
     }
     if (kind == "STAT_RESULT") {
       if ((tokens.size() < 19 || tokens.size() > 21)
-          || (tokens.size() >= 20 && !decodeBase64OrDash(tokens[19], kAdminMaxFrameBytes / 2, out.statInfo.properties))
+          || (tokens.size() >= 20
+              && !decodeBase64OrDash(tokens[19], kAdminMaxFrameBytes / 2, out.statInfo.properties))
           || (tokens.size() == 21
               && (!decodeBase64OrDash(tokens[20], kAdminMaxPathBytes, out.statInfo.resolvedPath)
                   || !validAbsoluteRequestPath(out.statInfo.resolvedPath)))
@@ -1258,7 +1411,12 @@ namespace filemanager {
           || !parseUnsigned(tokens[16], out.statInfo.accessedSec)
           || !decodeBase64OrDash(tokens[17], 256, out.statInfo.contentType)
           || !decodeBase64OrDash(tokens[18], kAdminMaxPathBytes, out.statInfo.symlinkTarget)) {
-        setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed STAT_RESULT frame.");
+        setParseError(
+            errorOut,
+            AdminParseStatus::MalformedFields,
+            reqId,
+            "Malformed STAT_RESULT frame."
+        );
         return false;
       }
       out.kind = AdminServerFrameKind::StatResult;
@@ -1272,7 +1430,12 @@ namespace filemanager {
           || !parseUnsigned(tokens[3], out.statVfsInfo.freeBytes)
           || !parseUnsigned(tokens[4], out.statVfsInfo.availableBytes)
           || !parseBoolFlag(tokens[5], out.statVfsInfo.readOnly)) {
-        setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed STATVFS_RESULT frame.");
+        setParseError(
+            errorOut,
+            AdminParseStatus::MalformedFields,
+            reqId,
+            "Malformed STATVFS_RESULT frame."
+        );
         return false;
       }
       out.kind = AdminServerFrameKind::StatVfsResult;
@@ -1282,7 +1445,12 @@ namespace filemanager {
     }
     if (kind == "COUNT_RESULT") {
       if (tokens.size() != 3 || !parseUnsigned(tokens[2], out.itemCount)) {
-        setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed COUNT_RESULT frame.");
+        setParseError(
+            errorOut,
+            AdminParseStatus::MalformedFields,
+            reqId,
+            "Malformed COUNT_RESULT frame."
+        );
         return false;
       }
       out.kind = AdminServerFrameKind::CountResult;
@@ -1387,14 +1555,24 @@ namespace filemanager {
         return std::nullopt;
       }();
       if (!operation) {
-        setParseError(errorOut, AdminParseStatus::MalformedFields, reqId, "Malformed shared operation frame.");
+        setParseError(
+            errorOut,
+            AdminParseStatus::MalformedFields,
+            reqId,
+            "Malformed shared operation frame."
+        );
         return false;
       }
       out.kind = *operation;
       out.requestId = reqId;
       return true;
     }
-    setParseError(errorOut, AdminParseStatus::UnknownFrameKind, reqId, "Unknown server frame kind.");
+    setParseError(
+        errorOut,
+        AdminParseStatus::UnknownFrameKind,
+        reqId,
+        "Unknown server frame kind."
+    );
     return false;
   }
 
@@ -1466,7 +1644,8 @@ namespace filemanager {
     }
     std::size_t offset = 0;
     while (offset < encodedFrame.size()) {
-      const ssize_t written = ::write(fd, encodedFrame.data() + offset, encodedFrame.size() - offset);
+      const ssize_t written =
+          ::write(fd, encodedFrame.data() + offset, encodedFrame.size() - offset);
       if (written > 0) {
         offset += static_cast<std::size_t>(written);
         continue;
@@ -1479,7 +1658,8 @@ namespace filemanager {
     return true;
   }
 
-  AdminFrameReadStatus readAdminFrameFd(int fd, AdminLineBuffer& buffer, std::string& lineOut, int& savedErrno) {
+  AdminFrameReadStatus
+  readAdminFrameFd(int fd, AdminLineBuffer& buffer, std::string& lineOut, int& savedErrno) {
     savedErrno = 0;
     if (fd < 0) {
       savedErrno = EBADF;

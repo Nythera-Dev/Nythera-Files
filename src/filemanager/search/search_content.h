@@ -68,8 +68,11 @@ namespace filemanager {
     explicit ContentSearch(ContentFilter filter, ContentBackends backends = findContentBackends());
     [[nodiscard]] ContentLane lane(const FileEntry& entry, GCancellable* cancel);
     [[nodiscard]] ContentResult match(std::span<ContentCandidate> candidates, GCancellable* cancel);
-    [[nodiscard]] static std::future<ContentResult>
-    queueExtraction(const std::shared_ptr<ContentSearch>& search, ContentCandidate candidate, GCancellable* cancel);
+    [[nodiscard]] static std::future<ContentResult> queueExtraction(
+        const std::shared_ptr<ContentSearch>& search,
+        ContentCandidate candidate,
+        GCancellable* cancel
+    );
     [[nodiscard]] std::string notice() const;
 
   private:

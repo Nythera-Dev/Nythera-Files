@@ -48,7 +48,13 @@ namespace filemanager {
 
     // A button's viewport includes font bearings and control padding. Lay out
     // by the visible content while retaining independent pointer targets.
-    Cell measureCell(Renderer& renderer, Button& button, float width, float textBaseline, float rowCenter) {
+    Cell measureCell(
+        Renderer& renderer,
+        Button& button,
+        float width,
+        float textBaseline,
+        float rowCenter
+    ) {
       button.arrange(renderer, {0.0F, 0.0F, width, chrome::kToolbarHeight});
       Cell cell{std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity()};
       const auto include = [&](const Node& node, float originX, const TextMetrics& ink) {
@@ -60,7 +66,12 @@ namespace filemanager {
       };
       if (auto* label = button.label(); label && label->visible()) {
         const auto ink = renderer.measureText(
-            label->text(), label->fontSize(), label->font(), label->textWrapWidth(), 1, label->textAlign(),
+            label->text(),
+            label->fontSize(),
+            label->font(),
+            label->textWrapWidth(),
+            1,
+            label->textAlign(),
             label->ellipsize()
         );
         include(*label, label->textOriginX(), ink);
@@ -119,7 +130,8 @@ namespace filemanager {
     void styleCrumb(Button& button, AddressBarStyle style, bool current = false, bool tip = false) {
       const bool segmented = style == AddressBarStyle::ChevronSegments;
       const bool pathlineCurrent = style == AddressBarStyle::Pathline && current;
-      const bool precisionCurrent = style == AddressBarStyle::Precision && current && button.label();
+      const bool precisionCurrent =
+          style == AddressBarStyle::Precision && current && button.label();
       button.setVariant(
           segmented                                 ? ButtonVariant::Embedded
               : pathlineCurrent || precisionCurrent ? ButtonVariant::TabActive
@@ -166,7 +178,9 @@ namespace filemanager {
       void doLayout(Renderer&) override {}
     };
 
-    void moveControl(Button& button, Node& destination) { destination.addChild(button.parent()->removeChild(&button)); }
+    void moveControl(Button& button, Node& destination) {
+      destination.addChild(button.parent()->removeChild(&button));
+    }
   } // namespace
 
   class AddressBarPathline final : public Node {
@@ -182,13 +196,17 @@ namespace filemanager {
     }
 
     void setMarkers(
-        std::span<const float> centers, float railY, bool current = true, bool continuing = false,
+        std::span<const float> centers,
+        float railY,
+        bool current = true,
+        bool continuing = false,
         std::optional<float> lead = std::nullopt
     ) {
       m_rail->setVisible(!centers.empty());
       if (!centers.empty()) {
         constexpr float singleMarkerHalfSpan = 8.0F;
-        const float extension = centers.size() == 1 && !continuing && !lead ? singleMarkerHalfSpan : 0.0F;
+        const float extension =
+            centers.size() == 1 && !continuing && !lead ? singleMarkerHalfSpan : 0.0F;
         const float left = lead.value_or(std::max(0.0F, centers.front() - extension));
         const float right = std::min(width(), centers.back() + extension);
         m_rail->setPosition(left, railY - 0.5F);
@@ -206,9 +224,9 @@ namespace filemanager {
         if (i >= centers.size())
           continue;
         marker.setPosition(centers[i] - kPathlineMarkerRadius, railY - kPathlineMarkerRadius);
-        marker.setFill(
-            colorSpecFromRole(current && i + 1 == centers.size() ? ColorRole::Primary : ColorRole::OnSurfaceVariant)
-        );
+        marker.setFill(colorSpecFromRole(
+            current && i + 1 == centers.size() ? ColorRole::Primary : ColorRole::OnSurfaceVariant
+        ));
       }
     }
 
@@ -246,7 +264,8 @@ namespace filemanager {
     return result;
   }
 
-  AddressBar::AddressBar(Actions actions) : m_actions(std::move(actions)), m_style(AddressBarStyle::Precision) {
+  AddressBar::AddressBar(Actions actions)
+      : m_actions(std::move(actions)), m_style(AddressBarStyle::Precision) {
     chrome::styleLocationBar(*this);
     setMinHeight(chrome::kToolbarHeight + paddingTop() + paddingBottom());
     setClipChildren(true);
@@ -290,7 +309,8 @@ namespace filemanager {
     styleCrumb(*m_overflow, m_style);
     for (std::size_t i = 0; i < m_controls.size(); ++i) {
       const auto& control = m_controls[i];
-      const bool current = i + 1 == m_crumbs.size() || (m_trail && !m_trail->entering && i + 1 == m_controls.size());
+      const bool current =
+          i + 1 == m_crumbs.size() || (m_trail && !m_trail->entering && i + 1 == m_controls.size());
       styleCrumb(*control.label, m_style, current);
       if (auto* marker = static_cast<CrumbButton&>(*control.label).markerHit())
         marker->setVisible(!m_showPath && m_style == AddressBarStyle::Pathline);
@@ -315,15 +335,20 @@ namespace filemanager {
     markLayoutDirty();
   }
 
-  Button*
-  AddressBar::addMenuButton(std::string_view glyph, const std::string& tooltip, std::optional<std::size_t> parent) {
+  Button* AddressBar::addMenuButton(
+      std::string_view glyph,
+      const std::string& tooltip,
+      std::optional<std::size_t> parent
+  ) {
     auto button = crumbButton();
     button->setGlyph(glyph);
     button->setGlyphSize(parent ? kChevronGlyphSize : 17.0F);
     button->setTooltip(tooltip);
     if (!tooltip.empty() && m_actions.openMenu) {
       button->setOnClick([this, parent] { m_actions.openMenu(parent, std::nullopt); });
-      button->inputArea()->setOnClick([this, parent](const auto& event) { m_actions.openMenu(parent, event.serial); });
+      button->inputArea()->setOnClick([this, parent](const auto& event) {
+        m_actions.openMenu(parent, event.serial);
+      });
     } else {
       button->setTabStop(false);
       button->setHitTestVisible(false);
@@ -337,7 +362,9 @@ namespace filemanager {
     const auto& crumb = m_crumbs[index];
     auto* separator = addMenuButton(
         "chevron-right",
-        crumb.listChildren ? "Show folders in " + sanitizeFilenameForDisplay(crumb.label) : std::string{}, index
+        crumb.listChildren ? "Show folders in " + sanitizeFilenameForDisplay(crumb.label)
+                           : std::string{},
+        index
     );
     separator->setVisible(false);
     return separator;
@@ -386,9 +413,13 @@ namespace filemanager {
         .entering = entering
     };
     if (m_style == AddressBarStyle::ChevronSegments)
-      trail.segments = static_cast<AddressBarSegments*>(content->addChild(std::make_unique<AddressBarSegments>()));
+      trail.segments = static_cast<AddressBarSegments*>(
+          content->addChild(std::make_unique<AddressBarSegments>())
+      );
     else
-      trail.pathline = static_cast<AddressBarPathline*>(content->addChild(std::make_unique<AddressBarPathline>()));
+      trail.pathline = static_cast<AddressBarPathline*>(
+          content->addChild(std::make_unique<AddressBarPathline>())
+      );
 
     if (trail.pathline && m_controls[first - 1].separator)
       moveControl(*m_controls[first - 1].separator, *content);
@@ -431,15 +462,17 @@ namespace filemanager {
       return;
     finishTrail();
 
-    const auto common = std::ranges::mismatch(m_crumbs, crumbs, [](const auto& oldCrumb, const auto& newCrumb) {
-      return oldCrumb.target == newCrumb.target
-          && oldCrumb.label == newCrumb.label
-          && oldCrumb.glyph == newCrumb.glyph
-          && oldCrumb.iconOnly == newCrumb.iconOnly;
-    });
+    const auto common =
+        std::ranges::mismatch(m_crumbs, crumbs, [](const auto& oldCrumb, const auto& newCrumb) {
+          return oldCrumb.target == newCrumb.target
+              && oldCrumb.label == newCrumb.label
+              && oldCrumb.glyph == newCrumb.glyph
+              && oldCrumb.iconOnly == newCrumb.iconOnly;
+        });
     const auto first = static_cast<std::size_t>(common.in1 - m_crumbs.begin());
     const bool entering = m_crumbs.size() < crumbs.size();
-    const bool prefixChange = m_crumbs.size() != crumbs.size() && first == std::min(m_crumbs.size(), crumbs.size());
+    const bool prefixChange =
+        m_crumbs.size() != crumbs.size() && first == std::min(m_crumbs.size(), crumbs.size());
     const bool animate = m_style != AddressBarStyle::Precision
         && !m_showPath
         && animationManager()
@@ -488,7 +521,10 @@ namespace filemanager {
     if (parent && (*parent >= m_crumbs.size() || *parent + 1 == m_crumbs.size()))
       return nullptr;
     const auto* button = parent ? m_controls[*parent].separator : m_overflow;
-    if (button && m_trail && button->parent() == m_trail->content && !m_trail->reveal->hitTestVisible())
+    if (button
+        && m_trail
+        && button->parent() == m_trail->content
+        && !m_trail->reveal->hitTestVisible())
       return nullptr;
     return button && button->visible() ? button : nullptr;
   }
@@ -526,8 +562,10 @@ namespace filemanager {
     // Align the font's cap-height band to the icon axis. Ascenders and descenders
     // should change the outline of a name without shifting its baseline.
     const auto font = renderer.measureFont(Style::fontSizeBody);
-    const float textBaseline = rowCenter + (font.capHeight > 0.0F ? font.capHeight : -font.top - font.bottom) * 0.5F;
-    const auto overflow = measureCell(renderer, *m_overflow, kOverflowWidth, textBaseline, rowCenter);
+    const float textBaseline =
+        rowCenter + (font.capHeight > 0.0F ? font.capHeight : -font.top - font.bottom) * 0.5F;
+    const auto overflow =
+        measureCell(renderer, *m_overflow, kOverflowWidth, textBaseline, rowCenter);
     const bool segmented = m_style == AddressBarStyle::ChevronSegments;
     const float segmentDepth = std::min(kSegmentDepth, available * 0.25F);
     const float segmentPadding = std::min(kSegmentPadding, available * 0.15F);
@@ -540,18 +578,20 @@ namespace filemanager {
     float fullWidth = 0.0F;
     for (const auto& control : m_controls) {
       const float naturalWidth = std::ceil(control.label->measure(renderer, {}).width);
-      const auto label = measureCell(renderer, *control.label, naturalWidth, textBaseline, rowCenter);
+      const auto label =
+          measureCell(renderer, *control.label, naturalWidth, textBaseline, rowCenter);
       if (layout.empty() && !segmented)
         fullWidth = std::max(0.0F, label.left);
       const auto separator = control.separator
           ? measureCell(renderer, *control.separator, kChevronWidth, textBaseline, rowCenter)
           : Cell{};
       layout.push_back({label, separator});
-      fullWidth += label.width() + decoration + (control.separator ? nextCrumb(layout.back()) : 0.0F);
+      fullWidth +=
+          label.width() + decoration + (control.separator ? nextCrumb(layout.back()) : 0.0F);
     }
 
-    const float overflowSpan =
-        overflow.width() + (segmented ? decoration + kSegmentGap : std::max(0.0F, overflow.left) + kContentGap);
+    const float overflowSpan = overflow.width()
+        + (segmented ? decoration + kSegmentGap : std::max(0.0F, overflow.left) + kContentGap);
     m_hiddenAncestors = 0;
     float currentBudget = std::min(available - decoration, layout.back().label.width());
     const bool showOverflow = fullWidth > available && last > 0 && available > overflowSpan;
@@ -578,16 +618,24 @@ namespace filemanager {
       return;
     }
     if (currentBudget < layout.back().label.width())
-      layout.back().label = measureCell(renderer, *m_controls.back().label, currentBudget, textBaseline, rowCenter);
+      layout.back().label =
+          measureCell(renderer, *m_controls.back().label, currentBudget, textBaseline, rowCenter);
 
     float x = paddingLeft();
     const float y = std::floor((height() - chrome::kToolbarHeight) / 2.0F);
     const float railY = height() - kPathlineBottom;
-    const float hitHeight =
-        pathline ? std::clamp(railY - kPathlineMarkerRadius - y, 0.0F, chrome::kToolbarHeight) : chrome::kToolbarHeight;
+    const float hitHeight = pathline
+        ? std::clamp(railY - kPathlineMarkerRadius - y, 0.0F, chrome::kToolbarHeight)
+        : chrome::kToolbarHeight;
     float trailX = 0.0F;
-    const auto inTrail = [this](const Button& button) { return m_trail && button.parent() == m_trail->content; };
-    const auto placeControl = [&](Button& button, Cell cell, float inkX, float hitLeft, float hitRight,
+    const auto inTrail = [this](const Button& button) {
+      return m_trail && button.parent() == m_trail->content;
+    };
+    const auto placeControl = [&](Button& button,
+                                  Cell cell,
+                                  float inkX,
+                                  float hitLeft,
+                                  float hitRight,
                                   std::optional<AddressBarSegment> shape) {
       const float buttonX = inkX - cell.left;
       button.setPosition(buttonX - (inTrail(button) ? trailX : 0.0F), y);
@@ -616,29 +664,42 @@ namespace filemanager {
       segments.reserve(m_controls.size() - m_hiddenAncestors + (showOverflow ? 1U : 0U));
     if (pathline)
       markerCenters.reserve(m_controls.size() - m_hiddenAncestors);
-    const auto placeSegment = [&](Button& button, Cell cell, Button* menu, Cell menuCell, bool current) {
-      const bool notched = !segments.empty() || !trailSegments.empty();
-      const float left = x - (notched ? segmentDepth : 0.0F);
-      const float right = x + cell.width() + decoration;
-      AddressBarSegment shape{left,         y + (chrome::kToolbarHeight - kSegmentHeight) * 0.5F,
-                              right - left, kSegmentHeight,
-                              segmentDepth, notched,
-                              current};
-      const bool moving = inTrail(button);
-      if (moving && trailSegments.empty())
-        trailX = left;
-      const float split = menu ? right - segmentDepth - segmentPadding * 0.75F : right;
-      placeControl(button, cell, x + segmentPadding, left, split, shape);
-      if (menu)
-        placeControl(*menu, menuCell, (split + right - menuCell.width()) * 0.5F, split, right, shape);
-      if (moving) {
-        shape.x -= trailX;
-        trailSegments.push_back(shape);
-      } else {
-        segments.push_back(shape);
-      }
-      x = right + kSegmentGap;
-    };
+    const auto placeSegment =
+        [&](Button& button, Cell cell, Button* menu, Cell menuCell, bool current) {
+          const bool notched = !segments.empty() || !trailSegments.empty();
+          const float left = x - (notched ? segmentDepth : 0.0F);
+          const float right = x + cell.width() + decoration;
+          AddressBarSegment shape{
+              left,
+              y + (chrome::kToolbarHeight - kSegmentHeight) * 0.5F,
+              right - left,
+              kSegmentHeight,
+              segmentDepth,
+              notched,
+              current
+          };
+          const bool moving = inTrail(button);
+          if (moving && trailSegments.empty())
+            trailX = left;
+          const float split = menu ? right - segmentDepth - segmentPadding * 0.75F : right;
+          placeControl(button, cell, x + segmentPadding, left, split, shape);
+          if (menu)
+            placeControl(
+                *menu,
+                menuCell,
+                (split + right - menuCell.width()) * 0.5F,
+                split,
+                right,
+                shape
+            );
+          if (moving) {
+            shape.x -= trailX;
+            trailSegments.push_back(shape);
+          } else {
+            segments.push_back(shape);
+          }
+          x = right + kSegmentGap;
+        };
 
     m_overflow->setVisible(showOverflow);
     if (showOverflow && segmented) {
@@ -662,7 +723,13 @@ namespace filemanager {
       if (!visible)
         continue;
       if (segmented) {
-        placeSegment(*control.label, layout[i].label, menu, layout[i].separator, i == last || i + 1 == m_crumbs.size());
+        placeSegment(
+            *control.label,
+            layout[i].label,
+            menu,
+            layout[i].separator,
+            i == last || i + 1 == m_crumbs.size()
+        );
       } else {
         if (pathline) {
           const float center = x + layout[i].label.width() * 0.5F;
@@ -677,9 +744,11 @@ namespace filemanager {
         placePrecision(*control.label, layout[i].label, before, 0.0F);
         if (pathline) {
           if (auto* marker = static_cast<CrumbButton&>(*control.label).markerHit()) {
-            const float center = inTrail(*control.label) ? trailCenters.back() : markerCenters.back();
+            const float center =
+                inTrail(*control.label) ? trailCenters.back() : markerCenters.back();
             marker->setPosition(
-                center - control.label->x() - kPathlineMarkerHitRadius, railY - y - kPathlineMarkerHitRadius
+                center - control.label->x() - kPathlineMarkerHitRadius,
+                railY - y - kPathlineMarkerHitRadius
             );
           }
         }
@@ -691,11 +760,13 @@ namespace filemanager {
     m_segments->setSegments(std::move(segments));
     if (pathline) {
       m_pathline->setSize(width(), height());
-      m_pathline->setMarkers(markerCenters, railY, !m_trail || !m_trail->entering, m_trail.has_value());
+      m_pathline
+          ->setMarkers(markerCenters, railY, !m_trail || !m_trail->entering, m_trail.has_value());
     }
     if (m_trail) {
       const float end = x - (segmented ? kSegmentGap : kContentGap);
-      const float markerEdge = trailCenters.empty() ? 0.0F : trailCenters.back() + kPathlineMarkerRadius;
+      const float markerEdge =
+          trailCenters.empty() ? 0.0F : trailCenters.back() + kPathlineMarkerRadius;
       const float trailWidth = std::max(markerEdge, end - trailX);
       m_trail->content->setFrameSize(trailWidth, height());
       if (auto* shapes = m_trail->segments) {

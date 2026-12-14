@@ -22,11 +22,21 @@
 namespace filemanager {
 
   PaneViewAdapter::PaneViewAdapter(
-      TabManager& tabs, FileManagerSettings& settings, ThumbnailService& thumbnails, FileListHeaderController& header,
-      VirtualGridView* const& grid, std::function<BrowserTab*()> pane, const PaneViewAdapter::Callbacks& callbacks
+      TabManager& tabs,
+      FileManagerSettings& settings,
+      ThumbnailService& thumbnails,
+      FileListHeaderController& header,
+      VirtualGridView* const& grid,
+      std::function<BrowserTab*()> pane,
+      const PaneViewAdapter::Callbacks& callbacks
   )
-      : m_tabs(tabs), m_settings(settings), m_thumbnails(thumbnails), m_header(header), m_grid(grid),
-        m_pane(std::move(pane)), m_callbacks(callbacks) {}
+      : m_tabs(tabs),
+        m_settings(settings),
+        m_thumbnails(thumbnails),
+        m_header(header),
+        m_grid(grid),
+        m_pane(std::move(pane)),
+        m_callbacks(callbacks) {}
 
   std::size_t PaneViewAdapter::itemCount() const {
     const auto* pane = m_pane();
@@ -58,44 +68,60 @@ namespace filemanager {
     auto* grid = m_grid;
     const auto& entry = session.entries()[index];
     const bool searchResult = session.search().active();
-    const auto location = searchResult ? filemanager::searchLocationText(entry.absPath) : std::string{};
+    const auto location =
+        searchResult ? filemanager::searchLocationText(entry.absPath) : std::string{};
     // Search provides viewport thumbnails separately from the shared artwork lookup.
     const bool allowThumbnails = !searchResult && tab.capabilities().canGenerateThumbnails;
-    const auto useListingArtwork = [&entry, searchResult, archive = session.browsingArchive()](FileIcon* icon) {
-      if (!searchResult && !archive)
-        return;
-      const bool broken = entry.isSymlink && entry.type == "inode/symlink";
-      std::vector<std::string> names;
-      if (!broken && !entry.isDir && !entry.type.empty()) {
-        g_autoptr(GIcon) themed = g_content_type_get_icon(entry.type.c_str());
-        if (themed && G_IS_THEMED_ICON(themed)) {
-          for (const auto* name = g_themed_icon_get_names(G_THEMED_ICON(themed)); name && *name; ++name)
-            names.emplace_back(*name);
-        }
-      }
-      names.emplace_back(entry.isDir ? "folder" : "text-x-generic");
-      icon->setThemedIconNames(std::move(names));
-      icon->setSymlinkState(entry.isSymlink, broken);
-    };
-    const bool manageThumbnail =
-        tab.hasActiveAdminSession() && m_settings.thumbnailPolicy() != filemanager::ThumbnailPolicy::Never;
-    const auto protectedThumbnail = manageThumbnail ? m_callbacks.protectedThumbnail(tab, entry, index) : std::nullopt;
-    const bool cut = !session.browsingTrash() && tab.capabilities().canMutate && m_callbacks.isPathCut(entry.absPath);
-    const bool gridFocused = grid != nullptr && grid->focusArea() != nullptr && grid->focusArea()->focused();
+    const auto useListingArtwork =
+        [&entry, searchResult, archive = session.browsingArchive()](FileIcon* icon) {
+          if (!searchResult && !archive)
+            return;
+          const bool broken = entry.isSymlink && entry.type == "inode/symlink";
+          std::vector<std::string> names;
+          if (!broken && !entry.isDir && !entry.type.empty()) {
+            g_autoptr(GIcon) themed = g_content_type_get_icon(entry.type.c_str());
+            if (themed && G_IS_THEMED_ICON(themed)) {
+              for (const auto* name = g_themed_icon_get_names(G_THEMED_ICON(themed)); name && *name;
+                   ++name)
+                names.emplace_back(*name);
+            }
+          }
+          names.emplace_back(entry.isDir ? "folder" : "text-x-generic");
+          icon->setThemedIconNames(std::move(names));
+          icon->setSymlinkState(entry.isSymlink, broken);
+        };
+    const bool manageThumbnail = tab.hasActiveAdminSession()
+        && m_settings.thumbnailPolicy() != filemanager::ThumbnailPolicy::Never;
+    const auto protectedThumbnail =
+        manageThumbnail ? m_callbacks.protectedThumbnail(tab, entry, index) : std::nullopt;
+    const bool cut = !session.browsingTrash()
+        && tab.capabilities().canMutate
+        && m_callbacks.isPathCut(entry.absPath);
+    const bool gridFocused =
+        grid != nullptr && grid->focusArea() != nullptr && grid->focusArea()->focused();
     const bool itemFocused = tab.id == m_tabs.activeTab().id
         && m_callbacks.selectionFocusVisible()
         && gridFocused
         && grid->selectedIndex() == index;
-    const bool isDropTarget =
-        (m_callbacks.dropTargetPaneId() == filemanager::kInvalidTabId || m_callbacks.dropTargetPaneId() == tab.id)
+    const bool isDropTarget = (m_callbacks.dropTargetPaneId() == filemanager::kInvalidTabId
+                               || m_callbacks.dropTargetPaneId() == tab.id)
         && m_callbacks.dropIndex() == index;
     if (listHeader.gridMode()) {
       auto& tileNode = static_cast<FileEntryTile&>(tile);
       tileNode.setAllowThumbnailsAndMetadata(allowThumbnails);
       tileNode.setManageThumbnail(manageThumbnail);
       tileNode.bind(
-          *m_renderer, entry, index, tile.width(), tile.height(), selected, hovered || isDropTarget, false, cut,
-          protectedThumbnail, itemFocused
+          *m_renderer,
+          entry,
+          index,
+          tile.width(),
+          tile.height(),
+          selected,
+          hovered || isDropTarget,
+          false,
+          cut,
+          protectedThumbnail,
+          itemFocused
       );
       if (!location.empty())
         tileNode.setSearchLocation(location);
@@ -107,8 +133,17 @@ namespace filemanager {
       if (listHeader.columnMode()) {
         filemanager::configureFolderColumnRow(row, tile.width());
         row.bind(
-            *m_renderer, entry, index, tile.width(), selected, hovered || isDropTarget, false, std::nullopt, cut,
-            protectedThumbnail, itemFocused
+            *m_renderer,
+            entry,
+            index,
+            tile.width(),
+            selected,
+            hovered || isDropTarget,
+            false,
+            std::nullopt,
+            cut,
+            protectedThumbnail,
+            itemFocused
         );
         useListingArtwork(row.fileIcon());
         return;
@@ -117,18 +152,38 @@ namespace filemanager {
       row.setDisplayFormat(displayFormat);
       row.setColumns(
           filemanager::fileRowCells(
-              session, entry, listHeader.visibleColumns(), listHeader.listColumns(), displayFormat
+              session,
+              entry,
+              listHeader.visibleColumns(),
+              listHeader.listColumns(),
+              displayFormat
           )
       );
       row.setColumnSidePadding(listHeader.sidePadding());
-      const auto folderItems = m_settings.showFolderItemCount() ? session.folderItemCount(entry) : std::nullopt;
+      const auto folderItems =
+          m_settings.showFolderItemCount() ? session.folderItemCount(entry) : std::nullopt;
       row.bind(
-          *m_renderer, entry, index, tile.width(), selected, hovered || isDropTarget, false, folderItems, cut,
-          protectedThumbnail, itemFocused
+          *m_renderer,
+          entry,
+          index,
+          tile.width(),
+          selected,
+          hovered || isDropTarget,
+          false,
+          folderItems,
+          cut,
+          protectedThumbnail,
+          itemFocused
       );
-      if (!location.empty() && listHeader.columnLayout().visible[viewColumnIndex(filemanager::kSearchViewLocationSlot)])
+      if (!location.empty()
+          && listHeader.columnLayout()
+                 .visible[viewColumnIndex(filemanager::kSearchViewLocationSlot)])
         row.setSearchLocation(location);
-      row.setColumnViewport(*m_renderer, std::max(tile.width(), listHeader.contentWidth()), listHeader.scrollOffset());
+      row.setColumnViewport(
+          *m_renderer,
+          std::max(tile.width(), listHeader.contentWidth()),
+          listHeader.scrollOffset()
+      );
       useListingArtwork(row.fileIcon());
     }
   }
@@ -161,11 +216,20 @@ namespace filemanager {
     if (!listHeader.gridMode() && hoveredColumn && m_renderer) {
       const auto column = *hoveredColumn;
       const auto value = filemanager::fileColumnText(
-          session, entry, column, m_settings.displayFormat(), m_settings.showFolderItemCount()
+          session,
+          entry,
+          column,
+          m_settings.displayFormat(),
+          m_settings.showFolderItemCount()
       );
       const auto width = listHeader.listColumns()[column] - listHeader.columnTextInset(column);
       if (!value.empty()
-          && filemanager::measureListColumnText(*m_renderer, column, session.search().active(), value) > width)
+          && filemanager::measureListColumnText(
+                 *m_renderer,
+                 column,
+                 session.search().active(),
+                 value
+             ) > width)
         return value;
     }
     auto found = session.trashOriginalPaths().find(entry.absPath.string());
@@ -173,9 +237,10 @@ namespace filemanager {
     auto tooltip = filemanager::sanitizeFilenameForDisplay(entry.name) + "\n" + description;
     if (session.search().active())
       tooltip += "\n" + filemanager::searchLocationText(entry.absPath);
-    return found == session.trashOriginalPaths().end()
-        ? tooltip
-        : tooltip + "\nOriginal location: " + filemanager::sanitizeFilenameForDisplay(found->second);
+    return found == session.trashOriginalPaths().end() ? tooltip
+                                                       : tooltip
+            + "\nOriginal location: "
+            + filemanager::sanitizeFilenameForDisplay(found->second);
   }
 
   void PaneViewAdapter::onSecondaryActivate(std::size_t index, float anchorX, float anchorY) {
@@ -191,7 +256,10 @@ namespace filemanager {
   }
 
   InputArea* PaneViewAdapter::beginInlineEdit(
-      Node& tile, const std::string& path, const std::string& name, std::function<void(const std::string&)> submit,
+      Node& tile,
+      const std::string& path,
+      const std::string& name,
+      std::function<void(const std::string&)> submit,
       std::function<void()> cancel
   ) {
     const auto* pane = m_pane();
@@ -200,8 +268,10 @@ namespace filemanager {
     const bool isDir = found != entries.end() && found->isDir;
     const bool gridMode = m_header.gridMode();
     if (gridMode)
-      return static_cast<FileEntryTile&>(tile).beginInlineEdit(path, name, std::move(submit), std::move(cancel), isDir);
-    return static_cast<FileEntryRow&>(tile).beginInlineEdit(path, name, std::move(submit), std::move(cancel), isDir);
+      return static_cast<FileEntryTile&>(tile)
+          .beginInlineEdit(path, name, std::move(submit), std::move(cancel), isDir);
+    return static_cast<FileEntryRow&>(tile)
+        .beginInlineEdit(path, name, std::move(submit), std::move(cancel), isDir);
   }
 
   void PaneViewAdapter::endInlineEdit(Node& tile, const std::string& path) {

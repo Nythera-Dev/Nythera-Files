@@ -9,7 +9,8 @@
 namespace filemanager {
 
   inline FileEntry makeFileEntry(
-      GFileInfo* info, const std::filesystem::path& path,
+      GFileInfo* info,
+      const std::filesystem::path& path,
       const char* contentType = G_FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE
   ) {
     FileEntry entry;
@@ -23,19 +24,27 @@ namespace filemanager {
       entry.type = type;
     entry.mtime = std::filesystem::file_time_type::clock::from_sys(
         std::chrono::system_clock::from_time_t(
-            static_cast<std::time_t>(g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_MODIFIED))
+            static_cast<std::time_t>(
+                g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_MODIFIED)
+            )
         )
     );
     entry.hasCreated = g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_TIME_CREATED);
-    entry.created = entry.hasCreated ? g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_CREATED) : 0;
+    entry.created = entry.hasCreated
+        ? g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_CREATED)
+        : 0;
     entry.hasAccessed = g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_TIME_ACCESS);
-    entry.accessed = entry.hasAccessed ? g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_ACCESS) : 0;
-    entry.isSymlink =
-        g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_STANDARD_IS_SYMLINK) && g_file_info_get_is_symlink(info);
+    entry.accessed = entry.hasAccessed
+        ? g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_ACCESS)
+        : 0;
+    entry.isSymlink = g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_STANDARD_IS_SYMLINK)
+        && g_file_info_get_is_symlink(info);
     if (!entry.isSymlink
         && g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_DEVICE)
         && g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_INODE)) {
-      entry.device = static_cast<std::uint64_t>(g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_DEVICE));
+      entry.device = static_cast<std::uint64_t>(
+          g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_DEVICE)
+      );
       entry.inode = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_UNIX_INODE);
       entry.hasIdentity = true;
     }

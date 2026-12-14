@@ -9,8 +9,11 @@
 namespace filemanager {
   class FileManagerBus {
   public:
-    using OpenPaths = std::function<
-        bool(bool reveal, const std::vector<std::filesystem::path>& paths, std::string_view activationToken)>;
+    using OpenPaths = std::function<bool(
+        bool reveal,
+        const std::vector<std::filesystem::path>& paths,
+        std::string_view activationToken
+    )>;
 
     FileManagerBus() = default;
     ~FileManagerBus();

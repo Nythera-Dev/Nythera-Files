@@ -24,16 +24,25 @@ namespace filemanager {
 
   // Reorder existing native actions into visual groups. Separators are generated only
   // between non-empty groups, so optional actions cannot leave empty or adjacent rules.
-  inline void groupFileMenuEntries(std::vector<ContextMenuControlEntry>& entries, FileMenuContext context) {
+  inline void
+  groupFileMenuEntries(std::vector<ContextMenuControlEntry>& entries, FileMenuContext context) {
     using Group = std::vector<int>;
     std::vector<Group> groups;
-    const bool fileOrFolder = context == FileMenuContext::File || context == FileMenuContext::Folder;
+    const bool fileOrFolder =
+        context == FileMenuContext::File || context == FileMenuContext::Folder;
     constexpr int propertiesId = menu_id::kProperties;
     if (fileOrFolder) {
       groups = {
-          {menu_id::kOpen, menu_id::kOpenWithSubmenu, menu_id::kBrowseArchive, menu_id::kOpenInSplitSubmenu,
-           menu_id::kQuickLook, menu_id::kGoToLinkTarget, menu_id::kOpenFolderInNewTab, menu_id::kOpenFolderNewWindow,
-           menu_id::kOpenFolderAsAdministrator, menu_id::kOpenTerminalHere},
+          {menu_id::kOpen,
+           menu_id::kOpenWithSubmenu,
+           menu_id::kBrowseArchive,
+           menu_id::kOpenInSplitSubmenu,
+           menu_id::kQuickLook,
+           menu_id::kGoToLinkTarget,
+           menu_id::kOpenFolderInNewTab,
+           menu_id::kOpenFolderNewWindow,
+           menu_id::kOpenFolderAsAdministrator,
+           menu_id::kOpenTerminalHere},
           {menu_id::kCut, menu_id::kCopy, menu_id::kPaste, menu_id::kCopyLocation},
           {menu_id::kCreateNewSubmenu},
           {menu_id::kDuplicate, menu_id::kRename, menu_id::kTrash, menu_id::kDeletePermanently},
@@ -54,7 +63,10 @@ namespace filemanager {
       groups = {
           {menu_id::kPlaceOpen, menu_id::kPlaceOpenInNewTab, menu_id::kPlaceOpenNewWindow},
           {menu_id::kPlaceMount, menu_id::kPlaceUnmount, menu_id::kPlaceEject},
-          {menu_id::kPlaceRemove, menu_id::kPlacePin, menu_id::kPlaceHide, menu_id::kPlaceUnhide,
+          {menu_id::kPlaceRemove,
+           menu_id::kPlacePin,
+           menu_id::kPlaceHide,
+           menu_id::kPlaceUnhide,
            menu_id::kPlaceToggleShowHidden},
           {menu_id::kPlaceProperties},
       };
@@ -105,12 +117,18 @@ namespace filemanager {
   }
 
   inline ContextMenuControlEntry fileSortByMenuEntry(
-      FileDialogSortField sortField, FileDialogSortOrder sortOrder, bool foldersFirst, bool hiddenLast,
+      FileDialogSortField sortField,
+      FileDialogSortOrder sortOrder,
+      bool foldersFirst,
+      bool hiddenLast,
       bool search = false
   ) {
     const auto field = [sortField](int id, std::string_view label, FileDialogSortField value) {
       return ContextMenuControlEntry{
-          .id = id, .label = std::string(label), .radio = true, .toggleState = sortField == value ? 1 : 0
+          .id = id,
+          .label = std::string(label),
+          .radio = true,
+          .toggleState = sortField == value ? 1 : 0
       };
     };
     std::vector<ContextMenuControlEntry> children{
@@ -130,10 +148,16 @@ namespace filemanager {
          .label = "Folders First",
          .checkmark = true,
          .toggleState = foldersFirst ? 1 : 0},
-        {.id = menu_id::kHiddenLast, .label = "Hidden Files Last", .checkmark = true, .toggleState = hiddenLast ? 1 : 0}
+        {.id = menu_id::kHiddenLast,
+         .label = "Hidden Files Last",
+         .checkmark = true,
+         .toggleState = hiddenLast ? 1 : 0}
     };
     if (search) {
-      children.insert(children.begin() + 1, field(menu_id::kSortLocation, "Location", FileDialogSortField::Location));
+      children.insert(
+          children.begin() + 1,
+          field(menu_id::kSortLocation, "Location", FileDialogSortField::Location)
+      );
     } else {
       children.insert(
           children.begin() + 4,
@@ -143,7 +167,8 @@ namespace filemanager {
     }
     const auto metadataField = [&](ViewColumn column) {
       return field(
-          menu_id::kFirstMetadataSort + static_cast<int>(column), kViewColumnLabels[viewColumnIndex(column)],
+          menu_id::kFirstMetadataSort + static_cast<int>(column),
+          kViewColumnLabels[viewColumnIndex(column)],
           viewSortField(column)
       );
     };
@@ -172,12 +197,20 @@ namespace filemanager {
   }
 
   inline void appendFileMenuEntries(
-      std::vector<ContextMenuControlEntry>& entries, FileMenuContext context, bool gridMode, bool showHidden,
-      FileDialogSortField sortField, FileDialogSortOrder sortOrder, bool foldersFirst, bool hiddenLast,
+      std::vector<ContextMenuControlEntry>& entries,
+      FileMenuContext context,
+      bool gridMode,
+      bool showHidden,
+      FileDialogSortField sortField,
+      FileDialogSortOrder sortOrder,
+      bool foldersFirst,
+      bool hiddenLast,
       bool search = false
   ) {
     if (context == FileMenuContext::Toolbar || context == FileMenuContext::Empty) {
-      entries.push_back({.id = menu_id::kToggleViewMode, .label = gridMode ? "Switch to List" : "Switch to Grid"});
+      entries.push_back(
+          {.id = menu_id::kToggleViewMode, .label = gridMode ? "Switch to List" : "Switch to Grid"}
+      );
       entries.push_back(
           {.id = menu_id::kShowHidden,
            .label = "Show Hidden Files",

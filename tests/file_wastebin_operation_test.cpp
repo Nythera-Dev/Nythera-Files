@@ -22,8 +22,12 @@
 #include <unistd.h>
 #include <vector>
 
-void setFileOperationRenameNoReplaceHookForTesting(std::function<int(const char*, const char*)> hook);
-void setFileOperationReplaceBackupHookForTesting(std::function<void(const char*, const char*, bool)> hook);
+void setFileOperationRenameNoReplaceHookForTesting(
+    std::function<int(const char*, const char*)> hook
+);
+void setFileOperationReplaceBackupHookForTesting(
+    std::function<void(const char*, const char*, bool)> hook
+);
 void setFileOperationLinkAtHookForTesting(std::function<int(const char*, const char*)> hook);
 void setFileOperationRemoveEntryHookForTesting(std::function<int(const char*)> hook);
 
@@ -37,7 +41,11 @@ namespace {
 
   gboolean pollFinished(gpointer data) {
     auto* state = static_cast<WaitState*>(data);
-    const auto found = std::ranges::find(state->manager->operations(), state->id, &FileOperationManager::Operation::id);
+    const auto found = std::ranges::find(
+        state->manager->operations(),
+        state->id,
+        &FileOperationManager::Operation::id
+    );
     if (found == state->manager->operations().end() || !found->finished)
       return G_SOURCE_CONTINUE;
     state->succeeded = found->succeeded;
@@ -85,7 +93,12 @@ namespace {
                 return true;
               },
           .originalPath =
-              [this](const std::string& uri, GCancellable*, std::string& original, std::string& message) {
+              [this](
+                  const std::string& uri,
+                  GCancellable*,
+                  std::string& original,
+                  std::string& message
+              ) {
                 ++metadataCalls;
                 const auto found = originals.find(uri);
                 if (found == originals.end()) {
@@ -111,13 +124,18 @@ namespace {
     return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
   }
 
-  const FileOperationManager::Operation& operation(FileOperationManager& manager, std::uint64_t id) {
-    const auto found = std::ranges::find(manager.operations(), id, &FileOperationManager::Operation::id);
+  const FileOperationManager::Operation&
+  operation(FileOperationManager& manager, std::uint64_t id) {
+    const auto found =
+        std::ranges::find(manager.operations(), id, &FileOperationManager::Operation::id);
     TEST_CHECK(found != manager.operations().end() && found->finished);
     return *found;
   }
 
-  void testTrashDirectoryPermissions(FileOperationManager& manager, const nythera::test::ScopedTestEnv& env) {
+  void testTrashDirectoryPermissions(
+      FileOperationManager& manager,
+      const nythera::test::ScopedTestEnv& env
+  ) {
     const auto source = env.work() / "folder-permissions";
     const auto payload = source / "payload.txt";
     const auto trash = env.data() / "Trash";
@@ -135,7 +153,9 @@ namespace {
       const auto denied = manager.trash({source.string()});
       TEST_CHECK(!waitFor(manager, denied));
       TEST_CHECK(operation(manager, denied).resultTitle == "Unable to Move to Wastebin");
-      TEST_CHECK(operation(manager, denied).resultDescription.contains("permission on the source folder"));
+      TEST_CHECK(
+          operation(manager, denied).resultDescription.contains("permission on the source folder")
+      );
       TEST_CHECK(operation(manager, denied).trashFallback->sourcePermissionDenied);
       TEST_CHECK(read(payload) == "original contents");
       TEST_CHECK(!std::filesystem::exists(trashed));
@@ -145,9 +165,12 @@ namespace {
       std::filesystem::create_directories(mountTrash / "files");
       std::filesystem::create_directory(mountTrash / "info");
       g_autoptr(GError) retryError = nullptr;
-      TEST_CHECK(
-          !filemanager::wastebin_fallback::trashInExistingMountWastebin(source, env.work(), nullptr, &retryError)
-      );
+      TEST_CHECK(!filemanager::wastebin_fallback::trashInExistingMountWastebin(
+          source,
+          env.work(),
+          nullptr,
+          &retryError
+      ));
       TEST_CHECK(g_error_matches(retryError, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED));
       TEST_CHECK(read(payload) == "original contents");
       TEST_CHECK(std::filesystem::is_empty(mountTrash / "files"));
@@ -162,8 +185,10 @@ namespace {
     TEST_CHECK(std::filesystem::is_regular_file(info));
   }
 
-  void
-  testTrashDirectoryWithProtectedDescendant(FileOperationManager& manager, const nythera::test::ScopedTestEnv& env) {
+  void testTrashDirectoryWithProtectedDescendant(
+      FileOperationManager& manager,
+      const nythera::test::ScopedTestEnv& env
+  ) {
     const auto source = env.work() / "directory-tree";
     const auto child = source / "backups";
     write(child / "payload", "kept by rename");
@@ -181,9 +206,12 @@ namespace {
 
     struct stat before{};
     TEST_CHECK(stat(child.c_str(), &before) == 0);
-    const auto resetHook = nythera::test::makeScopeExit([] { setFileOperationTrashHookForTesting({}); });
+    const auto resetHook =
+        nythera::test::makeScopeExit([] { setFileOperationTrashHookForTesting({}); });
     // Model GIO's rejection of a foreign-owned descendant without privileged fixture setup.
-    setFileOperationTrashHookForTesting([&](const char* path) { return source == path ? EACCES : 0; });
+    setFileOperationTrashHookForTesting([&](const char* path) {
+      return source == path ? EACCES : 0;
+    });
     const auto operationId = manager.trash({source.string()});
     TEST_CHECK(waitFor(manager, operationId));
     TEST_CHECK(!operation(manager, operationId).trashFallback);
@@ -192,7 +220,9 @@ namespace {
     struct stat after{};
     TEST_CHECK(stat((moved / "backups").c_str(), &after) == 0);
     TEST_CHECK(after.st_ino == before.st_ino && after.st_mode == before.st_mode);
-    TEST_CHECK(read(trash / "info" / "directory-tree.trashinfo").contains("Path=work/directory-tree\n"));
+    TEST_CHECK(
+        read(trash / "info" / "directory-tree.trashinfo").contains("Path=work/directory-tree\n")
+    );
   }
 
   void testMountWastebin(const std::filesystem::path& root) {
@@ -221,7 +251,8 @@ namespace {
     TEST_CHECK(!std::filesystem::exists(source));
     TEST_CHECK(read(files / leaf) == "previous payload");
     TEST_CHECK(read(files / "New Item.2.txt") == "mount payload");
-    TEST_CHECK(read(info / "New Item.2.txt.trashinfo").contains("\nPath=subdir/New%20Item.txt\nDeletionDate="));
+    TEST_CHECK(read(info / "New Item.2.txt.trashinfo")
+                   .contains("\nPath=subdir/New%20Item.txt\nDeletionDate="));
     TEST_CHECK(std::filesystem::is_empty(shared / "files"));
 
     // A sticky shared directory is preferred. A symlink in its per-user path is rejected.
@@ -305,12 +336,18 @@ namespace {
     fixture.originals[batchFileUri] = (root / "unused-original" / "batch.txt").string();
     fixture.originals[batchDirectoryUri] = (root / "unused-original" / "tree").string();
     fixture.originals[batchLinkUri] = (root / "unused-original" / "link.txt").string();
-    const auto selectedRestoreId =
-        manager.restore({batchFileUri, batchDirectoryUri, batchLinkUri}, selectedDestination.string());
+    const auto selectedRestoreId = manager.restore(
+        {batchFileUri, batchDirectoryUri, batchLinkUri},
+        selectedDestination.string()
+    );
     TEST_CHECK(waitFor(manager, selectedRestoreId));
     TEST_CHECK(read(selectedDestination / "batch.txt") == "batch payload");
     TEST_CHECK(read(selectedDestination / "tree" / "nested" / "inside.txt") == "nested payload");
-    TEST_CHECK(std::filesystem::is_symlink(std::filesystem::symlink_status(selectedDestination / "link.txt")));
+    TEST_CHECK(
+        std::filesystem::is_symlink(
+            std::filesystem::symlink_status(selectedDestination / "link.txt")
+        )
+    );
     TEST_CHECK(std::filesystem::read_symlink(selectedDestination / "link.txt") == linkTarget);
     TEST_CHECK(read(linkTarget) == "link target");
     TEST_CHECK(operation(manager, selectedRestoreId).requestedItemCount == 3);
@@ -324,18 +361,28 @@ namespace {
     write(collisionDestination / "collision.txt", "keep");
     const auto conflictUri = fixture.uriFor(conflictEntry);
     fixture.originals[conflictUri] = (root / "unused-original" / "collision.txt").string();
-    manager.setConflictResolver([](const std::string&, const std::string&, bool, const auto&, GCancellable*) {
-      return FileOperationManager::ConflictDecision{FileOperationManager::ConflictAction::Cancel, false};
-    });
+    manager.setConflictResolver(
+        [](const std::string&, const std::string&, bool, const auto&, GCancellable*) {
+          return FileOperationManager::ConflictDecision{
+              FileOperationManager::ConflictAction::Cancel,
+              false
+          };
+        }
+    );
     const auto cancelledId = manager.restore({conflictUri}, collisionDestination.string());
     TEST_CHECK(!waitFor(manager, cancelledId));
     TEST_CHECK(operation(manager, cancelledId).cancelled);
     TEST_CHECK(std::filesystem::exists(conflictEntry));
     TEST_CHECK(read(collisionDestination / "collision.txt") == "keep");
 
-    manager.setConflictResolver([](const std::string&, const std::string&, bool, const auto&, GCancellable*) {
-      return FileOperationManager::ConflictDecision{FileOperationManager::ConflictAction::Replace, false};
-    });
+    manager.setConflictResolver(
+        [](const std::string&, const std::string&, bool, const auto&, GCancellable*) {
+          return FileOperationManager::ConflictDecision{
+              FileOperationManager::ConflictAction::Replace,
+              false
+          };
+        }
+    );
     const auto replaceId = manager.restore({conflictUri}, collisionDestination.string());
     TEST_CHECK(waitFor(manager, replaceId));
     TEST_CHECK(!std::filesystem::exists(conflictEntry));
@@ -349,10 +396,17 @@ namespace {
     write(collisionDestination / "swap-restore.txt", "approved destination");
     const auto swapRestoreUri = fixture.uriFor(swapRestoreEntry);
     fixture.originals[swapRestoreUri] = (root / "unused-original" / "swap-restore.txt").string();
-    manager.setConflictResolver([&](const std::string&, const std::string&, bool, const auto&, GCancellable*) {
+    manager.setConflictResolver([&](const std::string&,
+                                    const std::string&,
+                                    bool,
+                                    const auto&,
+                                    GCancellable*) {
       std::filesystem::rename(collisionDestination / "swap-restore.txt", heldRestoreDestination);
       write(collisionDestination / "swap-restore.txt", "unapproved replacement");
-      return FileOperationManager::ConflictDecision{FileOperationManager::ConflictAction::Replace, false};
+      return FileOperationManager::ConflictDecision{
+          FileOperationManager::ConflictAction::Replace,
+          false
+      };
     });
     const auto swapRestoreId = manager.restore({swapRestoreUri}, collisionDestination.string());
     TEST_CHECK(!waitFor(manager, swapRestoreId));
@@ -369,19 +423,31 @@ namespace {
     write(midBackupRestoreEntry, "incoming mid-backup restore");
     write(midBackupRestoreDest, "approved before restore");
     const auto midBackupRestoreUri = fixture.uriFor(midBackupRestoreEntry);
-    fixture.originals[midBackupRestoreUri] = (root / "unused-original" / "mid-backup-restore.txt").string();
-    manager.setConflictResolver([](const std::string&, const std::string&, bool, const auto&, GCancellable*) {
-      return FileOperationManager::ConflictDecision{FileOperationManager::ConflictAction::Replace, false};
-    });
+    fixture.originals[midBackupRestoreUri] =
+        (root / "unused-original" / "mid-backup-restore.txt").string();
+    manager.setConflictResolver(
+        [](const std::string&, const std::string&, bool, const auto&, GCancellable*) {
+          return FileOperationManager::ConflictDecision{
+              FileOperationManager::ConflictAction::Replace,
+              false
+          };
+        }
+    );
     bool swappedMidBackupRestore = false;
-    setFileOperationReplaceBackupHookForTesting([&](const char* targetPath, const char*, bool afterMove) {
-      if (!afterMove && !swappedMidBackupRestore && targetPath != nullptr && targetPath == midBackupRestoreDest) {
-        swappedMidBackupRestore = true;
-        std::filesystem::rename(midBackupRestoreDest, heldMidBackupRestore);
-        write(midBackupRestoreDest, "unapproved right before backup");
-      }
-    });
-    const auto midBackupRestoreId = manager.restore({midBackupRestoreUri}, collisionDestination.string());
+    setFileOperationReplaceBackupHookForTesting(
+        [&](const char* targetPath, const char*, bool afterMove) {
+          if (!afterMove
+              && !swappedMidBackupRestore
+              && targetPath != nullptr
+              && targetPath == midBackupRestoreDest) {
+            swappedMidBackupRestore = true;
+            std::filesystem::rename(midBackupRestoreDest, heldMidBackupRestore);
+            write(midBackupRestoreDest, "unapproved right before backup");
+          }
+        }
+    );
+    const auto midBackupRestoreId =
+        manager.restore({midBackupRestoreUri}, collisionDestination.string());
     TEST_CHECK(!waitFor(manager, midBackupRestoreId));
     setFileOperationReplaceBackupHookForTesting({});
     TEST_CHECK(swappedMidBackupRestore);
@@ -409,28 +475,38 @@ namespace {
     const auto nrRestoreOccupiedUri = fixture.uriFor(nrRestoreOccupied);
     const auto nrRestoreFreshUri = fixture.uriFor(nrRestoreFresh);
     const auto crossSimUri = fixture.uriFor(crossSimEntry);
-    fixture.originals[nrRestoreOccupiedUri] = (root / "unused-original" / "nr-existing.txt").string();
+    fixture.originals[nrRestoreOccupiedUri] =
+        (root / "unused-original" / "nr-existing.txt").string();
     fixture.originals[nrRestoreFreshUri] = (root / "unused-original" / "nr-fresh.txt").string();
     fixture.originals[crossSimUri] = (root / "unused-original" / "cross-sim.txt").string();
     const std::string nrRestorePrefix = noReplaceRestoreDir.string() + "/";
-    setFileOperationRenameNoReplaceHookForTesting([&](const char* sourcePath, const char* destinationPath) -> int {
-      const bool touchesNoReplace = (sourcePath != nullptr && std::string(sourcePath).starts_with(nrRestorePrefix))
-          || (destinationPath != nullptr && std::string(destinationPath).starts_with(nrRestorePrefix));
-      if (touchesNoReplace) {
-        errno = EINVAL;
-        return -1;
-      }
-      if (sourcePath != nullptr
-          && destinationPath != nullptr
-          && sourcePath == crossSimEntry
-          && destinationPath == crossSimDest) {
-        errno = EXDEV;
-        return -1;
-      }
-      return static_cast<int>(
-          syscall(SYS_renameat2, AT_FDCWD, sourcePath, AT_FDCWD, destinationPath, RENAME_NOREPLACE)
-      );
-    });
+    setFileOperationRenameNoReplaceHookForTesting(
+        [&](const char* sourcePath, const char* destinationPath) -> int {
+          const bool touchesNoReplace =
+              (sourcePath != nullptr && std::string(sourcePath).starts_with(nrRestorePrefix))
+              || (destinationPath != nullptr
+                  && std::string(destinationPath).starts_with(nrRestorePrefix));
+          if (touchesNoReplace) {
+            errno = EINVAL;
+            return -1;
+          }
+          if (sourcePath != nullptr
+              && destinationPath != nullptr
+              && sourcePath == crossSimEntry
+              && destinationPath == crossSimDest) {
+            errno = EXDEV;
+            return -1;
+          }
+          return static_cast<int>(syscall(
+              SYS_renameat2,
+              AT_FDCWD,
+              sourcePath,
+              AT_FDCWD,
+              destinationPath,
+              RENAME_NOREPLACE
+          ));
+        }
+    );
     const auto nrOccupiedId = manager.restore({nrRestoreOccupiedUri}, noReplaceRestoreDir.string());
     TEST_CHECK(waitFor(manager, nrOccupiedId));
     TEST_CHECK(!std::filesystem::exists(nrRestoreOccupied));
@@ -454,8 +530,10 @@ namespace {
     write(noReplaceRestoreDir / "nr-unsupported-occupied.txt", "keep existing occupied");
     const auto nrUnsupportedUri = fixture.uriFor(nrUnsupportedItem);
     const auto nrUnsupportedOccupiedUri = fixture.uriFor(nrUnsupportedOccupied);
-    fixture.originals[nrUnsupportedUri] = (root / "unused-original" / "nr-unsupported.txt").string();
-    fixture.originals[nrUnsupportedOccupiedUri] = (root / "unused-original" / "nr-unsupported-occupied.txt").string();
+    fixture.originals[nrUnsupportedUri] =
+        (root / "unused-original" / "nr-unsupported.txt").string();
+    fixture.originals[nrUnsupportedOccupiedUri] =
+        (root / "unused-original" / "nr-unsupported-occupied.txt").string();
     setFileOperationLinkAtHookForTesting([&](const char*, const char* dstPath) -> int {
       if (dstPath != nullptr && std::string(dstPath).starts_with(nrRestorePrefix)) {
         errno = EPERM;
@@ -469,18 +547,29 @@ namespace {
     TEST_CHECK(read(noReplaceRestoreDir / "nr-unsupported.txt") == "restored via option A");
 
     manager.setConflictResolver({});
-    const auto nrCollisionId = manager.restore({nrUnsupportedOccupiedUri}, noReplaceRestoreDir.string());
+    const auto nrCollisionId =
+        manager.restore({nrUnsupportedOccupiedUri}, noReplaceRestoreDir.string());
     TEST_CHECK(!waitFor(manager, nrCollisionId));
     TEST_CHECK(read(nrUnsupportedOccupied) == "incoming restore collision");
-    TEST_CHECK(read(noReplaceRestoreDir / "nr-unsupported-occupied.txt") == "keep existing occupied");
+    TEST_CHECK(
+        read(noReplaceRestoreDir / "nr-unsupported-occupied.txt") == "keep existing occupied"
+    );
 
-    manager.setConflictResolver([](const std::string&, const std::string&, bool, const auto&, GCancellable*) {
-      return FileOperationManager::ConflictDecision{FileOperationManager::ConflictAction::Replace, false};
-    });
-    const auto nrReplaceId = manager.restore({nrUnsupportedOccupiedUri}, noReplaceRestoreDir.string());
+    manager.setConflictResolver(
+        [](const std::string&, const std::string&, bool, const auto&, GCancellable*) {
+          return FileOperationManager::ConflictDecision{
+              FileOperationManager::ConflictAction::Replace,
+              false
+          };
+        }
+    );
+    const auto nrReplaceId =
+        manager.restore({nrUnsupportedOccupiedUri}, noReplaceRestoreDir.string());
     TEST_CHECK(waitFor(manager, nrReplaceId));
     TEST_CHECK(!std::filesystem::exists(nrUnsupportedOccupied));
-    TEST_CHECK(read(noReplaceRestoreDir / "nr-unsupported-occupied.txt") == "incoming restore collision");
+    TEST_CHECK(
+        read(noReplaceRestoreDir / "nr-unsupported-occupied.txt") == "incoming restore collision"
+    );
     for (const auto& entry : std::filesystem::directory_iterator(noReplaceRestoreDir)) {
       const auto fname = entry.path().filename().string();
       TEST_CHECK(!fname.starts_with(".nythera-backup-") && !fname.starts_with(".nythera-restore-"));
@@ -498,22 +587,34 @@ namespace {
     write(collisionDestination / "rename-collision.txt", "keep existing");
     const auto renameUri = fixture.uriFor(renameEntry);
     fixture.originals[renameUri] = (root / "unused-original" / "rename-collision.txt").string();
-    manager.setConflictResolver([](const std::string&, const std::string&, bool, const auto&, GCancellable*) {
-      return FileOperationManager::ConflictDecision{FileOperationManager::ConflictAction::Rename, false};
-    });
+    manager.setConflictResolver(
+        [](const std::string&, const std::string&, bool, const auto&, GCancellable*) {
+          return FileOperationManager::ConflictDecision{
+              FileOperationManager::ConflictAction::Rename,
+              false
+          };
+        }
+    );
     const auto renameId = manager.restore({renameUri}, collisionDestination.string());
     TEST_CHECK(waitFor(manager, renameId));
     TEST_CHECK(read(collisionDestination / "rename-collision.txt") == "keep existing");
-    TEST_CHECK(read(collisionDestination / "rename-collision (restored).txt") == "renamed wastebin item");
+    TEST_CHECK(
+        read(collisionDestination / "rename-collision (restored).txt") == "renamed wastebin item"
+    );
 
     const auto skipEntry = batchRoot / "skip-collision.txt";
     write(skipEntry, "keep in wastebin");
     write(collisionDestination / "skip-collision.txt", "keep destination");
     const auto skipUri = fixture.uriFor(skipEntry);
     fixture.originals[skipUri] = (root / "unused-original" / "skip-collision.txt").string();
-    manager.setConflictResolver([](const std::string&, const std::string&, bool, const auto&, GCancellable*) {
-      return FileOperationManager::ConflictDecision{FileOperationManager::ConflictAction::Skip, false};
-    });
+    manager.setConflictResolver(
+        [](const std::string&, const std::string&, bool, const auto&, GCancellable*) {
+          return FileOperationManager::ConflictDecision{
+              FileOperationManager::ConflictAction::Skip,
+              false
+          };
+        }
+    );
     const auto skipId = manager.restore({skipUri}, collisionDestination.string());
     TEST_CHECK(waitFor(manager, skipId));
     TEST_CHECK(std::filesystem::exists(skipEntry));
@@ -531,14 +632,19 @@ namespace {
     fixture.originals[applyAllBUri] = (root / "unused-original" / "apply-all-b.txt").string();
     std::atomic_uint applyAllResolverCalls{0};
     std::atomic_bool applyAllSawMoreItems{true};
-    manager.setConflictResolver([&](const std::string&, const std::string&, bool moreItems, const auto&,
-                                    GCancellable*) {
-      ++applyAllResolverCalls;
-      if (!moreItems)
-        applyAllSawMoreItems.store(false, std::memory_order_relaxed);
-      return FileOperationManager::ConflictDecision{FileOperationManager::ConflictAction::Replace, true};
-    });
-    const auto applyAllId = manager.restore({applyAllAUri, applyAllBUri}, collisionDestination.string());
+    manager.setConflictResolver(
+        [&](const std::string&, const std::string&, bool moreItems, const auto&, GCancellable*) {
+          ++applyAllResolverCalls;
+          if (!moreItems)
+            applyAllSawMoreItems.store(false, std::memory_order_relaxed);
+          return FileOperationManager::ConflictDecision{
+              FileOperationManager::ConflictAction::Replace,
+              true
+          };
+        }
+    );
+    const auto applyAllId =
+        manager.restore({applyAllAUri, applyAllBUri}, collisionDestination.string());
     TEST_CHECK(waitFor(manager, applyAllId));
     TEST_CHECK(applyAllSawMoreItems.load(std::memory_order_relaxed));
     TEST_CHECK(applyAllResolverCalls.load() == 1);
@@ -582,7 +688,8 @@ namespace {
     fixture.originals[partialUri] = (root / "partial-destination" / "partial-success.txt").string();
     fixture.originals[neverThereUri] = (root / "partial-destination" / "not-present.txt").string();
     std::filesystem::create_directory(root / "partial-destination");
-    const auto partialId = manager.restore({partialUri, neverThereUri}, (root / "partial-destination").string());
+    const auto partialId =
+        manager.restore({partialUri, neverThereUri}, (root / "partial-destination").string());
     TEST_CHECK(!waitFor(manager, partialId));
     TEST_CHECK(read(root / "partial-destination" / "partial-success.txt") == "partial");
     TEST_CHECK(!std::filesystem::exists(partialEntry));
@@ -599,7 +706,8 @@ namespace {
       std::filesystem::create_directory(unwritableDestination);
       TEST_CHECK(chmod(unwritableDestination.c_str(), 0555) == 0);
       const auto unwritableUri = fixture.uriFor(unwritableEntry);
-      fixture.originals[unwritableUri] = (unwritableDestination / "unwritable-destination.txt").string();
+      fixture.originals[unwritableUri] =
+          (unwritableDestination / "unwritable-destination.txt").string();
       const auto unwritableId = manager.restore({unwritableUri});
       const bool unwritableSucceeded = waitFor(manager, unwritableId);
       TEST_CHECK(chmod(unwritableDestination.c_str(), 0700) == 0);
@@ -612,10 +720,15 @@ namespace {
     // on a different device. All fixture data stays in task-owned temp dirs.
     {
       nythera::test::ScopedOwnedDir sharedRoot(
-          "/dev/shm", nythera::test::uniqueToken("nythera-wastebin-crossfs"), false
+          "/dev/shm",
+          nythera::test::uniqueToken("nythera-wastebin-crossfs"),
+          false
       );
       if (sharedRoot.created()) {
-        FileOperationManager crossFsManager([](const FileOperationManager::Operation&) {}, fixture.backend());
+        FileOperationManager crossFsManager(
+            [](const FileOperationManager::Operation&) {},
+            fixture.backend()
+        );
         struct stat rootState{};
         struct stat sharedState{};
         if (stat(root.c_str(), &rootState) == 0
@@ -628,7 +741,8 @@ namespace {
           write(crossFile, "crossfs file");
           write(crossDirectory / "nested" / "payload.txt", "crossfs directory");
           TEST_CHECK(chmod(crossDirectory.c_str(), 0750) == 0);
-          const auto timestamp = std::filesystem::file_time_type::clock::now() - std::chrono::hours(24);
+          const auto timestamp =
+              std::filesystem::file_time_type::clock::now() - std::chrono::hours(24);
           std::filesystem::last_write_time(crossDirectory, timestamp);
           const auto savedTimestamp = std::filesystem::last_write_time(crossDirectory);
           const auto crossFileUri = fixture.uriFor(crossFile);
@@ -638,13 +752,21 @@ namespace {
           const auto crossFsId = crossFsManager.restore({crossFileUri, crossDirectoryUri});
           TEST_CHECK(waitFor(crossFsManager, crossFsId));
           TEST_CHECK(read(crossDestination / "cross-file.txt") == "crossfs file");
-          TEST_CHECK(read(crossDestination / "cross-directory" / "nested" / "payload.txt") == "crossfs directory");
-          TEST_CHECK(!std::filesystem::exists(crossFile) && !std::filesystem::exists(crossDirectory));
+          TEST_CHECK(
+              read(crossDestination / "cross-directory" / "nested" / "payload.txt")
+              == "crossfs directory"
+          );
+          TEST_CHECK(
+              !std::filesystem::exists(crossFile) && !std::filesystem::exists(crossDirectory)
+          );
           struct stat restoredState{};
           TEST_CHECK(stat((crossDestination / "cross-directory").c_str(), &restoredState) == 0);
           TEST_CHECK((restoredState.st_mode & 0777) == 0750);
-          const auto restoredTimestamp = std::filesystem::last_write_time(crossDestination / "cross-directory");
-          TEST_CHECK(std::chrono::abs(restoredTimestamp - savedTimestamp) < std::chrono::seconds(1));
+          const auto restoredTimestamp =
+              std::filesystem::last_write_time(crossDestination / "cross-directory");
+          TEST_CHECK(
+              std::chrono::abs(restoredTimestamp - savedTimestamp) < std::chrono::seconds(1)
+          );
         }
       }
     }
@@ -667,7 +789,11 @@ namespace {
     std::filesystem::create_directory(emptyDirectory);
     write(nonEmptyDirectory / "nested" / "preserve.txt", "preserve me");
     write(outsideEntry, "keep me");
-    fixture.entries = {fixture.uriFor(emptyFile), fixture.uriFor(emptyDirectory), fixture.uriFor(nonEmptyDirectory)};
+    fixture.entries = {
+        fixture.uriFor(emptyFile),
+        fixture.uriFor(emptyDirectory),
+        fixture.uriFor(nonEmptyDirectory)
+    };
     const auto emptyId = manager.emptyWastebin(true);
     TEST_CHECK(!waitFor(manager, emptyId));
     TEST_CHECK(!std::filesystem::exists(emptyFile));
@@ -686,7 +812,9 @@ namespace {
     fixture.entries = {fixture.uriFor(finalEmptyFile), fixture.uriFor(finalEmptyDirectory)};
     const auto successfulEmptyId = manager.emptyWastebin(true);
     TEST_CHECK(waitFor(manager, successfulEmptyId));
-    TEST_CHECK(!std::filesystem::exists(finalEmptyFile) && !std::filesystem::exists(finalEmptyDirectory));
+    TEST_CHECK(
+        !std::filesystem::exists(finalEmptyFile) && !std::filesystem::exists(finalEmptyDirectory)
+    );
     TEST_CHECK(operation(manager, successfulEmptyId).resultDescription == "2 of 2 items deleted");
 
     fixture.entries.clear();
@@ -712,7 +840,8 @@ namespace {
           filemanager::wastebin_fallback::encodeTrashInfoPath("/mnt/Gogeta/My File 100%.txt")
           == "/mnt/Gogeta/My%20File%20100%25.txt"
       );
-      const auto formattedDate = filemanager::wastebin_fallback::formatTrashDeletionDate(1700000000);
+      const auto formattedDate =
+          filemanager::wastebin_fallback::formatTrashDeletionDate(1700000000);
       TEST_CHECK(formattedDate.size() == 19 && formattedDate[10] == 'T');
 
       const auto homeSrcDir = root / "home-fallback-sources";
@@ -723,18 +852,25 @@ namespace {
       write(fileACollision, "second trashed exe");
 
       // 1. Insufficient free space blocks trashToHomeWastebin before transferring data.
-      setWastebinAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> { return 4; });
+      setWastebinAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> {
+        return 4;
+      });
       const auto noSpaceId = manager.trashToHomeWastebin({fileA.string()});
       TEST_CHECK(!waitFor(manager, noSpaceId));
-      TEST_CHECK(operation(manager, noSpaceId).resultDescription.contains("Insufficient free space"));
+      TEST_CHECK(
+          operation(manager, noSpaceId).resultDescription.contains("Insufficient free space")
+      );
       TEST_CHECK(read(fileA) == "first trashed exe");
       setWastebinAvailableSpaceHookForTesting({});
 
-      // 2. Successful trashToHomeWastebin creates .trashinfo and files entry, and handles name collisions.
+      // 2. Successful trashToHomeWastebin creates .trashinfo and files entry, and handles name
+      // collisions.
       const auto homeTrash1 = manager.trashToHomeWastebin({fileA.string()});
       TEST_CHECK(waitFor(manager, homeTrash1));
       TEST_CHECK(!std::filesystem::exists(fileA));
-      TEST_CHECK(operation(manager, homeTrash1).movedSources == std::vector<std::string>{fileA.string()});
+      TEST_CHECK(
+          operation(manager, homeTrash1).movedSources == std::vector<std::string>{fileA.string()}
+      );
       const auto trashFilesDir = isolatedXdg / "Trash" / "files";
       const auto trashInfoDir = isolatedXdg / "Trash" / "info";
       TEST_CHECK(read(trashFilesDir / "BorderlessMinecraft.exe") == "first trashed exe");
@@ -755,7 +891,9 @@ namespace {
           errno = EXDEV;
           return -1;
         }
-        return static_cast<int>(syscall(SYS_renameat2, AT_FDCWD, src, AT_FDCWD, dst, RENAME_NOREPLACE));
+        return static_cast<int>(
+            syscall(SYS_renameat2, AT_FDCWD, src, AT_FDCWD, dst, RENAME_NOREPLACE)
+        );
       });
       setFileOperationRemoveEntryHookForTesting([&](const char* path) -> int {
         return path != nullptr && std::string(path) == splitTrashSrc.string() ? EIO : 0;
@@ -766,7 +904,8 @@ namespace {
       setFileOperationRenameNoReplaceHookForTesting({});
       TEST_CHECK(read(splitTrashSrc) == "split trash payload");
       TEST_CHECK(read(trashFilesDir / "split-trash.txt") == "split trash payload");
-      TEST_CHECK(operation(manager, splitTrashId).resultDescription.contains("Trashed copy remains in Home Wastebin"));
+      TEST_CHECK(operation(manager, splitTrashId)
+                     .resultDescription.contains("Trashed copy remains in Home Wastebin"));
     }
   }
 } // namespace

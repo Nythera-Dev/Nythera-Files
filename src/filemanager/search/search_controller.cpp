@@ -17,12 +17,21 @@
 namespace filemanager {
 
   SearchController::SearchController(
-      FileManagerSettings& settings, SearchHistoryStore& searchHistory, TabManager& tabs,
-      WorkspaceController& workspace, SearchBarController& searchBar, ThumbnailService& thumbnailService,
-      std::function<void()> requestThumbnailUpdate, Callbacks callbacks
+      FileManagerSettings& settings,
+      SearchHistoryStore& searchHistory,
+      TabManager& tabs,
+      WorkspaceController& workspace,
+      SearchBarController& searchBar,
+      ThumbnailService& thumbnailService,
+      std::function<void()> requestThumbnailUpdate,
+      Callbacks callbacks
   )
-      : m_settings(settings), m_searchHistory(searchHistory), m_tabs(tabs), m_workspace(workspace),
-        m_searchBar(searchBar), m_searchThumbnails(thumbnailService, std::move(requestThumbnailUpdate)),
+      : m_settings(settings),
+        m_searchHistory(searchHistory),
+        m_tabs(tabs),
+        m_workspace(workspace),
+        m_searchBar(searchBar),
+        m_searchThumbnails(thumbnailService, std::move(requestThumbnailUpdate)),
         m_callbacks(std::move(callbacks)) {}
 
   void SearchController::refreshSearchQuery(std::string query) {
@@ -31,7 +40,8 @@ namespace filemanager {
     if (!session.searchOpen())
       return;
     g_autoptr(GDateTime) now = g_date_time_new_now_local();
-    const bool willSearch = !query.empty() || resolveSearchFilters(session.searchFilters(), now).active();
+    const bool willSearch =
+        !query.empty() || resolveSearchFilters(session.searchFilters(), now).active();
     if (!session.search().active() && willSearch) {
       tab.saveBrowsingSelection();
       tab.searchScrollState = {};
@@ -43,13 +53,15 @@ namespace filemanager {
       m_callbacks.onUpdateStatusBar();
   }
 
-  std::pair<SearchSelection, std::optional<CustomSearch>> SearchController::defaultSearchSelection() const {
+  std::pair<SearchSelection, std::optional<CustomSearch>>
+  SearchController::defaultSearchSelection() const {
     const auto scope = m_settings.searchDefaultScope();
     const auto includeSystem = m_settings.searchGlobalIncludeSystem();
     if (scope == SearchScope::Custom) {
       const auto name = m_settings.searchDefaultCustomScope();
       const auto& profiles = m_settings.searchSettings().profiles;
-      if (const auto found = std::ranges::find(profiles, name, &CustomSearch::name); found != profiles.end())
+      if (const auto found = std::ranges::find(profiles, name, &CustomSearch::name);
+          found != profiles.end())
         return {SearchSelection{.scope = SearchScope::Custom, .profile = found->name}, *found};
       return {SearchSelection{.scope = SearchScope::Recursive}, std::nullopt};
     }
@@ -75,7 +87,11 @@ namespace filemanager {
       const auto& settings = m_settings.searchSettings();
       const auto [selection, profile] = defaultSearchSelection();
       session.configureSearchScope(
-          selection, profile, settings.exclusions, settings.standardOptions, m_settings.globalSearchPolicy()
+          selection,
+          profile,
+          settings.exclusions,
+          settings.standardOptions,
+          m_settings.globalSearchPolicy()
       );
     }
     session.openSearch();
@@ -136,7 +152,9 @@ namespace filemanager {
 
   void SearchController::applyPreferences(const toml::table& previous) {
     const auto& current = m_settings.preferences();
-    const auto changed = [&](std::string_view key) { return previous["files"][key] != current["files"][key]; };
+    const auto changed = [&](std::string_view key) {
+      return previous["files"][key] != current["files"][key];
+    };
     if (changed("fzf_search") || changed("search_default_mode")) {
       for (const auto& tab : m_tabs.tabs()) {
         if (tab->session.searchOpen())
@@ -150,7 +168,10 @@ namespace filemanager {
       for (const auto& tab : m_tabs.tabs()) {
         if (tab->session.searchOpen() && !tab->session.search().active()) {
           tab->session.configureSearchScope(
-              selection, profile, searchSettings.exclusions, searchSettings.standardOptions,
+              selection,
+              profile,
+              searchSettings.exclusions,
+              searchSettings.standardOptions,
               m_settings.globalSearchPolicy()
           );
         }
@@ -171,12 +192,17 @@ namespace filemanager {
           selection.includeSystem = policy.includeSystem;
         std::optional<CustomSearch> profile;
         if (selection.scope == SearchScope::Custom) {
-          const auto found = std::ranges::find(searchSettings.profiles, selection.profile, &CustomSearch::name);
+          const auto found =
+              std::ranges::find(searchSettings.profiles, selection.profile, &CustomSearch::name);
           if (found != searchSettings.profiles.end())
             profile = *found;
         }
         tab->session.configureSearchScope(
-            std::move(selection), std::move(profile), searchSettings.exclusions, searchSettings.standardOptions, policy
+            std::move(selection),
+            std::move(profile),
+            searchSettings.exclusions,
+            searchSettings.standardOptions,
+            policy
         );
       }
       m_searchBar.syncUi();
@@ -211,7 +237,8 @@ namespace filemanager {
     const auto& settings = m_settings.searchSettings();
     bool saved = false;
     if (selection.scope == SearchScope::Custom) {
-      const auto found = std::ranges::find(settings.profiles, selection.profile, &CustomSearch::name);
+      const auto found =
+          std::ranges::find(settings.profiles, selection.profile, &CustomSearch::name);
       if (found != settings.profiles.end()) {
         auto replacement = *found;
         replacement.options.*option = !(replacement.options.*option);
@@ -232,13 +259,17 @@ namespace filemanager {
       return;
     const auto& settings = m_settings.searchSettings();
     const auto found = std::ranges::find(settings.profiles, selection.profile, &CustomSearch::name);
-    auto profile = found == settings.profiles.end() ? std::nullopt : std::optional<CustomSearch>(*found);
+    auto profile =
+        found == settings.profiles.end() ? std::nullopt : std::optional<CustomSearch>(*found);
     if (selection.scope == SearchScope::Custom && !profile)
       return;
     if (session.search().active())
       resetSearchSelection();
     session.configureSearchScope(
-        std::move(selection), std::move(profile), settings.exclusions, settings.standardOptions,
+        std::move(selection),
+        std::move(profile),
+        settings.exclusions,
+        settings.standardOptions,
         m_settings.globalSearchPolicy()
     );
     m_searchBar.syncUi();
@@ -276,7 +307,11 @@ namespace filemanager {
         if (restart && tab->id == m_tabs.activeTabId() && session.search().active())
           resetSearchSelection();
         session.configureSearchScope(
-            std::move(selection), std::move(profile), settings.exclusions, settings.standardOptions, globalPolicy
+            std::move(selection),
+            std::move(profile),
+            settings.exclusions,
+            settings.standardOptions,
+            globalPolicy
         );
       }
     }
@@ -290,7 +325,8 @@ namespace filemanager {
     std::unordered_map<std::string, std::size_t> visible;
     const auto& header = m_workspace.activeListHeader();
     if (!header.gridMode()
-        && header.columnLayout().visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Size)]) {
+        && header.columnLayout()
+               .visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Size)]) {
       const auto& entries = session.entries();
       m_workspace.activeGrid()->visitVisibleTiles([&](Node&, std::size_t index) {
         if (index < entries.size() && entries[index].isDir)
@@ -318,11 +354,14 @@ namespace filemanager {
         eligiblePaths.push_back(entries[index].absPath.string());
     });
     m_searchThumbnails.updateVisible(
-        eligiblePaths, gridMode ? ThumbnailService::kDefaultTargetPx : 64, m_settings.searchThumbnailPolicy()
+        eligiblePaths,
+        gridMode ? ThumbnailService::kDefaultTargetPx : 64,
+        m_settings.searchThumbnailPolicy()
     );
     grid->visitVisibleTiles([&](Node& tile, std::size_t index) {
-      const auto handle =
-          index < entries.size() ? m_searchThumbnails.peek(entries[index].absPath.string()) : TextureHandle{};
+      const auto handle = index < entries.size()
+          ? m_searchThumbnails.peek(entries[index].absPath.string())
+          : TextureHandle{};
       if (gridMode)
         static_cast<FileEntryTile&>(tile).showThumbnail(renderer, handle);
       else

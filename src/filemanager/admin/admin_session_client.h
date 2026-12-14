@@ -76,7 +76,8 @@ namespace filemanager {
     std::string error;
   };
 
-  using AdminTransportLauncher = std::function<AdminTransportLaunchResult(GCancellable* cancellable)>;
+  using AdminTransportLauncher =
+      std::function<AdminTransportLaunchResult(GCancellable* cancellable)>;
 
   // Returns the production Polkit helper target for nythera-admin-helper.
   [[nodiscard]] PolkitHelperTarget defaultAdminPolkitTarget() noexcept;
@@ -91,19 +92,36 @@ namespace filemanager {
     using StateChangedCallback = std::function<void(const AdminSessionStatus&)>;
     using StartCallback = std::function<void(bool ok, const AdminSessionStatus&)>;
     using PingCallback = std::function<void(const AdminHealthStatus&)>;
-    using RequestCallback = std::function<void(bool ok, AdminStatusCode code, const std::string& detail)>;
+    using RequestCallback =
+        std::function<void(bool ok, AdminStatusCode code, const std::string& detail)>;
     using DirBatchCallback = std::function<void(const std::vector<AdminDirEntryRecord>& entries)>;
     using DirCompleteCallback = std::function<void(
-        bool ok, bool directoryWritable, std::uint64_t totalEntries, AdminStatusCode code, const std::string& detail
+        bool ok,
+        bool directoryWritable,
+        std::uint64_t totalEntries,
+        AdminStatusCode code,
+        const std::string& detail
     )>;
-    using StatCallback =
-        std::function<void(bool ok, const AdminStatRecord& record, AdminStatusCode code, const std::string& detail)>;
-    using StatVfsCallback =
-        std::function<void(bool ok, const AdminStatVfsRecord& record, AdminStatusCode code, const std::string& detail)>;
-    using CountDirCallback =
-        std::function<void(bool ok, std::uint64_t count, AdminStatusCode code, const std::string& detail)>;
+    using StatCallback = std::function<void(
+        bool ok,
+        const AdminStatRecord& record,
+        AdminStatusCode code,
+        const std::string& detail
+    )>;
+    using StatVfsCallback = std::function<void(
+        bool ok,
+        const AdminStatVfsRecord& record,
+        AdminStatusCode code,
+        const std::string& detail
+    )>;
+    using CountDirCallback = std::function<
+        void(bool ok, std::uint64_t count, AdminStatusCode code, const std::string& detail)>;
 
-    AdminSessionClient(TabId tabId, std::shared_ptr<bool> tabAlive, StateChangedCallback onStateChanged = {});
+    AdminSessionClient(
+        TabId tabId,
+        std::shared_ptr<bool> tabAlive,
+        StateChangedCallback onStateChanged = {}
+    );
     ~AdminSessionClient();
 
     AdminSessionClient(const AdminSessionClient&) = delete;
@@ -114,20 +132,30 @@ namespace filemanager {
     [[nodiscard]] TabId tabId() const noexcept { return m_tabId; }
     [[nodiscard]] AdminSessionState state() const noexcept { return m_state; }
     [[nodiscard]] bool isActive() const noexcept { return m_state == AdminSessionState::Active; }
-    [[nodiscard]] bool isAuthenticating() const noexcept { return m_state == AdminSessionState::Authenticating; }
-    [[nodiscard]] AdminSessionFailureReason failureReason() const noexcept { return m_failureReason; }
+    [[nodiscard]] bool isAuthenticating() const noexcept {
+      return m_state == AdminSessionState::Authenticating;
+    }
+    [[nodiscard]] AdminSessionFailureReason failureReason() const noexcept {
+      return m_failureReason;
+    }
     [[nodiscard]] const std::string& lastError() const noexcept { return m_lastMessage; }
     [[nodiscard]] std::uint64_t sessionGeneration() const noexcept { return m_sessionGeneration; }
     [[nodiscard]] std::uint32_t helperPid() const noexcept { return m_helperPid; }
     [[nodiscard]] std::uint32_t invokingUid() const noexcept { return m_invokingUid; }
-    [[nodiscard]] std::uint32_t inactivityTimeoutMs() const noexcept { return m_inactivityTimeoutMs; }
+    [[nodiscard]] std::uint32_t inactivityTimeoutMs() const noexcept {
+      return m_inactivityTimeoutMs;
+    }
     [[nodiscard]] AdminSessionStatus status() const;
 
     void setStateChangedCallback(StateChangedCallback callback);
     void setTransportLauncher(AdminTransportLauncher launcher);
     void setInactivityTimeoutMs(std::uint32_t timeoutMs, bool isTestOverride = false) noexcept;
-    [[nodiscard]] bool hasCustomTimeoutForTesting() const noexcept { return m_customTimeoutForTesting; }
-    void setProtocolVersionForTesting(std::uint32_t version) noexcept { m_clientProtocolVersion = version; }
+    [[nodiscard]] bool hasCustomTimeoutForTesting() const noexcept {
+      return m_customTimeoutForTesting;
+    }
+    void setProtocolVersionForTesting(std::uint32_t version) noexcept {
+      m_clientProtocolVersion = version;
+    }
 
     // Starts Polkit authentication and the HELLO/READY protocol handshake asynchronously.
     bool startSessionAsync(StartCallback onComplete = {});
@@ -143,13 +171,18 @@ namespace filemanager {
 
     // Enumerates a directory in bounded batches through the privileged helper.
     AdminRequestId listDirectoryAsync(
-        const std::filesystem::path& path, bool userInitiated, std::uint32_t maxBatchEntries, DirBatchCallback onBatch,
+        const std::filesystem::path& path,
+        bool userInitiated,
+        std::uint32_t maxBatchEntries,
+        DirBatchCallback onBatch,
         DirCompleteCallback onComplete
     );
 
     // Queries metadata and writability/symlink target for a path through the privileged helper.
     AdminRequestId statInfoAsync(
-        const std::filesystem::path& path, bool userInitiated, StatCallback onComplete,
+        const std::filesystem::path& path,
+        bool userInitiated,
+        StatCallback onComplete,
         AdminStatDetail detail = AdminStatDetail::Basic
     );
 
@@ -157,7 +190,8 @@ namespace filemanager {
     AdminRequestId statVfsAsync(const std::filesystem::path& path, StatVfsCallback onComplete);
 
     // Counts immediate child items of a directory through the privileged helper.
-    AdminRequestId countDirectoryItemsAsync(const std::filesystem::path& path, CountDirCallback onComplete);
+    AdminRequestId
+    countDirectoryItemsAsync(const std::filesystem::path& path, CountDirCallback onComplete);
 
     // Session-bound operation mailbox. The transport fills it independently of
     // the consumer; the caller owns conflict presentation and decision timing.
@@ -166,7 +200,8 @@ namespace filemanager {
       std::function<std::vector<AdminServerFrame>()> takeFrames;
       std::function<std::vector<AdminServerFrame>()> waitForFrames;
       std::function<bool()> start;
-      std::function<bool(std::uint64_t, const file_operation_engine::ConflictDecision&)> sendConflictReply;
+      std::function<bool(std::uint64_t, const file_operation_engine::ConflictDecision&)>
+          sendConflictReply;
       std::function<bool(bool paused)> setPaused;
       std::function<bool()> cancel;
       std::function<void()> stop;
@@ -174,18 +209,23 @@ namespace filemanager {
     // Submit on the client-owning thread. The mailbox and controls can be used by a worker.
     using OperationComplete = std::function<void(AdminServerFrame)>;
     OperationTransport runOperation(
-        const file_operation_engine::Request& request, std::uint64_t expectedGeneration,
-        GCancellable* conflictLifetime = nullptr, OperationComplete onComplete = {}, bool deferStart = false
+        const file_operation_engine::Request& request,
+        std::uint64_t expectedGeneration,
+        GCancellable* conflictLifetime = nullptr,
+        OperationComplete onComplete = {},
+        bool deferStart = false
     );
 
     // Sends a CANCEL request for an in-flight request ID over an active session.
-    AdminRequestId cancelRequestAsync(AdminRequestId targetRequestId, RequestCallback onComplete = {});
+    AdminRequestId
+    cancelRequestAsync(AdminRequestId targetRequestId, RequestCallback onComplete = {});
 
     // Sends raw bytes on the active transport channel (for protocol resilience tests).
     bool sendRawFrameForTesting(std::string rawBytes);
 
     // Terminates an active or authenticating session without blocking the UI thread.
-    // With finishOperations, detach immediately and keep the transport alive for admitted operations.
+    // With finishOperations, detach immediately and keep the transport alive for admitted
+    // operations.
     void stopSession(bool graceful = true, bool finishOperations = false);
 
     // Permanently shuts down this client when its owning BrowserTab closes.
@@ -198,8 +238,12 @@ namespace filemanager {
   private:
     struct WorkerContext;
 
-    void
-    transitionTo(AdminSessionState newState, AdminSessionFailureReason reason, std::string message, bool notify = true);
+    void transitionTo(
+        AdminSessionState newState,
+        AdminSessionFailureReason reason,
+        std::string message,
+        bool notify = true
+    );
     void reapCompletedWorkersLocked();
 
     TabId m_tabId = kInvalidTabId;
@@ -211,7 +255,8 @@ namespace filemanager {
     AdminSessionFailureReason m_failureReason = AdminSessionFailureReason::None;
     std::uint64_t m_sessionGeneration = 0;
     std::uint32_t m_clientProtocolVersion = kAdminProtocolVersion;
-    std::uint32_t m_inactivityTimeoutMs = static_cast<std::uint32_t>(kDefaultAdminInactivityTimeoutSeconds * 1000);
+    std::uint32_t m_inactivityTimeoutMs =
+        static_cast<std::uint32_t>(kDefaultAdminInactivityTimeoutSeconds * 1000);
     bool m_customTimeoutForTesting = false;
     std::uint32_t m_negotiatedProtocolVersion = 0;
     std::uint32_t m_helperPid = 0;

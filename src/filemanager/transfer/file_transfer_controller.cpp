@@ -29,9 +29,10 @@ namespace filemanager {
     // Drag-and-drop edge autoscroll adapted from Luciole (src/app/page/drag_drop_controller.cpp).
     // MIT License — Copyright (c) 2026 noctalia-dev
     // Permission is hereby granted, free of charge, to any person obtaining a copy of this software
-    // and associated documentation files (the "Software"), to deal in the Software without restriction,
-    // including without limitation the rights to use, copy, modify, merge, publish, distribute,
-    // sublicense, and/or sell copies of the Software, subject to the MIT License conditions.
+    // and associated documentation files (the "Software"), to deal in the Software without
+    // restriction, including without limitation the rights to use, copy, modify, merge, publish,
+    // distribute, sublicense, and/or sell copies of the Software, subject to the MIT License
+    // conditions.
     constexpr float kDragScrollEdgeZonePx = 32.0F;
     constexpr float kDragScrollStepPx = 6.0F;
     constexpr float kDragScrollMaxDeltaPx = 18.0F;
@@ -51,7 +52,8 @@ namespace filemanager {
       const float zone = std::min(kDragScrollEdgeZonePx, scroll.height() * 0.5F);
       if (pointerY < scrollY + zone && scroll.scrollOffset() > 0.0F)
         return -kDragScrollStepPx;
-      if (pointerY > scrollY + scroll.height() - zone && scroll.scrollOffset() < scroll.maxScrollOffset())
+      if (pointerY > scrollY + scroll.height() - zone
+          && scroll.scrollOffset() < scroll.maxScrollOffset())
         return kDragScrollStepPx;
       return 0.0F;
     }
@@ -94,18 +96,33 @@ namespace filemanager {
   };
 
   FileTransferController::FileTransferController(
-      WaylandConnection& wayland, RenderContext& renderContext, InputDispatcher& dispatcher,
-      NativeDataTransfer& transfer, FileOperationManager& operations, TabManager& tabs, PlacesSidebarController& places,
-      PathResolutionCache& pathCache, FileClipboardController& clipboard, Callbacks callbacks
+      WaylandConnection& wayland,
+      RenderContext& renderContext,
+      InputDispatcher& dispatcher,
+      NativeDataTransfer& transfer,
+      FileOperationManager& operations,
+      TabManager& tabs,
+      PlacesSidebarController& places,
+      PathResolutionCache& pathCache,
+      FileClipboardController& clipboard,
+      Callbacks callbacks
   )
-      : m_wayland(wayland), m_renderContext(renderContext), m_dispatcher(dispatcher), m_transfer(transfer),
-        m_operations(operations), m_tabs(tabs), m_places(places), m_pathCache(pathCache), m_clipboard(clipboard),
+      : m_wayland(wayland),
+        m_renderContext(renderContext),
+        m_dispatcher(dispatcher),
+        m_transfer(transfer),
+        m_operations(operations),
+        m_tabs(tabs),
+        m_places(places),
+        m_pathCache(pathCache),
+        m_clipboard(clipboard),
         m_callbacks(std::move(callbacks)) {}
 
   FileTransferController::~FileTransferController() { shutdown(); }
 
   NativeDataTransfer::ReadFileUris FileTransferController::prepareArchiveDrag(
-      archive_backend::Selection selection, FileOperationManager::ArchivePassword password
+      archive_backend::Selection selection,
+      FileOperationManager::ArchivePassword password
   ) {
     auto state = std::make_shared<ArchiveDragExport>();
     m_archiveDragExport = state;
@@ -115,11 +132,14 @@ namespace filemanager {
       g_autofree gchar* directory = g_dir_make_tmp("nythera-archive-drag-XXXXXX", &directoryError);
       if (!directory)
         throw std::runtime_error(
-            directoryError ? directoryError->message : "Could not create a temporary archive directory."
+            directoryError ? directoryError->message
+                           : "Could not create a temporary archive directory."
         );
       state->directory = directory;
       state->operationId = m_operations.extractSelected(
-          std::move(selection), state->directory.native(), std::move(password),
+          std::move(selection),
+          state->directory.native(),
+          std::move(password),
           [state, this, alive](const auto& operation) {
             std::string uris;
             try {
@@ -135,7 +155,8 @@ namespace filemanager {
                 m_callbacks.onStatus(std::string("Cannot prepare archive drag: ") + error.what());
             }
             state->complete(std::move(uris));
-            if (const auto life = alive.lock(); life && *life && m_archiveDragExport.lock() == state)
+            if (const auto life = alive.lock();
+                life && *life && m_archiveDragExport.lock() == state)
               scheduleNativeDragPreview();
           },
           FileOperationManager::ArchiveExtractionTarget::TemporaryExport
@@ -210,7 +231,8 @@ namespace filemanager {
     m_dropPlace = nullptr;
   }
 
-  void FileTransferController::onOperationFinished(const FileOperationManager::Operation& operation) {
+  void
+  FileTransferController::onOperationFinished(const FileOperationManager::Operation& operation) {
     if (auto finish = m_dropFinishes.find(operation.id); finish != m_dropFinishes.end()) {
       auto callback = std::move(finish->second);
       m_dropFinishes.erase(finish);
@@ -232,7 +254,8 @@ namespace filemanager {
     }
   }
 
-  std::optional<std::filesystem::path> FileTransferController::dropDestination(float x, float y, bool incoming) const {
+  std::optional<std::filesystem::path>
+  FileTransferController::dropDestination(float x, float y, bool incoming) const {
     const auto& activeTab = m_tabs.activeTab();
     const bool archiveDrag = !incoming && m_archiveDrag.catalogue != nullptr;
     if (m_callbacks.fileDropTabAt) {
@@ -258,7 +281,8 @@ namespace filemanager {
     if (tab == nullptr)
       tab = &activeTab;
     const auto& session = tab->session;
-    VirtualGridView* grid = paneGrid != nullptr ? paneGrid : (m_callbacks.grid ? m_callbacks.grid() : nullptr);
+    VirtualGridView* grid =
+        paneGrid != nullptr ? paneGrid : (m_callbacks.grid ? m_callbacks.grid() : nullptr);
     if (!grid
         || session.browsingTrash()
         || !tab->capabilities().canAcceptDrop
@@ -283,7 +307,8 @@ namespace filemanager {
     if (m_dragSources.empty())
       return false;
     return std::ranges::all_of(m_dragSources, [&session](const auto& source) {
-      const auto found = std::ranges::find(session.entries(), std::filesystem::path(source), &FileEntry::absPath);
+      const auto found =
+          std::ranges::find(session.entries(), std::filesystem::path(source), &FileEntry::absPath);
       return found != session.entries().end() && found->isDir;
     });
   }
@@ -299,8 +324,12 @@ namespace filemanager {
   }
 
   void FileTransferController::validateDropAsync(
-      TabId tabId, std::vector<std::string> sources, std::filesystem::path destination, std::uint64_t navigation,
-      std::uint64_t dragSession, std::function<void(DropValidation)> onComplete
+      TabId tabId,
+      std::vector<std::string> sources,
+      std::filesystem::path destination,
+      std::uint64_t navigation,
+      std::uint64_t dragSession,
+      std::function<void(DropValidation)> onComplete
   ) {
     auto* activeTab = m_tabs.findTab(tabId);
     const bool administrator = activeTab && activeTab->administratorBrowsing;
@@ -322,7 +351,14 @@ namespace filemanager {
       g_clear_object(&m_dropValidationCancellable);
     }
     std::weak_ptr<bool> alive = m_alive;
-    auto deliver = [this, alive, tabId, generation, navigation, dragSession, administrator, adminGeneration,
+    auto deliver = [this,
+                    alive,
+                    tabId,
+                    generation,
+                    navigation,
+                    dragSession,
+                    administrator,
+                    adminGeneration,
                     onComplete = std::move(onComplete)](DropValidation result) {
       const auto locked = alive.lock();
       const bool quitting = m_callbacks.isQuitting && m_callbacks.isQuitting();
@@ -335,7 +371,8 @@ namespace filemanager {
           || tabId != m_tabs.activeTabId()
           || tab->administratorBrowsing != administrator
           || (administrator
-              && (!tab->hasActiveAdminSession() || tab->adminSession.sessionGeneration() != adminGeneration))
+              && (!tab->hasActiveAdminSession()
+                  || tab->adminSession.sessionGeneration() != adminGeneration))
           || tab->session.navigationGeneration() != navigation
           || m_dragSessionGeneration != dragSession) {
         return;
@@ -345,7 +382,11 @@ namespace filemanager {
       if (result.target && !administrator) {
         const auto normRaw = normalizeTransferPath(result.rawDestination);
         const auto normTarget = normalizeTransferPath(*result.target);
-        const PlacePathResolution resolved{.exists = true, .isDirectory = true, .canonicalPath = normTarget};
+        const PlacePathResolution resolved{
+            .exists = true,
+            .isDirectory = true,
+            .canonicalPath = normTarget
+        };
         m_pathCache.cacheResolved(normRaw, resolved);
         m_pathCache.cacheResolved(normTarget, resolved);
       }
@@ -375,7 +416,8 @@ namespace filemanager {
       state->valid = !state->validation.sources.empty();
       const auto check = [&](const std::filesystem::path& path, bool target) {
         (void)activeTab->adminSession.statInfoAsync(
-            path, false,
+            path,
+            false,
             [state, target](bool ok, const AdminStatRecord& stat, auto, const std::string&) {
               if (!ok || !stat.exists || stat.resolvedPath.empty()) {
                 state->valid = false;
@@ -392,12 +434,14 @@ namespace filemanager {
                       const auto relative = targetPath.lexically_relative(sourcePath);
                       return sourcePath.parent_path() == targetPath
                           || (source.isDir
-                              && (sourcePath == targetPath || (!relative.empty() && *relative.begin() != "..")));
+                              && (sourcePath == targetPath
+                                  || (!relative.empty() && *relative.begin() != "..")));
                     })) {
                   state->validation.target = state->validation.rawDestination;
-                  state->validation.copyByDefault = std::ranges::any_of(state->sources, [&](const auto& source) {
-                    return source.device != state->target.device;
-                  });
+                  state->validation.copyByDefault =
+                      std::ranges::any_of(state->sources, [&](const auto& source) {
+                        return source.device != state->target.device;
+                      });
                 }
                 state->deliver(std::move(state->validation));
               }
@@ -420,11 +464,13 @@ namespace filemanager {
       std::function<void(DropValidation)> deliver;
     };
     GTask* task = g_task_new(
-        nullptr, m_dropValidationCancellable,
+        nullptr,
+        m_dropValidationCancellable,
         [](GObject*, GAsyncResult* result, gpointer userData) {
           std::unique_ptr<DropTaskCallback> cb(static_cast<DropTaskCallback*>(userData));
           GError* error = nullptr;
-          auto* validated = static_cast<DropValidation*>(g_task_propagate_pointer(G_TASK(result), &error));
+          auto* validated =
+              static_cast<DropValidation*>(g_task_propagate_pointer(G_TASK(result), &error));
           const bool cancelled = g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) != FALSE;
           g_clear_error(&error);
           if (validated != nullptr) {
@@ -438,29 +484,36 @@ namespace filemanager {
     );
     auto* input = new DropTaskInput{std::move(sources), std::move(destination)};
     g_task_set_task_data(task, input, [](gpointer p) { delete static_cast<DropTaskInput*>(p); });
-    g_task_run_in_thread(task, [](GTask* worker, gpointer, gpointer taskData, GCancellable* cancellable) {
-      if (g_cancellable_is_cancelled(cancellable)) {
-        g_task_return_new_error(worker, G_IO_ERROR, G_IO_ERROR_CANCELLED, "cancelled");
-        return;
-      }
-      const auto& req = *static_cast<const DropTaskInput*>(taskData);
-      DropValidation validated;
-      validated.sources = req.sources;
-      validated.rawDestination = req.destination;
-      validated.target = filemanager::checkedDropTarget(req.sources, req.destination);
-      if (validated.target)
-        validated.copyByDefault = filemanager::copyDropByDefault(req.sources, *validated.target);
-      g_task_return_pointer(worker, new DropValidation(std::move(validated)), [](gpointer p) {
-        delete static_cast<DropValidation*>(p);
-      });
-    });
+    g_task_run_in_thread(
+        task,
+        [](GTask* worker, gpointer, gpointer taskData, GCancellable* cancellable) {
+          if (g_cancellable_is_cancelled(cancellable)) {
+            g_task_return_new_error(worker, G_IO_ERROR, G_IO_ERROR_CANCELLED, "cancelled");
+            return;
+          }
+          const auto& req = *static_cast<const DropTaskInput*>(taskData);
+          DropValidation validated;
+          validated.sources = req.sources;
+          validated.rawDestination = req.destination;
+          validated.target = filemanager::checkedDropTarget(req.sources, req.destination);
+          if (validated.target)
+            validated.copyByDefault =
+                filemanager::copyDropByDefault(req.sources, *validated.target);
+          g_task_return_pointer(worker, new DropValidation(std::move(validated)), [](gpointer p) {
+            delete static_cast<DropValidation*>(p);
+          });
+        }
+    );
     g_object_unref(task);
   }
 
   void FileTransferController::requestHoverDropValidation(
-      const std::vector<std::string>& sources, const std::filesystem::path& destination
+      const std::vector<std::string>& sources,
+      const std::filesystem::path& destination
   ) {
-    if (m_dropValidation && m_dropValidation->sources == sources && m_dropValidation->rawDestination == destination)
+    if (m_dropValidation
+        && m_dropValidation->sources == sources
+        && m_dropValidation->rawDestination == destination)
       return;
     if (m_dropValidationPending
         && m_dropValidationPending->first == sources
@@ -472,8 +525,14 @@ namespace filemanager {
     const auto navigation = active.session.navigationGeneration();
     const auto dragSession = m_dragSessionGeneration;
     validateDropAsync(
-        tabId, sources, destination, navigation, dragSession,
-        [this, alive = std::weak_ptr<bool>(m_alive), tabId, navigation, dragSession](DropValidation result) {
+        tabId,
+        sources,
+        destination,
+        navigation,
+        dragSession,
+        [this, alive = std::weak_ptr<bool>(m_alive), tabId, navigation, dragSession](
+            DropValidation result
+        ) {
           const auto locked = alive.lock();
           const auto* tab = m_tabs.findTab(tabId);
           if (!locked
@@ -483,12 +542,16 @@ namespace filemanager {
               || tab->session.navigationGeneration() != navigation
               || m_dragSessionGeneration != dragSession)
             return;
-          if (m_draggingFiles || (m_protocolDragInside && m_transfer.dragging() && !m_transfer.dragDropped())) {
+          if (m_draggingFiles
+              || (m_protocolDragInside && m_transfer.dragging() && !m_transfer.dragDropped())) {
             const auto currentDest = dropDestination(m_dragPointerX, m_dragPointerY);
-            if (currentDest && *currentDest == result.rawDestination && m_dragSources == result.sources) {
+            if (currentDest
+                && *currentDest == result.rawDestination
+                && m_dragSources == result.sources) {
               clearDragFeedback();
               m_dragTargetValid = m_pinBefore.has_value() || result.target.has_value();
-              const auto modifiers = m_callbacks.keyboardModifiers ? m_callbacks.keyboardModifiers() : 0U;
+              const auto modifiers =
+                  m_callbacks.keyboardModifiers ? m_callbacks.keyboardModifiers() : 0U;
               if (result.target) {
                 m_protocolDropDestination = result.target;
                 m_protocolDropSources = m_dragSources;
@@ -500,8 +563,9 @@ namespace filemanager {
                       ? m_callbacks.paneAt(m_dragPointerX, m_dragPointerY)
                       : PaneHit{tab->id, m_callbacks.grid ? m_callbacks.grid() : nullptr};
                   const auto* targetTab = m_tabs.findTab(paneId);
-                  VirtualGridView* grid =
-                      paneGrid != nullptr ? paneGrid : (m_callbacks.grid ? m_callbacks.grid() : nullptr);
+                  VirtualGridView* grid = paneGrid != nullptr
+                      ? paneGrid
+                      : (m_callbacks.grid ? m_callbacks.grid() : nullptr);
                   if (targetTab != nullptr && grid != nullptr) {
                     const auto& entries = targetTab->session.entries();
                     if (auto index = grid->indexAtSurface(m_dragPointerX, m_dragPointerY);
@@ -512,7 +576,8 @@ namespace filemanager {
                     }
                   }
                 }
-                const bool copy = (modifiers & KeyMod::Ctrl) || (!(modifiers & KeyMod::Shift) && result.copyByDefault);
+                const bool copy = (modifiers & KeyMod::Ctrl)
+                    || (!(modifiers & KeyMod::Shift) && result.copyByDefault);
                 if (m_callbacks.onStatus)
                   m_callbacks.onStatus(
                       std::string(copy ? "Copy " : "Move ")
@@ -565,8 +630,9 @@ namespace filemanager {
   }
 
   void FileTransferController::updateHoverDropTab() {
-    const auto target =
-        m_callbacks.fileDropTabAt ? m_callbacks.fileDropTabAt(m_dragPointerX, m_dragPointerY) : kInvalidTabId;
+    const auto target = m_callbacks.fileDropTabAt
+        ? m_callbacks.fileDropTabAt(m_dragPointerX, m_dragPointerY)
+        : kInvalidTabId;
     const auto* origin = m_tabs.findTab(m_dragOriginTab);
     if (target == kInvalidTabId
         || target == m_tabs.activeTabId()
@@ -592,8 +658,12 @@ namespace filemanager {
     });
   }
 
-  std::uint32_t
-  FileTransferController::updateProtocolDrag(wl_surface* surface, float x, float y, std::uint32_t actions) {
+  std::uint32_t FileTransferController::updateProtocolDrag(
+      wl_surface* surface,
+      float x,
+      float y,
+      std::uint32_t actions
+  ) {
     constexpr auto copy = WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY;
     constexpr auto move = WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
     auto* mainSurface = m_callbacks.mainSurface ? m_callbacks.mainSurface() : nullptr;
@@ -694,13 +764,16 @@ namespace filemanager {
     m_protocolDropDestination = destination;
     if (own && !archiveDrag)
       m_protocolDropSources = m_dragSources;
-    const auto [paneId, paneGrid] = m_callbacks.paneAt ? m_callbacks.paneAt(x, y) : PaneHit{m_tabs.activeTabId(), grid};
+    const auto [paneId, paneGrid] =
+        m_callbacks.paneAt ? m_callbacks.paneAt(x, y) : PaneHit{m_tabs.activeTabId(), grid};
     const auto* targetTab = m_tabs.findTab(paneId);
     VirtualGridView* targetGrid = paneGrid != nullptr ? paneGrid : grid;
     const auto& targetSession = targetTab != nullptr ? targetTab->session : activeSession;
     if (targetGrid != nullptr) {
-      if (auto index = targetGrid->indexAtSurface(x, y);
-          destination && index && *index < targetSession.entries().size() && targetSession.entries()[*index].isDir) {
+      if (auto index = targetGrid->indexAtSurface(x, y); destination
+          && index
+          && *index < targetSession.entries().size()
+          && targetSession.entries()[*index].isDir) {
         m_dropTargetPaneId = targetTab != nullptr ? targetTab->id : m_tabs.activeTabId();
         m_dropIndex = index;
         targetGrid->notifyItemChanged(*index);
@@ -715,14 +788,16 @@ namespace filemanager {
     if (m_callbacks.onStatus)
       m_callbacks.onStatus(
           m_pinBefore ? "Pin folders in Places · Escape cancels"
-                      : std::string(action == copy ? "Copy files to " : "Move files to ") + destination->string()
+                      : std::string(action == copy ? "Copy files to " : "Move files to ")
+                  + destination->string()
       );
     mainSurface->requestUpdate();
     scheduleNativeDragPreview();
     return action;
   }
 
-  NativeDataTransfer::DropReceiver FileTransferController::receiveProtocolDrop(std::uint32_t action) {
+  NativeDataTransfer::DropReceiver
+  FileTransferController::receiveProtocolDrop(std::uint32_t action) {
     stopHoverDropTab();
     m_protocolDragInside = false;
     stopDragScroll();
@@ -740,9 +815,20 @@ namespace filemanager {
     const auto navigation = active.session.navigationGeneration();
     auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr;
     const auto scrollGeneration = grid ? grid->scrollView().userScrollGeneration() : 0;
-    return [this, alive = std::weak_ptr<bool>(m_alive), tabId, pin, destination, ownPaths, navigation, scrollGeneration,
-            administrator, adminGeneration,
-            action](std::optional<NativeDataTransfer::Payload> payload, NativeDataTransfer::FinishDrop finish) {
+    return [this,
+            alive = std::weak_ptr<bool>(m_alive),
+            tabId,
+            pin,
+            destination,
+            ownPaths,
+            navigation,
+            scrollGeneration,
+            administrator,
+            adminGeneration,
+            action](
+               std::optional<NativeDataTransfer::Payload> payload,
+               NativeDataTransfer::FinishDrop finish
+           ) {
       const auto locked = alive.lock();
       const bool windowOpen = m_callbacks.isWindowOpen && m_callbacks.isWindowOpen();
       const bool quitting = m_callbacks.isQuitting && m_callbacks.isQuitting();
@@ -794,43 +880,47 @@ namespace filemanager {
           check->remaining = paths.size();
           check->finish = std::move(finish);
           for (const auto& source : paths) {
-            auto onResolved = [this, alive, tabId, navigation, administrator, adminGeneration,
-                               check](bool isDirectory) {
-              const auto stillAlive = alive.lock();
-              if (!stillAlive || !*stillAlive || !check->finish)
-                return;
-              const bool stillQuitting = m_callbacks.isQuitting && m_callbacks.isQuitting();
-              const bool stillOpen = m_callbacks.isWindowOpen && m_callbacks.isWindowOpen();
-              const auto* tab = m_tabs.findTab(tabId);
-              if (stillQuitting
-                  || !stillOpen
-                  || tab == nullptr
-                  || tabId != m_tabs.activeTabId()
-                  || tab->administratorBrowsing != administrator
-                  || (administrator && tab->adminSession.sessionGeneration() != adminGeneration)
-                  || tab->session.navigationGeneration() != navigation) {
-                if (check->finish) {
-                  std::exchange(check->finish, {})(false);
-                }
-                return;
-              }
-              if (!isDirectory)
-                check->allFolders = false;
-              if (--check->remaining > 0)
-                return;
-              auto done = std::exchange(check->finish, {});
-              if (!check->allFolders) {
-                if (done)
-                  done(false);
-                return;
-              }
-              m_places.pinFolders(check->paths, check->before, administrator);
-              if (done)
-                done(true);
-            };
+            auto onResolved =
+                [this, alive, tabId, navigation, administrator, adminGeneration, check](
+                    bool isDirectory
+                ) {
+                  const auto stillAlive = alive.lock();
+                  if (!stillAlive || !*stillAlive || !check->finish)
+                    return;
+                  const bool stillQuitting = m_callbacks.isQuitting && m_callbacks.isQuitting();
+                  const bool stillOpen = m_callbacks.isWindowOpen && m_callbacks.isWindowOpen();
+                  const auto* tab = m_tabs.findTab(tabId);
+                  if (stillQuitting
+                      || !stillOpen
+                      || tab == nullptr
+                      || tabId != m_tabs.activeTabId()
+                      || tab->administratorBrowsing != administrator
+                      || (administrator && tab->adminSession.sessionGeneration() != adminGeneration)
+                      || tab->session.navigationGeneration() != navigation) {
+                    if (check->finish) {
+                      std::exchange(check->finish, {})(false);
+                    }
+                    return;
+                  }
+                  if (!isDirectory)
+                    check->allFolders = false;
+                  if (--check->remaining > 0)
+                    return;
+                  auto done = std::exchange(check->finish, {});
+                  if (!check->allFolders) {
+                    if (done)
+                      done(false);
+                    return;
+                  }
+                  m_places.pinFolders(check->paths, check->before, administrator);
+                  if (done)
+                    done(true);
+                };
             if (administrator) {
               if (!currentTab->adminSession.statInfoAsync(
-                      source, false, [onResolved](bool ok, const auto& stat, auto, const std::string&) {
+                      source,
+                      false,
+                      [onResolved](bool ok, const auto& stat, auto, const std::string&) {
                         onResolved(ok && stat.exists && stat.isDir);
                       }
                   )) {
@@ -839,7 +929,9 @@ namespace filemanager {
                 return;
               }
             } else {
-              m_pathCache.resolveAsync(source, [onResolved](const auto& result) { onResolved(result.isDirectory); });
+              m_pathCache.resolveAsync(source, [onResolved](const auto& result) {
+                onResolved(result.isDirectory);
+              });
             }
           }
         } else {
@@ -858,9 +950,14 @@ namespace filemanager {
           };
           auto finishGuard = std::make_shared<DropFinishGuard>(std::move(finish));
           validateDropAsync(
-              tabId, std::move(paths), *destination, dropNav, dropDragSession,
-              [this, alive, tabId, navigation, dropNav, scrollGeneration, action,
-               finishGuard](DropValidation validated) {
+              tabId,
+              std::move(paths),
+              *destination,
+              dropNav,
+              dropDragSession,
+              [this, alive, tabId, navigation, dropNav, scrollGeneration, action, finishGuard](
+                  DropValidation validated
+              ) {
                 const auto stillAlive = alive.lock();
                 const bool stillOpen = m_callbacks.isWindowOpen && m_callbacks.isWindowOpen();
                 const bool stillQuitting = m_callbacks.isQuitting && m_callbacks.isQuitting();
@@ -881,22 +978,29 @@ namespace filemanager {
                   auto* adminTab = tab->administratorBrowsing ? tab : nullptr;
                   const auto id = action == WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE
                       ? m_operations.move(
-                            std::move(validated.sources), validated.target->string(), adminOperationContext(adminTab)
+                            std::move(validated.sources),
+                            validated.target->string(),
+                            adminOperationContext(adminTab)
                         )
                       : m_operations.copy(
-                            std::move(validated.sources), validated.target->string(), adminOperationContext(adminTab)
+                            std::move(validated.sources),
+                            validated.target->string(),
+                            adminOperationContext(adminTab)
                         );
                   if (!id) {
                     finishGuard->complete(false);
                     return;
                   }
                   m_clipboard.registerPasteRequest(
-                      id, PasteRequest{tabId, validated.target->string(), navigation, scrollGeneration}
+                      id,
+                      PasteRequest{tabId, validated.target->string(), navigation, scrollGeneration}
                   );
                   m_dropFinishes.emplace(id, std::move(finishGuard->finish));
                 } else {
                   if (m_callbacks.onStatus)
-                    m_callbacks.onStatus("Cannot drop unavailable files or copy a folder into itself");
+                    m_callbacks.onStatus(
+                        "Cannot drop unavailable files or copy a folder into itself"
+                    );
                   finishGuard->complete(false);
                 }
               }
@@ -949,7 +1053,8 @@ namespace filemanager {
 
   void FileTransferController::scheduleNativeDragPreview() {
     m_previewRenderer.scheduleNative(
-        m_renderContext, m_callbacks.mainSurface ? m_callbacks.mainSurface() : nullptr,
+        m_renderContext,
+        m_callbacks.mainSurface ? m_callbacks.mainSurface() : nullptr,
         [this] { return m_transfer.dragging() && !m_transfer.dragDropped(); },
         [this](Renderer& renderer) { updateDragPreview(renderer, true); },
         [this](const std::string& error) {
@@ -969,7 +1074,8 @@ namespace filemanager {
         || m_dragSources.empty()
         || (!nativeIcon
             && (m_transfer.dragIconVisible()
-                || (m_transfer.dragging() && (!m_protocolDragInside || m_transfer.dragDropped()))))) {
+                || (m_transfer.dragging()
+                    && (!m_protocolDragInside || m_transfer.dragDropped()))))) {
       m_previewRenderer.hideOverlay();
       return;
     }
@@ -982,7 +1088,8 @@ namespace filemanager {
     const auto archiveExport = m_archiveDragExport.lock();
     const bool preparing = archiveExport && !archiveExport->uris;
     const bool ready = !archiveExport || (archiveExport->uris && !archiveExport->uris->empty());
-    const bool targetValid = ready && (externalTarget ? m_transfer.dragAction() != 0 : m_dragTargetValid);
+    const bool targetValid =
+        ready && (externalTarget ? m_transfer.dragAction() != 0 : m_dragTargetValid);
     const bool cachedCopyDefault = destination
             && m_dropValidation
             && m_dropValidation->sources == m_dragSources
@@ -991,11 +1098,13 @@ namespace filemanager {
         : true;
     const auto modifiers = m_callbacks.keyboardModifiers ? m_callbacks.keyboardModifiers() : 0U;
     const bool copy = m_archiveDrag.catalogue
-        || (externalTarget
-                ? m_transfer.dragAction() == WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY
-                : (modifiers & KeyMod::Ctrl) || (destination && !(modifiers & KeyMod::Shift) && cachedCopyDefault));
+        || (externalTarget ? m_transfer.dragAction() == WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY
+                           : (modifiers & KeyMod::Ctrl)
+                    || (destination && !(modifiers & KeyMod::Shift) && cachedCopyDefault));
     m_previewRenderer.updateOverlay(
-        renderer, root, surface,
+        renderer,
+        root,
+        surface,
         {
             .primaryPath = path,
             .primaryIsDir = previewEntry != sourceSession.entries().end() && previewEntry->isDir,
@@ -1033,7 +1142,12 @@ namespace filemanager {
       m_callbacks.onUpdateNavigationControls();
   }
 
-  void FileTransferController::beginFileDragPress(std::size_t index, float x, float y, std::uint32_t serial) {
+  void FileTransferController::beginFileDragPress(
+      std::size_t index,
+      float x,
+      float y,
+      std::uint32_t serial
+  ) {
     if (!m_tabs.activeTab().capabilities().canDragSource)
       return;
     m_dragIndex = index;
@@ -1056,8 +1170,15 @@ namespace filemanager {
 
   void FileTransferController::handleAxisDuringProtocolDrag(const PointerEvent& event) {
     m_dispatcher.pointerAxis(
-        m_dragPointerX, m_dragPointerY, event.axis, event.axisSource, event.axisValue, event.axisDiscrete,
-        event.axisValue120, event.axisLines, event.axisGestureSerial
+        m_dragPointerX,
+        m_dragPointerY,
+        event.axis,
+        event.axisSource,
+        event.axisValue,
+        event.axisDiscrete,
+        event.axisValue120,
+        event.axisLines,
+        event.axisGestureSerial
     );
     m_refreshDropAfterLayout = true;
     m_transfer.updateDragTarget();
@@ -1116,7 +1237,8 @@ namespace filemanager {
         return edgeScrollSpeed(*placesScroll, m_dragPointerY, py);
       }
     }
-    if (auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr; isNodeEffectivelyVisible(grid)) {
+    if (auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr;
+        isNodeEffectivelyVisible(grid)) {
       auto& scroll = grid->scrollView();
       float gx = 0.0F;
       float gy = 0.0F;
@@ -1180,7 +1302,11 @@ namespace filemanager {
           m_dragScrollDelta = 0.0F;
           return;
         }
-        m_dragScrollDelta = std::clamp(m_dragScrollDelta + tickSpeed, -kDragScrollMaxDeltaPx, kDragScrollMaxDeltaPx);
+        m_dragScrollDelta = std::clamp(
+            m_dragScrollDelta + tickSpeed,
+            -kDragScrollMaxDeltaPx,
+            kDragScrollMaxDeltaPx
+        );
         if (auto* surface = m_callbacks.mainSurface ? m_callbacks.mainSurface() : nullptr)
           surface->requestLayout();
       });
@@ -1197,7 +1323,8 @@ namespace filemanager {
     }
     ScrollView* scroll = m_dragScrollInPlaces ? m_places.scrollView() : nullptr;
     if (!m_dragScrollInPlaces) {
-      if (auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr; isNodeEffectivelyVisible(grid))
+      if (auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr;
+          isNodeEffectivelyVisible(grid))
         scroll = &grid->scrollView();
     }
     if (scroll == nullptr || !isNodeEffectivelyVisible(scroll))
@@ -1221,7 +1348,8 @@ namespace filemanager {
     }
     if (auto* placesScroll = m_places.scrollView()) {
       const float current = placesScroll->scrollOffset();
-      if (!m_lastDragPlacesScrollOffset || std::abs(current - *m_lastDragPlacesScrollOffset) >= 0.001F)
+      if (!m_lastDragPlacesScrollOffset
+          || std::abs(current - *m_lastDragPlacesScrollOffset) >= 0.001F)
         scrollChanged = true;
     }
     m_refreshDropAfterLayout = false;
@@ -1311,7 +1439,8 @@ namespace filemanager {
     if (serial)
       m_wayland.setCursorShape(
           serial,
-          m_dragTargetValid ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRABBING : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NOT_ALLOWED
+          m_dragTargetValid ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRABBING
+                            : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NOT_ALLOWED
       );
     recordDragScrollOffsets();
     updateDragScroll();
@@ -1331,7 +1460,14 @@ namespace filemanager {
       if (m_draggingFiles && (x != m_dragPointerX || y != m_dragPointerY))
         m_dispatcher.cancelPointerCapture();
       m_dispatcher.pointerAxis(
-          x, y, event.axis, event.axisSource, event.axisValue, event.axisDiscrete, event.axisValue120, event.axisLines,
+          x,
+          y,
+          event.axis,
+          event.axisSource,
+          event.axisValue,
+          event.axisDiscrete,
+          event.axisValue120,
+          event.axisLines,
           event.axisGestureSerial
       );
       if (m_draggingFiles) {
@@ -1349,8 +1485,8 @@ namespace filemanager {
     if (event.type == PointerEvent::Type::Motion) {
       if (!m_draggingFiles && std::hypot(x - m_dragStartX, y - m_dragStartY) > 5.0F) {
         m_draggingFiles = true;
-        m_dragSources =
-            m_callbacks.selectedPathsOrdered ? m_callbacks.selectedPathsOrdered() : std::vector<std::string>{};
+        m_dragSources = m_callbacks.selectedPathsOrdered ? m_callbacks.selectedPathsOrdered()
+                                                         : std::vector<std::string>{};
         if (m_dragSources.empty()) {
           cancelFileGesture();
           return true;
@@ -1370,12 +1506,15 @@ namespace filemanager {
           m_dragPointerY = y;
           clearNativeDragPreview();
           m_previewRenderer.setNativeSurface(
-              m_wayland.compositor() ? wl_compositor_create_surface(m_wayland.compositor()) : nullptr
+              m_wayland.compositor() ? wl_compositor_create_surface(m_wayland.compositor())
+                                     : nullptr
           );
           bool started = false;
           if (surface && m_archiveDrag.catalogue && m_transfer.available()) {
             started = m_transfer.startFileDrag(
-                prepareArchiveDrag(m_archiveDrag, m_archiveDragPassword), surface->wlSurface(), m_dragPressSerial,
+                prepareArchiveDrag(m_archiveDrag, m_archiveDragPassword),
+                surface->wlSurface(),
+                m_dragPressSerial,
                 m_previewRenderer.nativeSurface()
             );
             if (!started)
@@ -1386,7 +1525,11 @@ namespace filemanager {
             payload.erase("application/x-kde-cutselection");
             payload.erase("x-special/gnome-copied-files");
             started = m_transfer.startDrag(
-                std::move(payload), surface->wlSurface(), m_dragPressSerial, nullptr, m_previewRenderer.nativeSurface()
+                std::move(payload),
+                surface->wlSurface(),
+                m_dragPressSerial,
+                nullptr,
+                m_previewRenderer.nativeSurface()
             );
           }
           if (started) {
@@ -1408,9 +1551,12 @@ namespace filemanager {
     if (event.type == PointerEvent::Type::Button && event.button == BTN_LEFT && !event.pressed) {
       stopHoverDropTab();
       if (m_draggingFiles && m_archiveDrag.catalogue) {
-        if (const auto destination = dropDestination(x, y); destination && !m_places.hasActiveDeviceOperations()) {
+        if (const auto destination = dropDestination(x, y);
+            destination && !m_places.hasActiveDeviceOperations()) {
           const auto id = m_operations.extractSelected(
-              std::move(m_archiveDrag), destination->native(), std::move(m_archiveDragPassword)
+              std::move(m_archiveDrag),
+              destination->native(),
+              std::move(m_archiveDragPassword)
           );
           if (!id && m_callbacks.onStatus)
             m_callbacks.onStatus("Could not start extracting the archive selection.");
@@ -1425,16 +1571,26 @@ namespace filemanager {
         if (pin)
           m_places.pinFolders(m_dragSources, *pin, m_tabs.activeTab().administratorBrowsing);
         else if (
-            destination && !m_dragSources.empty() && !m_places.hasActiveDeviceOperations() && !m_operations.replaying()
+            destination
+            && !m_dragSources.empty()
+            && !m_places.hasActiveDeviceOperations()
+            && !m_operations.replaying()
         ) {
           const auto& active = m_tabs.activeTab();
           const TabId tabId = active.id;
           const auto navigation = active.session.navigationGeneration();
           const auto dragSession = m_dragSessionGeneration;
-          const auto modifiers = m_callbacks.keyboardModifiers ? m_callbacks.keyboardModifiers() : 0U;
+          const auto modifiers =
+              m_callbacks.keyboardModifiers ? m_callbacks.keyboardModifiers() : 0U;
           validateDropAsync(
-              tabId, m_dragSources, *destination, navigation, dragSession,
-              [this, alive = std::weak_ptr<bool>(m_alive), tabId, navigation, modifiers](DropValidation validated) {
+              tabId,
+              m_dragSources,
+              *destination,
+              navigation,
+              dragSession,
+              [this, alive = std::weak_ptr<bool>(m_alive), tabId, navigation, modifiers](
+                  DropValidation validated
+              ) {
                 const auto locked = alive.lock();
                 const bool quitting = m_callbacks.isQuitting && m_callbacks.isQuitting();
                 const bool windowOpen = m_callbacks.isWindowOpen && m_callbacks.isWindowOpen();
@@ -1450,19 +1606,24 @@ namespace filemanager {
                     || m_operations.replaying())
                   return;
                 if (validated.target) {
-                  const bool copy =
-                      (modifiers & KeyMod::Ctrl) || (!(modifiers & KeyMod::Shift) && validated.copyByDefault);
+                  const bool copy = (modifiers & KeyMod::Ctrl)
+                      || (!(modifiers & KeyMod::Shift) && validated.copyByDefault);
                   auto* administrator = tab->administratorBrowsing ? tab : nullptr;
                   const auto id = copy ? m_operations.copy(
-                                             std::move(validated.sources), validated.target->string(),
+                                             std::move(validated.sources),
+                                             validated.target->string(),
                                              adminOperationContext(administrator)
                                          )
                                        : m_operations.move(
-                                             std::move(validated.sources), validated.target->string(),
+                                             std::move(validated.sources),
+                                             validated.target->string(),
                                              adminOperationContext(administrator)
                                          );
                   if (id)
-                    m_clipboard.registerPasteRequest(id, PasteRequest{tabId, validated.target->string(), navigation});
+                    m_clipboard.registerPasteRequest(
+                        id,
+                        PasteRequest{tabId, validated.target->string(), navigation}
+                    );
                 } else if (m_callbacks.onStatus) {
                   m_callbacks.onStatus("Cannot drop items into themselves or their own subfolders");
                 }

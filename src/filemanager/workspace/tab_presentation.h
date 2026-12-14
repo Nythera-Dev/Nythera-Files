@@ -34,7 +34,9 @@ namespace filemanager {
     float sidePadding = Style::spaceSm;
 
     [[nodiscard]] BrowseViewMode mode() const {
-      return columnMode ? BrowseViewMode::Column : gridMode ? BrowseViewMode::Grid : BrowseViewMode::List;
+      return columnMode ? BrowseViewMode::Column
+          : gridMode    ? BrowseViewMode::Grid
+                        : BrowseViewMode::List;
     }
     void setMode(BrowseViewMode mode) {
       gridMode = mode == BrowseViewMode::Grid;
@@ -75,13 +77,17 @@ namespace filemanager {
     return a.order == b.order && a.visible == b.visible;
   }
 
-  inline bool sameViewField(const ViewColumns& a, const ViewColumns& b) { return a.widths == b.widths; }
+  inline bool sameViewField(const ViewColumns& a, const ViewColumns& b) {
+    return a.widths == b.widths;
+  }
 
   inline bool sameViewField(const auto& a, const auto& b) { return a == b; }
 
   inline bool operator==(const TabViewState& a, const TabViewState& b) {
     bool same = a.mode() == b.mode();
-    visitDirectoryViewFields([&](auto, auto member) { same = same && sameViewField(a.*member, b.*member); });
+    visitDirectoryViewFields([&](auto, auto member) {
+      same = same && sameViewField(a.*member, b.*member);
+    });
     return same;
   }
 
@@ -207,7 +213,9 @@ namespace filemanager {
   }
 
   [[nodiscard]] inline std::string windowTitleForPath(
-      const std::filesystem::path& path, const std::filesystem::path& homePath, bool administrator = false
+      const std::filesystem::path& path,
+      const std::filesystem::path& homePath,
+      bool administrator = false
   ) {
     std::string title = tabDisplayLabel(path, homePath) + " \xE2\x80\x94 Nythera Files";
     if (administrator)

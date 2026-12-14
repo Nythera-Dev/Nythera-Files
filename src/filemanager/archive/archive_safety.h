@@ -27,7 +27,8 @@ namespace filemanager::archive_backend::detail {
   };
   struct Error : std::runtime_error {
     FileErrorKind kind;
-    Error(FileErrorKind reason, const std::string& message) : std::runtime_error(message), kind(reason) {}
+    Error(FileErrorKind reason, const std::string& message)
+        : std::runtime_error(message), kind(reason) {}
   };
   [[noreturn]] inline void throwFileError(FileErrorKind reason, const std::string& message) {
     throw Error(reason, message);
@@ -108,24 +109,46 @@ namespace filemanager::archive_backend::detail {
   [[noreturn]] void archiveError(struct archive* value, Work& work);
   void requireArchive(int status, struct archive* value, Work& work);
 
-  int setFormat(struct archive* writer, Format format, Level level, Method method = Method::Default);
+  int setFormat(
+      struct archive* writer,
+      Format format,
+      Level level,
+      Method method = Method::Default
+  );
   int addFilter(struct archive* writer, Format format, Level level);
   bool nativeFilter(Format format);
   void writeArchive(
-      std::span<const std::filesystem::path> sources, Stage& stage, Format format, Level level, Work& work,
+      std::span<const std::filesystem::path> sources,
+      Stage& stage,
+      Format format,
+      Level level,
+      Work& work,
       const EncryptionOptions& options
   );
   void writeEncryptedSevenZip(
-      std::span<const std::filesystem::path> sources, Stage& stage, Level level, const EncryptionOptions& options,
+      std::span<const std::filesystem::path> sources,
+      Stage& stage,
+      Level level,
+      const EncryptionOptions& options,
       Work& work
   );
   void readEncryptedSevenZip(const Source& source, Stage& stage, Work& work);
   Entries inspectEncryptedSevenZip(const Source& source, Stage& stage, Work& work);
   void readSelectedSevenZip(
-      const Source& source, const Catalogue& catalogue, const Projection& items, Stage& stage, Work& work
+      const Source& source,
+      const Catalogue& catalogue,
+      const Projection& items,
+      Stage& stage,
+      Work& work
   );
   Entries inspectArchive(const Source& source, Work& work);
+  void readSelected(
+      const Source& source,
+      const Catalogue& catalogue,
+      const Projection& items,
+      Stage& stage,
+      Work& work
+  );
   void
-  readSelected(const Source& source, const Catalogue& catalogue, const Projection& items, Stage& stage, Work& work);
-  void readArchive(const std::filesystem::path& path, const Source& source, Stage& stage, Work& work);
+  readArchive(const std::filesystem::path& path, const Source& source, Stage& stage, Work& work);
 } // namespace filemanager::archive_backend::detail

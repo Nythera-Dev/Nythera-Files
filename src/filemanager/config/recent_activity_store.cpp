@@ -31,7 +31,8 @@ namespace filemanager {
     }
 
     double decayedScore(const LocationActivityRecord& record, std::int64_t nowSec) {
-      const double dtDays = std::max(0.0, static_cast<double>(nowSec - record.lastVisitedSec) / kSecondsPerDay);
+      const double dtDays =
+          std::max(0.0, static_cast<double>(nowSec - record.lastVisitedSec) / kSecondsPerDay);
       return record.frecencyScore * std::exp(-dtDays / kFrecencyHalfLifeDays);
     }
 
@@ -46,7 +47,9 @@ namespace filemanager {
   }
 
   std::int64_t RecentActivityStore::currentEpochSeconds() {
-    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
+    return std::chrono::duration_cast<std::chrono::seconds>(
+               std::chrono::system_clock::now().time_since_epoch()
+    )
         .count();
   }
 
@@ -69,7 +72,8 @@ namespace filemanager {
     return it == m_locations.end() ? nullptr : &*it;
   }
 
-  const LocationActivityRecord* RecentActivityStore::findLocation(const std::filesystem::path& path) const {
+  const LocationActivityRecord*
+  RecentActivityStore::findLocation(const std::filesystem::path& path) const {
     const auto it = std::ranges::find(m_locations, path, &LocationActivityRecord::path);
     return it == m_locations.end() ? nullptr : &*it;
   }
@@ -134,8 +138,9 @@ namespace filemanager {
   }
 
   bool RecentActivityStore::update(const std::function<bool(RecentActivityStore&)>& mutate) {
-    const RuntimeFileLock lock =
-        m_lockPath == m_storagePath ? RuntimeFileLock(m_storagePath) : RuntimeFileLock::acquireLockFile(m_lockPath);
+    const RuntimeFileLock lock = m_lockPath == m_storagePath
+        ? RuntimeFileLock(m_storagePath)
+        : RuntimeFileLock::acquireLockFile(m_lockPath);
     if (!lock)
       return false;
     if (!load()) {
@@ -188,7 +193,9 @@ namespace filemanager {
   void RecentActivityStore::prune(std::int64_t nowSec) {
     if (const auto window = retentionWindowSeconds()) {
       const std::int64_t cutoff = nowSec - *window;
-      std::erase_if(m_recentFiles, [cutoff](const RecentFileRecord& file) { return file.lastOpenedSec < cutoff; });
+      std::erase_if(m_recentFiles, [cutoff](const RecentFileRecord& file) {
+        return file.lastOpenedSec < cutoff;
+      });
       for (auto it = m_locations.begin(); it != m_locations.end();) {
         if (it->lastVisitedSec < cutoff) {
           if (it->pinned || it->excluded) {
@@ -226,7 +233,8 @@ namespace filemanager {
       return;
     }
     const auto normalized = path.lexically_normal();
-    if (auto it = std::ranges::find(m_recentFiles, normalized, &RecentFileRecord::path); it != m_recentFiles.end()) {
+    if (auto it = std::ranges::find(m_recentFiles, normalized, &RecentFileRecord::path);
+        it != m_recentFiles.end()) {
       it->lastOpenedSec = std::max(it->lastOpenedSec, nowSec);
     } else {
       m_recentFiles.push_back({normalized, nowSec});
@@ -234,7 +242,10 @@ namespace filemanager {
     prune(nowSec);
   }
 
-  void RecentActivityStore::recordDirectoryVisit(const std::filesystem::path& path, std::int64_t nowSec) {
+  void RecentActivityStore::recordDirectoryVisit(
+      const std::filesystem::path& path,
+      std::int64_t nowSec
+  ) {
     if (!isTrackableLocalPath(path)) {
       return;
     }
@@ -297,7 +308,8 @@ namespace filemanager {
 
   std::vector<RecentActivityItem> RecentActivityStore::recentItems(std::int64_t nowSec) const {
     const auto window = retentionWindowSeconds();
-    const std::int64_t cutoff = window ? (nowSec - *window) : std::numeric_limits<std::int64_t>::min();
+    const std::int64_t cutoff =
+        window ? (nowSec - *window) : std::numeric_limits<std::int64_t>::min();
     std::vector<RecentActivityItem> items;
     items.reserve(m_recentFiles.size() + m_locations.size());
     for (const auto& file : m_recentFiles) {

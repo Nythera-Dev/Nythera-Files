@@ -85,7 +85,12 @@ namespace filemanager {
   enum class WindowDecorationsMode : std::uint8_t { Auto, On, Off };
   enum class NewTabLocation : std::uint8_t { Current, Home, Custom, Startup };
   enum class NewTabPosition : std::uint8_t { End, AfterCurrent };
-  enum class MiddleClickFolderAction : std::uint8_t { BackgroundTab, ForegroundTab, NewWindow, None };
+  enum class MiddleClickFolderAction : std::uint8_t {
+    BackgroundTab,
+    ForegroundTab,
+    NewWindow,
+    None
+  };
   enum class ClickActivation : std::uint8_t { Double, Single };
   enum class AddressBarMode : std::uint8_t { Breadcrumbs, FullPath };
   enum class AddressBarStyle : std::uint8_t { Precision, ChevronSegments, Pathline };
@@ -106,30 +111,45 @@ namespace filemanager {
 
   class FileManagerSettings final : public PollSource {
   public:
-    using ProblemCallback = std::function<void(const ConfigurationProblem&, const std::filesystem::path&)>;
+    using ProblemCallback =
+        std::function<void(const ConfigurationProblem&, const std::filesystem::path&)>;
     using ReloadCallback = std::function<void(const toml::table& previous)>;
 
     explicit FileManagerSettings(const ConfigService& shellConfig);
-    explicit FileManagerSettings(const ConfigService& shellConfig, const std::filesystem::path& configDir);
+    explicit FileManagerSettings(
+        const ConfigService& shellConfig,
+        const std::filesystem::path& configDir
+    );
     void setReloadCallback(ReloadCallback callback) { m_onReload = std::move(callback); }
-    void setManualReloadCallback(std::function<void()> callback) { m_onManualReload = std::move(callback); }
+    void setManualReloadCallback(std::function<void()> callback) {
+      m_onManualReload = std::move(callback);
+    }
     void setProblemCallback(ProblemCallback callback);
     void dispatch(const std::vector<pollfd>& fds, std::size_t startIdx) override;
     bool reload();
     [[nodiscard]] const toml::table& preferences() const { return m_preferences; }
-    [[nodiscard]] const nythera::config::ConfigSourceMap& sourceMap() const noexcept { return m_sources; }
+    [[nodiscard]] const nythera::config::ConfigSourceMap& sourceMap() const noexcept {
+      return m_sources;
+    }
     [[nodiscard]] const std::filesystem::path& configDir() const noexcept { return m_configDir; }
     [[nodiscard]] const SearchSettings& searchSettings() const { return m_searchSettings; }
     [[nodiscard]] bool saveStandardSearchOptions(SearchOptions options);
     [[nodiscard]] bool saveSearchExclusions(const SearchLocations& exclusions);
-    [[nodiscard]] bool
-    editCustomSearch(const std::optional<CustomSearch>& previous, const std::optional<CustomSearch>& replacement);
+    [[nodiscard]] bool editCustomSearch(
+        const std::optional<CustomSearch>& previous,
+        const std::optional<CustomSearch>& replacement
+    );
     void setSearchReloadCallback(std::function<void(const SearchSettings&)> callback) {
       m_onSearchReload = std::move(callback);
     }
-    [[nodiscard]] const std::vector<shortcuts::Definition>& shortcutActions() const { return m_shortcutActions; }
-    [[nodiscard]] const shortcuts::Overrides& shortcutOverrides() const { return m_shortcutOverrides; }
-    bool setShortcut(const shortcuts::Slot& slot, std::optional<KeyChord> chord, bool reassign = false);
+    [[nodiscard]] const std::vector<shortcuts::Definition>& shortcutActions() const {
+      return m_shortcutActions;
+    }
+    [[nodiscard]] const shortcuts::Overrides& shortcutOverrides() const {
+      return m_shortcutOverrides;
+    }
+    bool
+    setShortcut(const shortcuts::Slot& slot, std::optional<KeyChord> chord, bool reassign = false);
     bool resetShortcuts(std::string_view category, std::string_view id = {});
     bool importShortcuts(const std::filesystem::path& path);
     bool exportShortcuts(const std::filesystem::path& path, std::string& error) const;
@@ -176,24 +196,34 @@ namespace filemanager {
     [[nodiscard]] bool saveSearchView(const TabViewState& next, const TabViewState& previous);
 
     [[nodiscard]] FileViewSettings loadFileView(bool search = false) const;
-    [[nodiscard]] bool
-    saveFileView(const FileViewSettings& settings, const FileViewSettings& previous, bool search = false);
+    [[nodiscard]] bool saveFileView(
+        const FileViewSettings& settings,
+        const FileViewSettings& previous,
+        bool search = false
+    );
 
     [[nodiscard]] TabViewState loadDirectoryView(std::string_view overrideId = {}) const;
     [[nodiscard]] static TabViewState resolveDirectoryView(
-        const toml::table& preferences, const std::filesystem::path& directory, const toml::table& remembered = {}
+        const toml::table& preferences,
+        const std::filesystem::path& directory,
+        const toml::table& remembered = {}
     );
     [[nodiscard]] static bool hasSavedDirectoryViewMode(
-        const toml::table& preferences, const std::filesystem::path& directory, const toml::table& remembered = {}
+        const toml::table& preferences,
+        const std::filesystem::path& directory,
+        const toml::table& remembered = {}
     );
-    [[nodiscard]] static toml::table directoryViewPatch(const TabViewState& next, const TabViewState& previous);
+    [[nodiscard]] static toml::table
+    directoryViewPatch(const TabViewState& next, const TabViewState& previous);
     [[nodiscard]] bool includeSubfolders(std::string_view id) const;
     bool setIncludeSubfolders(std::string_view id, bool enabled);
     [[nodiscard]] static std::string
     folderViewId(const toml::table& preferences, const std::filesystem::path& directory);
     [[nodiscard]] std::vector<std::string> folderViewOverrides() const;
-    [[nodiscard]] static nythera::config::ConfigKeyPath directoryViewKey(std::string_view id, std::string_view key);
-    [[nodiscard]] bool saveDirectoryView(std::string_view id, const TabViewState& next, const TabViewState& previous);
+    [[nodiscard]] static nythera::config::ConfigKeyPath
+    directoryViewKey(std::string_view id, std::string_view key);
+    [[nodiscard]] bool
+    saveDirectoryView(std::string_view id, const TabViewState& next, const TabViewState& previous);
     [[nodiscard]] bool resetFolderView(std::string_view id);
     [[nodiscard]] bool autoSaveFolderView() const;
     [[nodiscard]] bool setAutoSaveFolderView(bool enabled);
@@ -268,8 +298,10 @@ namespace filemanager {
     [[nodiscard]] bool setThumbnailCacheMiB(int mib);
 
     [[nodiscard]] std::vector<SavedPlace> loadSavedPlaces() const;
-    [[nodiscard]] bool
-    saveSavedPlaces(const std::vector<SavedPlace>& places, const std::vector<std::string>* order = nullptr);
+    [[nodiscard]] bool saveSavedPlaces(
+        const std::vector<SavedPlace>& places,
+        const std::vector<std::string>* order = nullptr
+    );
 
     [[nodiscard]] std::vector<std::string> loadPlaceOrder() const;
     [[nodiscard]] bool savePlaceOrder(const std::vector<std::string>& order);

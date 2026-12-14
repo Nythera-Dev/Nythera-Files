@@ -31,13 +31,20 @@ namespace filemanager {
     };
 
     ViewPreferencesController(
-        TabManager& tabs, WorkspaceController& workspace, FileManagerSettings& settings,
-        FilesRuntimeState& runtimeState, InputDispatcher& dispatcher, std::array<Button*, 3>& viewButtons,
-        std::weak_ptr<bool> alive, Callbacks callbacks
+        TabManager& tabs,
+        WorkspaceController& workspace,
+        FileManagerSettings& settings,
+        FilesRuntimeState& runtimeState,
+        InputDispatcher& dispatcher,
+        std::array<Button*, 3>& viewButtons,
+        std::weak_ptr<bool> alive,
+        Callbacks callbacks
     );
 
     [[nodiscard]] static TabViewState directoryViewForPath(
-        const FileManagerSettings& settings, const FilesRuntimeState& runtimeState, const std::filesystem::path& path
+        const FileManagerSettings& settings,
+        const FilesRuntimeState& runtimeState,
+        const std::filesystem::path& path
     );
     [[nodiscard]] TabViewState directoryViewForPath(const std::filesystem::path& path) const;
     [[nodiscard]] bool hasSavedDirectoryViewMode(const std::filesystem::path& path) const;
@@ -52,10 +59,16 @@ namespace filemanager {
     void setGridMode(bool gridMode);
     void setViewMode(BrowseViewMode mode);
     void syncViewSelector();
-    void
-    selectColumnEntryNow(std::size_t slot, const std::filesystem::path& directory, const std::filesystem::path& entry);
-    void
-    selectColumnEntry(std::size_t slot, const std::filesystem::path& directory, const std::filesystem::path& entry);
+    void selectColumnEntryNow(
+        std::size_t slot,
+        const std::filesystem::path& directory,
+        const std::filesystem::path& entry
+    );
+    void selectColumnEntry(
+        std::size_t slot,
+        const std::filesystem::path& directory,
+        const std::filesystem::path& entry
+    );
     void adjustViewScale(float value);
     void loadSearchView();
     void applyActiveView();
@@ -67,7 +80,9 @@ namespace filemanager {
 
   private:
     [[nodiscard]] static toml::table rememberedFolderView(
-        const FileManagerSettings& settings, const FilesRuntimeState& runtimeState, const std::filesystem::path& path
+        const FileManagerSettings& settings,
+        const FilesRuntimeState& runtimeState,
+        const std::filesystem::path& path
     );
 
     TabManager& m_tabs;

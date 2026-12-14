@@ -14,7 +14,10 @@ int main() {
       permanentDeletePrompt({"/tmp/one.txt", "/tmp/two.txt"}, 2)
       == "Permanently delete 2 selected items? This cannot be undone."
   );
-  assert(permanentDeletePrompt({"/tmp/one.txt"}, 2) == "Permanently delete 2 selected items? This cannot be undone.");
+  assert(
+      permanentDeletePrompt({"/tmp/one.txt"}, 2)
+      == "Permanently delete 2 selected items? This cannot be undone."
+  );
   assert(
       permanentDeletePrompt({"/tmp/one.txt", "/tmp/two.txt", "/tmp/three.txt"}, 3)
       == "Permanently delete 3 selected items? This cannot be undone."

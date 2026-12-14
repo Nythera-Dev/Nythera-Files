@@ -14,12 +14,21 @@ namespace filemanager {
       std::function<void(std::string)> status;
     };
     TransferReportController(
-        FileOperationManager& operations, TabManager& tabs, NavigationController& navigation,
-        ModalDialogHost& modalDialog, Callbacks callbacks
+        FileOperationManager& operations,
+        TabManager& tabs,
+        NavigationController& navigation,
+        ModalDialogHost& modalDialog,
+        Callbacks callbacks
     )
-        : m_operations(operations), m_tabs(tabs), m_navigation(navigation), m_modalDialog(modalDialog),
+        : m_operations(operations),
+          m_tabs(tabs),
+          m_navigation(navigation),
+          m_modalDialog(modalDialog),
           m_callbacks(std::move(callbacks)) {}
-    void handleTransferReportAction(const FileOperationManager::Operation& operation, std::string_view action);
+    void handleTransferReportAction(
+        const FileOperationManager::Operation& operation,
+        std::string_view action
+    );
 
   private:
     FileOperationManager& m_operations;

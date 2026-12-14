@@ -39,7 +39,15 @@ namespace filemanager {
     }
 
     constexpr std::array<std::string_view, 9> kTilingTokens{
-        "umbriel", "hyprland", "niri", "sway", "river", "dwl", "mango", "i3", "bspwm",
+        "umbriel",
+        "hyprland",
+        "niri",
+        "sway",
+        "river",
+        "dwl",
+        "mango",
+        "i3",
+        "bspwm",
     };
     constexpr std::array<std::string_view, 2> kKdeTokens{"kde", "plasma"};
 
@@ -68,7 +76,9 @@ namespace filemanager {
   }
 
   ResolvedWindowDecorations resolveWindowDecorations(
-      WindowDecorationsMode mode, DesktopDecorationPolicy desktopPolicy, ToplevelDecorationMode negotiatedMode
+      WindowDecorationsMode mode,
+      DesktopDecorationPolicy desktopPolicy,
+      ToplevelDecorationMode negotiatedMode
   ) {
     const bool serverProvided = negotiatedMode == ToplevelDecorationMode::ServerSide;
     switch (mode) {

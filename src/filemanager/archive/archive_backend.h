@@ -85,20 +85,34 @@ namespace filemanager::archive_backend {
     using std::runtime_error::runtime_error;
   };
 
-  std::shared_ptr<const Catalogue>
-  inspect(const std::filesystem::path& source, GCancellable* cancellable = nullptr, const Callbacks& callbacks = {});
+  std::shared_ptr<const Catalogue> inspect(
+      const std::filesystem::path& source,
+      GCancellable* cancellable = nullptr,
+      const Callbacks& callbacks = {}
+  );
   Result extractSelected(
-      const Selection& selection, const std::filesystem::path& destination, GCancellable* cancellable = nullptr,
+      const Selection& selection,
+      const std::filesystem::path& destination,
+      GCancellable* cancellable = nullptr,
       const Callbacks& callbacks = {}
   );
 
   Result compress(
-      std::span<const std::filesystem::path> sources, const std::filesystem::path& output, Format format, Level level,
-      GCancellable* cancellable = nullptr, const Callbacks& callbacks = {}, const EncryptionOptions& options = {}
+      std::span<const std::filesystem::path> sources,
+      const std::filesystem::path& output,
+      Format format,
+      Level level,
+      GCancellable* cancellable = nullptr,
+      const Callbacks& callbacks = {},
+      const EncryptionOptions& options = {}
   );
-  // Destination is an existing native directory. The archive's root entries are published inside it.
+  // Destination is an existing native directory. The archive's root entries are published inside
+  // it.
   Result extract(
-      const std::filesystem::path& source, const std::filesystem::path& destination,
-      GCancellable* cancellable = nullptr, const Callbacks& callbacks = {}, Extraction mode = Extraction::Direct
+      const std::filesystem::path& source,
+      const std::filesystem::path& destination,
+      GCancellable* cancellable = nullptr,
+      const Callbacks& callbacks = {},
+      Extraction mode = Extraction::Direct
   );
 } // namespace filemanager::archive_backend

@@ -44,7 +44,8 @@ namespace filemanager {
             (*callback)();
             return G_SOURCE_REMOVE;
           },
-          heapFn, [](gpointer data) { delete static_cast<std::function<void()>*>(data); }
+          heapFn,
+          [](gpointer data) { delete static_cast<std::function<void()>*>(data); }
       );
       g_source_attach(source, g_main_context_default());
       g_source_unref(source);
@@ -74,8 +75,8 @@ namespace filemanager {
       return out;
     }
     if (!verifyRegisteredPolkitAction(kAdminHelperTarget, cancellable, out.cancelled, out.error)) {
-      out.failureReason =
-          out.cancelled ? AdminSessionFailureReason::AuthCancelled : AdminSessionFailureReason::ActionNotRegistered;
+      out.failureReason = out.cancelled ? AdminSessionFailureReason::AuthCancelled
+                                        : AdminSessionFailureReason::ActionNotRegistered;
       return out;
     }
 
@@ -103,7 +104,9 @@ namespace filemanager {
       GCancellable* cancellable;
 
       SubprocessHolder(GSubprocess* process, GOutputStream* in, GCancellable* cancel)
-          : proc(process), input(in), cancellable(cancel ? G_CANCELLABLE(g_object_ref(cancel)) : nullptr) {}
+          : proc(process),
+            input(in),
+            cancellable(cancel ? G_CANCELLABLE(g_object_ref(cancel)) : nullptr) {}
       ~SubprocessHolder() {
         closeWrite();
         g_object_unref(proc);
@@ -135,8 +138,14 @@ namespace filemanager {
 
   namespace {
     struct OperationMailbox {
-      explicit OperationMailbox(GCancellable* lifetime, AdminSessionClient::OperationComplete complete)
-          : conflictLifetime(lifetime ? G_CANCELLABLE(g_object_ref(lifetime)) : nullptr, g_object_unref),
+      explicit OperationMailbox(
+          GCancellable* lifetime,
+          AdminSessionClient::OperationComplete complete
+      )
+          : conflictLifetime(
+                lifetime ? G_CANCELLABLE(g_object_ref(lifetime)) : nullptr,
+                g_object_unref
+            ),
             onComplete(std::move(complete)) {}
 
       std::mutex mutex;
@@ -154,8 +163,12 @@ namespace filemanager {
             return;
           finished = terminal;
           if (terminal && onComplete)
-            invokeOnMainContext([complete = std::move(onComplete), frame] mutable { complete(std::move(frame)); });
-          if (!frames.empty() && frame.kind == AdminServerFrameKind::OpProgress && frames.back().kind == frame.kind)
+            invokeOnMainContext([complete = std::move(onComplete), frame] mutable {
+              complete(std::move(frame));
+            });
+          if (!frames.empty()
+              && frame.kind == AdminServerFrameKind::OpProgress
+              && frames.back().kind == frame.kind)
             frames.back() = std::move(frame);
           else
             frames.push_back(std::move(frame));
@@ -197,7 +210,8 @@ namespace filemanager {
     TabId tabId = kInvalidTabId;
     std::uint64_t generation = 0;
     std::uint32_t protocolVersion = kAdminProtocolVersion;
-    std::uint32_t inactivityTimeoutMs = static_cast<std::uint32_t>(kDefaultAdminInactivityTimeoutSeconds * 1000);
+    std::uint32_t inactivityTimeoutMs =
+        static_cast<std::uint32_t>(kDefaultAdminInactivityTimeoutSeconds * 1000);
     std::string nonce;
     GCancellable* cancellable = nullptr;
     int wakeupFd = -1;
@@ -214,7 +228,8 @@ namespace filemanager {
     std::atomic<bool> finished{false};
     std::thread thread;
 
-    WorkerContext() : cancellable(g_cancellable_new()), wakeupFd(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)) {}
+    WorkerContext()
+        : cancellable(g_cancellable_new()), wakeupFd(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)) {}
 
     ~WorkerContext() {
       if (wakeupFd >= 0)
@@ -249,8 +264,9 @@ namespace filemanager {
 
     // Call with mutex held.
     bool operationsDrained() const {
-      return stopAfterOperations
-          && std::ranges::all_of(activeOperations, [](AdminRequestId id) { return id == kInvalidAdminRequestId; });
+      return stopAfterOperations && std::ranges::all_of(activeOperations, [](AdminRequestId id) {
+               return id == kInvalidAdminRequestId;
+             });
     }
 
     void requestStop(bool graceful, bool isCancelAuth) {
@@ -267,9 +283,13 @@ namespace filemanager {
   };
 
   AdminSessionClient::AdminSessionClient(
-      TabId tabId, std::shared_ptr<bool> tabAlive, StateChangedCallback onStateChanged
+      TabId tabId,
+      std::shared_ptr<bool> tabAlive,
+      StateChangedCallback onStateChanged
   )
-      : m_tabId(tabId), m_tabAlive(std::move(tabAlive)), m_onStateChanged(std::move(onStateChanged)),
+      : m_tabId(tabId),
+        m_tabAlive(std::move(tabAlive)),
+        m_onStateChanged(std::move(onStateChanged)),
         m_launcher(launchPolkitAdminTransport) {}
 
   AdminSessionClient::~AdminSessionClient() {
@@ -295,10 +315,14 @@ namespace filemanager {
   }
 
   void AdminSessionClient::setTransportLauncher(AdminTransportLauncher launcher) {
-    m_launcher = launcher ? std::move(launcher) : AdminTransportLauncher(launchPolkitAdminTransport);
+    m_launcher =
+        launcher ? std::move(launcher) : AdminTransportLauncher(launchPolkitAdminTransport);
   }
 
-  void AdminSessionClient::setInactivityTimeoutMs(std::uint32_t timeoutMs, bool isTestOverride) noexcept {
+  void AdminSessionClient::setInactivityTimeoutMs(
+      std::uint32_t timeoutMs,
+      bool isTestOverride
+  ) noexcept {
     constexpr std::uint32_t kMinMs = 10U;
     constexpr auto kMaxMs = static_cast<std::uint32_t>(kMaxAdminInactivityTimeoutSeconds * 1000);
     m_inactivityTimeoutMs = std::clamp(timeoutMs, kMinMs, kMaxMs);
@@ -307,7 +331,10 @@ namespace filemanager {
   }
 
   void AdminSessionClient::transitionTo(
-      AdminSessionState newState, AdminSessionFailureReason reason, std::string message, bool notify
+      AdminSessionState newState,
+      AdminSessionFailureReason reason,
+      std::string message,
+      bool notify
   ) {
     m_state = newState;
     m_failureReason = reason;
@@ -357,7 +384,8 @@ namespace filemanager {
 
     if (worker->wakeupFd < 0) {
       transitionTo(
-          AdminSessionState::Failed, AdminSessionFailureReason::TransportError,
+          AdminSessionState::Failed,
+          AdminSessionFailureReason::TransportError,
           "Could not allocate session event descriptor."
       );
       if (onComplete)
@@ -373,7 +401,9 @@ namespace filemanager {
     }
 
     transitionTo(
-        AdminSessionState::Authenticating, AdminSessionFailureReason::None, "Authenticating Administrator session…"
+        AdminSessionState::Authenticating,
+        AdminSessionFailureReason::None,
+        "Authenticating Administrator session…"
     );
 
     const AdminTransportLauncher launcher =
@@ -382,30 +412,46 @@ namespace filemanager {
     std::weak_ptr<bool> weakTabAlive = m_tabAlive;
     std::weak_ptr<bool> weakClientAlive = m_clientAlive;
 
-    worker->thread = std::thread([this, worker, launcher, expectedTabId, generation, weakTabAlive, weakClientAlive,
+    worker->thread = std::thread([this,
+                                  worker,
+                                  launcher,
+                                  expectedTabId,
+                                  generation,
+                                  weakTabAlive,
+                                  weakClientAlive,
                                   startCb = std::move(onComplete)] mutable {
-      auto postToClient = [this, expectedTabId, generation, weakTabAlive,
-                           weakClientAlive](std::function<void(AdminSessionClient&)> fn) {
-        invokeOnMainContext([this, expectedTabId, generation, weakTabAlive, weakClientAlive, fn = std::move(fn)] {
-          const auto tabLocked = weakTabAlive.lock();
-          const auto clientLocked = weakClientAlive.lock();
-          if ((weakTabAlive.owner_before(std::weak_ptr<bool>{}) || std::weak_ptr<bool>{}.owner_before(weakTabAlive))
-              && (!tabLocked || !*tabLocked)) {
-            return;
-          }
-          if (!clientLocked || !*clientLocked || m_shutDown)
-            return;
-          if (m_tabId != expectedTabId || m_sessionGeneration != generation)
-            return;
-          fn(*this);
-        });
+      auto postToClient = [this, expectedTabId, generation, weakTabAlive, weakClientAlive](
+                              std::function<void(AdminSessionClient&)> fn
+                          ) {
+        invokeOnMainContext(
+            [this, expectedTabId, generation, weakTabAlive, weakClientAlive, fn = std::move(fn)] {
+              const auto tabLocked = weakTabAlive.lock();
+              const auto clientLocked = weakClientAlive.lock();
+              if ((weakTabAlive.owner_before(std::weak_ptr<bool>{})
+                   || std::weak_ptr<bool>{}.owner_before(weakTabAlive))
+                  && (!tabLocked || !*tabLocked)) {
+                return;
+              }
+              if (!clientLocked || !*clientLocked || m_shutDown)
+                return;
+              if (m_tabId != expectedTabId || m_sessionGeneration != generation)
+                return;
+              fn(*this);
+            }
+        );
       };
 
       auto finishStartFailure = [&](AdminSessionFailureReason reason, std::string message) {
-        postToClient([reason, msg = std::move(message), cb = std::move(startCb)](AdminSessionClient& self) mutable {
+        postToClient([reason,
+                      msg = std::move(message),
+                      cb = std::move(startCb)](AdminSessionClient& self) mutable {
           self.m_activeWorker.reset();
           if (reason == AdminSessionFailureReason::AuthCancelled) {
-            self.transitionTo(AdminSessionState::Inactive, AdminSessionFailureReason::AuthCancelled, std::move(msg));
+            self.transitionTo(
+                AdminSessionState::Inactive,
+                AdminSessionFailureReason::AuthCancelled,
+                std::move(msg)
+            );
           } else {
             self.transitionTo(AdminSessionState::Failed, reason, std::move(msg));
           }
@@ -418,18 +464,22 @@ namespace filemanager {
       // 1. Launch transport (Polkit checks + pkexec spawn or test fixture).
       AdminTransportLaunchResult launched = launcher(worker->cancellable);
       if (!launched.channel) {
-        bool wasCancelled = launched.cancelled || (g_cancellable_is_cancelled(worker->cancellable) != FALSE);
+        bool wasCancelled =
+            launched.cancelled || (g_cancellable_is_cancelled(worker->cancellable) != FALSE);
         {
           std::scoped_lock lock(worker->mutex);
           wasCancelled = wasCancelled || worker->cancelledAuth || worker->stopRequested;
         }
-        const AdminSessionFailureReason reason = wasCancelled           ? AdminSessionFailureReason::AuthCancelled
-            : launched.failureReason != AdminSessionFailureReason::None ? launched.failureReason
-                                                                        : AdminSessionFailureReason::TransportError;
+        const AdminSessionFailureReason reason = wasCancelled
+            ? AdminSessionFailureReason::AuthCancelled
+            : launched.failureReason != AdminSessionFailureReason::None
+            ? launched.failureReason
+            : AdminSessionFailureReason::TransportError;
         std::string err = launched.error;
         if (err.empty()) {
-          err = reason == AdminSessionFailureReason::AuthCancelled ? "Administrator authentication was cancelled."
-                                                                   : "Could not start Administrator helper.";
+          err = reason == AdminSessionFailureReason::AuthCancelled
+              ? "Administrator authentication was cancelled."
+              : "Could not start Administrator helper.";
         }
         finishStartFailure(reason, std::move(err));
         return;
@@ -444,7 +494,10 @@ namespace filemanager {
             channel->closeWrite();
           if (channel->waitForExit)
             (void)channel->waitForExit();
-          finishStartFailure(AdminSessionFailureReason::TransportError, "Could not configure helper transport.");
+          finishStartFailure(
+              AdminSessionFailureReason::TransportError,
+              "Could not configure helper transport."
+          );
           return;
         }
       }
@@ -468,9 +521,10 @@ namespace filemanager {
           cancelled = cancelled || worker->cancelledAuth || worker->stopRequested;
         }
         const auto classified = classifyPolkitExitStatus(exitCode, cancelled);
-        const AdminSessionFailureReason reason = classified.cancelled ? AdminSessionFailureReason::AuthCancelled
-            : classified.denied                                       ? AdminSessionFailureReason::AuthDenied
-                                                                      : AdminSessionFailureReason::TransportError;
+        const AdminSessionFailureReason reason = classified.cancelled
+            ? AdminSessionFailureReason::AuthCancelled
+            : classified.denied ? AdminSessionFailureReason::AuthDenied
+                                : AdminSessionFailureReason::TransportError;
         finishStartFailure(reason, classified.error);
         return;
       }
@@ -495,19 +549,24 @@ namespace filemanager {
             channel->closeWrite();
           if (channel->waitForExit)
             (void)channel->waitForExit();
-          finishStartFailure(AdminSessionFailureReason::AuthCancelled, "Administrator authentication was cancelled.");
+          finishStartFailure(
+              AdminSessionFailureReason::AuthCancelled,
+              "Administrator authentication was cancelled."
+          );
           return;
         }
 
         std::string frameLine;
         const auto popStatus = lineBuffer.popFrame(frameLine);
-        if (popStatus == AdminFrameReadStatus::OversizedFrame || popStatus == AdminFrameReadStatus::MalformedFrame) {
+        if (popStatus == AdminFrameReadStatus::OversizedFrame
+            || popStatus == AdminFrameReadStatus::MalformedFrame) {
           if (channel->closeWrite)
             channel->closeWrite();
           if (channel->waitForExit)
             (void)channel->waitForExit();
           finishStartFailure(
-              AdminSessionFailureReason::ProtocolError, "Received invalid handshake frame from Administrator helper."
+              AdminSessionFailureReason::ProtocolError,
+              "Received invalid handshake frame from Administrator helper."
           );
           return;
         }
@@ -520,7 +579,8 @@ namespace filemanager {
             if (channel->waitForExit)
               (void)channel->waitForExit();
             finishStartFailure(
-                AdminSessionFailureReason::ProtocolError, "Malformed handshake response from Administrator helper."
+                AdminSessionFailureReason::ProtocolError,
+                "Malformed handshake response from Administrator helper."
             );
             return;
           }
@@ -529,11 +589,14 @@ namespace filemanager {
               channel->closeWrite();
             if (channel->waitForExit)
               (void)channel->waitForExit();
-            const AdminSessionFailureReason reason = frame.status == AdminStatusCode::VersionMismatch
+            const AdminSessionFailureReason reason =
+                frame.status == AdminStatusCode::VersionMismatch
                 ? AdminSessionFailureReason::VersionMismatch
                 : AdminSessionFailureReason::ProtocolError;
             finishStartFailure(
-                reason, frame.detail.empty() ? "Administrator helper rejected protocol handshake." : frame.detail
+                reason,
+                frame.detail.empty() ? "Administrator helper rejected protocol handshake."
+                                     : frame.detail
             );
             return;
           }
@@ -544,10 +607,14 @@ namespace filemanager {
               channel->closeWrite();
             if (channel->waitForExit)
               (void)channel->waitForExit();
-            const AdminSessionFailureReason reason = frame.protocolVersion != worker->protocolVersion
+            const AdminSessionFailureReason reason =
+                frame.protocolVersion != worker->protocolVersion
                 ? AdminSessionFailureReason::VersionMismatch
                 : AdminSessionFailureReason::ProtocolError;
-            finishStartFailure(reason, "Administrator helper protocol version or session token mismatch.");
+            finishStartFailure(
+                reason,
+                "Administrator helper protocol version or session token mismatch."
+            );
             return;
           }
           handshakeOk = true;
@@ -608,11 +675,15 @@ namespace filemanager {
             cancelled = cancelled || worker->cancelledAuth || worker->stopRequested;
           }
           const auto classified = classifyPolkitExitStatus(exitCode, cancelled);
-          const AdminSessionFailureReason reason = classified.cancelled ? AdminSessionFailureReason::AuthCancelled
-              : classified.denied                                       ? AdminSessionFailureReason::AuthDenied
-                                                                        : AdminSessionFailureReason::HelperTerminated;
+          const AdminSessionFailureReason reason = classified.cancelled
+              ? AdminSessionFailureReason::AuthCancelled
+              : classified.denied ? AdminSessionFailureReason::AuthDenied
+                                  : AdminSessionFailureReason::HelperTerminated;
           if (lineBuffer.hasBufferedBytes() && !cancelled)
-            finishStartFailure(AdminSessionFailureReason::ProtocolError, "Truncated helper handshake frame.");
+            finishStartFailure(
+                AdminSessionFailureReason::ProtocolError,
+                "Truncated helper handshake frame."
+            );
           else
             finishStartFailure(reason, classified.error);
           return;
@@ -620,13 +691,18 @@ namespace filemanager {
       }
 
       // 4. Handshake succeeded — transition client to Active on main thread.
-      postToClient([negotiatedVersion, helperPid, invokingUid,
-                    cb = std::move(startCb)](AdminSessionClient& self) mutable {
+      postToClient([negotiatedVersion, helperPid, invokingUid, cb = std::move(startCb)](
+                       AdminSessionClient& self
+                   ) mutable {
         self.m_negotiatedProtocolVersion = negotiatedVersion;
         self.m_helperPid = helperPid;
         self.m_invokingUid = invokingUid;
         self.m_lastRenewSentAt = std::chrono::steady_clock::now();
-        self.transitionTo(AdminSessionState::Active, AdminSessionFailureReason::None, "Administrator session active.");
+        self.transitionTo(
+            AdminSessionState::Active,
+            AdminSessionFailureReason::None,
+            "Administrator session active."
+        );
         if (cb)
           cb(true, self.status());
       });
@@ -662,7 +738,9 @@ namespace filemanager {
                 {.kind = AdminServerFrameKind::OpResult,
                  .requestId = id,
                  .status = req.operationSubmitted ? AdminStatusCode::InternalError : code,
-                 .detail = req.operationSubmitted ? detail + " The final operation outcome is uncertain." : detail,
+                 .detail = req.operationSubmitted
+                     ? detail + " The final operation outcome is uncertain."
+                     : detail,
                  .mutated = req.operationCompleted != 0 || req.operationMoved != 0,
                  .outcomeUncertain = req.operationSubmitted}
             );
@@ -674,9 +752,17 @@ namespace filemanager {
         auto pushQueued = [&](WorkerContext::OutgoingItem&& item) {
           if (item.operation)
             item.operation->push(
-                {.kind = AdminServerFrameKind::OpResult, .requestId = item.requestId, .status = code, .detail = detail}
+                {.kind = AdminServerFrameKind::OpResult,
+                 .requestId = item.requestId,
+                 .status = code,
+                 .detail = detail}
             );
-          if (item.onPing || item.onRequest || item.onDirComplete || item.onStat || item.onStatVfs || item.onCountDir) {
+          if (item.onPing
+              || item.onRequest
+              || item.onDirComplete
+              || item.onStat
+              || item.onStatVfs
+              || item.onCountDir) {
             callbacks.push_back(
                 PendingRequest{
                     .command = item.command,
@@ -715,11 +801,17 @@ namespace filemanager {
 
         // Deliver failure callbacks even after stopSession() advances m_sessionGeneration;
         // still guard against client/tab destruction, explicit shutdown, or tab reassignment.
-        invokeOnMainContext([this, expectedTabId, weakTabAlive, weakClientAlive, callbacks = std::move(callbacks), code,
+        invokeOnMainContext([this,
+                             expectedTabId,
+                             weakTabAlive,
+                             weakClientAlive,
+                             callbacks = std::move(callbacks),
+                             code,
                              detail] mutable {
           const auto tabLocked = weakTabAlive.lock();
           const auto clientLocked = weakClientAlive.lock();
-          if ((weakTabAlive.owner_before(std::weak_ptr<bool>{}) || std::weak_ptr<bool>{}.owner_before(weakTabAlive))
+          if ((weakTabAlive.owner_before(std::weak_ptr<bool>{})
+               || std::weak_ptr<bool>{}.owner_before(weakTabAlive))
               && (!tabLocked || !*tabLocked)) {
             return;
           }
@@ -831,16 +923,18 @@ namespace filemanager {
             shutdownReq.requestId = 999999999ULL;
             if (const auto encoded = encodeAdminClientRequest(shutdownReq)) {
               // Best-effort SHUTDOWN frame: handles SIGPIPE/EINTR/partial writes; if it still fails
-              // (e.g. pipe full or helper already exited), closeWrite() below delivers clean ClientEof.
+              // (e.g. pipe full or helper already exited), closeWrite() below delivers clean
+              // ClientEof.
               int shutdownWriteErrno = 0;
               (void)writeAdminFrameFd(channel->writeFd, *encoded, shutdownWriteErrno);
             }
           }
           if (channel->closeWrite)
             channel->closeWrite();
-          const bool hasPendingOperation = std::ranges::any_of(pendingRequests, [](const auto& pending) {
-            return static_cast<bool>(pending.second.operation);
-          });
+          const bool hasPendingOperation =
+              std::ranges::any_of(pendingRequests, [](const auto& pending) {
+                return static_cast<bool>(pending.second.operation);
+              });
           if (!hasPendingOperation) {
             if (channel->waitForExit)
               (void)channel->waitForExit();
@@ -861,7 +955,8 @@ namespace filemanager {
           const auto popStatus = lineBuffer.popFrame(frameLine);
           if (popStatus == AdminFrameReadStatus::NeedMoreData)
             break;
-          if (popStatus == AdminFrameReadStatus::OversizedFrame || popStatus == AdminFrameReadStatus::MalformedFrame) {
+          if (popStatus == AdminFrameReadStatus::OversizedFrame
+              || popStatus == AdminFrameReadStatus::MalformedFrame) {
             unexpectedExit = true;
             exitFailureReason = AdminSessionFailureReason::ProtocolError;
             exitMessage = popStatus == AdminFrameReadStatus::OversizedFrame
@@ -876,7 +971,8 @@ namespace filemanager {
           if (!decodeAdminServerFrame(frameLine, frame, &parseErr)) {
             unexpectedExit = true;
             exitFailureReason = AdminSessionFailureReason::ProtocolError;
-            exitMessage = parseErr.message.empty() ? "Invalid frame from Administrator helper." : parseErr.message;
+            exitMessage = parseErr.message.empty() ? "Invalid frame from Administrator helper."
+                                                   : parseErr.message;
             frameError = true;
             break;
           }
@@ -885,15 +981,16 @@ namespace filemanager {
           if (it != pendingRequests.end() && it->second.operation) {
             auto& pending = it->second;
             using Kind = AdminServerFrameKind;
-            const bool terminal =
-                frame.kind == Kind::OpResult || (frame.kind == Kind::Response && frame.status != AdminStatusCode::Ok);
+            const bool terminal = frame.kind == Kind::OpResult
+                || (frame.kind == Kind::Response && frame.status != AdminStatusCode::Ok);
             bool valid = terminal;
             if (frame.kind == Kind::OpVerificationResult || frame.kind == Kind::OpFailedTransfer) {
               pending.operationReportingResult = true;
               valid = true;
             } else if (frame.kind == Kind::OpCompletedEntry || frame.kind == Kind::OpMovedSource) {
               pending.operationReportingResult = true;
-              auto& count = frame.kind == Kind::OpCompletedEntry ? pending.operationCompleted : pending.operationMoved;
+              auto& count = frame.kind == Kind::OpCompletedEntry ? pending.operationCompleted
+                                                                 : pending.operationMoved;
               valid = ++count <= pending.operationSources;
             } else if (!pending.operationReportingResult && frame.kind == Kind::OpConflict) {
               valid = frame.conflictId > pending.lastConflict;
@@ -964,7 +1061,8 @@ namespace filemanager {
             }
             PendingRequest matched = std::move(it->second);
             pendingRequests.erase(it);
-            postToClient([matched = std::move(matched), frame = std::move(frame)](AdminSessionClient&) mutable {
+            postToClient([matched = std::move(matched),
+                          frame = std::move(frame)](AdminSessionClient&) mutable {
               if (matched.onPing) {
                 if (frame.kind == AdminServerFrameKind::Status) {
                   matched.onPing(
@@ -990,12 +1088,19 @@ namespace filemanager {
                 }
               }
               if (matched.onRequest) {
-                const bool ok = frame.kind == AdminServerFrameKind::Response && frame.status == AdminStatusCode::Ok;
+                const bool ok = frame.kind == AdminServerFrameKind::Response
+                    && frame.status == AdminStatusCode::Ok;
                 matched.onRequest(ok, frame.status, frame.detail);
               }
               if (matched.onDirComplete) {
                 if (frame.kind == AdminServerFrameKind::DirEnd) {
-                  matched.onDirComplete(true, frame.directoryWritable, frame.totalEntries, AdminStatusCode::Ok, {});
+                  matched.onDirComplete(
+                      true,
+                      frame.directoryWritable,
+                      frame.totalEntries,
+                      AdminStatusCode::Ok,
+                      {}
+                  );
                 } else {
                   matched.onDirComplete(false, false, 0, frame.status, frame.detail);
                 }
@@ -1099,8 +1204,8 @@ namespace filemanager {
           if (!requestedStop) {
             unexpectedExit = true;
             const bool truncated = lineBuffer.hasBufferedBytes();
-            exitFailureReason =
-                truncated ? AdminSessionFailureReason::ProtocolError : AdminSessionFailureReason::HelperTerminated;
+            exitFailureReason = truncated ? AdminSessionFailureReason::ProtocolError
+                                          : AdminSessionFailureReason::HelperTerminated;
             exitMessage = truncated ? "The Administrator helper sent a truncated frame."
                                     : "The Administrator helper process terminated.";
             failAllPending(AdminStatusCode::InternalError, exitMessage);
@@ -1112,7 +1217,8 @@ namespace filemanager {
       }
 
       if (unexpectedExit) {
-        postToClient([exitFailureReason, msg = std::move(exitMessage)](AdminSessionClient& self) mutable {
+        postToClient([exitFailureReason,
+                      msg = std::move(exitMessage)](AdminSessionClient& self) mutable {
           self.m_activeWorker.reset();
           self.transitionTo(AdminSessionState::Failed, exitFailureReason, std::move(msg));
         });
@@ -1132,7 +1238,8 @@ namespace filemanager {
       m_activeWorker.reset();
     }
     transitionTo(
-        AdminSessionState::Inactive, AdminSessionFailureReason::AuthCancelled,
+        AdminSessionState::Inactive,
+        AdminSessionFailureReason::AuthCancelled,
         "Administrator authentication was cancelled."
     );
     return true;
@@ -1178,7 +1285,8 @@ namespace filemanager {
     return reqId;
   }
 
-  AdminRequestId AdminSessionClient::renewActivityAsync(bool forceImmediate, RequestCallback onComplete) {
+  AdminRequestId
+  AdminSessionClient::renewActivityAsync(bool forceImmediate, RequestCallback onComplete) {
     if (m_shutDown || m_state != AdminSessionState::Active || !m_activeWorker)
       return kInvalidAdminRequestId;
     const auto now = std::chrono::steady_clock::now();
@@ -1216,13 +1324,20 @@ namespace filemanager {
   }
 
   AdminRequestId AdminSessionClient::listDirectoryAsync(
-      const std::filesystem::path& path, bool userInitiated, std::uint32_t maxBatchEntries, DirBatchCallback onBatch,
+      const std::filesystem::path& path,
+      bool userInitiated,
+      std::uint32_t maxBatchEntries,
+      DirBatchCallback onBatch,
       DirCompleteCallback onComplete
   ) {
     if (m_shutDown || m_state != AdminSessionState::Active || !m_activeWorker) {
       if (onComplete) {
         invokeOnMainContext([cb = std::move(onComplete)] {
-          cb(false, false, 0, AdminStatusCode::HandshakeRequired, "Administrator session is not active.");
+          cb(false,
+             false,
+             0,
+             AdminStatusCode::HandshakeRequired,
+             "Administrator session is not active.");
         });
       }
       return kInvalidAdminRequestId;
@@ -1267,12 +1382,18 @@ namespace filemanager {
   }
 
   AdminRequestId AdminSessionClient::statInfoAsync(
-      const std::filesystem::path& path, bool userInitiated, StatCallback onComplete, AdminStatDetail detail
+      const std::filesystem::path& path,
+      bool userInitiated,
+      StatCallback onComplete,
+      AdminStatDetail detail
   ) {
     if (m_shutDown || m_state != AdminSessionState::Active || !m_activeWorker) {
       if (onComplete) {
         invokeOnMainContext([cb = std::move(onComplete)] {
-          cb(false, AdminStatRecord{}, AdminStatusCode::HandshakeRequired, "Administrator session is not active.");
+          cb(false,
+             AdminStatRecord{},
+             AdminStatusCode::HandshakeRequired,
+             "Administrator session is not active.");
         });
       }
       return kInvalidAdminRequestId;
@@ -1315,11 +1436,15 @@ namespace filemanager {
     return reqId;
   }
 
-  AdminRequestId AdminSessionClient::statVfsAsync(const std::filesystem::path& path, StatVfsCallback onComplete) {
+  AdminRequestId
+  AdminSessionClient::statVfsAsync(const std::filesystem::path& path, StatVfsCallback onComplete) {
     if (m_shutDown || m_state != AdminSessionState::Active || !m_activeWorker) {
       if (onComplete) {
         invokeOnMainContext([cb = std::move(onComplete)] {
-          cb(false, AdminStatVfsRecord{}, AdminStatusCode::HandshakeRequired, "Administrator session is not active.");
+          cb(false,
+             AdminStatVfsRecord{},
+             AdminStatusCode::HandshakeRequired,
+             "Administrator session is not active.");
         });
       }
       return kInvalidAdminRequestId;
@@ -1340,7 +1465,10 @@ namespace filemanager {
       if (!encoded) {
         if (onComplete) {
           invokeOnMainContext([cb = std::move(onComplete)] {
-            cb(false, AdminStatVfsRecord{}, AdminStatusCode::BadRequest, "Invalid filesystem path.");
+            cb(false,
+               AdminStatVfsRecord{},
+               AdminStatusCode::BadRequest,
+               "Invalid filesystem path.");
           });
         }
         return kInvalidAdminRequestId;
@@ -1358,8 +1486,10 @@ namespace filemanager {
     return reqId;
   }
 
-  AdminRequestId
-  AdminSessionClient::countDirectoryItemsAsync(const std::filesystem::path& path, CountDirCallback onComplete) {
+  AdminRequestId AdminSessionClient::countDirectoryItemsAsync(
+      const std::filesystem::path& path,
+      CountDirCallback onComplete
+  ) {
     if (m_shutDown || m_state != AdminSessionState::Active || !m_activeWorker) {
       if (onComplete) {
         invokeOnMainContext([cb = std::move(onComplete)] {
@@ -1403,8 +1533,11 @@ namespace filemanager {
   }
 
   AdminSessionClient::OperationTransport AdminSessionClient::runOperation(
-      const file_operation_engine::Request& request, std::uint64_t expectedGeneration, GCancellable* conflictLifetime,
-      OperationComplete onComplete, bool deferStart
+      const file_operation_engine::Request& request,
+      std::uint64_t expectedGeneration,
+      GCancellable* conflictLifetime,
+      OperationComplete onComplete,
+      bool deferStart
   ) {
     auto mailbox = std::make_shared<OperationMailbox>(conflictLifetime, std::move(onComplete));
     OperationTransport operation;
@@ -1415,10 +1548,14 @@ namespace filemanager {
       return operation;
     };
     if (!isActive() || !m_activeWorker || expectedGeneration != m_sessionGeneration)
-      return failure(AdminStatusCode::Unauthorized, "The originating Administrator session is no longer active.");
+      return failure(
+          AdminStatusCode::Unauthorized,
+          "The originating Administrator session is no longer active."
+      );
 
     auto worker = m_activeWorker;
-    const auto slot = admin_operation_concurrency::operationSlot(request.kind, request.contentRevision);
+    const auto slot =
+        admin_operation_concurrency::operationSlot(request.kind, request.contentRevision);
     {
       std::scoped_lock lock(worker->mutex);
       if (worker->stopRequested)
@@ -1448,13 +1585,15 @@ namespace filemanager {
             {.command = AdminClientCommand::OpSource,
              .requestId = id,
              .path = request.sources[index],
-             .retryTarget = request.retryTargets.empty() ? std::string{} : request.retryTargets[index]}
+             .retryTarget =
+                 request.retryTargets.empty() ? std::string{} : request.retryTargets[index]}
         );
         if (!chunk)
           return failure(AdminStatusCode::BadRequest, "Invalid shared operation source.");
         *encoded += *chunk;
       }
-      *encoded += *encodeAdminClientRequest({.command = AdminClientCommand::OpExec, .requestId = id});
+      *encoded +=
+          *encodeAdminClientRequest({.command = AdminClientCommand::OpExec, .requestId = id});
       WorkerContext::OutgoingItem item{
           .requestId = id,
           .command = AdminClientCommand::OpExec,
@@ -1471,26 +1610,31 @@ namespace filemanager {
     if (!deferStart)
       worker->signalWakeup();
 
-    const auto send = [weak = std::weak_ptr(worker), id = operation.requestId, slot](AdminClientRequest control) {
-      const auto session = weak.lock();
-      if (!session)
-        return false;
-      {
-        std::scoped_lock lock(session->mutex);
-        if (session->stopRequested || session->activeOperations[slot] != id || session->deferredOperations.contains(id))
-          return false;
-        control.requestId = session->nextRequestId++;
-        control.targetRequestId = id;
-        auto encoded = encodeAdminClientRequest(control);
-        if (!encoded)
-          return false;
-        session->outgoingQueue.push_back(
-            {.requestId = control.requestId, .command = control.command, .encodedFrame = std::move(*encoded)}
-        );
-      }
-      session->signalWakeup();
-      return true;
-    };
+    const auto send =
+        [weak = std::weak_ptr(worker), id = operation.requestId, slot](AdminClientRequest control) {
+          const auto session = weak.lock();
+          if (!session)
+            return false;
+          {
+            std::scoped_lock lock(session->mutex);
+            if (session->stopRequested
+                || session->activeOperations[slot] != id
+                || session->deferredOperations.contains(id))
+              return false;
+            control.requestId = session->nextRequestId++;
+            control.targetRequestId = id;
+            auto encoded = encodeAdminClientRequest(control);
+            if (!encoded)
+              return false;
+            session->outgoingQueue.push_back(
+                {.requestId = control.requestId,
+                 .command = control.command,
+                 .encodedFrame = std::move(*encoded)}
+            );
+          }
+          session->signalWakeup();
+          return true;
+        };
     if (deferStart) {
       operation.start = [weak = std::weak_ptr(worker), id = operation.requestId, slot] {
         const auto session = weak.lock();
@@ -1545,7 +1689,8 @@ namespace filemanager {
         bool drained = false;
         {
           std::scoped_lock lock(session->mutex);
-          if (const auto found = session->deferredOperations.find(id); found != session->deferredOperations.end()) {
+          if (const auto found = session->deferredOperations.find(id);
+              found != session->deferredOperations.end()) {
             deferred.emplace(std::move(found->second));
             session->deferredOperations.erase(found);
             if (session->activeOperations[slot] == id)
@@ -1575,14 +1720,19 @@ namespace filemanager {
     return operation;
   }
 
-  AdminRequestId AdminSessionClient::cancelRequestAsync(AdminRequestId targetRequestId, RequestCallback onComplete) {
+  AdminRequestId AdminSessionClient::cancelRequestAsync(
+      AdminRequestId targetRequestId,
+      RequestCallback onComplete
+  ) {
     if (m_shutDown
         || m_state != AdminSessionState::Active
         || !m_activeWorker
         || targetRequestId == kInvalidAdminRequestId) {
       if (onComplete) {
         invokeOnMainContext([cb = std::move(onComplete)] {
-          cb(false, AdminStatusCode::BadRequest, "Administrator session is not active or target request is invalid.");
+          cb(false,
+             AdminStatusCode::BadRequest,
+             "Administrator session is not active or target request is invalid.");
         });
       }
       return kInvalidAdminRequestId;
@@ -1638,7 +1788,8 @@ namespace filemanager {
   void AdminSessionClient::stopSession(bool graceful, bool finishOperations) {
     if (m_shutDown)
       return;
-    const bool wasActiveOrAuth = m_state == AdminSessionState::Active || m_state == AdminSessionState::Authenticating;
+    const bool wasActiveOrAuth =
+        m_state == AdminSessionState::Active || m_state == AdminSessionState::Authenticating;
     const bool wasAuth = m_state == AdminSessionState::Authenticating;
     ++m_sessionGeneration;
     if (m_activeWorker) {

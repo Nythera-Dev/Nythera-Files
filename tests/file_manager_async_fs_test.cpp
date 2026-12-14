@@ -24,7 +24,8 @@ public:
       const std::function<bool()>& pred;
       GMainLoop* loop;
       bool matched = false;
-      std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+      std::chrono::steady_clock::time_point deadline =
+          std::chrono::steady_clock::now() + std::chrono::seconds(5);
     } wait{pred, g_main_loop_new(nullptr, false)};
     g_timeout_add(
         1,
@@ -75,7 +76,8 @@ public:
     const std::filesystem::path realStateFile = env.realUserHome().empty()
         ? std::filesystem::path{}
         : (env.realUserHome() / ".local" / "state" / "nythera" / "state.toml");
-    const StatSnapshot realStateBefore = realStateFile.empty() ? StatSnapshot{} : snapshotStat(realStateFile);
+    const StatSnapshot realStateBefore =
+        realStateFile.empty() ? StatSnapshot{} : snapshotStat(realStateFile);
 
     TEST_CHECK(nythera::test::isPathWithinRoot(FileUtils::stateDir(), env.root()));
     TEST_CHECK(nythera::test::isPathWithinRoot(FileUtils::configDir(), env.root()));
@@ -100,16 +102,21 @@ public:
     }
     std::filesystem::create_symlink("beta.txt", linkB);
 
-    // 1. Delayed free-space, writable, and selection-info queries: non-blocking UI, navigation away,
+    // 1. Delayed free-space, writable, and selection-info queries: non-blocking UI, navigation
+    // away,
     //    stale completion rejection, and current completion application.
     {
       Label primary, detail;
       FileManager manager(dirA.string());
       attachStatusLabels(manager, primary, detail);
 
-      std::vector<std::pair<std::filesystem::path, std::function<void(std::optional<std::uint64_t>)>>> freePending;
+      std::vector<
+          std::pair<std::filesystem::path, std::function<void(std::optional<std::uint64_t>)>>>
+          freePending;
       std::vector<std::pair<std::filesystem::path, std::function<void(bool)>>> writablePending;
-      std::vector<std::pair<std::filesystem::path, std::function<void(std::optional<FileManager::SelectionInfo>)>>>
+      std::vector<std::pair<
+          std::filesystem::path,
+          std::function<void(std::optional<FileManager::SelectionInfo>)>>>
           selectionPending;
 
       auto& tab = manager.activeTab();
@@ -157,10 +164,23 @@ public:
       TEST_CHECK(std::get<std::string>(primary.tooltipContent()) == "4 GiB free");
       TEST_CHECK(manager.currentDirectoryWritable());
 
-      // Single-selection metadata: immediate non-blocking fallback from m_entries, stale rejection, and update.
+      // Single-selection metadata: immediate non-blocking fallback from m_entries, stale rejection,
+      // and update.
       session.m_entries = {
-          FileEntry{.name = "alpha.txt", .absPath = fileA, .isDir = false, .size = 5, .type = "text/plain"},
-          FileEntry{.name = "beta-link", .absPath = linkB, .isDir = false, .size = 8, .type = "text/plain"},
+          FileEntry{
+              .name = "alpha.txt",
+              .absPath = fileA,
+              .isDir = false,
+              .size = 5,
+              .type = "text/plain"
+          },
+          FileEntry{
+              .name = "beta-link",
+              .absPath = linkB,
+              .isDir = false,
+              .size = 8,
+              .type = "text/plain"
+          },
       };
       tab.m_selectedPaths = {fileA.string()};
       manager.updateStatusBar();
@@ -203,7 +223,8 @@ public:
       detachStatusLabels(manager);
     }
 
-    // 2. Destruction while delayed requests remain unfinished must not block or UAF on late completion.
+    // 2. Destruction while delayed requests remain unfinished must not block or UAF on late
+    // completion.
     {
       std::function<void(std::optional<std::uint64_t>)> lateFree;
       std::function<void(bool)> lateWritable;
@@ -216,7 +237,8 @@ public:
           lateFree = std::move(complete);
           return true;
         };
-        transientSession.m_directoryWritableQueryHook = [&](const std::filesystem::path&, auto complete) {
+        transientSession.m_directoryWritableQueryHook = [&](const std::filesystem::path&,
+                                                            auto complete) {
           lateWritable = std::move(complete);
           return true;
         };
@@ -233,7 +255,9 @@ public:
       TEST_CHECK(lateFree && lateWritable && lateSelection);
       lateFree(123456ULL);
       lateWritable(true);
-      lateSelection(FileManager::SelectionInfo{.path = fileA, .type = "Late", .hasSize = true, .size = 5});
+      lateSelection(
+          FileManager::SelectionInfo{.path = fileA, .type = "Late", .hasSize = true, .size = 5}
+      );
     }
 
     // 3. Real GIO async queries succeed and populate free space, writability, and symlink target.
@@ -257,7 +281,9 @@ public:
       };
       tab.m_selectedPaths = {linkB.string()};
       manager.updateStatusBar();
-      TEST_CHECK(waitFor([&] { return tab.m_selectionInfo.has_value() && tab.m_selectionInfo->path == linkB; }));
+      TEST_CHECK(waitFor([&] {
+        return tab.m_selectionInfo.has_value() && tab.m_selectionInfo->path == linkB;
+      }));
       TEST_CHECK(tab.m_selectionInfo->symlink);
       TEST_CHECK(tab.m_selectionInfo->target == fileB.string());
       TEST_CHECK(detail.text().contains("Target: " + fileB.string()));
@@ -265,7 +291,8 @@ public:
       detachStatusLabels(manager);
     }
 
-    // 4. Places discovery & saved-place handling: slow/unavailable locations, symlink canonical duplicates,
+    // 4. Places discovery & saved-place handling: slow/unavailable locations, symlink canonical
+    // duplicates,
     //    stale results, and safe destruction.
     {
       const auto realDir = root / "real-place";
@@ -278,7 +305,9 @@ public:
       FileManager manager(dirA.string());
       attachStatusLabels(manager, primary, detail);
 
-      std::vector<std::pair<std::filesystem::path, std::function<void(FileManager::PlacePathResolution)>>> placePending;
+      std::vector<
+          std::pair<std::filesystem::path, std::function<void(FileManager::PlacePathResolution)>>>
+          placePending;
       manager.m_pathCache.setResolveHook([&](const std::filesystem::path& p, auto done) {
         placePending.emplace_back(p, std::move(done));
         return true;
@@ -288,24 +317,35 @@ public:
       manager.m_places.savePlace(missingDir);
       TEST_CHECK(placePending.size() == 1 && placePending[0].first == missingDir);
       TEST_CHECK(manager.m_places.m_savedPlaces.empty());
-      placePending[0].second(FileManager::PlacePathResolution{.exists = false, .isDirectory = false});
+      placePending[0].second(
+          FileManager::PlacePathResolution{.exists = false, .isDirectory = false}
+      );
       TEST_CHECK(manager.m_places.m_savedPlaces.empty());
       TEST_CHECK(manager.m_status.m_statusMessage == "This folder is unavailable");
 
-      // Valid folder is pinned once resolved; symlink to the same canonical target is detected as duplicate.
+      // Valid folder is pinned once resolved; symlink to the same canonical target is detected as
+      // duplicate.
       manager.m_places.savePlace(realDir);
       TEST_CHECK(placePending.size() == 2 && placePending[1].first == realDir);
       placePending[1].second(
-          FileManager::PlacePathResolution{.exists = true, .isDirectory = true, .canonicalPath = realDir}
+          FileManager::PlacePathResolution{
+              .exists = true,
+              .isDirectory = true,
+              .canonicalPath = realDir
+          }
       );
       TEST_CHECK(manager.m_places.m_savedPlaces.size() == 1);
       {
         const auto isolatedConfigFile =
-            std::filesystem::path(FileUtils::applicationConfigDir(FileUtils::Application::Files)) / "config.toml";
+            std::filesystem::path(FileUtils::applicationConfigDir(FileUtils::Application::Files))
+            / "config.toml";
         TEST_CHECK(nythera::test::isPathWithinRoot(isolatedConfigFile, env.config()));
         TEST_CHECK(std::filesystem::is_regular_file(isolatedConfigFile));
         std::ifstream configIn(isolatedConfigFile);
-        const std::string configText((std::istreambuf_iterator<char>(configIn)), std::istreambuf_iterator<char>());
+        const std::string configText(
+            (std::istreambuf_iterator<char>(configIn)),
+            std::istreambuf_iterator<char>()
+        );
         TEST_CHECK(configText.contains(realDir.string()));
         if (!realStateFile.empty()) {
           const StatSnapshot realStateAfter = snapshotStat(realStateFile);
@@ -319,7 +359,11 @@ public:
       manager.m_places.savePlace(linkDir);
       TEST_CHECK(placePending.size() == 3 && placePending[2].first == linkDir);
       placePending[2].second(
-          FileManager::PlacePathResolution{.exists = true, .isDirectory = true, .canonicalPath = realDir}
+          FileManager::PlacePathResolution{
+              .exists = true,
+              .isDirectory = true,
+              .canonicalPath = realDir
+          }
       );
       TEST_CHECK(manager.m_pathCache.samePersonalPlace(realDir, linkDir));
       TEST_CHECK(manager.m_places.m_savedPlaces.size() == 1);
@@ -331,7 +375,11 @@ public:
       TEST_CHECK(placePending.size() == 4 && placePending[3].first == slowDir);
       manager.m_pathCache.cancel();
       placePending[3].second(
-          FileManager::PlacePathResolution{.exists = true, .isDirectory = true, .canonicalPath = slowDir}
+          FileManager::PlacePathResolution{
+              .exists = true,
+              .isDirectory = true,
+              .canonicalPath = slowDir
+          }
       );
       TEST_CHECK(manager.m_places.m_savedPlaces.size() == 1);
 
@@ -348,7 +396,13 @@ public:
         transient->m_places.savePlace(slowDir);
       }
       TEST_CHECK(latePlace);
-      latePlace(FileManager::PlacePathResolution{.exists = true, .isDirectory = true, .canonicalPath = slowDir});
+      latePlace(
+          FileManager::PlacePathResolution{
+              .exists = true,
+              .isDirectory = true,
+              .canonicalPath = slowDir
+          }
+      );
     }
 
     // 5. Drag-and-drop async validation: fail-closed while pending, stale target rejection,
@@ -363,13 +417,14 @@ public:
       FileManager manager(dirA.string());
       manager.m_windowOpen = true;
       std::vector<std::function<void(FileManager::DropValidation)>> dropPending;
-      manager.m_transfers.m_dropValidationHook = [&](const std::vector<std::string>&, const std::filesystem::path&,
-                                                     auto done) {
-        dropPending.push_back(std::move(done));
-        return true;
-      };
+      manager.m_transfers.m_dropValidationHook =
+          [&](const std::vector<std::string>&, const std::filesystem::path&, auto done) {
+            dropPending.push_back(std::move(done));
+            return true;
+          };
 
-      // Hover validation: fail-closed while pending, stale target A ignored after moving to target B.
+      // Hover validation: fail-closed while pending, stale target A ignored after moving to target
+      // B.
       manager.m_transfers.m_dragSources = sources;
       manager.m_transfers.m_dragTargetValid = false;
       manager.m_transfers.requestHoverDropValidation(sources, destA);
@@ -404,10 +459,13 @@ public:
       manager.m_transfers.cancelDropValidation();
       manager.m_transfers.m_dragTargetValid = true;
       manager.m_transfers.m_protocolDropDestination = destA;
-      auto receiverNav = manager.m_transfers.receiveProtocolDrop(WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE);
+      auto receiverNav =
+          manager.m_transfers.receiveProtocolDrop(WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE);
       TEST_CHECK(receiverNav);
       std::optional<bool> navDropResult;
-      receiverNav(filemanager::encodeFileTransfer(sources, false), [&](bool ok) { navDropResult = ok; });
+      receiverNav(filemanager::encodeFileTransfer(sources, false), [&](bool ok) {
+        navDropResult = ok;
+      });
       TEST_CHECK(dropPending.size() == 1);
       TEST_CHECK(!navDropResult.has_value());
       ++manager.activeSession().m_navigationGeneration;
@@ -425,10 +483,13 @@ public:
       manager.m_transfers.cancelDropValidation();
       manager.m_transfers.m_dragTargetValid = true;
       manager.m_transfers.m_protocolDropDestination = destA;
-      auto receiverUnsafe = manager.m_transfers.receiveProtocolDrop(WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
+      auto receiverUnsafe =
+          manager.m_transfers.receiveProtocolDrop(WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
       TEST_CHECK(receiverUnsafe);
       std::optional<bool> unsafeDropResult;
-      receiverUnsafe(filemanager::encodeFileTransfer(sources, false), [&](bool ok) { unsafeDropResult = ok; });
+      receiverUnsafe(filemanager::encodeFileTransfer(sources, false), [&](bool ok) {
+        unsafeDropResult = ok;
+      });
       TEST_CHECK(dropPending.size() == 1);
       dropPending[0](FileManager::DropValidation{
           .sources = sources,
@@ -439,22 +500,26 @@ public:
       TEST_CHECK(unsafeDropResult.has_value() && !*unsafeDropResult);
       TEST_CHECK(manager.m_operations.operations().empty());
 
-      // Destruction while protocol drop validation is pending invokes finish(false) and does not UAF.
+      // Destruction while protocol drop validation is pending invokes finish(false) and does not
+      // UAF.
       std::function<void(FileManager::DropValidation)> lateDrop;
       std::optional<bool> destroyedDropResult;
       {
         auto transient = std::make_unique<FileManager>(dirA.string());
         transient->m_windowOpen = true;
-        transient->m_transfers.m_dropValidationHook = [&](const std::vector<std::string>&, const std::filesystem::path&,
-                                                          auto done) {
-          lateDrop = std::move(done);
-          return true;
-        };
+        transient->m_transfers.m_dropValidationHook =
+            [&](const std::vector<std::string>&, const std::filesystem::path&, auto done) {
+              lateDrop = std::move(done);
+              return true;
+            };
         transient->m_transfers.m_dragTargetValid = true;
         transient->m_transfers.m_protocolDropDestination = destA;
-        auto recv = transient->m_transfers.receiveProtocolDrop(WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
+        auto recv =
+            transient->m_transfers.receiveProtocolDrop(WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
         TEST_CHECK(recv);
-        recv(filemanager::encodeFileTransfer(sources, false), [&](bool ok) { destroyedDropResult = ok; });
+        recv(filemanager::encodeFileTransfer(sources, false), [&](bool ok) {
+          destroyedDropResult = ok;
+        });
         TEST_CHECK(lateDrop);
       }
       lateDrop(
@@ -469,7 +534,8 @@ public:
       TEST_CHECK(destroyedDropResult.has_value() && !*destroyedDropResult);
     }
 
-    // 6. Async directory-equivalence comparison (replacing synchronous sameDirectoryPath / equivalent):
+    // 6. Async directory-equivalence comparison (replacing synchronous sameDirectoryPath /
+    // equivalent):
     //    lexical fast path, symlink equivalence, different directories, delayed resolution,
     //    navigation cancellation, and safe destruction.
     {
@@ -494,14 +560,18 @@ public:
 
       // Real async resolution confirms symlink equivalence and distinguishes different directories.
       std::optional<bool> sameViaSymlink;
-      manager.m_pathCache.compareDirectoriesAsync(linkTarget, realTarget, [&](bool eq) { sameViaSymlink = eq; });
+      manager.m_pathCache.compareDirectoriesAsync(linkTarget, realTarget, [&](bool eq) {
+        sameViaSymlink = eq;
+      });
       TEST_CHECK(waitFor([&] { return sameViaSymlink.has_value(); }));
       TEST_CHECK(*sameViaSymlink);
 
       // A declining hook must leave the worker's completion callback intact.
       manager.m_pathCache.setResolveHook([](const auto&, const auto&) { return false; });
       std::optional<bool> diffDirs;
-      manager.m_pathCache.compareDirectoriesAsync(linkTarget, otherTarget, [&](bool eq) { diffDirs = eq; });
+      manager.m_pathCache.compareDirectoriesAsync(linkTarget, otherTarget, [&](bool eq) {
+        diffDirs = eq;
+      });
       TEST_CHECK(waitFor([&] { return diffDirs.has_value(); }));
       TEST_CHECK(!*diffDirs);
 
@@ -523,16 +593,17 @@ public:
               .hasIdentity = true,
           },
       };
-      std::vector<std::pair<std::filesystem::path, std::function<void(FileManager::PlacePathResolution)>>> pendingCmp;
+      std::vector<
+          std::pair<std::filesystem::path, std::function<void(FileManager::PlacePathResolution)>>>
+          pendingCmp;
       delayed.m_pathCache.setResolveHook([&](const std::filesystem::path& p, auto done) {
         pendingCmp.emplace_back(p, std::move(done));
         return true;
       });
 
       const std::uint64_t opId = 42;
-      delayed.m_clipboard.m_pasteRequests[opId] = {
-          delayedTab.id, realTarget, delayedSession.m_navigationGeneration, std::nullopt
-      };
+      delayed.m_clipboard.m_pasteRequests[opId] =
+          {delayedTab.id, realTarget, delayedSession.m_navigationGeneration, std::nullopt};
       FileOperationManager::Operation op;
       op.id = opId;
       op.succeeded = true;
@@ -549,45 +620,78 @@ public:
 
       // Resolve both paths to the same canonical target: paste selection applies cleanly.
       pendingCmp[0].second(
-          FileManager::PlacePathResolution{.exists = true, .isDirectory = true, .canonicalPath = realTarget}
+          FileManager::PlacePathResolution{
+              .exists = true,
+              .isDirectory = true,
+              .canonicalPath = realTarget
+          }
       );
       pendingCmp[1].second(
-          FileManager::PlacePathResolution{.exists = true, .isDirectory = true, .canonicalPath = realTarget}
+          FileManager::PlacePathResolution{
+              .exists = true,
+              .isDirectory = true,
+              .canonicalPath = realTarget
+          }
       );
-      TEST_CHECK(delayedTab.m_selectedPaths == std::unordered_set<std::string>{(linkTarget / "pasted.txt").string()});
+      TEST_CHECK(
+          delayedTab.m_selectedPaths
+          == std::unordered_set<std::string>{(linkTarget / "pasted.txt").string()}
+      );
 
       // Navigation while comparison is pending must discard stale paste selection.
       pendingCmp.clear();
       delayed.m_pathCache.clear();
       delayedTab.m_selectedPaths.clear();
       const std::uint64_t opId2 = 43;
-      delayed.m_clipboard.m_pasteRequests[opId2] = {
-          delayedTab.id, realTarget, delayedSession.m_navigationGeneration, std::nullopt
-      };
+      delayed.m_clipboard.m_pasteRequests[opId2] =
+          {delayedTab.id, realTarget, delayedSession.m_navigationGeneration, std::nullopt};
       op.id = opId2;
       TEST_CHECK(!delayed.recordPasteCompletion(op));
       TEST_CHECK(pendingCmp.size() == 2);
       ++delayedSession.m_navigationGeneration;
       pendingCmp[0].second(
-          FileManager::PlacePathResolution{.exists = true, .isDirectory = true, .canonicalPath = realTarget}
+          FileManager::PlacePathResolution{
+              .exists = true,
+              .isDirectory = true,
+              .canonicalPath = realTarget
+          }
       );
       pendingCmp[1].second(
-          FileManager::PlacePathResolution{.exists = true, .isDirectory = true, .canonicalPath = realTarget}
+          FileManager::PlacePathResolution{
+              .exists = true,
+              .isDirectory = true,
+              .canonicalPath = realTarget
+          }
       );
       TEST_CHECK(delayedTab.m_selectedPaths.empty());
 
-      // A deferred paste still needs the destination when it takes ownership of the pending selection.
+      // A deferred paste still needs the destination when it takes ownership of the pending
+      // selection.
       pendingCmp.clear();
       delayed.m_pathCache.clear();
       delayedTab.pendingPasteSelection = FileManager::PasteSelection{
-          .request = {delayedTab.id, realTarget, delayedSession.m_navigationGeneration, std::nullopt},
+          .request =
+              {delayedTab.id, realTarget, delayedSession.m_navigationGeneration, std::nullopt},
           .entries = op.completedEntries,
       };
       delayed.applyPendingPasteSelection();
-      TEST_CHECK(pendingCmp.size() == 2 && pendingCmp[0].first == realTarget && pendingCmp[1].first == linkTarget);
+      TEST_CHECK(
+          pendingCmp.size() == 2
+          && pendingCmp[0].first == realTarget
+          && pendingCmp[1].first == linkTarget
+      );
       for (const auto& [path, complete] : pendingCmp)
-        complete(FileManager::PlacePathResolution{.exists = true, .isDirectory = true, .canonicalPath = realTarget});
-      TEST_CHECK(delayedTab.m_selectedPaths == std::unordered_set<std::string>{(linkTarget / "pasted.txt").string()});
+        complete(
+            FileManager::PlacePathResolution{
+                .exists = true,
+                .isDirectory = true,
+                .canonicalPath = realTarget
+            }
+        );
+      TEST_CHECK(
+          delayedTab.m_selectedPaths
+          == std::unordered_set<std::string>{(linkTarget / "pasted.txt").string()}
+      );
 
       // Destruction while comparison is pending must not block or UAF.
       std::vector<std::function<void(FileManager::PlacePathResolution)>> lateCmp;
@@ -603,7 +707,11 @@ public:
         TEST_CHECK(lateCmp.size() == 2);
       }
       for (auto& fn : lateCmp)
-        fn(FileManager::PlacePathResolution{.exists = true, .isDirectory = true, .canonicalPath = realTarget});
+        fn(FileManager::PlacePathResolution{
+            .exists = true,
+            .isDirectory = true,
+            .canonicalPath = realTarget
+        });
     }
 
     // 7. Non-blocking inode-based paste selection restoration:
@@ -653,7 +761,8 @@ public:
       );
       TEST_CHECK(symIt != session.m_entries.end() && symIt->isSymlink && !symIt->hasIdentity);
 
-      // Matching regular file + directory restores selection synchronously from enumerated identity.
+      // Matching regular file + directory restores selection synchronously from enumerated
+      // identity.
       tab.m_selectedPaths.clear();
       tab.pendingPasteSelection = FileManager::PasteSelection{
           .request = {tab.id, enumDir, session.m_navigationGeneration, std::nullopt},
@@ -667,7 +776,9 @@ public:
           },
       };
       manager.applyPendingPasteSelection();
-      TEST_CHECK(tab.m_selectedPaths == std::unordered_set<std::string>{regFile.string(), subDir.string()});
+      TEST_CHECK(
+          tab.m_selectedPaths == std::unordered_set<std::string>{regFile.string(), subDir.string()}
+      );
 
       // Mismatched inode (e.g. replaced file) must NOT be selected by filename alone.
       tab.m_selectedPaths.clear();
@@ -682,7 +793,8 @@ public:
       manager.applyPendingPasteSelection();
       TEST_CHECK(tab.m_selectedPaths.empty());
 
-      // Symlink selection resolves NOFOLLOW (device, inode) asynchronously and matches the symlink's own inode.
+      // Symlink selection resolves NOFOLLOW (device, inode) asynchronously and matches the
+      // symlink's own inode.
       tab.m_selectedPaths.clear();
       tab.pendingPasteSelection = FileManager::PasteSelection{
           .request = {tab.id, enumDir, session.m_navigationGeneration, std::nullopt},
@@ -693,7 +805,9 @@ public:
           },
       };
       manager.applyPendingPasteSelection();
-      TEST_CHECK(waitFor([&] { return tab.m_selectedPaths == std::unordered_set<std::string>{symFile.string()}; }));
+      TEST_CHECK(waitFor([&] {
+        return tab.m_selectedPaths == std::unordered_set<std::string>{symFile.string()};
+      }));
 
       // Stale navigation generation must never restore selection.
       tab.m_selectedPaths.clear();
@@ -729,19 +843,33 @@ public:
       manager.enumerate(dirA);
       TEST_CHECK(waitFor([&] { return !session.loading() && session.entries().size() == 4; }));
       const auto fileEntry = std::ranges::find(session.entries(), fileLink, &FileEntry::absPath);
-      TEST_CHECK(fileEntry != session.entries().end() && manager.m_preview.canOpenPreviewed(&*fileEntry, true));
-      const auto folderEntry = std::ranges::find(session.entries(), folderLink, &FileEntry::absPath);
-      TEST_CHECK(folderEntry != session.entries().end() && !manager.m_preview.canOpenPreviewed(&*folderEntry, true));
+      TEST_CHECK(
+          fileEntry != session.entries().end()
+          && manager.m_preview.canOpenPreviewed(&*fileEntry, true)
+      );
+      const auto folderEntry =
+          std::ranges::find(session.entries(), folderLink, &FileEntry::absPath);
+      TEST_CHECK(
+          folderEntry != session.entries().end()
+          && !manager.m_preview.canOpenPreviewed(&*folderEntry, true)
+      );
       manager.goToLinkTarget(brokenLink);
       TEST_CHECK(session.path() == dirA && !session.loading());
 
       manager.goToLinkTarget(fileLink);
       TEST_CHECK(waitFor([&] { return session.path() == dirB && !session.loading(); }));
       TEST_CHECK(
-          tab.m_selectedPath == hiddenTarget && tab.m_selectedPaths == std::unordered_set{hiddenTarget.string()}
+          tab.m_selectedPath == hiddenTarget
+          && tab.m_selectedPaths == std::unordered_set{hiddenTarget.string()}
       );
-      TEST_CHECK(std::ranges::find(session.entries(), hiddenTarget, &FileEntry::absPath) != session.entries().end());
-      TEST_CHECK(std::ranges::find(session.entries(), otherHidden, &FileEntry::absPath) == session.entries().end());
+      TEST_CHECK(
+          std::ranges::find(session.entries(), hiddenTarget, &FileEntry::absPath)
+          != session.entries().end()
+      );
+      TEST_CHECK(
+          std::ranges::find(session.entries(), otherHidden, &FileEntry::absPath)
+          == session.entries().end()
+      );
       TEST_CHECK(!session.showHidden());
 
       manager.m_navigation.navigate(dirA);
@@ -749,7 +877,10 @@ public:
       manager.goToLinkTarget(folderLink);
       TEST_CHECK(waitFor([&] { return session.path() == dirB && !session.loading(); }));
       TEST_CHECK(!tab.m_selectedPath && tab.m_selectedPaths.empty());
-      TEST_CHECK(std::ranges::find(session.entries(), hiddenTarget, &FileEntry::absPath) == session.entries().end());
+      TEST_CHECK(
+          std::ranges::find(session.entries(), hiddenTarget, &FileEntry::absPath)
+          == session.entries().end()
+      );
     }
   }
 };

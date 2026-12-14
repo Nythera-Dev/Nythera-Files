@@ -103,11 +103,20 @@ namespace {
     return fromStat(state);
   }
 
-  std::optional<CapabilityCacheKey> queryDirectoryCacheKey(int dirFd, const std::filesystem::path& directory) {
+  std::optional<CapabilityCacheKey>
+  queryDirectoryCacheKey(int dirFd, const std::filesystem::path& directory) {
     struct statx stx{};
-    if (statx(dirFd, "", AT_EMPTY_PATH | AT_SYMLINK_NOFOLLOW, STATX_BASIC_STATS | STATX_MNT_ID, &stx) != 0)
+    if (statx(
+            dirFd,
+            "",
+            AT_EMPTY_PATH | AT_SYMLINK_NOFOLLOW,
+            STATX_BASIC_STATS | STATX_MNT_ID,
+            &stx
+        )
+        != 0)
       return std::nullopt;
-    const std::uint64_t device = (static_cast<std::uint64_t>(stx.stx_dev_major) << 32U) | stx.stx_dev_minor;
+    const std::uint64_t device =
+        (static_cast<std::uint64_t>(stx.stx_dev_major) << 32U) | stx.stx_dev_minor;
     const std::uint64_t mountId = (stx.stx_mask & STATX_MNT_ID) ? stx.stx_mnt_id : 0ULL;
     struct statfs sfs{};
     const std::string procFd = "/proc/self/fd/" + std::to_string(dirFd);
@@ -138,29 +147,42 @@ namespace {
     }
   }
 
-  void setErrorFromErrno(GError** error, int savedErrno, const char* unsupportedOverride = nullptr) {
+  void
+  setErrorFromErrno(GError** error, int savedErrno, const char* unsupportedOverride = nullptr) {
     if (error == nullptr)
       return;
-    if (unsupportedOverride != nullptr && filemanager::fs_compat::isNoReplaceUnsupportedErrno(savedErrno)) {
-      const GIOErrorEnum code = savedErrno == EINVAL ? G_IO_ERROR_INVALID_ARGUMENT : G_IO_ERROR_NOT_SUPPORTED;
+    if (unsupportedOverride != nullptr
+        && filemanager::fs_compat::isNoReplaceUnsupportedErrno(savedErrno)) {
+      const GIOErrorEnum code =
+          savedErrno == EINVAL ? G_IO_ERROR_INVALID_ARGUMENT : G_IO_ERROR_NOT_SUPPORTED;
       g_set_error_literal(error, G_IO_ERROR, code, unsupportedOverride);
       return;
     }
-    const GIOErrorEnum code = savedErrno == EXDEV ? G_IO_ERROR_NOT_SUPPORTED : g_io_error_from_errno(savedErrno);
+    const GIOErrorEnum code =
+        savedErrno == EXDEV ? G_IO_ERROR_NOT_SUPPORTED : g_io_error_from_errno(savedErrno);
     g_set_error_literal(error, G_IO_ERROR, code, g_strerror(savedErrno));
   }
 
   int callRenameNoReplace(
-      const filemanager::fs_compat::PinnedEntry& src, const filemanager::fs_compat::PinnedEntry& dst
+      const filemanager::fs_compat::PinnedEntry& src,
+      const filemanager::fs_compat::PinnedEntry& dst
   ) {
     if (g_renameNoReplaceTestHook)
       return g_renameNoReplaceTestHook(src.hookPath().c_str(), dst.hookPath().c_str());
-    return static_cast<int>(
-        syscall(SYS_renameat2, src.dirFd(), src.leaf().c_str(), dst.dirFd(), dst.leaf().c_str(), RENAME_NOREPLACE)
-    );
+    return static_cast<int>(syscall(
+        SYS_renameat2,
+        src.dirFd(),
+        src.leaf().c_str(),
+        dst.dirFd(),
+        dst.leaf().c_str(),
+        RENAME_NOREPLACE
+    ));
   }
 
-  int callLinkAt(const filemanager::fs_compat::PinnedEntry& src, const filemanager::fs_compat::PinnedEntry& dst) {
+  int callLinkAt(
+      const filemanager::fs_compat::PinnedEntry& src,
+      const filemanager::fs_compat::PinnedEntry& dst
+  ) {
     if (g_linkAtTestHook)
       return g_linkAtTestHook(src.hookPath().c_str(), dst.hookPath().c_str());
     return linkat(src.dirFd(), src.leaf().c_str(), dst.dirFd(), dst.leaf().c_str(), 0);
@@ -173,7 +195,8 @@ namespace {
   }
 
   int callDirectoryRename(
-      const filemanager::fs_compat::PinnedEntry& src, const filemanager::fs_compat::PinnedEntry& dst
+      const filemanager::fs_compat::PinnedEntry& src,
+      const filemanager::fs_compat::PinnedEntry& dst
   ) {
     if (g_directoryRenameTestHook)
       return g_directoryRenameTestHook(src.hookPath().c_str(), dst.hookPath().c_str());
@@ -199,8 +222,10 @@ namespace filemanager::fs_compat {
   }
 
   PinnedEntry::PinnedEntry(PinnedEntry&& other) noexcept
-      : m_ownedFd(std::exchange(other.m_ownedFd, -1)), m_borrowedFd(std::exchange(other.m_borrowedFd, -1)),
-        m_leaf(std::move(other.m_leaf)), m_fullPath(std::move(other.m_fullPath)),
+      : m_ownedFd(std::exchange(other.m_ownedFd, -1)),
+        m_borrowedFd(std::exchange(other.m_borrowedFd, -1)),
+        m_leaf(std::move(other.m_leaf)),
+        m_fullPath(std::move(other.m_fullPath)),
         m_hookPath(std::move(other.m_hookPath)) {}
 
   PinnedEntry& PinnedEntry::operator=(PinnedEntry&& other) noexcept {
@@ -216,7 +241,8 @@ namespace filemanager::fs_compat {
     return *this;
   }
 
-  std::optional<PinnedEntry> PinnedEntry::open(const char* fullPath, int& savedErrno, const char* hookPath) {
+  std::optional<PinnedEntry>
+  PinnedEntry::open(const char* fullPath, int& savedErrno, const char* hookPath) {
     savedErrno = 0;
     std::string parent;
     std::string leaf;
@@ -341,7 +367,8 @@ namespace filemanager::fs_compat {
       return caps;
     }
 
-    const int createdFd = openat(probeFd, "a", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    const int createdFd =
+        openat(probeFd, "a", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (createdFd >= 0) {
       close(createdFd);
       const std::string pathA = probeDir + "/a";
@@ -356,8 +383,8 @@ namespace filemanager::fs_compat {
         const int renameErrno = errno;
         if (isNoReplaceUnsupportedErrno(renameErrno)) {
           caps.renameNoReplace = CapabilitySupport::Unsupported;
-          const int linkRc =
-              g_linkAtTestHook ? g_linkAtTestHook(pathA.c_str(), pathB.c_str()) : linkat(probeFd, "a", probeFd, "b", 0);
+          const int linkRc = g_linkAtTestHook ? g_linkAtTestHook(pathA.c_str(), pathB.c_str())
+                                              : linkat(probeFd, "a", probeFd, "b", 0);
           if (linkRc == 0) {
             caps.hardLink = CapabilitySupport::Supported;
             unlinkat(probeFd, "b", 0);
@@ -433,7 +460,9 @@ namespace filemanager::fs_compat {
   }
 
   std::string formatInsufficientSpaceMessage(
-      std::uint64_t requiredBytes, std::optional<std::uint64_t> availableBytes, std::string_view locationLabel
+      std::uint64_t requiredBytes,
+      std::optional<std::uint64_t> availableBytes,
+      std::string_view locationLabel
   ) {
     std::string message = "Insufficient free space ";
     message += locationLabel;
@@ -450,7 +479,9 @@ namespace filemanager::fs_compat {
   }
 
   bool checkDestinationFreeSpace(
-      const std::filesystem::path& destinationDirectory, std::uint64_t requiredBytes, GError** error,
+      const std::filesystem::path& destinationDirectory,
+      std::uint64_t requiredBytes,
+      GError** error,
       std::string_view locationLabel
   ) {
     if (requiredBytes == 0)
@@ -458,7 +489,9 @@ namespace filemanager::fs_compat {
     const auto available = queryAvailableBytes(destinationDirectory);
     if (available.has_value() && *available < requiredBytes) {
       g_set_error_literal(
-          error, G_IO_ERROR, G_IO_ERROR_NO_SPACE,
+          error,
+          G_IO_ERROR,
+          G_IO_ERROR_NO_SPACE,
           formatInsufficientSpaceMessage(requiredBytes, available, locationLabel).c_str()
       );
       return false;
@@ -466,7 +499,9 @@ namespace filemanager::fs_compat {
     return true;
   }
 
-  bool copyWriteHookActive() noexcept { return g_copyWriteHookActive.load(std::memory_order_acquire); }
+  bool copyWriteHookActive() noexcept {
+    return g_copyWriteHookActive.load(std::memory_order_acquire);
+  }
 
   int invokeCopyWriteHook(const char* sourcePath, const char* stagedPath) noexcept {
     std::function<int(const char*, const char*)> hook;
@@ -479,23 +514,40 @@ namespace filemanager::fs_compat {
     return hook(sourcePath, stagedPath);
   }
 
-  bool renameNoReplaceRaw(const char* sourcePath, const char* destinationPath, int& savedErrno, GError** error) {
+  bool renameNoReplaceRaw(
+      const char* sourcePath,
+      const char* destinationPath,
+      int& savedErrno,
+      GError** error
+  ) {
     savedErrno = 0;
     if (sourcePath == nullptr || destinationPath == nullptr) {
       savedErrno = EOPNOTSUPP;
       g_set_error_literal(
-          error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "Atomic non-overwriting move requires local filesystem paths."
+          error,
+          G_IO_ERROR,
+          G_IO_ERROR_NOT_SUPPORTED,
+          "Atomic non-overwriting move requires local filesystem paths."
       );
       return false;
     }
     const int rc = g_renameNoReplaceTestHook
         ? g_renameNoReplaceTestHook(sourcePath, destinationPath)
-        : static_cast<int>(syscall(SYS_renameat2, AT_FDCWD, sourcePath, AT_FDCWD, destinationPath, RENAME_NOREPLACE));
+        : static_cast<int>(syscall(
+              SYS_renameat2,
+              AT_FDCWD,
+              sourcePath,
+              AT_FDCWD,
+              destinationPath,
+              RENAME_NOREPLACE
+          ));
     if (rc == 0)
       return true;
     savedErrno = errno;
     setErrorFromErrno(
-        error, savedErrno, "The filesystem does not support atomic non-overwriting moves (RENAME_NOREPLACE)."
+        error,
+        savedErrno,
+        "The filesystem does not support atomic non-overwriting moves (RENAME_NOREPLACE)."
     );
     return false;
   }
@@ -507,10 +559,22 @@ namespace filemanager::fs_compat {
       setErrorFromErrno(error, savedErrno);
       return false;
     }
-    return createDirectoryExclusiveAt(pinned->dirFd(), pinned->leaf().c_str(), mode, savedErrno, error);
+    return createDirectoryExclusiveAt(
+        pinned->dirFd(),
+        pinned->leaf().c_str(),
+        mode,
+        savedErrno,
+        error
+    );
   }
 
-  bool createDirectoryExclusiveAt(int dirFd, const char* leaf, mode_t mode, int& savedErrno, GError** error) {
+  bool createDirectoryExclusiveAt(
+      int dirFd,
+      const char* leaf,
+      mode_t mode,
+      int& savedErrno,
+      GError** error
+  ) {
     savedErrno = 0;
     if (mkdirat(dirFd, leaf, mode) == 0)
       return true;
@@ -520,8 +584,14 @@ namespace filemanager::fs_compat {
   }
 
   bool writeBufferToNewFileExclusive(
-      const char* path, const std::uint8_t* data, std::size_t size, GCancellable* cancellable, bool& created,
-      GError** error, const char* hookPath, int borrowedDirFd
+      const char* path,
+      const std::uint8_t* data,
+      std::size_t size,
+      GCancellable* cancellable,
+      bool& created,
+      GError** error,
+      const char* hookPath,
+      int borrowedDirFd
   ) {
     if (g_cancellable_set_error_if_cancelled(cancellable, error))
       return false;
@@ -532,8 +602,12 @@ namespace filemanager::fs_compat {
       setErrorFromErrno(error, savedErrno ? savedErrno : EINVAL);
       return false;
     }
-    const int fd =
-        openat(pinned->dirFd(), pinned->leaf().c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0666);
+    const int fd = openat(
+        pinned->dirFd(),
+        pinned->leaf().c_str(),
+        O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+        0666
+    );
     if (fd < 0) {
       setErrorFromErrno(error, errno);
       return false;
@@ -570,15 +644,24 @@ namespace filemanager::fs_compat {
     if (!ok && createdId) {
       int cleanupErrno = 0;
       if (unlinkVerifiedAt(
-              pinned->dirFd(), pinned->leaf().c_str(), *createdId, pinned->hookPath().c_str(), cleanupErrno
+              pinned->dirFd(),
+              pinned->leaf().c_str(),
+              *createdId,
+              pinned->hookPath().c_str(),
+              cleanupErrno
           ))
         created = false;
     }
     return ok;
   }
 
-  bool
-  unlinkVerifiedAt(int dirFd, const char* leaf, const EntryIdentity& expected, const char* hookPath, int& savedErrno) {
+  bool unlinkVerifiedAt(
+      int dirFd,
+      const char* leaf,
+      const EntryIdentity& expected,
+      const char* hookPath,
+      int& savedErrno
+  ) {
     savedErrno = 0;
     const auto current = queryEntryIdentityAt(dirFd, leaf);
     if (!current || !sameEntryIdentity(*current, expected)) {
@@ -600,22 +683,30 @@ namespace filemanager::fs_compat {
   }
 
   PublishOutcome moveOrPublishNonDirectory(
-      const char* srcPath, const char* dstPath, bool isStagedTemp, const std::optional<EntryIdentity>& expectedSource,
-      bool allowSymlinkCreateFallback, const char* srcHookPath, const char* dstHookPath, int borrowedSrcDirFd,
+      const char* srcPath,
+      const char* dstPath,
+      bool isStagedTemp,
+      const std::optional<EntryIdentity>& expectedSource,
+      bool allowSymlinkCreateFallback,
+      const char* srcHookPath,
+      const char* dstHookPath,
+      int borrowedSrcDirFd,
       int borrowedDstDirFd
   ) {
     PublishOutcome out;
     int srcOpenErr = 0;
     int dstOpenErr = 0;
-    auto src = borrowedSrcDirFd >= 0 ? PinnedEntry::fromBorrowedDirFd(borrowedSrcDirFd, srcPath, srcHookPath)
-                                     : PinnedEntry::open(srcPath, srcOpenErr, srcHookPath);
+    auto src = borrowedSrcDirFd >= 0
+        ? PinnedEntry::fromBorrowedDirFd(borrowedSrcDirFd, srcPath, srcHookPath)
+        : PinnedEntry::open(srcPath, srcOpenErr, srcHookPath);
     if (!src) {
       out.savedErrno = srcOpenErr ? srcOpenErr : EINVAL;
       out.message = g_strerror(out.savedErrno);
       return out;
     }
-    auto dst = borrowedDstDirFd >= 0 ? PinnedEntry::fromBorrowedDirFd(borrowedDstDirFd, dstPath, dstHookPath)
-                                     : PinnedEntry::open(dstPath, dstOpenErr, dstHookPath);
+    auto dst = borrowedDstDirFd >= 0
+        ? PinnedEntry::fromBorrowedDirFd(borrowedDstDirFd, dstPath, dstHookPath)
+        : PinnedEntry::open(dstPath, dstOpenErr, dstHookPath);
     if (!dst) {
       out.savedErrno = dstOpenErr ? dstOpenErr : EINVAL;
       out.message = g_strerror(out.savedErrno);
@@ -656,7 +747,10 @@ namespace filemanager::fs_compat {
           out.destinationCommitted = true;
           out.splitState = true;
           out.savedErrno = renameErr;
-          out.message = "Moved copy exists at " + dst->fullPath() + "; source still exists at " + src->fullPath();
+          out.message = "Moved copy exists at "
+              + dst->fullPath()
+              + "; source still exists at "
+              + src->fullPath();
           return out;
         }
       }
@@ -686,7 +780,9 @@ namespace filemanager::fs_compat {
     }
 
     if (!committedViaLink) {
-      if (S_ISLNK(srcIdentity->mode) && isHardLinkUnsupportedErrno(linkErr) && allowSymlinkCreateFallback) {
+      if (S_ISLNK(srcIdentity->mode)
+          && isHardLinkUnsupportedErrno(linkErr)
+          && allowSymlinkCreateFallback) {
         std::string linkTarget;
         int readErr = 0;
         struct stat sourceLink{};
@@ -708,7 +804,12 @@ namespace filemanager::fs_compat {
             const auto dstNow = queryEntryIdentityAt(dst->dirFd(), dst->leaf().c_str());
             if (dstNow
                 && S_ISLNK(dstNow->mode)
-                && readSymlinkAtPath(dst->dirFd(), dst->leaf().c_str(), existingTarget, readExistingErr)
+                && readSymlinkAtPath(
+                    dst->dirFd(),
+                    dst->leaf().c_str(),
+                    existingTarget,
+                    readExistingErr
+                )
                 && existingTarget == linkTarget) {
               committedViaSymlinkCreate = true;
             }
@@ -722,7 +823,8 @@ namespace filemanager::fs_compat {
         // Recreating the link applies destination ownership defaults. Match the
         // original link before removing it, without following either link.
         int metadataErr = 0;
-        const int linkFd = openat(dst->dirFd(), dst->leaf().c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC);
+        const int linkFd =
+            openat(dst->dirFd(), dst->leaf().c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC);
         if (linkFd < 0) {
           metadataErr = errno;
         } else {
@@ -736,15 +838,27 @@ namespace filemanager::fs_compat {
               || destinationTarget != linkTarget
           ) {
             metadataErr = EAGAIN;
-          } else if (destinationLink.st_uid != sourceLink.st_uid || destinationLink.st_gid != sourceLink.st_gid) {
+          } else if (
+              destinationLink.st_uid != sourceLink.st_uid
+              || destinationLink.st_gid != sourceLink.st_gid
+          ) {
             if (!createdLink || destinationLink.st_uid != geteuid())
               metadataErr = EAGAIN;
             else if (
-                fchownat(linkFd, "", sourceLink.st_uid, sourceLink.st_gid, AT_EMPTY_PATH | AT_SYMLINK_NOFOLLOW) != 0
+                fchownat(
+                    linkFd,
+                    "",
+                    sourceLink.st_uid,
+                    sourceLink.st_gid,
+                    AT_EMPTY_PATH | AT_SYMLINK_NOFOLLOW
+                ) != 0
                 || fstat(linkFd, &destinationLink) != 0
             )
               metadataErr = errno;
-            else if (destinationLink.st_uid != sourceLink.st_uid || destinationLink.st_gid != sourceLink.st_gid)
+            else if (
+                destinationLink.st_uid != sourceLink.st_uid
+                || destinationLink.st_gid != sourceLink.st_gid
+            )
               metadataErr = EOPNOTSUPP;
           }
           close(linkFd);
@@ -754,7 +868,8 @@ namespace filemanager::fs_compat {
           out.splitState = true;
           out.metadataFailed = true;
           out.savedErrno = metadataErr;
-          out.message = std::string("Recreated symbolic link, but could not preserve its owner or group: ")
+          out.message =
+              std::string("Recreated symbolic link, but could not preserve its owner or group: ")
               + g_strerror(metadataErr)
               + "; source remains at "
               + src->fullPath();
@@ -801,8 +916,8 @@ namespace filemanager::fs_compat {
       } else if (isHardLinkUnsupportedErrno(linkErr)) {
         out.unsupported = true;
         out.savedErrno = linkErr;
-        out.message =
-            "The filesystem does not support atomic non-overwriting moves (RENAME_NOREPLACE) or hard-link publication.";
+        out.message = "The filesystem does not support atomic non-overwriting moves "
+                      "(RENAME_NOREPLACE) or hard-link publication.";
         return out;
       } else {
         out.savedErrno = linkErr;
@@ -815,7 +930,13 @@ namespace filemanager::fs_compat {
 
     // 3. Verified removal of staged temp or move source after atomic destination commit.
     int unlinkErr = 0;
-    if (unlinkVerifiedAt(src->dirFd(), src->leaf().c_str(), *srcIdentity, src->hookPath().c_str(), unlinkErr)) {
+    if (unlinkVerifiedAt(
+            src->dirFd(),
+            src->leaf().c_str(),
+            *srcIdentity,
+            src->hookPath().c_str(),
+            unlinkErr
+        )) {
       out.ok = true;
       out.sourceRemoved = true;
       return out;
@@ -826,7 +947,9 @@ namespace filemanager::fs_compat {
     if (unlinkErr == ENOENT) {
       const auto srcNow = queryEntryIdentityAt(src->dirFd(), src->leaf().c_str());
       const auto dstNow = queryEntryIdentityAt(dst->dirFd(), dst->leaf().c_str());
-      if (!srcNow && dstNow && (committedViaSymlinkCreate || sameEntryIdentity(*dstNow, *srcIdentity))) {
+      if (!srcNow
+          && dstNow
+          && (committedViaSymlinkCreate || sameEntryIdentity(*dstNow, *srcIdentity))) {
         out.ok = true;
         out.sourceRemoved = true;
         return out;
@@ -855,21 +978,29 @@ namespace filemanager::fs_compat {
   }
 
   PublishOutcome moveOrPublishDirectoryOptionA(
-      const char* srcPath, const char* dstPath, bool, const std::optional<EntryIdentity>& expectedSource,
-      const char* srcHookPath, const char* dstHookPath, int borrowedSrcDirFd, int borrowedDstDirFd
+      const char* srcPath,
+      const char* dstPath,
+      bool,
+      const std::optional<EntryIdentity>& expectedSource,
+      const char* srcHookPath,
+      const char* dstHookPath,
+      int borrowedSrcDirFd,
+      int borrowedDstDirFd
   ) {
     PublishOutcome out;
     int srcOpenErr = 0;
     int dstOpenErr = 0;
-    auto src = borrowedSrcDirFd >= 0 ? PinnedEntry::fromBorrowedDirFd(borrowedSrcDirFd, srcPath, srcHookPath)
-                                     : PinnedEntry::open(srcPath, srcOpenErr, srcHookPath);
+    auto src = borrowedSrcDirFd >= 0
+        ? PinnedEntry::fromBorrowedDirFd(borrowedSrcDirFd, srcPath, srcHookPath)
+        : PinnedEntry::open(srcPath, srcOpenErr, srcHookPath);
     if (!src) {
       out.savedErrno = srcOpenErr ? srcOpenErr : EINVAL;
       out.message = g_strerror(out.savedErrno);
       return out;
     }
-    auto dst = borrowedDstDirFd >= 0 ? PinnedEntry::fromBorrowedDirFd(borrowedDstDirFd, dstPath, dstHookPath)
-                                     : PinnedEntry::open(dstPath, dstOpenErr, dstHookPath);
+    auto dst = borrowedDstDirFd >= 0
+        ? PinnedEntry::fromBorrowedDirFd(borrowedDstDirFd, dstPath, dstHookPath)
+        : PinnedEntry::open(dstPath, dstOpenErr, dstHookPath);
     if (!dst) {
       out.savedErrno = dstOpenErr ? dstOpenErr : EINVAL;
       out.message = g_strerror(out.savedErrno);
@@ -958,8 +1089,14 @@ namespace filemanager::fs_compat {
   }
 
   PublishOutcome moveOrPublishEntryNoReplace(
-      const char* srcPath, const char* dstPath, bool isStagedTemp, const std::optional<EntryIdentity>& expectedSource,
-      bool allowSymlinkCreateFallback, const char* srcHookPath, const char* dstHookPath, int borrowedSrcDirFd,
+      const char* srcPath,
+      const char* dstPath,
+      bool isStagedTemp,
+      const std::optional<EntryIdentity>& expectedSource,
+      bool allowSymlinkCreateFallback,
+      const char* srcHookPath,
+      const char* dstHookPath,
+      int borrowedSrcDirFd,
       int borrowedDstDirFd
   ) {
     std::optional<EntryIdentity> inspected = expectedSource;
@@ -979,20 +1116,44 @@ namespace filemanager::fs_compat {
     }
     if (S_ISDIR(inspected->mode)) {
       return moveOrPublishDirectoryOptionA(
-          srcPath, dstPath, isStagedTemp, expectedSource, srcHookPath, dstHookPath, borrowedSrcDirFd, borrowedDstDirFd
+          srcPath,
+          dstPath,
+          isStagedTemp,
+          expectedSource,
+          srcHookPath,
+          dstHookPath,
+          borrowedSrcDirFd,
+          borrowedDstDirFd
       );
     }
     return moveOrPublishNonDirectory(
-        srcPath, dstPath, isStagedTemp, expectedSource, allowSymlinkCreateFallback, srcHookPath, dstHookPath,
-        borrowedSrcDirFd, borrowedDstDirFd
+        srcPath,
+        dstPath,
+        isStagedTemp,
+        expectedSource,
+        allowSymlinkCreateFallback,
+        srcHookPath,
+        dstHookPath,
+        borrowedSrcDirFd,
+        borrowedDstDirFd
     );
   }
 
-  bool verifyReplaceableTarget(const char* targetPath, const std::optional<EntryIdentity>& expected, GError** error) {
+  bool verifyReplaceableTarget(
+      const char* targetPath,
+      const std::optional<EntryIdentity>& expected,
+      GError** error
+  ) {
     const auto current = queryEntryIdentity(targetPath);
-    if (!expected || !current || !sameEntryIdentity(*current, *expected) || S_ISDIR(current->mode)) {
+    if (!expected
+        || !current
+        || !sameEntryIdentity(*current, *expected)
+        || S_ISDIR(current->mode)) {
       g_set_error_literal(
-          error, G_IO_ERROR, G_IO_ERROR_FAILED, "The destination item changed before it could be replaced."
+          error,
+          G_IO_ERROR,
+          G_IO_ERROR_FAILED,
+          "The destination item changed before it could be replaced."
       );
       return false;
     }
@@ -1000,8 +1161,11 @@ namespace filemanager::fs_compat {
   }
 
   bool allocateReplacementBackup(
-      const char* targetPath, const std::optional<EntryIdentity>& expectedTarget,
-      std::optional<ReplacementBackup>& backup, std::string& message, GError** error
+      const char* targetPath,
+      const std::optional<EntryIdentity>& expectedTarget,
+      std::optional<ReplacementBackup>& backup,
+      std::string& message,
+      GError** error
   ) {
     backup.reset();
     if (!verifyReplaceableTarget(targetPath, expectedTarget, error))
@@ -1017,14 +1181,22 @@ namespace filemanager::fs_compat {
         || !sameEntryIdentity(fromStat(beforeStat), *expectedTarget)
         || S_ISDIR(beforeStat.st_mode)) {
       g_set_error_literal(
-          error, G_IO_ERROR, G_IO_ERROR_FAILED, "The destination item changed before it could be replaced."
+          error,
+          G_IO_ERROR,
+          G_IO_ERROR_FAILED,
+          "The destination item changed before it could be replaced."
       );
       return false;
     }
     std::string beforeLinkTarget;
     if (S_ISLNK(beforeStat.st_mode)) {
       int linkReadErr = 0;
-      if (!readSymlinkAtPath(targetPin->dirFd(), targetPin->leaf().c_str(), beforeLinkTarget, linkReadErr)) {
+      if (!readSymlinkAtPath(
+              targetPin->dirFd(),
+              targetPin->leaf().c_str(),
+              beforeLinkTarget,
+              linkReadErr
+          )) {
         setErrorFromErrno(error, linkReadErr ? linkReadErr : EIO);
         return false;
       }
@@ -1032,13 +1204,19 @@ namespace filemanager::fs_compat {
     const std::filesystem::path targetFsPath(targetPin->fullPath());
     const std::filesystem::path parent = targetFsPath.parent_path();
     if (parent.empty()) {
-      g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "Could not resolve the destination parent folder.");
+      g_set_error_literal(
+          error,
+          G_IO_ERROR,
+          G_IO_ERROR_FAILED,
+          "Could not resolve the destination parent folder."
+      );
       return false;
     }
 
     int lastUnsupportedErrno = 0;
     for (unsigned attempt = 0; attempt < 100; ++attempt) {
-      g_autofree char* name = g_strdup_printf(".nythera-backup-%u", static_cast<unsigned>(g_random_int()));
+      g_autofree char* name =
+          g_strdup_printf(".nythera-backup-%u", static_cast<unsigned>(g_random_int()));
       const std::filesystem::path candidatePath = parent / name;
       if (g_replaceBackupTestHook)
         g_replaceBackupTestHook(targetPath, candidatePath.c_str(), false);
@@ -1057,7 +1235,10 @@ namespace filemanager::fs_compat {
               .usedPrivateContainer = false,
           };
           restoreOrReportBackup(
-              provisional, "The destination item changed before it could be replaced.", *error, message
+              provisional,
+              "The destination item changed before it could be replaced.",
+              *error,
+              message
           );
           return false;
         }
@@ -1082,7 +1263,12 @@ namespace filemanager::fs_compat {
     }
 
     if (lastUnsupportedErrno == 0) {
-      g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_EXISTS, "Could not allocate a safe replacement backup name.");
+      g_set_error_literal(
+          error,
+          G_IO_ERROR,
+          G_IO_ERROR_EXISTS,
+          "Could not allocate a safe replacement backup name."
+      );
       return false;
     }
 
@@ -1132,7 +1318,8 @@ namespace filemanager::fs_compat {
 
     if (!verifyReplaceableTarget(backupItemPath.c_str(), expectedTarget, error)) {
       bool verifiedWithUnstableInode = false;
-      if (caps.renameNoReplace == CapabilitySupport::Unsupported && caps.hardLink == CapabilitySupport::Unsupported) {
+      if (caps.renameNoReplace == CapabilitySupport::Unsupported
+          && caps.hardLink == CapabilitySupport::Unsupported) {
         struct stat afterStat{};
         if (lstat(backupItemPath.c_str(), &afterStat) == 0
             && afterStat.st_dev == beforeStat.st_dev
@@ -1145,7 +1332,8 @@ namespace filemanager::fs_compat {
           if (S_ISLNK(afterStat.st_mode)) {
             std::string afterLinkTarget;
             int afterLinkErr = 0;
-            linkTargetMatches = readSymlinkAtPath(AT_FDCWD, backupItemPath.c_str(), afterLinkTarget, afterLinkErr)
+            linkTargetMatches =
+                readSymlinkAtPath(AT_FDCWD, backupItemPath.c_str(), afterLinkTarget, afterLinkErr)
                 && afterLinkTarget == beforeLinkTarget;
           }
           if (linkTargetMatches) {
@@ -1156,7 +1344,12 @@ namespace filemanager::fs_compat {
         }
       }
       if (!verifiedWithUnstableInode) {
-        restoreOrReportBackup(allocated, "The destination item changed before it could be replaced.", *error, message);
+        restoreOrReportBackup(
+            allocated,
+            "The destination item changed before it could be replaced.",
+            *error,
+            message
+        );
         return false;
       }
     }
@@ -1166,10 +1359,18 @@ namespace filemanager::fs_compat {
   }
 
   void restoreOrReportBackup(
-      const ReplacementBackup& backup, const char* fallbackError, GError* error, std::string& message
+      const ReplacementBackup& backup,
+      const char* fallbackError,
+      GError* error,
+      std::string& message
   ) {
-    const auto outcome =
-        moveOrPublishEntryNoReplace(backup.backupPath.c_str(), backup.targetPath.c_str(), false, std::nullopt, true);
+    const auto outcome = moveOrPublishEntryNoReplace(
+        backup.backupPath.c_str(),
+        backup.targetPath.c_str(),
+        false,
+        std::nullopt,
+        true
+    );
     if (outcome.ok) {
       if (backup.usedPrivateContainer)
         rmdir(backup.containerPath.c_str());
@@ -1180,7 +1381,8 @@ namespace filemanager::fs_compat {
         + backup.backupPath.string();
   }
 
-  bool removeOrReportBackup(const ReplacementBackup& backup, const char* prefix, std::string& message) {
+  bool
+  removeOrReportBackup(const ReplacementBackup& backup, const char* prefix, std::string& message) {
     GError* cleanupError = nullptr;
     if (!verifyReplaceableTarget(backup.backupPath.c_str(), backup.expectedTarget, &cleanupError)) {
       message = std::string(prefix)
@@ -1195,7 +1397,10 @@ namespace filemanager::fs_compat {
     auto pinned = PinnedEntry::open(backup.backupPath.c_str(), openErr);
     int unlinkErr = openErr;
     const bool unlinked = pinned
-        && unlinkVerifiedAt(pinned->dirFd(), pinned->leaf().c_str(), *backup.expectedTarget, backup.backupPath.c_str(),
+        && unlinkVerifiedAt(pinned->dirFd(),
+                            pinned->leaf().c_str(),
+                            *backup.expectedTarget,
+                            backup.backupPath.c_str(),
                             unlinkErr);
     if (!unlinked) {
       message = std::string(prefix)
@@ -1212,21 +1417,33 @@ namespace filemanager::fs_compat {
 
 } // namespace filemanager::fs_compat
 
-void setFileOperationRenameNoReplaceHookForTesting(std::function<int(const char*, const char*)> hook);
-void setFileOperationReplaceBackupHookForTesting(std::function<void(const char*, const char*, bool)> hook);
+void setFileOperationRenameNoReplaceHookForTesting(
+    std::function<int(const char*, const char*)> hook
+);
+void setFileOperationReplaceBackupHookForTesting(
+    std::function<void(const char*, const char*, bool)> hook
+);
 void setFileOperationRemoveEntryHookForTesting(std::function<int(const char*)> hook);
 void setFileOperationLinkAtHookForTesting(std::function<int(const char*, const char*)> hook);
 void setFileOperationSymlinkAtHookForTesting(std::function<int(const char*, const char*)> hook);
-void setFileOperationDirectoryRenameHookForTesting(std::function<int(const char*, const char*)> hook);
-void setFileOperationAvailableSpaceHookForTesting(std::function<std::optional<std::uint64_t>(const char*)> hook);
+void setFileOperationDirectoryRenameHookForTesting(
+    std::function<int(const char*, const char*)> hook
+);
+void setFileOperationAvailableSpaceHookForTesting(
+    std::function<std::optional<std::uint64_t>(const char*)> hook
+);
 void setFileOperationCopyWriteHookForTesting(std::function<int(const char*, const char*)> hook);
 
-void setFileOperationRenameNoReplaceHookForTesting(std::function<int(const char*, const char*)> hook) {
+void setFileOperationRenameNoReplaceHookForTesting(
+    std::function<int(const char*, const char*)> hook
+) {
   g_renameNoReplaceTestHook = std::move(hook);
   filemanager::fs_compat::invalidateCapabilityCache();
 }
 
-void setFileOperationReplaceBackupHookForTesting(std::function<void(const char*, const char*, bool)> hook) {
+void setFileOperationReplaceBackupHookForTesting(
+    std::function<void(const char*, const char*, bool)> hook
+) {
   g_replaceBackupTestHook = std::move(hook);
 }
 
@@ -1244,12 +1461,16 @@ void setFileOperationSymlinkAtHookForTesting(std::function<int(const char*, cons
   filemanager::fs_compat::invalidateCapabilityCache();
 }
 
-void setFileOperationDirectoryRenameHookForTesting(std::function<int(const char*, const char*)> hook) {
+void setFileOperationDirectoryRenameHookForTesting(
+    std::function<int(const char*, const char*)> hook
+) {
   g_directoryRenameTestHook = std::move(hook);
   filemanager::fs_compat::invalidateCapabilityCache();
 }
 
-void setFileOperationAvailableSpaceHookForTesting(std::function<std::optional<std::uint64_t>(const char*)> hook) {
+void setFileOperationAvailableSpaceHookForTesting(
+    std::function<std::optional<std::uint64_t>(const char*)> hook
+) {
   std::scoped_lock lock(g_availableSpaceHookMutex);
   g_availableSpaceTestHook = std::move(hook);
 }

@@ -53,7 +53,9 @@ namespace filemanager {
   }
 
   std::vector<std::string> resolveOperationDrives(
-      FileOperationKind kind, std::span<const std::string> sources, const std::string& destination,
+      FileOperationKind kind,
+      std::span<const std::string> sources,
+      const std::string& destination,
       const StorageDriveResolver& resolver
   ) {
     std::vector<std::string> locations;

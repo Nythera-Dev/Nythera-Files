@@ -18,7 +18,11 @@ namespace filemanager::document_templates {
     const auto resolved = fs::weakly_canonical(path, error);
     std::error_code homeError;
     const auto resolvedHome = fs::weakly_canonical(home, homeError);
-    if (!path.is_absolute() || error || homeError || resolved == resolvedHome || resolved == resolved.root_path())
+    if (!path.is_absolute()
+        || error
+        || homeError
+        || resolved == resolvedHome
+        || resolved == resolved.root_path())
       return {};
     return path;
   }
@@ -33,12 +37,21 @@ namespace filemanager::document_templates {
 
   std::vector<Entry> bundled() {
     std::vector<Entry> entries{
-        {menu_id::kCreateDocument, "Document…", paths::assetPath("templates/filemanager/office/blank.odt"),
-         "New Document.odt", "application/vnd.oasis.opendocument.text"},
-        {menu_id::kCreateSpreadsheet, "Spreadsheet…", paths::assetPath("templates/filemanager/office/blank.ods"),
-         "New Spreadsheet.ods", "application/vnd.oasis.opendocument.spreadsheet"},
-        {menu_id::kCreatePresentation, "Presentation…", paths::assetPath("templates/filemanager/office/blank.odp"),
-         "New Presentation.odp", "application/vnd.oasis.opendocument.presentation"},
+        {menu_id::kCreateDocument,
+         "Document…",
+         paths::assetPath("templates/filemanager/office/blank.odt"),
+         "New Document.odt",
+         "application/vnd.oasis.opendocument.text"},
+        {menu_id::kCreateSpreadsheet,
+         "Spreadsheet…",
+         paths::assetPath("templates/filemanager/office/blank.ods"),
+         "New Spreadsheet.ods",
+         "application/vnd.oasis.opendocument.spreadsheet"},
+        {menu_id::kCreatePresentation,
+         "Presentation…",
+         paths::assetPath("templates/filemanager/office/blank.odp"),
+         "New Presentation.odp",
+         "application/vnd.oasis.opendocument.presentation"},
     };
     std::erase_if(entries, [](const auto& entry) {
       std::error_code error;
@@ -63,7 +76,8 @@ namespace filemanager::document_templates {
     if (directory.empty())
       return entries;
     std::error_code error;
-    for (fs::directory_iterator it(directory, error), end; !error && it != end; it.increment(error)) {
+    for (fs::directory_iterator it(directory, error), end; !error && it != end;
+         it.increment(error)) {
       const auto& path = it->path();
       if (!available(path))
         continue;

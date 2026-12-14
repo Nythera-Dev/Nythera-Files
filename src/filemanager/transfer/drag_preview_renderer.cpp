@@ -47,16 +47,25 @@ namespace filemanager {
   }
 
   void DragPreviewRenderer::scheduleNative(
-      RenderContext& renderContext, ToplevelSurface* mainSurface, std::function<bool()> isActive,
-      std::function<void(Renderer&)> preparePreview, std::function<void(const std::string&)> onError
+      RenderContext& renderContext,
+      ToplevelSurface* mainSurface,
+      std::function<bool()> isActive,
+      std::function<void(Renderer&)> preparePreview,
+      std::function<void(const std::string&)> onError
   ) {
     if (!m_nativePreviewSurface || m_nativePreviewQueued || (isActive && !isActive()))
       return;
     m_nativePreviewQueued = true;
     const auto generation = m_nativePreviewGeneration;
     std::weak_ptr<bool> alive = m_alive;
-    DeferredCall::callLater([this, alive, generation, &renderContext, mainSurface, isActive = std::move(isActive),
-                             preparePreview = std::move(preparePreview), onError = std::move(onError)] {
+    DeferredCall::callLater([this,
+                             alive,
+                             generation,
+                             &renderContext,
+                             mainSurface,
+                             isActive = std::move(isActive),
+                             preparePreview = std::move(preparePreview),
+                             onError = std::move(onError)] {
       const auto locked = alive.lock();
       if (!locked || !*locked || generation != m_nativePreviewGeneration)
         return;
@@ -66,10 +75,14 @@ namespace filemanager {
       try {
         if (!renderContext.makeCurrent(mainSurface->renderTarget()))
           return;
-        const bool canScale =
-            wl_surface_get_version(m_nativePreviewSurface) >= WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION;
+        const bool canScale = wl_surface_get_version(m_nativePreviewSurface)
+            >= WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION;
         const int scale = canScale
-            ? std::clamp(static_cast<int>(std::ceil(mainSurface->renderTarget().renderer().renderScale())), 1, 4)
+            ? std::clamp(
+                  static_cast<int>(std::ceil(mainSurface->renderTarget().renderer().renderScale())),
+                  1,
+                  4
+              )
             : 1;
         ScaledRenderer renderer(renderContext, static_cast<float>(scale));
         {
@@ -92,7 +105,8 @@ namespace filemanager {
         m_nativePreviewTarget->setContentScale(static_cast<float>(scale));
         m_nativePreviewTarget->setLogicalSize(width, height);
         m_nativePreviewTarget->resize(
-            width * static_cast<std::uint32_t>(scale), height * static_cast<std::uint32_t>(scale)
+            width * static_cast<std::uint32_t>(scale),
+            height * static_cast<std::uint32_t>(scale)
         );
         const auto previousX = m_dragPreview->x(), previousY = m_dragPreview->y();
         m_dragPreview->setPosition(0, 0);
@@ -108,7 +122,10 @@ namespace filemanager {
   }
 
   void DragPreviewRenderer::updateOverlay(
-      Renderer& renderer, Flex* root, ToplevelSurface* surface, const DragPreviewState& state
+      Renderer& renderer,
+      Flex* root,
+      ToplevelSurface* surface,
+      const DragPreviewState& state
   ) {
     if (!root || !surface)
       return;
@@ -153,7 +170,10 @@ namespace filemanager {
     m_dragPreviewAction->setText(state.actionLabel);
     constexpr float previewBorderOpacity = 0.85F;
     m_dragPreview->setBorder(
-        colorSpecFromRole(state.targetValid ? ColorRole::Primary : ColorRole::OutlineVariant, previewBorderOpacity),
+        colorSpecFromRole(
+            state.targetValid ? ColorRole::Primary : ColorRole::OutlineVariant,
+            previewBorderOpacity
+        ),
         1.0F
     );
     m_dragPreview->setVisible(true);

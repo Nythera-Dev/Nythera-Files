@@ -69,13 +69,19 @@ namespace {
   // The fork child only performs async-signal-safe setup before exec. Keep the
   // leader unreaped until the whole process group has been signalled.
   ProcessResult
-  run(const std::vector<std::string>& arguments, GCancellable* cancel, bool rga = false,
-      const std::function<bool(std::string_view)>& consume = {}, int cacheLease = -1) {
+  run(const std::vector<std::string>& arguments,
+      GCancellable* cancel,
+      bool rga = false,
+      const std::function<bool(std::string_view)>& consume = {},
+      int cacheLease = -1) {
     ProcessResult result;
     if (g_cancellable_is_cancelled(cancel))
       return result;
     Pipe output, errors;
-    Fd input(rga ? memfd_create("nythera-rga-defaults", MFD_CLOEXEC) : open("/dev/null", O_RDONLY | O_CLOEXEC));
+    Fd input(
+        rga ? memfd_create("nythera-rga-defaults", MFD_CLOEXEC)
+            : open("/dev/null", O_RDONLY | O_CLOEXEC)
+    );
     if (input.value < 0
         || !output.open()
         || !errors.open()
@@ -99,7 +105,8 @@ namespace {
       pid_t pid = -1;
     } group;
     const auto killOnCancel = g_cancellable_connect(
-        cancel, G_CALLBACK(+[](GCancellable*, gpointer data) {
+        cancel,
+        G_CALLBACK(+[](GCancellable*, gpointer data) {
           auto& child = *static_cast<ChildGroup*>(data);
           const std::scoped_lock lock(child.spawn);
           if (child.pid > 0) {
@@ -107,7 +114,8 @@ namespace {
             kill(child.pid, SIGKILL);
           }
         }),
-        &group, nullptr
+        &group,
+        nullptr
     );
     std::unique_lock spawnLock(group.spawn);
     const auto pid = g_cancellable_is_cancelled(cancel) ? -1 : fork();
@@ -177,8 +185,12 @@ namespace {
     };
 
     bool exited = false;
-    while (child.value >= 0 && watchingCancellation && !g_cancellable_is_cancelled(cancel) && !result.limited) {
-      const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+    while (child.value >= 0
+           && watchingCancellation
+           && !g_cancellable_is_cancelled(cancel)
+           && !result.limited) {
+      const auto remaining =
+          std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
       if (remaining <= 0ms) {
         result.timedOut = true;
         break;
@@ -236,12 +248,17 @@ namespace {
   }
 
   std::string digest(std::string_view data) {
-    g_autofree char* value =
-        g_compute_checksum_for_data(G_CHECKSUM_SHA256, reinterpret_cast<const guchar*>(data.data()), data.size());
+    g_autofree char* value = g_compute_checksum_for_data(
+        G_CHECKSUM_SHA256,
+        reinterpret_cast<const guchar*>(data.data()),
+        data.size()
+    );
     return value;
   }
 
-  std::string fdPath(int fd) { return "/proc/" + std::to_string(getpid()) + "/fd/" + std::to_string(fd); }
+  std::string fdPath(int fd) {
+    return "/proc/" + std::to_string(getpid()) + "/fd/" + std::to_string(fd);
+  }
 
   bool openPrivateDirectory(Fd& directory, const fs::path& path) {
     if (g_mkdir_with_parents(path.c_str(), 0700) != 0)
@@ -254,7 +271,12 @@ namespace {
         && (info.st_mode & 0077) == 0;
   }
 
-  bool acquireLease(int fd, int type, GCancellable* cancel, std::chrono::steady_clock::time_point deadline) {
+  bool acquireLease(
+      int fd,
+      int type,
+      GCancellable* cancel,
+      std::chrono::steady_clock::time_point deadline
+  ) {
     while (!g_cancellable_is_cancelled(cancel)) {
       if (flock(fd, type | LOCK_NB) == 0)
         return true;
@@ -280,11 +302,18 @@ namespace {
       // The lease also coordinates multiple Files instances using the same alias.
       path = cache.parent_path() / "inputs-v2" / digest(source.native()).substr(0, 2);
       return openPrivateDirectory(lock, path)
-          && acquireLease(lock.value, LOCK_EX, cancel, std::chrono::steady_clock::time_point::max());
+          && acquireLease(
+                 lock.value,
+                 LOCK_EX,
+                 cancel,
+                 std::chrono::steady_clock::time_point::max()
+          );
     }
 
     std::string
-    add(const filemanager::ContentCandidate& candidate, const struct stat& info, std::string_view extension) {
+    add(const filemanager::ContentCandidate& candidate,
+        const struct stat& info,
+        std::string_view extension) {
       std::string key = candidate.entry.absPath.native();
       key += '\0';
       key += std::to_string(info.st_dev)
@@ -331,7 +360,9 @@ namespace {
   class ExtractedText {
   public:
     explicit ExtractedText(const fs::path& directory, bool media, bool archive)
-        : m_media(media), m_archive(archive), m_file(open(directory.c_str(), O_TMPFILE | O_RDWR | O_CLOEXEC, 0600)) {
+        : m_media(media),
+          m_archive(archive),
+          m_file(open(directory.c_str(), O_TMPFILE | O_RDWR | O_CLOEXEC, 0600)) {
       if (m_file.value < 0) {
         g_autofree char* name = nullptr;
         m_file.value = g_file_open_tmp("nythera-extraction-XXXXXX", &name, nullptr);
@@ -407,7 +438,8 @@ namespace {
                   || m_head.starts_with("metadata: error.")
                   || m_head == ": WEBVTT"));
       if (discard) {
-        if (ftruncate(m_file.value, m_lineStart) != 0 || lseek(m_file.value, m_lineStart, SEEK_SET) < 0)
+        if (ftruncate(m_file.value, m_lineStart) != 0
+            || lseek(m_file.value, m_lineStart, SEEK_SET) < 0)
           return false;
         m_written = m_lineStart;
       } else if (newline && !writeText("\n")) {
@@ -442,13 +474,17 @@ namespace {
       return TextProbe::Failed;
     const std::string_view data(prefix.data(), static_cast<std::size_t>(length));
     // Leave UTF-16 BOM decoding to ripgrep.
-    return !data.contains('\0') || data.starts_with("\xff\xfe") || data.starts_with("\xfe\xff") ? TextProbe::Text
-                                                                                                : TextProbe::Binary;
+    return !data.contains('\0') || data.starts_with("\xff\xfe") || data.starts_with("\xfe\xff")
+        ? TextProbe::Text
+        : TextProbe::Binary;
   }
 
   std::vector<std::string> patternArgs(const filemanager::ContentFilter& filter) {
     std::vector<std::string> args{
-        "--no-config", "--no-mmap", "--color=never", "--threads=1",
+        "--no-config",
+        "--no-mmap",
+        "--color=never",
+        "--threads=1",
         filter.caseSensitive ? "--case-sensitive" : "--ignore-case"
     };
     args.emplace_back(filter.regex ? "--engine=auto" : "--fixed-strings");
@@ -554,7 +590,8 @@ namespace filemanager {
         return result;
       result.error = "Could not clear the extraction cache: " + error.message();
     }
-    for (fs::recursive_directory_iterator iter(cache, error), end; !error && iter != end; iter.increment(error)) {
+    for (fs::recursive_directory_iterator iter(cache, error), end; !error && iter != end;
+         iter.increment(error)) {
       if (fs::is_regular_file(iter->symlink_status(error)) && !error) {
         const auto bytes = iter->file_size(error);
         if (!error)
@@ -566,7 +603,8 @@ namespace filemanager {
     return result;
   }
 
-  ContentCandidate::ContentCandidate(FileEntry result, int descriptor) : entry(std::move(result)), fd(descriptor) {}
+  ContentCandidate::ContentCandidate(FileEntry result, int descriptor)
+      : entry(std::move(result)), fd(descriptor) {}
   ContentCandidate::~ContentCandidate() {
     if (fd >= 0)
       close(fd);
@@ -575,10 +613,14 @@ namespace filemanager {
       : entry(std::move(other.entry)), fd(std::exchange(other.fd, -1)) {}
 
   ContentSearch::ContentSearch(ContentFilter filter, ContentBackends backends)
-      : m_filter(std::move(filter)), m_backends(std::move(backends)), m_cache(searchExtractionCache()) {}
+      : m_filter(std::move(filter)),
+        m_backends(std::move(backends)),
+        m_cache(searchExtractionCache()) {}
 
   std::future<ContentResult> ContentSearch::queueExtraction(
-      const std::shared_ptr<ContentSearch>& search, ContentCandidate candidate, GCancellable* cancel
+      const std::shared_ptr<ContentSearch>& search,
+      ContentCandidate candidate,
+      GCancellable* cancel
   ) {
     using Job = std::packaged_task<ContentResult()>;
     static GThreadPool* pool = g_thread_pool_new(
@@ -586,14 +628,19 @@ namespace filemanager {
           const std::unique_ptr<Job> job(static_cast<Job*>(data));
           (*job)();
         },
-        nullptr, 4, false, nullptr
+        nullptr,
+        4,
+        false,
+        nullptr
     );
-    auto job = std::make_unique<Job>(
-        [search, candidate = std::move(candidate),
-         cancellation = std::shared_ptr<GCancellable>(G_CANCELLABLE(g_object_ref(cancel)), g_object_unref)] mutable {
-          return search->match(std::span(&candidate, 1), cancellation.get());
-        }
-    );
+    auto job = std::make_unique<Job>([search,
+                                      candidate = std::move(candidate),
+                                      cancellation = std::shared_ptr<GCancellable>(
+                                          G_CANCELLABLE(g_object_ref(cancel)),
+                                          g_object_unref
+                                      )] mutable {
+      return search->match(std::span(&candidate, 1), cancellation.get());
+    });
     auto future = job->get_future();
     if (pool)
       g_thread_pool_push(pool, job.release(), nullptr);
@@ -613,8 +660,9 @@ namespace filemanager {
       args.emplace_back("-");
       const auto check = run(args, cancel);
       if (!check.ok()) {
-        m_invalid = check.errors.contains("regex parse error") ? "Invalid content regular expression"
-                                                               : "Could not validate the content regular expression";
+        m_invalid = check.errors.contains("regex parse error")
+            ? "Invalid content regular expression"
+            : "Could not validate the content regular expression";
         return;
       }
     }
@@ -625,7 +673,10 @@ namespace filemanager {
     const auto rga = fs::canonical(m_backends.rga, error);
     if (!error)
       m_preprocessor = (rga.parent_path() / "rga-preproc").native();
-    const auto list = run({m_backends.rga, "--rga-config-file=/proc/self/fd/0", "--rga-list-adapters"}, cancel, true);
+    const auto list =
+        run({m_backends.rga, "--rga-config-file=/proc/self/fd/0", "--rga-list-adapters"},
+            cancel,
+            true);
     if (!list.ok() || !list.output.starts_with("Adapters:"))
       return;
 
@@ -673,7 +724,9 @@ namespace filemanager {
 
   const ContentSearch::Adapter* ContentSearch::adapterFor(const FileEntry& entry) const {
     auto extension = entry.absPath.extension().native();
-    std::ranges::transform(extension, extension.begin(), [](unsigned char c) { return g_ascii_tolower(c); });
+    std::ranges::transform(extension, extension.begin(), [](unsigned char c) {
+      return g_ascii_tolower(c);
+    });
     const auto adapter = m_adapters.find(extension);
     return adapter == m_adapters.end() ? nullptr : &adapter->second;
   }
@@ -741,8 +794,9 @@ namespace filemanager {
                 || line.ends_with("Operation not permitted (os error 1)")
                 || line.ends_with("No such file or directory (os error 2)"));
         const auto separator = line.find(": ", 4);
-        const auto found =
-            accessError && separator != line.npos ? plain.find(line.substr(4, separator - 4)) : plain.end();
+        const auto found = accessError && separator != line.npos
+            ? plain.find(line.substr(4, separator - 4))
+            : plain.end();
         if (found == plain.end()) {
           issues.backendError = true;
         } else if (!std::exchange(found->second.inaccessible, true)) {
@@ -777,103 +831,121 @@ namespace filemanager {
       plain.clear();
     };
 
-    const auto extract = [&](ContentCandidate& candidate, const struct stat& info, const Adapter& adapter) {
-      if (!adapter.enabled) {
-        ++issues.unsupported;
-        return;
-      }
-      if (static_cast<std::uint64_t>(info.st_size) > kExtractionInputLimit) {
-        ++issues.sizeRestricted;
-        return;
-      }
-      if (!m_rgaReady || !adapter.available) {
-        ++issues.extractionFailed;
-        return;
-      }
-      const Fd readable(open(fdPath(candidate.fd).c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC));
-      if (readable.value < 0) {
-        ++issues.inaccessible;
-        return;
-      }
-      Fd cacheLease;
-      if (!openPrivateDirectory(cacheLease, m_cache.parent_path())
-          || !acquireLease(cacheLease.value, LOCK_SH, cancel, std::chrono::steady_clock::time_point::max())) {
-        ++issues.extractionFailed;
-        return;
-      }
-      AliasDirectory aliases;
-      if (!aliases.open(m_cache, candidate.entry.absPath, cancel)) {
-        ++issues.extractionFailed;
-        return;
-      }
-      auto extension = candidate.entry.absPath.extension().native();
-      std::ranges::transform(extension, extension.begin(), [](unsigned char c) { return g_ascii_tolower(c); });
-      const auto path = aliases.add(candidate, info, extension);
-      const bool archive = adapter.name == "tar" || adapter.name == "zip" || adapter.name == "decompress";
-      ExtractedText text(aliases.path, adapter.name == "ffmpeg", archive);
-      if (path.empty() || text.fd() < 0) {
-        ++issues.extractionFailed;
-        return;
-      }
-      std::vector<std::string> args{
-          m_preprocessor, "--rga-config-file=/proc/self/fd/0", "--rga-max-archive-recursion=3",
-          "--rga-no-prefix-filenames", "--rga-cache-path=" + m_cache.native()
-      };
-      if (!m_missing.empty()) {
-        std::string disabled = "--rga-adapters=-";
-        std::string_view previous;
-        for (const auto& [name, command] : m_missing) {
-          if (name != previous)
-            disabled += name + ",";
-          previous = name;
-        }
-        disabled.pop_back();
-        args.push_back(std::move(disabled));
-      }
-      args.push_back(path);
-      const auto process =
-          run(args, cancel, true, [&](std::string_view chunk) { return text.append(chunk); }, cacheLease.value);
-      if (g_cancellable_is_cancelled(cancel))
-        return;
-      if (process.timedOut) {
-        ++issues.extractionTimeouts;
-        return;
-      }
-      if (process.status != 0 || process.limited || !text.finish()) {
-        ++issues.extractionFailed;
-        return;
-      }
-      if (!sameRevision(candidate.fd, info)) {
-        ++issues.inaccessible;
-        return;
-      }
-      issues.archiveTruncated += text.truncated();
-      issues.unsupported += text.hasUnsupportedMember();
+    const auto extract =
+        [&](ContentCandidate& candidate, const struct stat& info, const Adapter& adapter) {
+          if (!adapter.enabled) {
+            ++issues.unsupported;
+            return;
+          }
+          if (static_cast<std::uint64_t>(info.st_size) > kExtractionInputLimit) {
+            ++issues.sizeRestricted;
+            return;
+          }
+          if (!m_rgaReady || !adapter.available) {
+            ++issues.extractionFailed;
+            return;
+          }
+          const Fd readable(open(fdPath(candidate.fd).c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC));
+          if (readable.value < 0) {
+            ++issues.inaccessible;
+            return;
+          }
+          Fd cacheLease;
+          if (!openPrivateDirectory(cacheLease, m_cache.parent_path())
+              || !acquireLease(
+                  cacheLease.value,
+                  LOCK_SH,
+                  cancel,
+                  std::chrono::steady_clock::time_point::max()
+              )) {
+            ++issues.extractionFailed;
+            return;
+          }
+          AliasDirectory aliases;
+          if (!aliases.open(m_cache, candidate.entry.absPath, cancel)) {
+            ++issues.extractionFailed;
+            return;
+          }
+          auto extension = candidate.entry.absPath.extension().native();
+          std::ranges::transform(extension, extension.begin(), [](unsigned char c) {
+            return g_ascii_tolower(c);
+          });
+          const auto path = aliases.add(candidate, info, extension);
+          const bool archive =
+              adapter.name == "tar" || adapter.name == "zip" || adapter.name == "decompress";
+          ExtractedText text(aliases.path, adapter.name == "ffmpeg", archive);
+          if (path.empty() || text.fd() < 0) {
+            ++issues.extractionFailed;
+            return;
+          }
+          std::vector<std::string> args{
+              m_preprocessor,
+              "--rga-config-file=/proc/self/fd/0",
+              "--rga-max-archive-recursion=3",
+              "--rga-no-prefix-filenames",
+              "--rga-cache-path=" + m_cache.native()
+          };
+          if (!m_missing.empty()) {
+            std::string disabled = "--rga-adapters=-";
+            std::string_view previous;
+            for (const auto& [name, command] : m_missing) {
+              if (name != previous)
+                disabled += name + ",";
+              previous = name;
+            }
+            disabled.pop_back();
+            args.push_back(std::move(disabled));
+          }
+          args.push_back(path);
+          const auto process = run(
+              args,
+              cancel,
+              true,
+              [&](std::string_view chunk) { return text.append(chunk); },
+              cacheLease.value
+          );
+          if (g_cancellable_is_cancelled(cancel))
+            return;
+          if (process.timedOut) {
+            ++issues.extractionTimeouts;
+            return;
+          }
+          if (process.status != 0 || process.limited || !text.finish()) {
+            ++issues.extractionFailed;
+            return;
+          }
+          if (!sameRevision(candidate.fd, info)) {
+            ++issues.inaccessible;
+            return;
+          }
+          issues.archiveTruncated += text.truncated();
+          issues.unsupported += text.hasUnsupportedMember();
 
-      auto search = plainArgs;
-      const auto input = fdPath(text.fd());
-      search.push_back(input);
-      const auto matches = run(search, cancel);
-      if (g_cancellable_is_cancelled(cancel))
-        return;
-      if (matches.timedOut)
-        ++issues.extractionTimeouts;
-      else if (!matches.ok() || !matches.errors.empty())
-        ++issues.extractionFailed;
-      else if (matches.status == 0 && matches.output == input + '\0') {
-        if (sameRevision(candidate.fd, info))
-          result.entries.push_back(std::move(candidate.entry));
-        else
-          ++issues.inaccessible;
-      } else if (matches.status == 0 || !matches.output.empty())
-        ++issues.extractionFailed;
-    };
+          auto search = plainArgs;
+          const auto input = fdPath(text.fd());
+          search.push_back(input);
+          const auto matches = run(search, cancel);
+          if (g_cancellable_is_cancelled(cancel))
+            return;
+          if (matches.timedOut)
+            ++issues.extractionTimeouts;
+          else if (!matches.ok() || !matches.errors.empty())
+            ++issues.extractionFailed;
+          else if (matches.status == 0 && matches.output == input + '\0') {
+            if (sameRevision(candidate.fd, info))
+              result.entries.push_back(std::move(candidate.entry));
+            else
+              ++issues.inaccessible;
+          } else if (matches.status == 0 || !matches.output.empty())
+            ++issues.extractionFailed;
+        };
 
     for (auto& candidate : candidates) {
       if (g_cancellable_is_cancelled(cancel))
         break;
       const auto* adapter = adapterFor(candidate.entry);
-      if ((m_filter.mode == ContentMode::Plain && adapter) || (m_filter.mode == ContentMode::Extracted && !adapter))
+      if ((m_filter.mode == ContentMode::Plain && adapter)
+          || (m_filter.mode == ContentMode::Extracted && !adapter))
         continue;
       struct stat info{};
       if (fstat(candidate.fd, &info) != 0 || !S_ISREG(info.st_mode)) {

@@ -12,8 +12,11 @@
 #include <unistd.h>
 
 namespace filemanager {
-  bool
-  internalKioFuseMount(const std::filesystem::path& path, std::string_view filesystemType, std::string_view source) {
+  bool internalKioFuseMount(
+      const std::filesystem::path& path,
+      std::string_view filesystemType,
+      std::string_view source
+  ) {
     const auto normalized = path.lexically_normal();
     const auto parent = normalized.parent_path();
     const auto leaf = normalized.filename().string();
@@ -22,10 +25,13 @@ namespace filemanager {
         || !leaf.starts_with("kio-fuse-"))
       return false;
     const auto uid = parent.filename().string();
-    if (uid.empty() || !std::ranges::all_of(uid, [](unsigned char ch) { return g_ascii_isdigit(ch); }))
+    if (uid.empty()
+        || !std::ranges::all_of(uid, [](unsigned char ch) { return g_ascii_isdigit(ch); }))
       return false;
     const auto token = std::string_view(leaf).substr(std::string_view("kio-fuse-").size());
-    if (!std::ranges::all_of(token, [](unsigned char ch) { return g_ascii_isalnum(ch) || ch == '-'; }))
+    if (!std::ranges::all_of(token, [](unsigned char ch) {
+          return g_ascii_isalnum(ch) || ch == '-';
+        }))
       return false;
     return filesystemType == "fuse.kio-fuse" || (filesystemType == "fuse" && source == "kio-fuse");
   }
@@ -47,7 +53,9 @@ namespace filemanager {
     template <class T> std::shared_ptr<T> retain(T* object) {
       return object == nullptr
           ? std::shared_ptr<T>{}
-          : std::shared_ptr<T>(static_cast<T*>(g_object_ref(object)), [](T* value) { g_object_unref(value); });
+          : std::shared_ptr<T>(static_cast<T*>(g_object_ref(object)), [](T* value) {
+              g_object_unref(value);
+            });
     }
 
     std::string blockFamily(const std::string& source) {
@@ -55,14 +63,18 @@ namespace filemanager {
       const auto device = std::filesystem::canonical(source, error);
       if (error)
         return {};
-      const auto sys = std::filesystem::canonical(std::filesystem::path("/sys/class/block") / device.filename(), error);
+      const auto sys = std::filesystem::canonical(
+          std::filesystem::path("/sys/class/block") / device.filename(),
+          error
+      );
       if (error)
         return {};
       // Device-mapper/RAID topology needs more than a partition-parent check.
       std::filesystem::directory_iterator slaves(sys / "slaves", error);
       if (error || slaves != std::filesystem::directory_iterator{})
         return {};
-      return std::filesystem::exists(sys / "partition", error) ? sys.parent_path().string() : sys.string();
+      return std::filesystem::exists(sys / "partition", error) ? sys.parent_path().string()
+                                                               : sys.string();
     }
 
     bool safeEject(const Place& place, const std::vector<MountRecord>& records) {
@@ -75,7 +87,8 @@ namespace filemanager {
       GList* volumes = g_drive_get_volumes(drive);
       bool safe = volumes != nullptr;
       for (auto* it = volumes; it; it = it->next) {
-        char* device = g_volume_get_identifier(G_VOLUME(it->data), G_VOLUME_IDENTIFIER_KIND_UNIX_DEVICE);
+        char* device =
+            g_volume_get_identifier(G_VOLUME(it->data), G_VOLUME_IDENTIFIER_KIND_UNIX_DEVICE);
         const auto family = device ? blockFamily(device) : std::string{};
         g_free(device);
         if (family.empty())
@@ -88,7 +101,8 @@ namespace filemanager {
         if (!record.source.starts_with("/dev/"))
           continue;
         const auto family = blockFamily(record.source);
-        if ((record.systemCritical || protectedMount(record.path)) && (family.empty() || families.contains(family)))
+        if ((record.systemCritical || protectedMount(record.path))
+            && (family.empty() || families.contains(family)))
           safe = false;
       }
       return safe;
@@ -100,8 +114,8 @@ namespace filemanager {
         place.volume = retain(volume);
       place.canMount = mount == nullptr && place.volume && g_volume_can_mount(place.volume.get());
       place.canUnmount = mount != nullptr && g_mount_can_unmount(mount);
-      place.canEject =
-          (mount != nullptr && g_mount_can_eject(mount)) || (place.volume && g_volume_can_eject(place.volume.get()));
+      place.canEject = (mount != nullptr && g_mount_can_eject(mount))
+          || (place.volume && g_volume_can_eject(place.volume.get()));
     }
 
     bool hasOption(std::string_view options, std::string_view option) {
@@ -125,15 +139,18 @@ namespace filemanager {
     }
 
     void setUnixCapabilities(Place& place, GUnixMountEntry* mount, GList* points) {
-      place.unixMount = std::shared_ptr<GUnixMountEntry>(g_unix_mount_entry_copy(mount), g_unix_mount_entry_free);
+      place.unixMount =
+          std::shared_ptr<GUnixMountEntry>(g_unix_mount_entry_copy(mount), g_unix_mount_entry_free);
       if (place.canUnmount)
         return; // GIO remains the preferred backend.
       std::string configuredOptions;
       for (auto* it = points; it != nullptr; it = it->next) {
         auto* point = static_cast<GUnixMountPoint*>(it->data);
         if (place.path == g_unix_mount_point_get_mount_path(point)
-            && std::string_view(g_unix_mount_entry_get_device_path(mount)) == g_unix_mount_point_get_device_path(point)
-            && std::string_view(g_unix_mount_entry_get_fs_type(mount)) == g_unix_mount_point_get_fs_type(point)) {
+            && std::string_view(g_unix_mount_entry_get_device_path(mount))
+                == g_unix_mount_point_get_device_path(point)
+            && std::string_view(g_unix_mount_entry_get_fs_type(mount))
+                == g_unix_mount_point_get_fs_type(point)) {
           const auto* options = g_unix_mount_point_get_options(point);
           configuredOptions = options == nullptr ? "" : options;
           break;
@@ -141,8 +158,12 @@ namespace filemanager {
       }
       const char* options = g_unix_mount_entry_get_options(mount);
       place.unixBackend = unixUnmountBackend(
-          place.path, g_unix_mount_entry_get_fs_type(mount), options == nullptr ? "" : options, configuredOptions,
-          getuid(), g_file_test("/usr/bin/fusermount3", G_FILE_TEST_IS_EXECUTABLE),
+          place.path,
+          g_unix_mount_entry_get_fs_type(mount),
+          options == nullptr ? "" : options,
+          configuredOptions,
+          getuid(),
+          g_file_test("/usr/bin/fusermount3", G_FILE_TEST_IS_EXECUTABLE),
           g_file_test("/usr/bin/umount", G_FILE_TEST_IS_EXECUTABLE)
       );
       place.canUnmount = place.unixBackend != UnixUnmountBackend::None;
@@ -156,19 +177,26 @@ namespace filemanager {
       const std::string_view path(rawPath);
       const std::string_view type(rawType);
       const char* rawSource = g_unix_mount_entry_get_device_path(mount);
-      const std::string_view source = rawSource == nullptr ? std::string_view{} : std::string_view(rawSource);
+      const std::string_view source =
+          rawSource == nullptr ? std::string_view{} : std::string_view(rawSource);
       const auto mountLeaf = std::filesystem::path(path).filename().string();
       if (internalKioFuseMount(path, type, source))
         return false;
-      if (path.starts_with("/tmp/") && mountLeaf.starts_with(".mount_") && source.ends_with(".AppImage"))
+      if (path.starts_with("/tmp/")
+          && mountLeaf.starts_with(".mount_")
+          && source.ends_with(".AppImage"))
         return false;
       if (g_unix_is_system_fs_type(rawType))
         return false;
       // Keep the host root as a useful destination. Other system-internal
       // mounts include the automatically mounted Btrfs views under /root and /var.
       const char* rawOptions = g_unix_mount_entry_get_options(mount);
-      const bool hasDisplayOverride = rawOptions != nullptr && std::string_view(rawOptions).contains("x-gvfs-show");
-      if (path != "/" && path != "/home" && g_unix_mount_entry_is_system_internal(mount) && !hasDisplayOverride)
+      const bool hasDisplayOverride =
+          rawOptions != nullptr && std::string_view(rawOptions).contains("x-gvfs-show");
+      if (path != "/"
+          && path != "/home"
+          && g_unix_mount_entry_is_system_internal(mount)
+          && !hasDisplayOverride)
         return false;
       if (type == "autofs"
           || type == "rpc_pipefs"
@@ -198,7 +226,10 @@ namespace filemanager {
     }
 
     std::string unixIdentity(
-        std::string_view source, std::string_view root, std::string_view type, const std::filesystem::path& mountPath
+        std::string_view source,
+        std::string_view root,
+        std::string_view type,
+        const std::filesystem::path& mountPath
     ) {
       return "unix:"
           + std::string(source)
@@ -221,8 +252,11 @@ namespace filemanager {
     }
   } // namespace
 
-  void
-  applyMountSafety(Place& place, const std::vector<MountRecord>& records, const std::vector<ManagedMount>& backends) {
+  void applyMountSafety(
+      Place& place,
+      const std::vector<MountRecord>& records,
+      const std::vector<ManagedMount>& backends
+  ) {
     if (place.canEject && !safeEject(place, records))
       place.canEject = false;
     if (place.personal || !place.mounted)
@@ -237,7 +271,9 @@ namespace filemanager {
     }
     // GIO and UDisks filesystem operations may affect all views of one device.
     // Only the exact systemd mount-unit path is eligible for shared/Btrfs views.
-    if (record != records.end() && record->source.starts_with("/dev/") && !isolatedFilesystem(*record, records)) {
+    if (record != records.end()
+        && record->source.starts_with("/dev/")
+        && !isolatedFilesystem(*record, records)) {
       place.canUnmount = place.canEject = false;
       place.unixBackend = UnixUnmountBackend::None;
     }
@@ -259,8 +295,13 @@ namespace filemanager {
   }
 
   UnixUnmountBackend unixUnmountBackend(
-      const std::filesystem::path& path, std::string_view type, std::string_view options,
-      std::string_view configuredOptions, unsigned userId, bool fuseAvailable, bool umountAvailable
+      const std::filesystem::path& path,
+      std::string_view type,
+      std::string_view options,
+      std::string_view configuredOptions,
+      unsigned userId,
+      bool fuseAvailable,
+      bool umountAvailable
   ) {
     if (protectedMount(path))
       return UnixUnmountBackend::None;
@@ -268,7 +309,8 @@ namespace filemanager {
         && fuseAvailable
         && hasOption(options, "user_id=" + std::to_string(userId)))
       return UnixUnmountBackend::Fuse;
-    if (umountAvailable && (hasOption(configuredOptions, "users") || hasOption(configuredOptions, "user")))
+    if (umountAvailable
+        && (hasOption(configuredOptions, "users") || hasOption(configuredOptions, "user")))
       return UnixUnmountBackend::UserMount;
     return UnixUnmountBackend::None;
   }
@@ -276,7 +318,10 @@ namespace filemanager {
   namespace {
     std::string_view networkProtocol(const Place& place) {
       const auto& type = place.filesystemType;
-      if (place.mountUri.starts_with("smb://") || type == "cifs" || type == "smb3" || type == "smbfs")
+      if (place.mountUri.starts_with("smb://")
+          || type == "cifs"
+          || type == "smb3"
+          || type == "smbfs")
         return "SMB";
       if (place.mountUri.starts_with("nfs://") || type == "nfs" || type == "nfs4")
         return "NFS";
@@ -285,7 +330,9 @@ namespace filemanager {
   } // namespace
 
   std::string_view placeGroup(const Place& place) {
-    return place.personal ? "Personal" : (place.network || !networkProtocol(place).empty()) ? "Network" : "Devices";
+    return place.personal                                    ? "Personal"
+        : (place.network || !networkProtocol(place).empty()) ? "Network"
+                                                             : "Devices";
   }
 
   std::string_view placeSection(const Place& place) {
@@ -305,7 +352,8 @@ namespace filemanager {
     std::ranges::stable_sort(places, [&](const Place& a, const Place& b) {
       if (placeGroup(a) != placeGroup(b))
         return groupRank(a) < groupRank(b);
-      const auto ai = std::ranges::find(order, a.identity), bi = std::ranges::find(order, b.identity);
+      const auto ai = std::ranges::find(order, a.identity),
+                 bi = std::ranges::find(order, b.identity);
       if (ai != order.end() || bi != order.end())
         return ai < bi;
       if (a.mounted != b.mounted)
@@ -319,7 +367,9 @@ namespace filemanager {
   }
 
   std::vector<std::string> reorderedPlaces(
-      const std::vector<Place>& places, std::vector<std::string> order, const std::string& identity,
+      const std::vector<Place>& places,
+      std::vector<std::string> order,
+      const std::string& identity,
       const std::string& before
   ) {
     const auto source = std::ranges::find(places, identity, &Place::identity);
@@ -341,8 +391,12 @@ namespace filemanager {
     return order;
   }
 
-  std::string
-  placeTooltip(const Place& place, std::string_view filesystemType, std::uint64_t free, std::uint64_t total) {
+  std::string placeTooltip(
+      const Place& place,
+      std::string_view filesystemType,
+      std::uint64_t free,
+      std::uint64_t total
+  ) {
     std::string text = place.label;
     auto line = [&](const std::string& value) {
       if (!value.empty()) {
@@ -355,7 +409,8 @@ namespace filemanager {
       line("Not mounted");
       return text;
     }
-    const auto type = place.filesystemType.empty() ? filesystemType : std::string_view(place.filesystemType);
+    const auto type =
+        place.filesystemType.empty() ? filesystemType : std::string_view(place.filesystemType);
     std::string location = place.path.string();
     auto field = [&](std::string_view value) {
       if (!value.empty()) {
@@ -383,12 +438,23 @@ namespace filemanager {
     m_volumeMonitor = g_volume_monitor_get();
     m_unixMountMonitor = g_unix_mount_monitor_get();
     for (const char* signal :
-         {"drive-connected", "drive-disconnected", "drive-changed", "volume-added", "volume-removed", "volume-changed",
-          "mount-added", "mount-removed", "mount-changed"}) {
-      m_volumeSignals.push_back(g_signal_connect(m_volumeMonitor, signal, G_CALLBACK(volumeMonitorChanged), this));
+         {"drive-connected",
+          "drive-disconnected",
+          "drive-changed",
+          "volume-added",
+          "volume-removed",
+          "volume-changed",
+          "mount-added",
+          "mount-removed",
+          "mount-changed"}) {
+      m_volumeSignals.push_back(
+          g_signal_connect(m_volumeMonitor, signal, G_CALLBACK(volumeMonitorChanged), this)
+      );
     }
     for (const char* signal : {"mounts-changed", "mountpoints-changed"}) {
-      m_unixSignals.push_back(g_signal_connect(m_unixMountMonitor, signal, G_CALLBACK(monitorChanged), this));
+      m_unixSignals.push_back(
+          g_signal_connect(m_unixMountMonitor, signal, G_CALLBACK(monitorChanged), this)
+      );
     }
     if (m_backendDiscovery) {
       auto appeared = +[](GDBusConnection*, const char*, const char*, gpointer data) {
@@ -400,10 +466,21 @@ namespace filemanager {
         self->scheduleChanged();
       };
       m_udisksWatch = g_bus_watch_name(
-          G_BUS_TYPE_SYSTEM, "org.freedesktop.UDisks2", G_BUS_NAME_WATCHER_FLAGS_NONE, appeared, vanished, this, nullptr
+          G_BUS_TYPE_SYSTEM,
+          "org.freedesktop.UDisks2",
+          G_BUS_NAME_WATCHER_FLAGS_NONE,
+          appeared,
+          vanished,
+          this,
+          nullptr
       );
       m_systemdWatch = g_bus_watch_name(
-          G_BUS_TYPE_SYSTEM, "org.freedesktop.systemd1", G_BUS_NAME_WATCHER_FLAGS_NONE, appeared, vanished, this,
+          G_BUS_TYPE_SYSTEM,
+          "org.freedesktop.systemd1",
+          G_BUS_NAME_WATCHER_FLAGS_NONE,
+          appeared,
+          vanished,
+          this,
           nullptr
       );
       refreshBackends();
@@ -436,7 +513,9 @@ namespace filemanager {
     self->scheduleChanged();
   }
 
-  void PlacesModel::volumeMonitorChanged(GVolumeMonitor*, GObject*, gpointer data) { monitorChanged(nullptr, data); }
+  void PlacesModel::volumeMonitorChanged(GVolumeMonitor*, GObject*, gpointer data) {
+    monitorChanged(nullptr, data);
+  }
 
   void PlacesModel::refreshBackends() {
     if (!m_backendDiscovery)
@@ -496,9 +575,12 @@ namespace filemanager {
       }
     }
     const std::pair<GUserDirectory, const char*> directories[] = {
-        {G_USER_DIRECTORY_DESKTOP, "Desktop"},    {G_USER_DIRECTORY_DOCUMENTS, "Documents"},
-        {G_USER_DIRECTORY_DOWNLOAD, "Downloads"}, {G_USER_DIRECTORY_MUSIC, "Music"},
-        {G_USER_DIRECTORY_PICTURES, "Pictures"},  {G_USER_DIRECTORY_VIDEOS, "Videos"}
+        {G_USER_DIRECTORY_DESKTOP, "Desktop"},
+        {G_USER_DIRECTORY_DOCUMENTS, "Documents"},
+        {G_USER_DIRECTORY_DOWNLOAD, "Downloads"},
+        {G_USER_DIRECTORY_MUSIC, "Music"},
+        {G_USER_DIRECTORY_PICTURES, "Pictures"},
+        {G_USER_DIRECTORY_VIDEOS, "Videos"}
     };
     for (const auto& [kind, fallback] : directories) {
       const char* rawPath = g_get_user_special_dir(kind);
@@ -538,7 +620,9 @@ namespace filemanager {
 
     auto findMountedPath = [&](const std::filesystem::path& path) {
       return std::ranges::find_if(result, [&](const Place& place) {
-        return place.mounted && !place.personal && place.path.lexically_normal() == path.lexically_normal();
+        return place.mounted
+            && !place.personal
+            && place.path.lexically_normal() == path.lexically_normal();
       });
     };
     auto addGioMount = [&](GMount* mount, GVolume* volume = nullptr) {
@@ -551,7 +635,8 @@ namespace filemanager {
         const std::filesystem::path path(rawPath);
         GUnixMountEntry* unixEntry = g_unix_mount_entry_for(rawPath, nullptr);
         const bool internalKio = unixEntry != nullptr
-            && internalKioFuseMount(path, g_unix_mount_entry_get_fs_type(unixEntry),
+            && internalKioFuseMount(path,
+                                    g_unix_mount_entry_get_fs_type(unixEntry),
                                     g_unix_mount_entry_get_device_path(unixEntry));
         if (unixEntry != nullptr)
           g_unix_mount_entry_free(unixEntry);
@@ -565,12 +650,15 @@ namespace filemanager {
         const auto existing = findMountedPath(path);
         char* name = volume != nullptr ? g_volume_get_name(volume) : g_mount_get_name(mount);
         char* uuid = volume != nullptr ? g_volume_get_uuid(volume) : g_mount_get_uuid(mount);
-        char* device =
-            volume == nullptr ? nullptr : g_volume_get_identifier(volume, G_VOLUME_IDENTIFIER_KIND_UNIX_DEVICE);
-        const std::string identity = uuid != nullptr && *uuid != '\0' ? "volume:" + std::string(uuid)
-            : device != nullptr                                       ? "volume-device:" + std::string(device)
-            : volume != nullptr && name != nullptr                    ? "volume-name:" + std::string(name)
-                                                                      : "gio-mount:" + path.lexically_normal().string();
+        char* device = volume == nullptr
+            ? nullptr
+            : g_volume_get_identifier(volume, G_VOLUME_IDENTIFIER_KIND_UNIX_DEVICE);
+        const std::string identity = uuid != nullptr && *uuid != '\0'
+            ? "volume:" + std::string(uuid)
+            : device != nullptr ? "volume-device:" + std::string(device)
+            : volume != nullptr && name != nullptr
+            ? "volume-name:" + std::string(name)
+            : "gio-mount:" + path.lexically_normal().string();
         g_free(device);
         GIcon* icon = volume != nullptr ? g_volume_get_icon(volume) : g_mount_get_icon(mount);
         std::vector<std::string> icons;
@@ -578,7 +666,8 @@ namespace filemanager {
         if (icon != nullptr)
           g_object_unref(icon);
         char* uri = g_file_get_uri(root);
-        const std::string details = uri == nullptr ? path.string() : std::string(uri) + " · " + path.string();
+        const std::string details =
+            uri == nullptr ? path.string() : std::string(uri) + " · " + path.string();
         if (existing != result.end()) {
           if (name != nullptr && *name != '\0')
             existing->label = name;
@@ -586,15 +675,18 @@ namespace filemanager {
             existing->iconNames = std::move(icons);
           existing->details = details;
           existing->identity = identity;
-          existing->capacityIdentity = uuid != nullptr && *uuid != '\0' ? "giofs:" + std::string(uuid)
-                                                                        : "giofs:" + path.lexically_normal().string();
+          existing->capacityIdentity = uuid != nullptr && *uuid != '\0'
+              ? "giofs:" + std::string(uuid)
+              : "giofs:" + path.lexically_normal().string();
         } else {
-          const std::string label = name != nullptr && *name != '\0' ? name : compactMountLabel({}, path);
+          const std::string label =
+              name != nullptr && *name != '\0' ? name : compactMountLabel({}, path);
           result.push_back(
               {.label = label,
                .identity = identity,
-               .capacityIdentity = uuid != nullptr && *uuid != '\0' ? "giofs:" + std::string(uuid)
-                                                                    : "giofs:" + path.lexically_normal().string(),
+               .capacityIdentity = uuid != nullptr && *uuid != '\0'
+                   ? "giofs:" + std::string(uuid)
+                   : "giofs:" + path.lexically_normal().string(),
                .details = details,
                .path = path,
                .iconNames = std::move(icons),
@@ -635,11 +727,14 @@ namespace filemanager {
         if (icon != nullptr)
           g_object_unref(icon);
         char* device = g_volume_get_identifier(volume, G_VOLUME_IDENTIFIER_KIND_UNIX_DEVICE);
-        const std::string identity = uuid != nullptr && *uuid != '\0' ? "volume:" + std::string(uuid)
-            : device != nullptr                                       ? "volume-device:" + std::string(device)
-                                                                      : "volume-name:" + std::string(name);
+        const std::string identity = uuid != nullptr && *uuid != '\0'
+            ? "volume:" + std::string(uuid)
+            : device != nullptr ? "volume-device:" + std::string(device)
+                                : "volume-name:" + std::string(name);
         g_free(device);
-        if (std::ranges::none_of(result, [&](const Place& place) { return place.identity == identity; })) {
+        if (std::ranges::none_of(result, [&](const Place& place) {
+              return place.identity == identity;
+            })) {
           result.push_back(
               {.label = name,
                .identity = identity,
@@ -688,8 +783,9 @@ namespace filemanager {
       if (guessedIcon != nullptr)
         g_object_unref(guessedIcon);
       char* guessed = g_unix_mount_entry_guess_name(mount);
-      const auto volumeLabel =
-          source.starts_with("/dev/") && (path == "/" || path == "/home") ? filesystemLabel(source) : std::string{};
+      const auto volumeLabel = source.starts_with("/dev/") && (path == "/" || path == "/home")
+          ? filesystemLabel(source)
+          : std::string{};
       auto details = source;
       details.append(" · ").append(path.string()).append(" · ").append(type);
       if (rawOptions != nullptr && *rawOptions != '\0')
@@ -708,7 +804,10 @@ namespace filemanager {
           existing->identity = identity;
         // A real GIO volume name or a user-supplied mount name wins. Replace
         // only the same generic name guessed from this Unix mount.
-        if (!volumeLabel.empty() && !existing->volume && guessed != nullptr && existing->label == guessed)
+        if (!volumeLabel.empty()
+            && !existing->volume
+            && guessed != nullptr
+            && existing->label == guessed)
           existing->label = volumeLabel;
         g_free(guessed);
         continue;
@@ -748,7 +847,8 @@ namespace filemanager {
     std::erase_if(result, [&](const Place& place) {
       if (place.mounted || !place.volume)
         return false;
-      char* rawDevice = g_volume_get_identifier(place.volume.get(), G_VOLUME_IDENTIFIER_KIND_UNIX_DEVICE);
+      char* rawDevice =
+          g_volume_get_identifier(place.volume.get(), G_VOLUME_IDENTIFIER_KIND_UNIX_DEVICE);
       if (!rawDevice)
         return false;
       std::error_code error;
@@ -756,7 +856,9 @@ namespace filemanager {
       if (error)
         device = rawDevice;
       g_free(rawDevice);
-      return std::ranges::any_of(records, [&](const auto& record) { return record.source == device; });
+      return std::ranges::any_of(records, [&](const auto& record) {
+        return record.source == device;
+      });
     });
     for (auto& place : result)
       applyMountSafety(place, records, m_managedMounts);
@@ -777,16 +879,29 @@ namespace filemanager {
   }
 
   void PlacesModel::operateDevice(
-      const Place& place, PlaceOperation operation, GMountOperation* prompts, GCancellable* cancellable,
+      const Place& place,
+      PlaceOperation operation,
+      GMountOperation* prompts,
+      GCancellable* cancellable,
       std::function<void(std::string)> completion
   ) {
     if (!m_operationState)
       m_operationState = std::make_shared<OperationState>();
-    operateWithState(m_operationState, place, operation, prompts, cancellable, std::move(completion));
+    operateWithState(
+        m_operationState,
+        place,
+        operation,
+        prompts,
+        cancellable,
+        std::move(completion)
+    );
   }
 
   void PlacesModel::operate(
-      const Place& place, PlaceOperation operation, GMountOperation* prompts, GCancellable* cancellable,
+      const Place& place,
+      PlaceOperation operation,
+      GMountOperation* prompts,
+      GCancellable* cancellable,
       std::function<void(std::string)> completion
   ) {
     static auto state = std::make_shared<OperationState>();
@@ -794,8 +909,12 @@ namespace filemanager {
   }
 
   void PlacesModel::operateWithState(
-      std::shared_ptr<OperationState> state, const Place& place, PlaceOperation operation, GMountOperation* prompts,
-      GCancellable* cancellable, std::function<void(std::string)> completion
+      std::shared_ptr<OperationState> state,
+      const Place& place,
+      PlaceOperation operation,
+      GMountOperation* prompts,
+      GCancellable* cancellable,
+      std::function<void(std::string)> completion
   ) {
     struct OperationLease {
       std::shared_ptr<OperationState> state;
@@ -821,7 +940,8 @@ namespace filemanager {
       state->active = true;
     }
     auto lease = std::make_shared<OperationLease>(std::move(state));
-    completion = [lease = std::move(lease), done = std::move(completion)](std::string message) mutable {
+    completion = [lease = std::move(lease),
+                  done = std::move(completion)](std::string message) mutable {
       // Release the guard before invoking the user callback so re-entrant
       // operations work and any exception in `done` cannot leave the guard stuck.
       lease->release();
@@ -852,7 +972,8 @@ namespace filemanager {
         || current->path != place.path
         || (place.unixMount
             && (!current->unixMount
-                || g_unix_mount_entry_compare(place.unixMount.get(), current->unixMount.get()) != 0))) {
+                || g_unix_mount_entry_compare(place.unixMount.get(), current->unixMount.get())
+                    != 0))) {
       completion("The device or mount has changed. Open its menu again.");
       return;
     }
@@ -867,7 +988,9 @@ namespace filemanager {
       return;
     }
     const auto operationName = [](PlaceOperation op) -> const char* {
-      return op == PlaceOperation::Mount ? "mount" : op == PlaceOperation::Unmount ? "unmount" : "eject";
+      return op == PlaceOperation::Mount  ? "mount"
+          : op == PlaceOperation::Unmount ? "unmount"
+                                          : "eject";
     };
     const std::string placeLabel = !current->path.empty() ? current->path.string() : current->label;
     Logger("files-mounts").debug("Starting {} for '{}'", operationName(operation), placeLabel);
@@ -879,31 +1002,40 @@ namespace filemanager {
         argv.push_back(argument.c_str());
       argv.push_back(nullptr);
       GError* error = nullptr;
-      Logger("files-mounts").debug("Invoking unmount helper '{}' for '{}'", arguments[0], placeLabel);
+      Logger("files-mounts")
+          .debug("Invoking unmount helper '{}' for '{}'", arguments[0], placeLabel);
       auto* process = g_subprocess_newv(
-          argv.data(), GSubprocessFlags(G_SUBPROCESS_FLAGS_STDOUT_SILENCE | G_SUBPROCESS_FLAGS_STDERR_PIPE), &error
+          argv.data(),
+          GSubprocessFlags(G_SUBPROCESS_FLAGS_STDOUT_SILENCE | G_SUBPROCESS_FLAGS_STDERR_PIPE),
+          &error
       );
       if (process == nullptr) {
-        const std::string message = error == nullptr ? "Unable to start unmount helper." : error->message;
-        Logger("files-mounts").warn("Failed to start unmount helper for '{}': {}", placeLabel, message);
+        const std::string message =
+            error == nullptr ? "Unable to start unmount helper." : error->message;
+        Logger("files-mounts")
+            .warn("Failed to start unmount helper for '{}': {}", placeLabel, message);
         g_clear_error(&error);
         completion(message);
         return;
       }
-      waitForUnmount(process, [placeLabel, completion = std::move(completion)](std::string message) mutable {
-        if (message.empty())
-          Logger("files-mounts").debug("Completed unmount for '{}'", placeLabel);
-        else
-          Logger("files-mounts").warn("Unmount failed for '{}': {}", placeLabel, message);
-        completion(std::move(message));
-      });
+      waitForUnmount(
+          process,
+          [placeLabel, completion = std::move(completion)](std::string message) mutable {
+            if (message.empty())
+              Logger("files-mounts").debug("Completed unmount for '{}'", placeLabel);
+            else
+              Logger("files-mounts").warn("Unmount failed for '{}': {}", placeLabel, message);
+            completion(std::move(message));
+          }
+      );
       g_object_unref(process);
       return;
     }
     // Recheck capabilities and object presence; never dispatch through stale/null objects.
     const bool supported = operation == PlaceOperation::Mount ? current->canMount && current->volume
-        : operation == PlaceOperation::Unmount                ? current->canUnmount && current->mount
-                                               : current->canEject && (current->mount || current->volume);
+        : operation == PlaceOperation::Unmount
+        ? current->canUnmount && current->mount
+        : current->canEject && (current->mount || current->volume);
     if (!supported) {
       completion("This device no longer supports the requested operation.");
       return;
@@ -944,21 +1076,43 @@ namespace filemanager {
     };
     switch (operation) {
     case PlaceOperation::Mount:
-      g_volume_mount(request->place.volume.get(), G_MOUNT_MOUNT_NONE, prompts, cancellable, ready, request);
+      g_volume_mount(
+          request->place.volume.get(),
+          G_MOUNT_MOUNT_NONE,
+          prompts,
+          cancellable,
+          ready,
+          request
+      );
       break;
     case PlaceOperation::Unmount:
       g_mount_unmount_with_operation(
-          request->place.mount.get(), G_MOUNT_UNMOUNT_NONE, prompts, cancellable, ready, request
+          request->place.mount.get(),
+          G_MOUNT_UNMOUNT_NONE,
+          prompts,
+          cancellable,
+          ready,
+          request
       );
       break;
     case PlaceOperation::Eject:
       if (request->place.mount && g_mount_can_eject(request->place.mount.get()))
         g_mount_eject_with_operation(
-            request->place.mount.get(), G_MOUNT_UNMOUNT_NONE, prompts, cancellable, ready, request
+            request->place.mount.get(),
+            G_MOUNT_UNMOUNT_NONE,
+            prompts,
+            cancellable,
+            ready,
+            request
         );
       else
         g_volume_eject_with_operation(
-            request->place.volume.get(), G_MOUNT_UNMOUNT_NONE, prompts, cancellable, ready, request
+            request->place.volume.get(),
+            G_MOUNT_UNMOUNT_NONE,
+            prompts,
+            cancellable,
+            ready,
+            request
         );
       break;
     }
@@ -974,27 +1128,36 @@ namespace filemanager {
     return {};
   }
 
-  void PlacesModel::waitForUnmount(GSubprocess* process, std::function<void(std::string)> completion) {
+  void
+  PlacesModel::waitForUnmount(GSubprocess* process, std::function<void(std::string)> completion) {
     // Always reap the helper before releasing the operation guard, even if the
     // caller cancels. Cancellation must never kill a mount helper mid-operation.
     auto* done = new std::function<void(std::string)>(std::move(completion));
     g_subprocess_communicate_utf8_async(
-        process, nullptr, nullptr,
+        process,
+        nullptr,
+        nullptr,
         +[](GObject* source, GAsyncResult* result, gpointer data) {
           std::unique_ptr<std::function<void(std::string)>> callback(
               static_cast<std::function<void(std::string)>*>(data)
           );
           GError* error = nullptr;
           char* errors = nullptr;
-          const bool completed =
-              g_subprocess_communicate_utf8_finish(G_SUBPROCESS(source), result, nullptr, &errors, &error);
+          const bool completed = g_subprocess_communicate_utf8_finish(
+              G_SUBPROCESS(source),
+              result,
+              nullptr,
+              &errors,
+              &error
+          );
           std::string message;
           if (!completed)
             message = error == nullptr ? "Unable to wait for unmount helper." : error->message;
           else if (!g_subprocess_get_successful(G_SUBPROCESS(source))) {
             char* lower = g_ascii_strdown(errors ? errors : "", -1);
             const std::string_view diagnostic(lower);
-            message = diagnostic.contains("busy") ? "This device is busy. Close open files and try again."
+            message = diagnostic.contains("busy")
+                ? "This device is busy. Close open files and try again."
                 : diagnostic.contains("permission")
                 ? "Permission to unmount this filesystem was denied."
                 : "Unmount failed. The device may be disconnected or restricted by system policy.";
@@ -1009,14 +1172,21 @@ namespace filemanager {
   }
 
   void PlacesModel::queryCapacity(
-      const std::filesystem::path& path, GCancellable* cancellable, GAsyncReadyCallback callback, gpointer userData
+      const std::filesystem::path& path,
+      GCancellable* cancellable,
+      GAsyncReadyCallback callback,
+      gpointer userData
   ) {
     GFile* file = g_file_new_for_path(path.c_str());
     g_file_query_filesystem_info_async(
         file,
-        G_FILE_ATTRIBUTE_ID_FILESYSTEM "," G_FILE_ATTRIBUTE_FILESYSTEM_SIZE "," G_FILE_ATTRIBUTE_FILESYSTEM_FREE
+        G_FILE_ATTRIBUTE_ID_FILESYSTEM "," G_FILE_ATTRIBUTE_FILESYSTEM_SIZE
+                                       "," G_FILE_ATTRIBUTE_FILESYSTEM_FREE
                                        "," G_FILE_ATTRIBUTE_FILESYSTEM_TYPE,
-        G_PRIORITY_DEFAULT, cancellable, callback, userData
+        G_PRIORITY_DEFAULT,
+        cancellable,
+        callback,
+        userData
     );
     g_object_unref(file);
   }

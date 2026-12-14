@@ -40,8 +40,12 @@ namespace filemanager {
     };
 
     StatusBarController(
-        FileManagerSettings& settings, FilesRuntimeState& runtimeState, FileOperationManager& operations,
-        NetworkDiscoveryController& networkDiscovery, SearchBarController& searchBar, Callbacks callbacks
+        FileManagerSettings& settings,
+        FilesRuntimeState& runtimeState,
+        FileOperationManager& operations,
+        NetworkDiscoveryController& networkDiscovery,
+        SearchBarController& searchBar,
+        Callbacks callbacks
     );
 
     void setStatus(std::string text);
@@ -57,8 +61,12 @@ namespace filemanager {
     void cancelResize() noexcept { m_resizingStatus = false; }
     void resetSelectionSize() { m_statusSelectionSize.reset(); }
 
-    [[nodiscard]] InlineSettingsHint* selectionDependencyHint() const noexcept { return m_selectionDependencyHint; }
-    void setSelectionDependencyHint(InlineSettingsHint* hint) noexcept { m_selectionDependencyHint = hint; }
+    [[nodiscard]] InlineSettingsHint* selectionDependencyHint() const noexcept {
+      return m_selectionDependencyHint;
+    }
+    void setSelectionDependencyHint(InlineSettingsHint* hint) noexcept {
+      m_selectionDependencyHint = hint;
+    }
     void clearWidgets() noexcept;
 
   private:

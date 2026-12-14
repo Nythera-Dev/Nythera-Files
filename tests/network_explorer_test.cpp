@@ -42,19 +42,39 @@ namespace {
   class StubTextures final : public TextureManager {
   public:
     TextureHandle loadFromFile(const std::string&, int, bool) override { return {}; }
-    TextureHandle loadFromEncodedBytes(const std::uint8_t*, std::size_t, bool) override { return {}; }
-    TextureHandle loadFromRgba(const std::uint8_t*, int, int, bool) override { return {}; }
-    TextureHandle loadFromRaw(const std::uint8_t*, std::size_t, int, int, int, PixmapFormat, bool) override {
+    TextureHandle loadFromEncodedBytes(const std::uint8_t*, std::size_t, bool) override {
       return {};
     }
-    TextureHandle loadFromPixels(const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
+    TextureHandle loadFromRgba(const std::uint8_t*, int, int, bool) override { return {}; }
+    TextureHandle
+    loadFromRaw(const std::uint8_t*, std::size_t, int, int, int, PixmapFormat, bool) override {
+      return {};
+    }
+    TextureHandle
+    loadFromPixels(const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
       return {};
     }
     TextureHandle createEmpty(int, int, TextureDataFormat, TextureFilter) override { return {}; }
-    bool replace(TextureHandle&, const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
+    bool replace(
+        TextureHandle&,
+        const std::uint8_t*,
+        int,
+        int,
+        TextureDataFormat,
+        TextureFilter,
+        bool
+    ) override {
       return false;
     }
-    bool updateSubImage(TextureHandle&, const std::uint8_t*, int, int, int, int, TextureDataFormat) override {
+    bool updateSubImage(
+        TextureHandle&,
+        const std::uint8_t*,
+        int,
+        int,
+        int,
+        int,
+        TextureDataFormat
+    ) override {
       return false;
     }
     void unload(TextureHandle&) override {}
@@ -66,7 +86,14 @@ namespace {
   class StubRenderer final : public Renderer {
   public:
     TextMetrics measureText(
-        std::string_view text, float size, const TextFont&, float maxWidth, int, TextAlign, TextEllipsize, bool
+        std::string_view text,
+        float size,
+        const TextFont&,
+        float maxWidth,
+        int,
+        TextAlign,
+        TextEllipsize,
+        bool
     ) override {
       const float natural = static_cast<float>(text.size()) * size * 0.5F;
       const float width = maxWidth > 0.0F ? std::min(natural, maxWidth) : natural;
@@ -74,12 +101,23 @@ namespace {
     }
     TextMetrics measureFont(float size, const TextFont&) override { return {.bottom = size}; }
     void measureTextCursorStops(
-        std::string_view, float, const std::vector<std::size_t>&, std::vector<float>&, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>&,
+        std::vector<float>&,
+        const TextFont&
     ) override {}
     void measureTextCursorStopsWrapped(
-        std::string_view, float, const std::vector<std::size_t>&, float, std::vector<TextCursorStop>&, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>&,
+        float,
+        std::vector<TextCursorStop>&,
+        const TextFont&
     ) override {}
-    TextMetrics measureGlyph(char32_t, float size) override { return {.width = size, .right = size, .bottom = size}; }
+    TextMetrics measureGlyph(char32_t, float size) override {
+      return {.width = size, .right = size, .bottom = size};
+    }
     TextureManager& textureManager() override { return m_textures; }
     float renderScale() const noexcept override { return 1.0F; }
 
@@ -87,7 +125,8 @@ namespace {
     StubTextures m_textures;
   };
 
-  net::discovery::AdapterInfo makeAdapter(const char* name, net::discovery::AdapterKind kind, bool virt = false) {
+  net::discovery::AdapterInfo
+  makeAdapter(const char* name, net::discovery::AdapterKind kind, bool virt = false) {
     net::discovery::AdapterInfo info;
     info.name = name;
     info.displayLabel = name;
@@ -210,7 +249,10 @@ namespace {
     assert(cards.back().x == preferred.back().x && cards.back().y == preferred.back().y);
     assert(cards[1].x == preferred[1].x && cards[1].y == 145.0F);
     const auto separated = [](const LayoutRect& a, const LayoutRect& b) {
-      return a.x + a.width < b.x || b.x + b.width < a.x || a.y + a.height < b.y || b.y + b.height < a.y;
+      return a.x + a.width < b.x
+          || b.x + b.width < a.x
+          || a.y + a.height < b.y
+          || b.y + b.height < a.y;
     };
     for (std::size_t i = 0; i < cards.size(); ++i) {
       assert(cards[i].width == preferred[i].width && cards[i].height == preferred[i].height);
@@ -225,7 +267,9 @@ namespace {
     using Mode = NetworkExplorerView::ViewMode;
     StubRenderer renderer;
     std::vector<std::pair<Mode, float>> savedZooms;
-    NetworkExplorerView view({.onZoomChanged = [&](Mode mode, float scale) { savedZooms.emplace_back(mode, scale); }});
+    NetworkExplorerView view({.onZoomChanged = [&](Mode mode, float scale) {
+      savedZooms.emplace_back(mode, scale);
+    }});
     net::discovery::NetworkDiscoverySnapshot snapshot;
     for (std::size_t i = 0; i < 8; ++i) {
       auto device = makeDevice(("device-" + std::to_string(i)).c_str(), {"enp5s0"});
@@ -237,15 +281,19 @@ namespace {
     view.setSnapshot(snapshot, {});
     const auto scrollContent = [&view] -> const Flex& {
       for (const auto& child : view.children()) {
-        if (const auto* scroll = dynamic_cast<const ScrollView*>(child.get()); scroll && scroll->visible())
+        if (const auto* scroll = dynamic_cast<const ScrollView*>(child.get());
+            scroll && scroll->visible())
           return *scroll->content();
       }
       std::abort();
     };
-    const auto containsText = [](const auto& self, const Node& node, std::string_view text) -> bool {
+    const auto containsText =
+        [](const auto& self, const Node& node, std::string_view text) -> bool {
       if (const auto* label = dynamic_cast<const Label*>(&node); label && label->text() == text)
         return true;
-      return std::ranges::any_of(node.children(), [&](const auto& child) { return self(self, *child, text); });
+      return std::ranges::any_of(node.children(), [&](const auto& child) {
+        return self(self, *child, text);
+      });
     };
 
     view.setViewMode(NetworkExplorerView::ViewMode::Grid);
@@ -256,7 +304,9 @@ namespace {
       assert(cards.size() == snapshot.devices.size());
       assert(cards[columns - 1]->y() == cards.front()->y());
       assert(cards[columns]->y() > cards.front()->y());
-      assert(std::abs(cards[columns - 1]->x() + cards[columns - 1]->width() - grid.width()) < 0.01F);
+      assert(
+          std::abs(cards[columns - 1]->x() + cards[columns - 1]->width() - grid.width()) < 0.01F
+      );
       assert(containsText(containsText, *cards.front(), mac));
       assert(!containsText(containsText, *cards[1], "—"));
       return cards.front()->height();
@@ -305,7 +355,8 @@ namespace {
     assert(savedZooms.size() == 2);
 
     const auto findButton = [](const auto& self, Node& node, std::string_view name) -> Button* {
-      if (auto* button = dynamic_cast<Button*>(&node); button && button->label() && button->label()->text() == name)
+      if (auto* button = dynamic_cast<Button*>(&node);
+          button && button->label() && button->label()->text() == name)
         return button;
       for (const auto& child : node.children()) {
         if (auto* found = self(self, *child, name))
@@ -329,7 +380,11 @@ namespace {
     Node::absolutePosition(adjacent, adjacentX, adjacentY);
     assert(adjacentX - divider >= 7.0F);
     PointerEvent drag{
-        .type = PointerEvent::Type::Button, .sx = divider, .sy = headerY, .button = BTN_LEFT, .pressed = true
+        .type = PointerEvent::Type::Button,
+        .sx = divider,
+        .sy = headerY,
+        .button = BTN_LEFT,
+        .pressed = true
     };
     assert(view.handlePointer(drag, false, dispatcher));
     drag.type = PointerEvent::Type::Motion;
@@ -369,7 +424,8 @@ namespace {
     dispatcher.setSceneRoot(&view);
     const auto& card = *canvas->children().back();
     const auto findName = [](const auto& self, const Node& node) -> const Label* {
-      if (const auto* label = dynamic_cast<const Label*>(&node); label && label->text() == "test-device")
+      if (const auto* label = dynamic_cast<const Label*>(&node);
+          label && label->text() == "test-device")
         return label;
       for (const auto& child : node.children()) {
         if (const auto* found = self(self, *child))
@@ -398,7 +454,13 @@ namespace {
     Node::mapToScene(&card, card.width() * 0.5F, card.height() * 0.5F, anchoredX, anchoredY);
     assert(std::hypot(anchoredX - x, anchoredY - y) < 0.05F);
 
-    PointerEvent drag{.type = PointerEvent::Type::Button, .sx = x, .sy = y, .button = BTN_LEFT, .pressed = true};
+    PointerEvent drag{
+        .type = PointerEvent::Type::Button,
+        .sx = x,
+        .sy = y,
+        .button = BTN_LEFT,
+        .pressed = true
+    };
     assert(!view.handlePointer(drag, false, dispatcher));
     assert(dispatcher.pointerButton(x, y, BTN_LEFT, true, 1, 10, false));
     drag.type = PointerEvent::Type::Motion;
@@ -461,7 +523,10 @@ namespace {
             .mountedPath = {},
         }
     );
-    assert(decideDeviceActivation(multiShare) == DeviceActivationAction::ShowMultipleDestinationsInPreview);
+    assert(
+        decideDeviceActivation(multiShare)
+        == DeviceActivationAction::ShowMultipleDestinationsInPreview
+    );
 
     net::discovery::DiscoveredDevice router = makeDevice("router", {"enp5s0"});
     router.kind = net::discovery::DeviceKind::Router;
@@ -522,7 +587,8 @@ namespace {
     meshNode.isGateway = false;
     meshNode.kind = net::discovery::DeviceKind::Unknown;
     assert(classifyDeviceForPresentation(meshNode) == net::discovery::DeviceKind::Router);
-    const auto mgmtUrl = resolveManagementUrlForPresentation(meshNode, net::discovery::DeviceKind::Router);
+    const auto mgmtUrl =
+        resolveManagementUrlForPresentation(meshNode, net::discovery::DeviceKind::Router);
     assert(mgmtUrl.has_value() && *mgmtUrl == "http://192.168.50.2/");
     assert(!canBrowseSmbShares(meshNode));
 
@@ -530,7 +596,9 @@ namespace {
     net::discovery::NetworkDiscoverySnapshot snap;
     auto eth = makeAdapter("enp5s0", net::discovery::AdapterKind::Ethernet, false);
     eth.macAddress = "aa:bb:cc:dd:ee:ff";
-    eth.subnets.push_back(net::discovery::SubnetPrefix{.address = "192.168.50.10", .prefixLength = 24, .ipv6 = false});
+    eth.subnets.push_back(
+        net::discovery::SubnetPrefix{.address = "192.168.50.10", .prefixLength = 24, .ipv6 = false}
+    );
     snap.adapters.push_back(eth);
 
     net::discovery::DiscoveredDevice localDup = makeDevice("ip4:192.168.50.10", {"enp5s0"});
@@ -556,7 +624,10 @@ namespace {
     assert(snap.devices.size() == 2);
     assert(snap.devices[0].id == "ip4:192.168.50.2");
     assert(snap.devices[0].kind == net::discovery::DeviceKind::Router);
-    assert(snap.devices[0].managementUrl.has_value() && *snap.devices[0].managementUrl == "http://192.168.50.2/");
+    assert(
+        snap.devices[0].managementUrl.has_value()
+        && *snap.devices[0].managementUrl == "http://192.168.50.2/"
+    );
     assert(snap.devices[1].id == "ip4:192.168.50.20");
     assert(snap.devices[1].kind == net::discovery::DeviceKind::FileServer);
     assert(snap.devices[1].destinations.size() == 1);

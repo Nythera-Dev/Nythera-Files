@@ -45,18 +45,22 @@ namespace filemanager {
       {SettingsCategory::MaintenanceAndDiagnostics, "maintenance", "Maintenance", "stethoscope"},
   }};
 
-  [[nodiscard]] inline const SettingsCategoryDescriptor& categoryDescriptor(SettingsCategory category) noexcept {
+  [[nodiscard]] inline const SettingsCategoryDescriptor&
+  categoryDescriptor(SettingsCategory category) noexcept {
     const auto index = static_cast<std::size_t>(category);
-    return index < kSettingsCategories.size() ? kSettingsCategories[index] : kSettingsCategories.front();
+    return index < kSettingsCategories.size() ? kSettingsCategories[index]
+                                              : kSettingsCategories.front();
   }
 
-  [[nodiscard]] inline std::vector<nythera::config::ConfigKeyPath> categoryPreferenceKeys(SettingsCategory category) {
+  [[nodiscard]] inline std::vector<nythera::config::ConfigKeyPath>
+  categoryPreferenceKeys(SettingsCategory category) {
     return filesConfigSchema().keysForCategory(categoryDescriptor(category).id, false);
   }
 
   // Returns the preference keys managed by the Settings interface (explicitly
   // excluding saved_places, place_order, hidden_mounts, and runtime state).
-  [[nodiscard]] inline std::vector<nythera::config::ConfigKeyPath> categoryResettableKeys(SettingsCategory category) {
+  [[nodiscard]] inline std::vector<nythera::config::ConfigKeyPath>
+  categoryResettableKeys(SettingsCategory category) {
     return filesConfigSchema().keysForCategory(categoryDescriptor(category).id, true);
   }
 

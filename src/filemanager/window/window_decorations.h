@@ -31,9 +31,12 @@ namespace filemanager {
   };
 
   [[nodiscard]] DesktopEnvironmentInfo currentDesktopEnvironmentInfo();
-  [[nodiscard]] DesktopDecorationPolicy detectDesktopDecorationPolicy(const DesktopEnvironmentInfo& env);
+  [[nodiscard]] DesktopDecorationPolicy
+  detectDesktopDecorationPolicy(const DesktopEnvironmentInfo& env);
   [[nodiscard]] ResolvedWindowDecorations resolveWindowDecorations(
-      WindowDecorationsMode mode, DesktopDecorationPolicy desktopPolicy, ToplevelDecorationMode negotiatedMode
+      WindowDecorationsMode mode,
+      DesktopDecorationPolicy desktopPolicy,
+      ToplevelDecorationMode negotiatedMode
   );
 
 } // namespace filemanager

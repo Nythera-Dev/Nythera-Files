@@ -28,8 +28,11 @@ int main() {
       TEST_CHECK(filemanager::startupPath("") == g_get_home_dir());
     }
     for (const auto& invalid :
-         {(root / "missing").string(), (root / "file").string(), std::string("file:///bad%ZZ"),
-          std::string("file://remote/tmp"), std::string("https://example.com/")}) {
+         {(root / "missing").string(),
+          (root / "file").string(),
+          std::string("file:///bad%ZZ"),
+          std::string("file://remote/tmp"),
+          std::string("https://example.com/")}) {
       bool rejected = false;
       try {
         filemanager::startupPath(invalid);

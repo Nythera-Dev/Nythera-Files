@@ -16,14 +16,23 @@ namespace filemanager {
         .displayName = "Properties",
     };
 
-    PropertyResult
-    privileged(const PropertyRequest& request, GCancellable* cancellable, const PropertyProgress& progress) {
+    PropertyResult privileged(
+        const PropertyRequest& request,
+        GCancellable* cancellable,
+        const PropertyProgress& progress
+    ) {
       PropertyResult result;
-      if (!verifyPolkitHelperReady(kPropertiesHelperTarget, cancellable, result.cancelled, result.error))
+      if (!verifyPolkitHelperReady(
+              kPropertiesHelperTarget,
+              cancellable,
+              result.cancelled,
+              result.error
+          ))
         return result;
 
       auto arguments = propertyArguments(request);
-      auto* process = spawnPolkitHelperProcess(kPropertiesHelperTarget.helperPath, arguments, result.error);
+      auto* process =
+          spawnPolkitHelperProcess(kPropertiesHelperTarget.helperPath, arguments, result.error);
       if (!process)
         return result;
       GError* error = nullptr;
@@ -33,10 +42,12 @@ namespace filemanager {
       g_clear_error(&error);
       // EOF is the helper's cancellation/death signal, including cancellation during auth.
       const auto connection = g_cancellable_connect(
-          cancellable, G_CALLBACK(+[](GCancellable*, gpointer data) {
+          cancellable,
+          G_CALLBACK(+[](GCancellable*, gpointer data) {
             g_output_stream_close(G_OUTPUT_STREAM(data), nullptr, nullptr);
           }),
-          input, nullptr
+          input,
+          nullptr
       );
       if (!ready)
         g_output_stream_close(input, nullptr, nullptr);
@@ -52,7 +63,13 @@ namespace filemanager {
           result = update;
           if (progress)
             progress(update);
-        } else if (fields && kind == 'R' && (fields >> cancelled >> effects) && cancelled <= 1 && effects <= 1) {
+        } else if (
+            fields
+            && kind == 'R'
+            && (fields >> cancelled >> effects)
+            && cancelled <= 1
+            && effects <= 1
+        ) {
           std::string encoded;
           fields >> encoded;
           if (encoded != "-" && !encoded.empty()) {
@@ -73,18 +90,22 @@ namespace filemanager {
       g_cancellable_disconnect(cancellable, connection);
       g_output_stream_close(input, nullptr, nullptr);
       if (!final) {
-        const auto code = g_subprocess_get_if_exited(process) ? g_subprocess_get_exit_status(process) : -1;
+        const auto code =
+            g_subprocess_get_if_exited(process) ? g_subprocess_get_exit_status(process) : -1;
         if (code == 126 || code == 127) {
           (void)classifyPolkitExitStatus(code, g_cancellable_is_cancelled(cancellable));
           result = propertyAuthorizationFailure(code, g_cancellable_is_cancelled(cancellable));
         } else {
           result.cancelled = g_cancellable_is_cancelled(cancellable);
-          result.error = "The helper stopped without a final result. Counts may be incomplete; changes may already "
+          result.error = "The helper stopped without a final result. Counts may be incomplete; "
+                         "changes may already "
                          "have been applied.";
           if (!result.cancelled) {
             Logger("files-polkit")
                 .error(
-                    "Properties helper '{}' terminated unexpectedly (exit={})", kPropertiesHelperTarget.helperPath, code
+                    "Properties helper '{}' terminated unexpectedly (exit={})",
+                    kPropertiesHelperTarget.helperPath,
+                    code
                 );
             ++result.failed;
           }
@@ -97,18 +118,26 @@ namespace filemanager {
   } // namespace
   bool savePropertyDefaultApplication(GAppInfo* app, const std::string& mime, GError** error) {
     if (!app || mime.empty()) {
-      g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "No application or MIME type selected.");
+      g_set_error_literal(
+          error,
+          G_IO_ERROR,
+          G_IO_ERROR_INVALID_ARGUMENT,
+          "No application or MIME type selected."
+      );
       return false;
     }
     GList* apps = g_app_info_get_all_for_type(mime.c_str());
     bool compatible = false;
     for (GList* entry = apps; entry; entry = entry->next)
-      if (g_app_info_get_id(G_APP_INFO(entry->data)) && g_app_info_equal(app, G_APP_INFO(entry->data)))
+      if (g_app_info_get_id(G_APP_INFO(entry->data))
+          && g_app_info_equal(app, G_APP_INFO(entry->data)))
         compatible = true;
     g_list_free_full(apps, g_object_unref);
     if (!compatible) {
       g_set_error_literal(
-          error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED,
+          error,
+          G_IO_ERROR,
+          G_IO_ERROR_NOT_SUPPORTED,
           "The selected application is no longer installed or compatible with this MIME type."
       );
       return false;
@@ -117,7 +146,10 @@ namespace filemanager {
   }
 
   PropertyResult runPropertyRequest(
-      const PropertyRequest& request, std::uint32_t uid, GCancellable* cancellable, PropertyProgress progress,
+      const PropertyRequest& request,
+      std::uint32_t uid,
+      GCancellable* cancellable,
+      PropertyProgress progress,
       const PropertyAuthorizer& authorizer
   ) {
     PropertyResult result;
@@ -132,7 +164,9 @@ namespace filemanager {
     bool needsAuthorization = propertyNeedsAuthorization(request, uid);
     if (request.recursive && !needsAuthorization) {
       auto inspected = executePropertyRequest(
-          request, [cancellable] { return g_cancellable_is_cancelled(cancellable); }, progress,
+          request,
+          [cancellable] { return g_cancellable_is_cancelled(cancellable); },
+          progress,
           {.depth = 128, .entries = 1000000, .inspectOnly = true}
       );
       if (inspected.cancelled)
@@ -144,7 +178,9 @@ namespace filemanager {
     if (needsAuthorization)
       return (authorizer ? authorizer : privileged)(request, cancellable, std::move(progress));
     return executePropertyRequest(
-        request, [cancellable] { return g_cancellable_is_cancelled(cancellable); }, std::move(progress)
+        request,
+        [cancellable] { return g_cancellable_is_cancelled(cancellable); },
+        std::move(progress)
     );
   }
 } // namespace filemanager

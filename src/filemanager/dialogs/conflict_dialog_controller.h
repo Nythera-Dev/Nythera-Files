@@ -9,9 +9,12 @@ namespace filemanager {
   class ConflictDialogController {
   public:
     ConflictDialogController(
-        ModalDialogHost& host, const ModalDialogHost::Callbacks& callbacks, std::weak_ptr<bool> alive
+        ModalDialogHost& host,
+        const ModalDialogHost::Callbacks& callbacks,
+        std::weak_ptr<bool> alive
     );
-    [[nodiscard]] FileOperationManager::ConflictResolver makeResolver(ConflictPathAccess pathAccess);
+    [[nodiscard]] FileOperationManager::ConflictResolver
+    makeResolver(ConflictPathAccess pathAccess);
     [[nodiscard]] bool backgroundPending() const noexcept { return m_backgroundConflictPending; }
     [[nodiscard]] std::shared_ptr<std::timed_mutex> serialMutex() const { return m_conflictMutex; }
     void cancelPresentation();
@@ -19,7 +22,8 @@ namespace filemanager {
   private:
     friend class ::FileManagerTestAccess;
     using Response = std::function<void(int, std::string)>;
-    void present(ConflictDialogData data, bool hasRemaining, ToplevelSurface* parent, Response response);
+    void
+    present(ConflictDialogData data, bool hasRemaining, ToplevelSurface* parent, Response response);
     void buildFields(Flex& root, float dialogWidth, bool hasRemaining);
     [[nodiscard]] bool interceptResponse(int response);
     void finishBackground();

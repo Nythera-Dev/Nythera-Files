@@ -23,7 +23,8 @@ namespace filemanager {
   namespace {
     class ShortcutTableRow final : public Flex {
     public:
-      ShortcutTableRow(float scale, float resetWidth) : m_maxBindingWidth(150.0F * scale), m_resetWidth(resetWidth) {
+      ShortcutTableRow(float scale, float resetWidth)
+          : m_maxBindingWidth(150.0F * scale), m_resetWidth(resetWidth) {
         setAlign(FlexAlign::Center);
         setGap(Style::spaceSm * scale);
       }
@@ -77,10 +78,12 @@ namespace filemanager {
     const std::size_t selectedIndex = !override ? 0 : (*override ? 1 : 2);
 
     addPreferenceRow(
-        *editingCard, ctx,
+        *editingCard,
+        ctx,
         {
             .title = "Readline shortcuts in text inputs",
-            .subtitle = "Enable Emacs/Readline editing keys (Ctrl+A, Ctrl+E, Ctrl+K, Ctrl+W) in path and search "
+            .subtitle = "Enable Emacs/Readline editing keys (Ctrl+A, Ctrl+E, Ctrl+K, Ctrl+W) in "
+                        "path and search "
                         "inputs.",
             .control = ui::select({
                 .options = std::move(options),
@@ -95,13 +98,17 @@ namespace filemanager {
                         next = true;
                       else if (index == 2)
                         next = false;
-                      mutate([next](FileManagerSettings& settings) { return settings.setReadlineShortcuts(next); });
+                      mutate([next](FileManagerSettings& settings) {
+                        return settings.setReadlineShortcuts(next);
+                      });
                     },
             }),
             .scale = ctx.scale,
             .showReset = override.has_value(),
             .onReset = [mutate = ctx.mutate] {
-              mutate([](FileManagerSettings& settings) { return settings.reset({"files", "readline_shortcuts"}); });
+              mutate([](FileManagerSettings& settings) {
+                return settings.reset({"files", "readline_shortcuts"});
+              });
             },
         }
     );
@@ -114,37 +121,48 @@ namespace filemanager {
       return;
 
     auto* card = addPreferenceCard(parent, "Application Shortcuts", "keyboard", ctx);
-    const auto button = [scale = ctx.scale](std::string text, std::function<void()> action, bool enabled = true) {
-      return ui::button({
-          .text = std::move(text),
-          .fontSize = Style::fontSizeCaption * scale,
-          .controlHeight = Style::controlHeightSm * scale,
-          .enabled = enabled,
-          .onClick = std::move(action),
-      });
-    };
+    const auto button =
+        [scale = ctx.scale](std::string text, std::function<void()> action, bool enabled = true) {
+          return ui::button({
+              .text = std::move(text),
+              .fontSize = Style::fontSizeCaption * scale,
+              .controlHeight = Style::controlHeightSm * scale,
+              .enabled = enabled,
+              .onClick = std::move(action),
+          });
+        };
     auto toolbar = ui::row({.gap = Style::spaceSm * ctx.scale});
     toolbar->addChild(button("Import…", [choose = ctx.chooseFile, mutate = ctx.mutate] {
-      choose({.extensions = {"toml"}, .title = "Import Shortcuts (Replaces Current Assignments)"}, [mutate](auto path) {
-        mutate([&path](FileManagerSettings& settings) { return settings.importShortcuts(path); });
-      });
-    }));
-    toolbar->addChild(button("Export…", [choose = ctx.chooseFile, status = ctx.showStatus, &settings = ctx.settings] {
       choose(
-          {.mode = FileDialogMode::Save,
-           .extensions = {"toml"},
-           .defaultFilename = "nythera-files-shortcuts.toml",
-           .title = "Export Shortcuts"},
-          [status, &settings](const auto& path) {
-            std::string error;
-            const bool ok = settings.exportShortcuts(path, error);
-            status(ok ? "Shortcuts exported" : std::move(error), !ok);
+          {.extensions = {"toml"}, .title = "Import Shortcuts (Replaces Current Assignments)"},
+          [mutate](auto path) {
+            mutate([&path](FileManagerSettings& settings) {
+              return settings.importShortcuts(path);
+            });
           }
       );
     }));
     toolbar->addChild(button(
+        "Export…",
+        [choose = ctx.chooseFile, status = ctx.showStatus, &settings = ctx.settings] {
+          choose(
+              {.mode = FileDialogMode::Save,
+               .extensions = {"toml"},
+               .defaultFilename = "nythera-files-shortcuts.toml",
+               .title = "Export Shortcuts"},
+              [status, &settings](const auto& path) {
+                std::string error;
+                const bool ok = settings.exportShortcuts(path, error);
+                status(ok ? "Shortcuts exported" : std::move(error), !ok);
+              }
+          );
+        }
+    ));
+    toolbar->addChild(button(
         "Restore All Shortcuts",
-        [mutate = ctx.mutate] { mutate([](FileManagerSettings& settings) { return settings.resetShortcuts({}); }); },
+        [mutate = ctx.mutate] {
+          mutate([](FileManagerSettings& settings) { return settings.resetShortcuts({}); });
+        },
         !overrides.empty()
     ));
     card->addChild(std::move(toolbar));
@@ -164,29 +182,35 @@ namespace filemanager {
               {.text = std::move(text),
                .fontSize = (heading ? Style::fontSizeBody : Style::fontSizeCaption) * scale,
                .fontWeight = heading ? FontWeight::Bold : FontWeight::Normal,
-               .color = colorSpecFromRole(heading ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface),
+               .color =
+                   colorSpecFromRole(heading ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface),
                .maxLines = 1,
                .ellipsize = TextEllipsize::End,
                .flexGrow = 1.0F}
           )
       );
     };
-    const auto iconButton =
-        [scale = ctx.scale,
-         iconWidth](std::string glyph, std::string tooltip, std::string focusKey, std::function<void()> action) {
-          return ui::button({
-              .glyph = std::move(glyph),
-              .glyphSize = 14.0F * scale,
-              .controlHeight = iconWidth,
-              .variant = ButtonVariant::Ghost,
-              .tooltip = std::move(tooltip),
-              .minWidth = iconWidth,
-              .maxWidth = iconWidth,
-              .padding = 0.0F,
-              .onClick = std::move(action),
-              .configure = [key = std::move(focusKey)](Button& icon) { icon.inputArea()->setTabFocusKey(key); },
-          });
-        };
+    const auto iconButton = [scale = ctx.scale, iconWidth](
+                                std::string glyph,
+                                std::string tooltip,
+                                std::string focusKey,
+                                std::function<void()> action
+                            ) {
+      return ui::button({
+          .glyph = std::move(glyph),
+          .glyphSize = 14.0F * scale,
+          .controlHeight = iconWidth,
+          .variant = ButtonVariant::Ghost,
+          .tooltip = std::move(tooltip),
+          .minWidth = iconWidth,
+          .maxWidth = iconWidth,
+          .padding = 0.0F,
+          .onClick = std::move(action),
+          .configure = [key = std::move(focusKey)](Button& icon) {
+            icon.inputArea()->setTabFocusKey(key);
+          },
+      });
+    };
 
     struct FilterRow {
       Flex* row;
@@ -211,8 +235,9 @@ namespace filemanager {
           row.row->setParticipatesInLayout(match);
           any |= match;
         }
-        const bool open =
-            any && (query.empty() ? state.expanded[group.title] : !searchCollapsed->contains(group.title));
+        const bool open = any
+            && (query.empty() ? state.expanded[group.title]
+                              : !searchCollapsed->contains(group.title));
         group.header->setVisible(any);
         group.header->setParticipatesInLayout(any);
         ExpandableSettingsCategory::setExpanded(*group.toggle, *group.body, open);
@@ -242,7 +267,9 @@ namespace filemanager {
       headings->addBindingColumn(
           i,
           ui::row(
-              {.align = FlexAlign::Center, .justify = FlexJustify::End, .paddingH = Style::spaceSm * ctx.scale},
+              {.align = FlexAlign::Center,
+               .justify = FlexJustify::End,
+               .paddingH = Style::spaceSm * ctx.scale},
               ui::label(
                   {.text = titles[i],
                    .fontSize = Style::fontSizeBody * ctx.scale,
@@ -254,7 +281,8 @@ namespace filemanager {
     }
     table->addChild(
         ui::column(
-            {.align = FlexAlign::Stretch}, std::move(headings),
+            {.align = FlexAlign::Stretch},
+            std::move(headings),
             ui::separator(
                 {.color = colorSpecFromRole(ColorRole::OutlineVariant),
                  .spacing = 0.0F,
@@ -282,14 +310,19 @@ namespace filemanager {
           filter();
         });
         header->addChild(std::move(expandable.toggle));
-        const bool changed = std::ranges::any_of(ctx.settings.shortcutActions(), [&](const auto& other) {
-          return other.category == category && overrides.contains(other.id);
-        });
+        const bool changed =
+            std::ranges::any_of(ctx.settings.shortcutActions(), [&](const auto& other) {
+              return other.category == category && overrides.contains(other.id);
+            });
         if (changed) {
           header->addChild(iconButton(
-              "restore", "Restore " + category + " shortcuts", "shortcut-category-reset-" + category,
+              "restore",
+              "Restore " + category + " shortcuts",
+              "shortcut-category-reset-" + category,
               [mutate = ctx.mutate, category] {
-                mutate([&](FileManagerSettings& settings) { return settings.resetShortcuts(category); });
+                mutate([&](FileManagerSettings& settings) {
+                  return settings.resetShortcuts(category);
+                });
               }
           ));
         }
@@ -304,9 +337,13 @@ namespace filemanager {
       cells->addChild(actionCell(action.label));
       if (overridden) {
         cells->addChild(iconButton(
-            "restore", "Restore " + action.label + " defaults", "shortcut-action-reset-" + action.id,
+            "restore",
+            "Restore " + action.label + " defaults",
+            "shortcut-action-reset-" + action.id,
             [id = action.id, mutate = ctx.mutate] {
-              mutate([&](FileManagerSettings& settings) { return settings.resetShortcuts({}, id); });
+              mutate([&](FileManagerSettings& settings) {
+                return settings.resetShortcuts({}, id);
+              });
             }
         ));
       } else {
@@ -325,11 +362,20 @@ namespace filemanager {
         const shortcuts::Slot slot{action.id, i};
         if (keys[i])
           terms += " " + keyChordDisplayLabel(*keys[i]) + " " + keyChordToString(*keys[i]);
-        recorder->setOnCommit([slot, &state, rebuild = ctx.rebuild, mutate = ctx.mutate,
+        recorder->setOnCommit([slot,
+                               &state,
+                               rebuild = ctx.rebuild,
+                               mutate = ctx.mutate,
                                &settings = ctx.settings](KeyChord chord) {
           chord = shortcuts::normalize(chord);
           if (shortcuts::valid(chord)
-              && !shortcuts::conflicts(settings.shortcutActions(), settings.shortcutOverrides(), slot, chord).empty()) {
+              && !shortcuts::conflicts(
+                      settings.shortcutActions(),
+                      settings.shortcutOverrides(),
+                      slot,
+                      chord
+              )
+                      .empty()) {
             state.pending = std::pair{slot, chord};
             rebuild();
             return;
@@ -339,10 +385,14 @@ namespace filemanager {
         });
         if (keys[i]) {
           auto clear = iconButton(
-              "x", i == 0 ? "Clear primary binding" : "Clear alternative binding",
-              "shortcut-clear-" + action.id + "-" + std::to_string(i), [slot, &state, mutate = ctx.mutate] {
+              "x",
+              i == 0 ? "Clear primary binding" : "Clear alternative binding",
+              "shortcut-clear-" + action.id + "-" + std::to_string(i),
+              [slot, &state, mutate = ctx.mutate] {
                 state.pending.reset();
-                mutate([&](FileManagerSettings& settings) { return settings.setShortcut(slot, std::nullopt); });
+                mutate([&](FileManagerSettings& settings) {
+                  return settings.setShortcut(slot, std::nullopt);
+                });
               }
           );
           // Keep the clear target inside the recorder frame and above its full-width capture area.
@@ -354,27 +404,39 @@ namespace filemanager {
       row->addChild(std::move(cells));
       if (state.pending && state.pending->first.id == action.id) {
         const auto [slot, chord] = *state.pending;
-        const auto collisions = shortcuts::conflicts(ctx.settings.shortcutActions(), overrides, slot, chord);
+        const auto collisions =
+            shortcuts::conflicts(ctx.settings.shortcutActions(), overrides, slot, chord);
         std::string message = keyChordDisplayLabel(chord) + " is assigned to ";
         for (std::size_t i = 0; i < collisions.size(); ++i) {
-          const auto found =
-              std::ranges::find(ctx.settings.shortcutActions(), collisions[i].id, &shortcuts::Definition::id);
+          const auto found = std::ranges::find(
+              ctx.settings.shortcutActions(),
+              collisions[i].id,
+              &shortcuts::Definition::id
+          );
           if (i)
             message += ", ";
-          message += found == ctx.settings.shortcutActions().end() ? collisions[i].id : found->label;
+          message +=
+              found == ctx.settings.shortcutActions().end() ? collisions[i].id : found->label;
           message += collisions[i].index == 0 ? " (primary)" : " (alternative)";
         }
         auto conflictButtons = ui::row({.gap = Style::spaceSm * ctx.scale});
         conflictButtons->addChild(button("Reassign", [slot, chord, &state, mutate = ctx.mutate] {
           state.pending.reset();
-          mutate([&](FileManagerSettings& settings) { return settings.setShortcut(slot, chord, true); });
+          mutate([&](FileManagerSettings& settings) {
+            return settings.setShortcut(slot, chord, true);
+          });
         }));
         conflictButtons->addChild(button("Cancel", [&state, rebuild = ctx.rebuild] {
           state.pending.reset();
           rebuild();
         }));
         addPreferenceRow(
-            *row, ctx, {.title = std::move(message), .control = std::move(conflictButtons), .scale = ctx.scale}, 0.0F,
+            *row,
+            ctx,
+            {.title = std::move(message),
+             .control = std::move(conflictButtons),
+             .scale = ctx.scale},
+            0.0F,
             true
         );
       }

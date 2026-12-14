@@ -75,7 +75,9 @@ namespace filemanager {
       return toml::node_view(left) == toml::node_view(right);
     }
 
-    const toml::node* preferenceDefault(const ConfigKeyPath& path) { return filesConfigSchema().defaultValue(path); }
+    const toml::node* preferenceDefault(const ConfigKeyPath& path) {
+      return filesConfigSchema().defaultValue(path);
+    }
 
     bool matchesDefault(const toml::node& value, const toml::node& defaultValue) {
       if (defaultValue.is_floating_point() && value.is_number())
@@ -88,7 +90,10 @@ namespace filemanager {
     constexpr auto kLegacyVerifyShortcut = "verify-checksum";
 
     std::vector<std::string> encodeBindings(const shortcuts::Bindings& bindings) {
-      return {bindings[0] ? keyChordToString(*bindings[0]) : "", bindings[1] ? keyChordToString(*bindings[1]) : ""};
+      return {
+          bindings[0] ? keyChordToString(*bindings[0]) : "",
+          bindings[1] ? keyChordToString(*bindings[1]) : ""
+      };
     }
 
     // Dormant custom IDs can travel with a profile before the custom actions are installed.
@@ -97,11 +102,13 @@ namespace filemanager {
       auto actions = shortcuts::builtins();
       for (const auto& [key, value] : table) {
         const std::string id(key.str());
-        const bool custom = id.starts_with(shortcuts::kCustomPrefix) && id.size() > shortcuts::kCustomPrefix.size();
+        const bool custom =
+            id.starts_with(shortcuts::kCustomPrefix) && id.size() > shortcuts::kCustomPrefix.size();
         if (custom)
           actions.push_back({id, id, "Custom Actions", shortcuts::Route::Custom, 0, {}});
         else if (
-            id != kLegacyVerifyShortcut && std::ranges::find(actions, id, &shortcuts::Definition::id) == actions.end()
+            id != kLegacyVerifyShortcut
+            && std::ranges::find(actions, id, &shortcuts::Definition::id) == actions.end()
         )
           return std::pair{id, "Unknown shortcut action " + id};
         const auto* slots = value.as_array();
@@ -125,7 +132,8 @@ namespace filemanager {
           for (const auto& chord : bindings) {
             if (!chord || std::ranges::find(checksum->second, chord) != checksum->second.end())
               continue;
-            if (auto* const slot = std::ranges::find_if(checksum->second, [](const auto& key) { return !key; });
+            if (auto* const slot =
+                    std::ranges::find_if(checksum->second, [](const auto& key) { return !key; });
                 slot != checksum->second.end())
               *slot = chord;
           }
@@ -141,7 +149,12 @@ namespace filemanager {
             const auto& other = conflicts.front().id;
             return std::pair{
                 overrides.contains(action.id) ? action.id : other,
-                std::format("{} is assigned to {} and {}", keyChordDisplayLabel(*bindings[i]), action.id, other)
+                std::format(
+                    "{} is assigned to {} and {}",
+                    keyChordDisplayLabel(*bindings[i]),
+                    action.id,
+                    other
+                )
             };
           }
         }
@@ -164,7 +177,9 @@ namespace filemanager {
       const auto path = discoverAppConfigSchemaPath(kOwner);
       auto loaded = DeclarativeConfigSchema::loadFromFile(path);
       if (!loaded.ok()) {
-        throw std::runtime_error(std::format("Could not load Nythera Files configuration schema: {}", loaded.error));
+        throw std::runtime_error(
+            std::format("Could not load Nythera Files configuration schema: {}", loaded.error)
+        );
       }
       return std::move(*loaded.schema);
     }();
@@ -183,18 +198,29 @@ namespace filemanager {
     shortcuts::Overrides overrides;
     if (table) {
       if (auto error = decodeShortcuts(*table, overrides)) {
-        const auto* source = loaded.sources.winner({"files", std::string(kShortcutKey), error->first});
-        return ConfigurationProblem{source ? source->origin : schema::SourceOrigin{}, std::move(error->second)};
+        const auto* source =
+            loaded.sources.winner({"files", std::string(kShortcutKey), error->first});
+        return ConfigurationProblem{
+            source ? source->origin : schema::SourceOrigin{},
+            std::move(error->second)
+        };
       }
     }
     return std::nullopt;
   }
 
   FileManagerSettings::FileManagerSettings(const ConfigService& shellConfig)
-      : FileManagerSettings(shellConfig, FileUtils::applicationConfigDir(FileUtils::Application::Files)) {}
+      : FileManagerSettings(
+            shellConfig,
+            FileUtils::applicationConfigDir(FileUtils::Application::Files)
+        ) {}
 
-  FileManagerSettings::FileManagerSettings(const ConfigService& shellConfig, const fs::path& configDir)
-      : m_shellConfig(shellConfig), m_configDir(configDir.empty() ? fs::path{} : fs::absolute(configDir)) {
+  FileManagerSettings::FileManagerSettings(
+      const ConfigService& shellConfig,
+      const fs::path& configDir
+  )
+      : m_shellConfig(shellConfig),
+        m_configDir(configDir.empty() ? fs::path{} : fs::absolute(configDir)) {
     if (!m_configDir.empty()) {
       m_monitor.emplace(
           nythera::config::ApplicationConfigMonitor::Options{
@@ -223,26 +249,42 @@ namespace filemanager {
       if (const auto before = m_shortcutOverrides.find(id);
           before != m_shortcutOverrides.end() && before->second == bindings)
         continue;
-      changes.emplace_back(ConfigKeyPath{"files", "shortcuts", id}, arrayLiteral(encodeBindings(bindings)));
+      changes.emplace_back(
+          ConfigKeyPath{"files", "shortcuts", id},
+          arrayLiteral(encodeBindings(bindings))
+      );
     }
     for (const auto& [id, _] : m_shortcutOverrides)
       if (!next.contains(id))
         changes.emplace_back(ConfigKeyPath{"files", "shortcuts", id}, std::nullopt);
     if (m_preferences["files"][kShortcutKey][kLegacyVerifyShortcut]
-        && std::ranges::any_of(changes, [](const auto& change) { return change.first.back() == kChecksumShortcut; }))
-      changes.emplace_back(ConfigKeyPath{"files", "shortcuts", kLegacyVerifyShortcut}, std::nullopt);
+        && std::ranges::any_of(changes, [](const auto& change) {
+             return change.first.back() == kChecksumShortcut;
+           }))
+      changes.emplace_back(
+          ConfigKeyPath{"files", "shortcuts", kLegacyVerifyShortcut},
+          std::nullopt
+      );
     return save(std::move(changes), true);
   }
 
-  bool FileManagerSettings::setShortcut(const shortcuts::Slot& slot, std::optional<KeyChord> chord, bool reassign) {
+  bool FileManagerSettings::setShortcut(
+      const shortcuts::Slot& slot,
+      std::optional<KeyChord> chord,
+      bool reassign
+  ) {
     const auto& actions = m_shortcutActions;
     const auto action = std::ranges::find(actions, slot.id, &shortcuts::Definition::id);
-    if (action == actions.end() || slot.index >= action->defaults.size() || (chord && !shortcuts::valid(*chord))) {
+    if (action == actions.end()
+        || slot.index >= action->defaults.size()
+        || (chord && !shortcuts::valid(*chord))) {
       m_lastSaveError = "This shortcut cannot be assigned";
       return false;
     }
     auto next = m_shortcutOverrides;
-    auto set = [&](const shortcuts::Definition& definition, std::size_t index, std::optional<KeyChord> value) {
+    auto set = [&](const shortcuts::Definition& definition,
+                   std::size_t index,
+                   std::optional<KeyChord> value) {
       auto bindings = shortcuts::effective(definition, next);
       bindings[index] = value;
       if (bindings == definition.defaults)
@@ -258,7 +300,9 @@ namespace filemanager {
         return false;
       }
       for (const auto& conflict : conflicts)
-        set(*std::ranges::find(actions, conflict.id, &shortcuts::Definition::id), conflict.index, std::nullopt);
+        set(*std::ranges::find(actions, conflict.id, &shortcuts::Definition::id),
+            conflict.index,
+            std::nullopt);
     }
     set(*action, slot.index, chord);
     return saveShortcutOverrides(next);
@@ -278,9 +322,11 @@ namespace filemanager {
       for (std::size_t i = 0; i < action.defaults.size(); ++i) {
         if (!action.defaults[i])
           continue;
-        for (const auto& other : shortcuts::conflicts(m_shortcutActions, next, {action.id, i}, *action.defaults[i])) {
+        for (const auto& other :
+             shortcuts::conflicts(m_shortcutActions, next, {action.id, i}, *action.defaults[i])) {
           m_lastSaveError = std::format(
-              "Clear the {} assignment for {} before restoring this default", keyChordDisplayLabel(*action.defaults[i]),
+              "Clear the {} assignment for {} before restoring this default",
+              keyChordDisplayLabel(*action.defaults[i]),
               other.id
           );
           return false;
@@ -328,7 +374,9 @@ namespace filemanager {
   }
 
   bool FileManagerSettings::readlineShortcuts() const {
-    return m_preferences["files"]["readline_shortcuts"].value_or(m_shellConfig.config().shell.readlineShortcuts);
+    return m_preferences["files"]["readline_shortcuts"].value_or(
+        m_shellConfig.config().shell.readlineShortcuts
+    );
   }
 
   std::optional<bool> FileManagerSettings::readlineShortcutsOverride() const {
@@ -336,7 +384,10 @@ namespace filemanager {
   }
 
   bool FileManagerSettings::setReadlineShortcuts(std::optional<bool> enabled) {
-    return save({{{"files", "readline_shortcuts"}, enabled ? std::optional(literal(*enabled)) : std::nullopt}});
+    return save(
+        {{{"files", "readline_shortcuts"},
+          enabled ? std::optional(literal(*enabled)) : std::nullopt}}
+    );
   }
 
   PanelTransparencyMode FileManagerSettings::transparencyMode() const {
@@ -368,14 +419,17 @@ namespace filemanager {
     if (path == ConfigKeyPath{"files", "file_associations"})
       return hasFileAssociations();
     const auto* value = find(m_preferences, path);
-    if (path == ConfigKeyPath{"files", "custom_actions"} || path == ConfigKeyPath{"files", "shortcuts"})
+    if (path == ConfigKeyPath{"files", "custom_actions"}
+        || path == ConfigKeyPath{"files", "shortcuts"})
       return value && value->as_table() && !value->as_table()->empty();
     if (path.size() >= 2 && path[0] == "files" && path[1] == "folder_views") {
       const auto* table = value ? value->as_table() : nullptr;
       if (!table)
         return value != nullptr;
       if (path.size() == 2)
-        return std::ranges::any_of(*table, [](const auto& entry) { return !entry.second.as_table()->empty(); });
+        return std::ranges::any_of(*table, [](const auto& entry) {
+          return !entry.second.as_table()->empty();
+        });
       return !table->empty();
     }
     if (path.size() == 2
@@ -418,14 +472,23 @@ namespace filemanager {
         (void)decodeShortcuts(*table, m_shortcutOverrides);
     }
     if (shortcutsChanged
-        || !equal(find(previous, {"files", "custom_actions"}), find(m_preferences, {"files", "custom_actions"}))) {
+        || !equal(
+            find(previous, {"files", "custom_actions"}),
+            find(m_preferences, {"files", "custom_actions"})
+        )) {
       m_shortcutActions = shortcuts::builtins();
       for (const auto& action : customActions())
         m_shortcutActions.push_back(
-            {shortcuts::customId(action.id), action.name, "Custom Actions", shortcuts::Route::Custom, 0, {}}
+            {shortcuts::customId(action.id),
+             action.name,
+             "Custom Actions",
+             shortcuts::Route::Custom,
+             0,
+             {}}
         );
       for (const auto& [id, _] : m_shortcutOverrides)
-        if (std::ranges::find(m_shortcutActions, id, &shortcuts::Definition::id) == m_shortcutActions.end())
+        if (std::ranges::find(m_shortcutActions, id, &shortcuts::Definition::id)
+            == m_shortcutActions.end())
           m_shortcutActions.push_back(
               {id,
                "Unavailable action (" + id.substr(shortcuts::kCustomPrefix.size()) + ")",
@@ -475,10 +538,11 @@ namespace filemanager {
       return false;
     }
     const ConfigKeyPath shortcutPath{"files", "shortcuts"};
-    if (checkShortcutSnapshot && !equal(find(current.config.merged, shortcutPath), find(m_preferences, shortcutPath))) {
+    if (checkShortcutSnapshot
+        && !equal(find(current.config.merged, shortcutPath), find(m_preferences, shortcutPath))) {
       accept(std::move(current), true);
-      m_lastSaveError =
-          "Shortcuts changed in another window or configuration file. Review the latest bindings and try again.";
+      m_lastSaveError = "Shortcuts changed in another window or configuration file. Review the "
+                        "latest bindings and try again.";
       return false;
     }
     const bool hadExternalChanges = current.config.merged != m_preferences;
@@ -518,21 +582,26 @@ namespace filemanager {
         return false;
       }
       if (value) {
-        if (key.size() == 2 && key[0] == "files" && (key[1] == "list_view_scale" || key[1] == "grid_view_scale")) {
+        if (key.size() == 2
+            && key[0] == "files"
+            && (key[1] == "list_view_scale" || key[1] == "grid_view_scale")) {
           const auto proposed = toml::parse("value = " + *value)["value"].value_or(1.0);
-          if (std::abs(proposed - current.config.merged["files"]["view_scale"].value_or(1.0)) < 0.000001)
+          if (std::abs(proposed - current.config.merged["files"]["view_scale"].value_or(1.0))
+              < 0.000001)
             value.reset();
         }
         if (key.size() == 2
             && key[0] == "files"
             && (key[1] == "search_list_view_scale" || key[1] == "search_grid_view_scale")) {
           const auto proposed = toml::parse("value = " + *value)["value"].value_or(1.0);
-          if (std::abs(proposed - current.config.merged["files"]["search_view_scale"].value_or(1.0)) < 0.000001)
+          if (std::abs(proposed - current.config.merged["files"]["search_view_scale"].value_or(1.0))
+              < 0.000001)
             value.reset();
         }
         if (const auto* defaultValue = preferenceDefault(key); value && defaultValue) {
           const auto proposed = toml::parse("value = " + *value);
-          if (const auto* node = proposed.get("value"); node && matchesDefault(*node, *defaultValue))
+          if (const auto* node = proposed.get("value");
+              node && matchesDefault(*node, *defaultValue))
             value.reset();
         }
       }
@@ -563,8 +632,9 @@ namespace filemanager {
 
     std::optional<SourcedMergeResult> candidate;
     std::map<fs::path, std::string> expectedWrites;
-    const auto result =
-        persistTomlEdits(files, [&](std::span<const StagedTomlFile> staged) -> std::optional<std::string> {
+    const auto result = persistTomlEdits(
+        files,
+        [&](std::span<const StagedTomlFile> staged) -> std::optional<std::string> {
           candidate = mergeConfigWithSources(m_configDir.string(), staged);
           if (auto error = validateFilesConfig(*candidate))
             return error->origin.prefixed(error->message);
@@ -577,7 +647,10 @@ namespace filemanager {
               if (equal(actual, expected.get("value")))
                 continue;
             }
-            return std::format("The edit to '{}' would not take effect in the merged configuration", path.back());
+            return std::format(
+                "The edit to '{}' would not take effect in the merged configuration",
+                path.back()
+            );
           }
           expectedWrites.clear();
           std::vector<RecordedConfigWrite> recorded;
@@ -591,7 +664,8 @@ namespace filemanager {
           }
           (void)recordValidatedApplicationConfigWrites(kOwner, recorded, m_configDir, *candidate);
           return std::nullopt;
-        });
+        }
+    );
     if (!result.ok()) {
       clearApplicationConfigWrites(kOwner);
       m_lastSaveError = result.error;
@@ -620,7 +694,10 @@ namespace filemanager {
       if (path.size() == 2 && path[0] == "theme" && path[1] == "colors") {
         if (const auto* colors = m_preferences["theme"]["colors"].as_table()) {
           for (const auto& [key, _] : *colors) {
-            changes.emplace_back(ConfigKeyPath{"theme", "colors", std::string(key.str())}, std::nullopt);
+            changes.emplace_back(
+                ConfigKeyPath{"theme", "colors", std::string(key.str())},
+                std::nullopt
+            );
           }
         }
       }
@@ -629,22 +706,29 @@ namespace filemanager {
     return save(std::move(changes));
   }
 
-  bool FileManagerSettings::fzfSearchEnabled() const { return m_preferences["files"]["fzf_search"].value_or(true); }
+  bool FileManagerSettings::fzfSearchEnabled() const {
+    return m_preferences["files"]["fzf_search"].value_or(true);
+  }
 
   bool FileManagerSettings::setFzfSearchEnabled(bool enabled) {
     return save({{{"files", "fzf_search"}, literal(enabled)}});
   }
 
   SearchMode FileManagerSettings::searchDefaultMode() const {
-    return searchModeFromConfig(m_preferences["files"]["search_default_mode"].value_or(std::string_view{}));
+    return searchModeFromConfig(
+        m_preferences["files"]["search_default_mode"].value_or(std::string_view{})
+    );
   }
 
   bool FileManagerSettings::setSearchDefaultMode(SearchMode mode) {
-    return save({{{"files", "search_default_mode"}, literal(std::string(searchModeToConfig(mode)))}});
+    return save(
+        {{{"files", "search_default_mode"}, literal(std::string(searchModeToConfig(mode)))}}
+    );
   }
 
   SearchScope FileManagerSettings::searchDefaultScope() const {
-    const auto value = m_preferences["files"]["search_default_scope"].value_or<std::string_view>("recursive");
+    const auto value =
+        m_preferences["files"]["search_default_scope"].value_or<std::string_view>("recursive");
     if (value == "folder")
       return SearchScope::Folder;
     if (value == "home")
@@ -684,7 +768,9 @@ namespace filemanager {
   }
 
   std::string FileManagerSettings::searchDefaultCustomScope() const {
-    return std::string(m_preferences["files"]["search_default_custom_scope"].value_or<std::string_view>(""));
+    return std::string(
+        m_preferences["files"]["search_default_custom_scope"].value_or<std::string_view>("")
+    );
   }
 
   bool FileManagerSettings::setSearchDefaultCustomScope(std::string_view name) {
@@ -733,7 +819,8 @@ namespace filemanager {
   }
 
   ThumbnailPolicy FileManagerSettings::searchThumbnailPolicy() const {
-    const auto policy = m_preferences["files"]["search_thumbnail_policy"].value_or<std::string_view>("local");
+    const auto policy =
+        m_preferences["files"]["search_thumbnail_policy"].value_or<std::string_view>("local");
     if (policy == "never")
       return ThumbnailPolicy::Never;
     if (policy == "all")
@@ -757,7 +844,8 @@ namespace filemanager {
   }
 
   RecentRetention FileManagerSettings::searchHistoryRetention() const {
-    const auto value = m_preferences["files"]["search_history_retention"].value_or<std::string_view>("30d");
+    const auto value =
+        m_preferences["files"]["search_history_retention"].value_or<std::string_view>("30d");
     if (value == "7d")
       return RecentRetention::Days7;
     if (value == "90d")
@@ -815,8 +903,11 @@ namespace filemanager {
     };
   }
 
-  bool
-  FileManagerSettings::saveFileView(const FileViewSettings& settings, const FileViewSettings& previous, bool search) {
+  bool FileManagerSettings::saveFileView(
+      const FileViewSettings& settings,
+      const FileViewSettings& previous,
+      bool search
+  ) {
     std::vector<Change> changes;
     const auto add = [&]<typename T>(std::string key, T next, T old) {
       if (next != old)
@@ -825,11 +916,15 @@ namespace filemanager {
     add(search ? "search_grid_view" : "grid_view", settings.gridMode, previous.gridMode);
     if (!search)
       add("show_hidden", settings.showHidden, previous.showHidden);
-    add(search ? "search_folders_first" : "folders_first", settings.foldersFirst, previous.foldersFirst);
+    add(search ? "search_folders_first" : "folders_first",
+        settings.foldersFirst,
+        previous.foldersFirst);
     add(search ? "search_hidden_last" : "hidden_last", settings.hiddenLast, previous.hiddenLast);
-    add(search ? "search_sort_field" : "sort_field", static_cast<std::int64_t>(settings.sortField),
+    add(search ? "search_sort_field" : "sort_field",
+        static_cast<std::int64_t>(settings.sortField),
         static_cast<std::int64_t>(previous.sortField));
-    add(search ? "search_sort_descending" : "sort_descending", settings.sortOrder == FileDialogSortOrder::Descending,
+    add(search ? "search_sort_descending" : "sort_descending",
+        settings.sortOrder == FileDialogSortOrder::Descending,
         previous.sortOrder == FileDialogSortOrder::Descending);
     return save(std::move(changes));
   }
@@ -855,12 +950,22 @@ namespace filemanager {
         parseFileColumns(*value, widths);
     }
 
-    void readViewField(toml::node_view<const toml::node> node, auto& field) { field = node.value_or(field); }
+    void readViewField(toml::node_view<const toml::node> node, auto& field) {
+      field = node.value_or(field);
+    }
 
-    std::string viewLiteral(FileDialogSortField field) { return literal(static_cast<std::int64_t>(field)); }
-    std::string viewLiteral(FileDialogSortOrder order) { return literal(order == FileDialogSortOrder::Descending); }
-    std::string viewLiteral(const ViewColumnLayout& columns) { return literal(serializeFileColumnLayout(columns)); }
-    std::string viewLiteral(const ViewColumns& widths) { return literal(serializeFileColumns(widths)); }
+    std::string viewLiteral(FileDialogSortField field) {
+      return literal(static_cast<std::int64_t>(field));
+    }
+    std::string viewLiteral(FileDialogSortOrder order) {
+      return literal(order == FileDialogSortOrder::Descending);
+    }
+    std::string viewLiteral(const ViewColumnLayout& columns) {
+      return literal(serializeFileColumnLayout(columns));
+    }
+    std::string viewLiteral(const ViewColumns& widths) {
+      return literal(serializeFileColumns(widths));
+    }
     std::string viewLiteral(float value) { return std::format("{:.6f}", value); }
     std::string viewLiteral(bool value) { return literal(value); }
 
@@ -869,7 +974,9 @@ namespace filemanager {
         parseSearchFileColumnLayout(*value, layout);
     }
 
-    void readSearchViewField(toml::node_view<const toml::node> node, auto& field) { readViewField(node, field); }
+    void readSearchViewField(toml::node_view<const toml::node> node, auto& field) {
+      readViewField(node, field);
+    }
 
     std::string searchViewLiteral(const ViewColumnLayout& columns) {
       return literal(serializeSearchFileColumnLayout(columns));
@@ -885,14 +992,18 @@ namespace filemanager {
     }
 
     TabViewState readDirectoryView(
-        const toml::table& preferences, std::string_view id, const fs::path& directory,
+        const toml::table& preferences,
+        std::string_view id,
+        const fs::path& directory,
         const toml::table& remembered = {}
     ) {
       const auto files = preferences["files"];
       TabViewState view;
       view.gridScale = view.viewScale = files["view_scale"].value_or(1.0F);
       const auto apply = [&](const auto& table) {
-        visitDirectoryViewFields([&](auto key, auto member) { readViewField(table[key], view.*member); });
+        visitDirectoryViewFields([&](auto key, auto member) {
+          readViewField(table[key], view.*member);
+        });
         // An explicit legacy Grid/List setting also overrides an inherited Column mode.
         const auto mode = table["view_mode"].template value<std::string_view>();
         if (mode == "column")
@@ -990,7 +1101,8 @@ namespace filemanager {
     return save(std::move(changes));
   }
 
-  std::string FileManagerSettings::folderViewId(const toml::table& preferences, const fs::path& directory) {
+  std::string
+  FileManagerSettings::folderViewId(const toml::table& preferences, const fs::path& directory) {
     if (!directory.is_absolute())
       return {};
     const auto path = normalizeTabPath(directory);
@@ -1011,7 +1123,8 @@ namespace filemanager {
       }
       return firstMatch;
     };
-    if (const auto exact = matchingFolder([&](const auto& folder) { return path == folder; }); !exact.empty())
+    if (const auto exact = matchingFolder([&](const auto& folder) { return path == folder; });
+        !exact.empty())
       return std::string(exact);
     const auto linked = matchingFolder([&](const auto& folder) {
       std::error_code error;
@@ -1023,13 +1136,22 @@ namespace filemanager {
   }
 
   TabViewState FileManagerSettings::resolveDirectoryView(
-      const toml::table& preferences, const fs::path& directory, const toml::table& remembered
+      const toml::table& preferences,
+      const fs::path& directory,
+      const toml::table& remembered
   ) {
-    return readDirectoryView(preferences, folderViewId(preferences, directory), directory, remembered);
+    return readDirectoryView(
+        preferences,
+        folderViewId(preferences, directory),
+        directory,
+        remembered
+    );
   }
 
   bool FileManagerSettings::hasSavedDirectoryViewMode(
-      const toml::table& preferences, const fs::path& directory, const toml::table& remembered
+      const toml::table& preferences,
+      const fs::path& directory,
+      const toml::table& remembered
   ) {
     if (tableHasViewMode(remembered))
       return true;
@@ -1061,7 +1183,8 @@ namespace filemanager {
       return literal(std::string("list"));
     }
 
-    void visitDirectoryViewChanges(const TabViewState& next, const TabViewState& previous, auto&& emit) {
+    void
+    visitDirectoryViewChanges(const TabViewState& next, const TabViewState& previous, auto&& emit) {
       if (next.mode() != previous.mode())
         emit("view_mode", modeLiteral(next.mode()));
       visitDirectoryViewFields([&](std::string_view key, auto member) {
@@ -1071,7 +1194,8 @@ namespace filemanager {
     }
   } // namespace
 
-  toml::table FileManagerSettings::directoryViewPatch(const TabViewState& next, const TabViewState& previous) {
+  toml::table
+  FileManagerSettings::directoryViewPatch(const TabViewState& next, const TabViewState& previous) {
     std::string assignments;
     visitDirectoryViewChanges(next, previous, [&](std::string_view key, const std::string& value) {
       assignments += std::format("{} = {}\n", key, value);
@@ -1106,8 +1230,11 @@ namespace filemanager {
     return {"files", "folder_views", std::string(id), std::string(key)};
   }
 
-  bool
-  FileManagerSettings::saveDirectoryView(std::string_view id, const TabViewState& next, const TabViewState& previous) {
+  bool FileManagerSettings::saveDirectoryView(
+      std::string_view id,
+      const TabViewState& next,
+      const TabViewState& previous
+  ) {
     std::vector<Change> changes;
     visitDirectoryViewChanges(next, previous, [&](std::string_view key, const std::string& value) {
       changes.emplace_back(directoryViewKey(id, key), value);
@@ -1160,7 +1287,8 @@ namespace filemanager {
   }
 
   checksum::Algorithm FileManagerSettings::transferChecksumAlgorithm() const {
-    const auto value = m_preferences["files"]["transfer_checksum_algorithm"].value_exact<std::string_view>();
+    const auto value =
+        m_preferences["files"]["transfer_checksum_algorithm"].value_exact<std::string_view>();
     for (const auto algorithm : checksum::automaticAlgorithms)
       if (value == checksum::name(algorithm))
         return algorithm;
@@ -1169,7 +1297,10 @@ namespace filemanager {
 
   bool FileManagerSettings::setTransferChecksumAlgorithm(checksum::Algorithm algorithm) {
     return checksum::automaticAlgorithm(algorithm)
-        && save({{{"files", "transfer_checksum_algorithm"}, literal(std::string(checksum::name(algorithm)))}});
+        && save(
+               {{{"files", "transfer_checksum_algorithm"},
+                 literal(std::string(checksum::name(algorithm)))}}
+        );
   }
 
   LogLevel FileManagerSettings::diskLogLevel() const {
@@ -1179,7 +1310,8 @@ namespace filemanager {
 
   bool FileManagerSettings::setDiskLogLevel(LogLevel level) {
     const auto name = logLevelName(level);
-    return parseLogLevel(name).has_value() && save({{{"files", "log_level"}, literal(std::string(name))}});
+    return parseLogLevel(name).has_value()
+        && save({{{"files", "log_level"}, literal(std::string(name))}});
   }
 
   bool FileManagerSettings::adminModeEnabled() const {
@@ -1191,30 +1323,38 @@ namespace filemanager {
   }
 
   int FileManagerSettings::adminInactivityTimeoutSeconds() const {
-    return static_cast<int>(m_preferences["files"]["admin_inactivity_timeout_seconds"].value_or(std::int64_t{600}));
+    return static_cast<int>(
+        m_preferences["files"]["admin_inactivity_timeout_seconds"].value_or(std::int64_t{600})
+    );
   }
 
   bool FileManagerSettings::setAdminInactivityTimeoutSeconds(int seconds) {
     if (seconds < 60 || seconds > 3600)
       return false;
-    return save({{{"files", "admin_inactivity_timeout_seconds"}, literal(static_cast<std::int64_t>(seconds))}});
+    return save(
+        {{{"files", "admin_inactivity_timeout_seconds"},
+          literal(static_cast<std::int64_t>(seconds))}}
+    );
   }
 
   void FileManagerSettings::loadListColumnWidths(ViewColumns& out, bool search) const {
-    if (const auto widths = m_preferences["files"][search ? "search_column_widths" : "list_column_widths"]
-                                .value_exact<std::string_view>())
+    if (const auto widths =
+            m_preferences["files"][search ? "search_column_widths" : "list_column_widths"]
+                .value_exact<std::string_view>())
       parseFileColumns(*widths, out);
   }
 
   bool FileManagerSettings::saveListColumnWidths(const ViewColumns& columns, bool search) {
     return save(
-        {{{"files", search ? "search_column_widths" : "list_column_widths"}, literal(serializeFileColumns(columns))}}
+        {{{"files", search ? "search_column_widths" : "list_column_widths"},
+          literal(serializeFileColumns(columns))}}
     );
   }
 
   void FileManagerSettings::loadListColumnLayout(ViewColumnLayout& out, bool search) const {
     const auto columns =
-        m_preferences["files"][search ? "search_column_layout" : "list_column_layout"].value_exact<std::string_view>();
+        m_preferences["files"][search ? "search_column_layout" : "list_column_layout"]
+            .value_exact<std::string_view>();
     if (!columns)
       return;
     if (search)
@@ -1224,18 +1364,22 @@ namespace filemanager {
   }
 
   bool FileManagerSettings::saveListColumnLayout(const ViewColumnLayout& layout, bool search) {
-    const auto text = search ? serializeSearchFileColumnLayout(layout) : serializeFileColumnLayout(layout);
-    return save({{{"files", search ? "search_column_layout" : "list_column_layout"}, literal(text)}});
-  }
-
-  float FileManagerSettings::loadViewScale(float defaultScale, bool search) const {
-    return static_cast<float>(
-        m_preferences["files"][search ? "search_view_scale" : "view_scale"].value_or(static_cast<double>(defaultScale))
+    const auto text =
+        search ? serializeSearchFileColumnLayout(layout) : serializeFileColumnLayout(layout);
+    return save(
+        {{{"files", search ? "search_column_layout" : "list_column_layout"}, literal(text)}}
     );
   }
 
+  float FileManagerSettings::loadViewScale(float defaultScale, bool search) const {
+    return static_cast<float>(m_preferences["files"][search ? "search_view_scale" : "view_scale"]
+                                  .value_or(static_cast<double>(defaultScale)));
+  }
+
   bool FileManagerSettings::saveViewScale(float scale, bool search) {
-    return save({{{"files", search ? "search_view_scale" : "view_scale"}, std::format("{:.6f}", scale)}});
+    return save(
+        {{{"files", search ? "search_view_scale" : "view_scale"}, std::format("{:.6f}", scale)}}
+    );
   }
 
   PreviewMode FileManagerSettings::previewMode() const {
@@ -1257,9 +1401,8 @@ namespace filemanager {
   external_tools::Preference FileManagerSettings::toolPreference(external_tools::Tool tool) const {
     using Mode = external_tools::Preference::Mode;
     const auto value =
-        m_preferences["files"][external_tools::preferenceKeys.at(static_cast<std::size_t>(tool))].value_or(
-            std::string{}
-        );
+        m_preferences["files"][external_tools::preferenceKeys.at(static_cast<std::size_t>(tool))]
+            .value_or(std::string{});
     if (value.starts_with("desktop:") && value.size() > 8)
       return {Mode::Application, value.substr(8)};
     if (value.starts_with("command:") && value.size() > 8)
@@ -1267,7 +1410,10 @@ namespace filemanager {
     return {};
   }
 
-  bool FileManagerSettings::setToolPreference(external_tools::Tool tool, const external_tools::Preference& preference) {
+  bool FileManagerSettings::setToolPreference(
+      external_tools::Tool tool,
+      const external_tools::Preference& preference
+  ) {
     using Mode = external_tools::Preference::Mode;
     const auto* const key = external_tools::preferenceKeys.at(static_cast<std::size_t>(tool));
     if (preference.mode == Mode::Automatic)
@@ -1347,13 +1493,14 @@ namespace filemanager {
       return false;
     const auto previous = customAction(action.id).value_or(CustomAction{});
     std::vector<Change> changes;
-    const auto set = [&](std::string_view key, const auto& value, const auto& old, const auto& fallback) {
-      if (value != old)
-        changes.emplace_back(
-            ConfigKeyPath{"files", "custom_actions", action.id, std::string(key)},
-            value == fallback ? std::nullopt : std::optional(literal(value))
-        );
-    };
+    const auto set =
+        [&](std::string_view key, const auto& value, const auto& old, const auto& fallback) {
+          if (value != old)
+            changes.emplace_back(
+                ConfigKeyPath{"files", "custom_actions", action.id, std::string(key)},
+                value == fallback ? std::nullopt : std::optional(literal(value))
+            );
+        };
     const CustomAction defaults;
     set("name", action.name, previous.name, defaults.name);
     set("description", action.description, previous.description, defaults.description);
@@ -1371,13 +1518,20 @@ namespace filemanager {
   }
 
   context_menus::Layout FileManagerSettings::contextMenuLayout(context_menus::Menu menu) const {
-    return context_menus::decode(readStrings(m_preferences["files"][context_menus::info(menu).key]));
+    return context_menus::decode(
+        readStrings(m_preferences["files"][context_menus::info(menu).key])
+    );
   }
 
-  bool FileManagerSettings::saveContextMenuLayout(context_menus::Menu menu, const context_menus::Layout& layout) {
+  bool FileManagerSettings::saveContextMenuLayout(
+      context_menus::Menu menu,
+      const context_menus::Layout& layout
+  ) {
     if (layout.empty() || layout == context_menus::defaults(menu, customActions()))
       return resetContextMenuLayout(menu);
-    return save({{{"files", context_menus::info(menu).key}, arrayLiteral(context_menus::encode(layout))}});
+    return save(
+        {{{"files", context_menus::info(menu).key}, arrayLiteral(context_menus::encode(layout))}}
+    );
   }
 
   bool FileManagerSettings::resetContextMenuLayout(context_menus::Menu menu) {
@@ -1402,7 +1556,9 @@ namespace filemanager {
     return scope == "never" ? Never : scope == "all" ? All : Local;
   }
 
-  bool FileManagerSettings::metadataCache() const { return m_preferences["files"]["metadata_cache"].value_or(true); }
+  bool FileManagerSettings::metadataCache() const {
+    return m_preferences["files"]["metadata_cache"].value_or(true);
+  }
 
   bool FileManagerSettings::metadataPrefetch() const {
     return m_preferences["files"]["metadata_prefetch"].value_or(true);
@@ -1423,7 +1579,8 @@ namespace filemanager {
   }
 
   ThumbnailPolicy FileManagerSettings::thumbnailPolicy() const {
-    const auto policy = m_preferences["files"]["thumbnail_policy"].value_or<std::string_view>("local");
+    const auto policy =
+        m_preferences["files"]["thumbnail_policy"].value_or<std::string_view>("local");
     if (policy == "never")
       return ThumbnailPolicy::Never;
     if (policy == "all")
@@ -1482,7 +1639,8 @@ namespace filemanager {
     for (const auto& [id, place] : *places) {
       const auto* record = place.as_table();
       result.push_back(
-          {std::string(id.str()), *(*record)["path"].value_exact<std::string>(),
+          {std::string(id.str()),
+           *(*record)["path"].value_exact<std::string>(),
            *(*record)["label"].value_exact<std::string>()}
       );
     }
@@ -1492,8 +1650,10 @@ namespace filemanager {
     return result;
   }
 
-  bool
-  FileManagerSettings::saveSavedPlaces(const std::vector<SavedPlace>& places, const std::vector<std::string>* order) {
+  bool FileManagerSettings::saveSavedPlaces(
+      const std::vector<SavedPlace>& places,
+      const std::vector<std::string>* order
+  ) {
     std::vector<Change> changes;
     const auto previous = loadSavedPlaces();
     for (const auto& place : previous) {
@@ -1514,7 +1674,9 @@ namespace filemanager {
         changes.push_back({{"files", "saved_places", place.id, "order"}, literal(++lastOrder)});
       }
       if (old == previous.end() || old->path != place.path)
-        changes.push_back({{"files", "saved_places", place.id, "path"}, literal(place.path.string())});
+        changes.push_back(
+            {{"files", "saved_places", place.id, "path"}, literal(place.path.string())}
+        );
       if (old == previous.end() || old->label != place.label)
         changes.push_back({{"files", "saved_places", place.id, "label"}, literal(place.label)});
     }
@@ -1570,7 +1732,9 @@ namespace filemanager {
     return save({{{"files", "picker_descending"}, literal(value)}});
   }
 
-  bool FileManagerSettings::setPickerHidden(bool value) { return save({{{"files", "picker_hidden"}, literal(value)}}); }
+  bool FileManagerSettings::setPickerHidden(bool value) {
+    return save({{{"files", "picker_hidden"}, literal(value)}});
+  }
 
   bool FileManagerSettings::setPickerZoom(int value) {
     return save({{{"files", "picker_zoom"}, literal(static_cast<std::int64_t>(value))}});
@@ -1581,7 +1745,8 @@ namespace filemanager {
   }
 
   StartupLocation FileManagerSettings::startupLocation() const {
-    const auto value = m_preferences["files"]["startup_location"].value_or<std::string_view>("home");
+    const auto value =
+        m_preferences["files"]["startup_location"].value_or<std::string_view>("home");
     if (value == "last")
       return StartupLocation::Last;
     if (value == "custom")
@@ -1604,7 +1769,9 @@ namespace filemanager {
     return save({{{"files", "startup_custom_path"}, literal(path.string())}});
   }
 
-  bool FileManagerSettings::restoreTabs() const { return m_preferences["files"]["restore_tabs"].value_or(false); }
+  bool FileManagerSettings::restoreTabs() const {
+    return m_preferences["files"]["restore_tabs"].value_or(false);
+  }
 
   bool FileManagerSettings::setRestoreTabs(bool restore) {
     return save({{{"files", "restore_tabs"}, literal(restore)}});
@@ -1619,7 +1786,8 @@ namespace filemanager {
   }
 
   ExternalOpenMode FileManagerSettings::externalOpenMode() const {
-    const auto value = m_preferences["files"]["external_open_mode"].value_or<std::string_view>("new_tab");
+    const auto value =
+        m_preferences["files"]["external_open_mode"].value_or<std::string_view>("new_tab");
     return value == "new_window" ? ExternalOpenMode::NewWindow : ExternalOpenMode::NewTab;
   }
 
@@ -1648,7 +1816,9 @@ namespace filemanager {
 
   // Stage 2: Appearance preferences
 
-  bool FileManagerSettings::inheritShellTheme() const { return m_preferences["theme"]["inherit_shell"].value_or(true); }
+  bool FileManagerSettings::inheritShellTheme() const {
+    return m_preferences["theme"]["inherit_shell"].value_or(true);
+  }
 
   bool FileManagerSettings::setInheritShellTheme(bool inherit) {
     return save({{{"theme", "inherit_shell"}, literal(inherit)}});
@@ -1682,7 +1852,8 @@ namespace filemanager {
   }
 
   std::optional<Color> FileManagerSettings::themeColorOverride(ColorRole role) const {
-    const auto hexText = m_preferences["theme"]["colors"][colorRoleToken(role)].value_exact<std::string_view>();
+    const auto hexText =
+        m_preferences["theme"]["colors"][colorRoleToken(role)].value_exact<std::string_view>();
     if (!hexText)
       return std::nullopt;
     Color parsed;
@@ -1703,7 +1874,10 @@ namespace filemanager {
     std::vector<Change> changes;
     if (const auto* colors = m_preferences["theme"]["colors"].as_table()) {
       for (const auto& [key, _] : *colors)
-        changes.emplace_back(ConfigKeyPath{"theme", "colors", std::string(key.str())}, std::nullopt);
+        changes.emplace_back(
+            ConfigKeyPath{"theme", "colors", std::string(key.str())},
+            std::nullopt
+        );
     }
     changes.emplace_back(ConfigKeyPath{"theme", "colors"}, std::nullopt);
     return save(std::move(changes));
@@ -1814,12 +1988,15 @@ namespace filemanager {
   }
 
   bool FileManagerSettings::setBrandingMode(BrandingMode mode) {
-    const std::string_view key = mode == BrandingMode::Compact ? "glyph" : mode == BrandingMode::Off ? "off" : "full";
+    const std::string_view key = mode == BrandingMode::Compact ? "glyph"
+        : mode == BrandingMode::Off                            ? "off"
+                                                               : "full";
     return save({{{"files", "branding_mode"}, literal(std::string(key))}});
   }
 
   WindowDecorationsMode FileManagerSettings::windowDecorationsMode() const {
-    const auto value = m_preferences["files"]["window_decorations"].value_or<std::string_view>("auto");
+    const auto value =
+        m_preferences["files"]["window_decorations"].value_or<std::string_view>("auto");
     if (value == "on")
       return WindowDecorationsMode::On;
     if (value == "off")
@@ -1837,7 +2014,8 @@ namespace filemanager {
   // Stage 2: Navigation preferences
 
   NewTabLocation FileManagerSettings::newTabLocation() const {
-    const auto value = m_preferences["files"]["new_tab_location"].value_or<std::string_view>("home");
+    const auto value =
+        m_preferences["files"]["new_tab_location"].value_or<std::string_view>("home");
     if (value == "current")
       return NewTabLocation::Current;
     if (value == "custom")
@@ -1876,7 +2054,8 @@ namespace filemanager {
   }
 
   MiddleClickFolderAction FileManagerSettings::middleClickFolder() const {
-    const auto value = m_preferences["files"]["middle_click_folder"].value_or<std::string_view>("background_tab");
+    const auto value =
+        m_preferences["files"]["middle_click_folder"].value_or<std::string_view>("background_tab");
     if (value == "foreground_tab")
       return MiddleClickFolderAction::ForegroundTab;
     if (value == "new_window")
@@ -1890,12 +2069,13 @@ namespace filemanager {
     const std::string_view key = action == MiddleClickFolderAction::ForegroundTab ? "foreground_tab"
         : action == MiddleClickFolderAction::NewWindow                            ? "new_window"
         : action == MiddleClickFolderAction::None                                 ? "none"
-                                                                                  : "background_tab";
+                                                  : "background_tab";
     return save({{{"files", "middle_click_folder"}, literal(std::string(key))}});
   }
 
   ClickActivation FileManagerSettings::clickActivation() const {
-    const auto value = m_preferences["files"]["click_activation"].value_or<std::string_view>("double");
+    const auto value =
+        m_preferences["files"]["click_activation"].value_or<std::string_view>("double");
     return value == "single" ? ClickActivation::Single : ClickActivation::Double;
   }
 
@@ -1907,7 +2087,8 @@ namespace filemanager {
   }
 
   AddressBarMode FileManagerSettings::addressBarMode() const {
-    const auto value = m_preferences["files"]["address_bar_mode"].value_or<std::string_view>("breadcrumbs");
+    const auto value =
+        m_preferences["files"]["address_bar_mode"].value_or<std::string_view>("breadcrumbs");
     return value == "full_path" ? AddressBarMode::FullPath : AddressBarMode::Breadcrumbs;
   }
 
@@ -1919,7 +2100,8 @@ namespace filemanager {
   }
 
   AddressBarStyle FileManagerSettings::addressBarStyle() const {
-    const auto value = m_preferences["files"]["address_bar_style"].value_or<std::string_view>("precision");
+    const auto value =
+        m_preferences["files"]["address_bar_style"].value_or<std::string_view>("precision");
     if (value == "chevron_segments")
       return AddressBarStyle::ChevronSegments;
     if (value == "pathline")
@@ -1999,9 +2181,11 @@ namespace filemanager {
   }
 
   int FileManagerSettings::frequentLocationsCount() const {
-    return static_cast<int>(
-        std::clamp<std::int64_t>(m_preferences["files"]["frequent_locations_count"].value_or(std::int64_t{5}), 1, 20)
-    );
+    return static_cast<int>(std::clamp<std::int64_t>(
+        m_preferences["files"]["frequent_locations_count"].value_or(std::int64_t{5}),
+        1,
+        20
+    ));
   }
 
   bool FileManagerSettings::setFrequentLocationsCount(int count) {
@@ -2009,7 +2193,9 @@ namespace filemanager {
       m_lastSaveError = "Frequent locations count must be between 1 and 20";
       return false;
     }
-    return save({{{"files", "frequent_locations_count"}, literal(static_cast<std::int64_t>(count))}});
+    return save(
+        {{{"files", "frequent_locations_count"}, literal(static_cast<std::int64_t>(count))}}
+    );
   }
 
   RecentRetention FileManagerSettings::recentRetention() const {
@@ -2137,7 +2323,9 @@ namespace filemanager {
     const auto value = m_preferences["files"]["wastebin_auto_cleanup_days"].value_or(
         static_cast<std::int64_t>(kDefaultWastebinAutoCleanupDays)
     );
-    return static_cast<int>(std::clamp<std::int64_t>(value, kMinWastebinAutoCleanupDays, kMaxWastebinAutoCleanupDays));
+    return static_cast<int>(
+        std::clamp<std::int64_t>(value, kMinWastebinAutoCleanupDays, kMaxWastebinAutoCleanupDays)
+    );
   }
 
   bool FileManagerSettings::setWastebinAutoCleanupDays(int days) {
@@ -2145,7 +2333,9 @@ namespace filemanager {
       m_lastSaveError = "Wastebin auto-cleanup age must be between 1 and 365 days";
       return false;
     }
-    return save({{{"files", "wastebin_auto_cleanup_days"}, literal(static_cast<std::int64_t>(days))}});
+    return save(
+        {{{"files", "wastebin_auto_cleanup_days"}, literal(static_cast<std::int64_t>(days))}}
+    );
   }
 
   bool FileManagerSettings::undoRedoEnabled() const {
@@ -2157,9 +2347,12 @@ namespace filemanager {
   }
 
   int FileManagerSettings::undoHistoryLimit() const {
-    const auto value =
-        m_preferences["files"]["undo_history_limit"].value_or(static_cast<std::int64_t>(kDefaultUndoHistoryLimit));
-    return static_cast<int>(std::clamp<std::int64_t>(value, kMinUndoHistoryLimit, kMaxUndoHistoryLimit));
+    const auto value = m_preferences["files"]["undo_history_limit"].value_or(
+        static_cast<std::int64_t>(kDefaultUndoHistoryLimit)
+    );
+    return static_cast<int>(
+        std::clamp<std::int64_t>(value, kMinUndoHistoryLimit, kMaxUndoHistoryLimit)
+    );
   }
 
   bool FileManagerSettings::setUndoHistoryLimit(int limit) {

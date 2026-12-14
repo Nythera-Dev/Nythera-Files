@@ -62,7 +62,8 @@ int main() {
           [](gpointer data) -> gboolean {
             return ++*static_cast<unsigned*>(data) < 64 ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
           },
-          &calls, nullptr
+          &calls,
+          nullptr
       );
       g_source_attach(burst, context);
       g_source_unref(burst);
@@ -78,7 +79,8 @@ int main() {
       } taskState;
       g_main_context_push_thread_default(context);
       auto* task = g_task_new(
-          nullptr, nullptr,
+          nullptr,
+          nullptr,
           [](GObject*, GAsyncResult* result, gpointer data) {
             auto* state = static_cast<TaskState*>(data);
             state->ok = g_task_propagate_boolean(G_TASK(result), nullptr) != FALSE;
@@ -107,7 +109,9 @@ int main() {
       TEST_CHECK(monitor);
       bool changed = false;
       g_signal_connect(
-          monitor, "changed", G_CALLBACK(+[](GFileMonitor*, GFile*, GFile*, GFileMonitorEvent, gpointer data) {
+          monitor,
+          "changed",
+          G_CALLBACK(+[](GFileMonitor*, GFile*, GFile*, GFileMonitorEvent, gpointer data) {
             *static_cast<bool*>(data) = true;
           }),
           &changed

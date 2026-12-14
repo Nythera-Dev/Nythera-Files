@@ -5,7 +5,8 @@
 
 namespace filemanager {
 
-  StatusSelectionSize::StatusSelectionSize(std::function<void()> changed) : m_changed(std::move(changed)) {}
+  StatusSelectionSize::StatusSelectionSize(std::function<void()> changed)
+      : m_changed(std::move(changed)) {}
 
   StatusSelectionSize::~StatusSelectionSize() { reset(); }
 
@@ -34,7 +35,8 @@ namespace filemanager {
       std::vector<std::filesystem::path> selected(m_paths.begin(), m_paths.end());
       m_cancel = g_cancellable_new();
       calculateSelectionSizeAsync(std::move(selected), m_cancel, [this](FolderSizeResult size) {
-        // Reset and destruction both cancel the task, including a completion already queued for delivery.
+        // Reset and destruction both cancel the task, including a completion already queued for
+        // delivery.
         if (size.cancelled)
           return;
         g_clear_object(&m_cancel);

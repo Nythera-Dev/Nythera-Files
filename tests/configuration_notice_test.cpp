@@ -44,7 +44,8 @@ namespace {
   Request acceptRequest(int server) {
     Request request;
     waitFor([&] {
-      return request.fd >= 0 || (request.fd = ::accept4(server, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK)) >= 0;
+      return request.fd >= 0
+          || (request.fd = ::accept4(server, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK)) >= 0;
     });
     waitFor([&] {
       char bytes[4096];
@@ -66,13 +67,18 @@ namespace {
     return connection >= 0;
   }
 
-  // Files asks Shell who owns the alert first. `probeReply` models Shell's answer; nullopt never answers.
-  nlohmann::json receiveOsd(int server, std::optional<std::string_view> probeReply = "unmonitored\n") {
+  // Files asks Shell who owns the alert first. `probeReply` models Shell's answer; nullopt never
+  // answers.
+  nlohmann::json
+  receiveOsd(int server, std::optional<std::string_view> probeReply = "unmonitored\n") {
     auto probe = acceptRequest(server);
     const auto releaseProbe = nythera::test::makeScopeExit([&] { ::close(probe.fd); });
     TEST_CHECK(isProbe(probe));
     if (probeReply && !probeReply->empty())
-      TEST_CHECK(::write(probe.fd, probeReply->data(), probeReply->size()) == static_cast<ssize_t>(probeReply->size()));
+      TEST_CHECK(
+          ::write(probe.fd, probeReply->data(), probeReply->size())
+          == static_cast<ssize_t>(probeReply->size())
+      );
     if (probeReply) {
       ::close(probe.fd);
       probe.fd = -1;
@@ -89,14 +95,21 @@ namespace {
   };
 
   void notificationCall(
-      GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar* method, GVariant* args,
-      GDBusMethodInvocation* reply, gpointer data
+      GDBusConnection*,
+      const gchar*,
+      const gchar*,
+      const gchar*,
+      const gchar* method,
+      GVariant* args,
+      GDBusMethodInvocation* reply,
+      gpointer data
   ) {
     auto& notifications = *static_cast<Notifications*>(data);
     if (std::string_view(method) == "GetCapabilities") {
       const char* caps[] = {"body", "body-markup", nullptr};
       g_dbus_method_invocation_return_value(
-          reply, g_variant_new("(@as)", g_variant_new_strv(caps, notifications.markup ? 2 : 1))
+          reply,
+          g_variant_new("(@as)", g_variant_new_strv(caps, notifications.markup ? 2 : 1))
       );
       return;
     }
@@ -123,8 +136,17 @@ namespace {
     const auto releaseBus = nythera::test::makeScopeExit([&] { g_object_unref(bus); });
     constexpr auto interface = "org.freedesktop.Notifications";
     auto* name = g_dbus_connection_call_sync(
-        bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
-        g_variant_new("(su)", interface, 4U), G_VARIANT_TYPE("(u)"), G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr
+        bus,
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "RequestName",
+        g_variant_new("(su)", interface, 4U),
+        G_VARIANT_TYPE("(u)"),
+        G_DBUS_CALL_FLAGS_NONE,
+        1000,
+        nullptr,
+        nullptr
     );
     TEST_CHECK(name != nullptr);
     guint32 acquired = 0;
@@ -145,11 +167,18 @@ namespace {
     const auto releaseXml = nythera::test::makeScopeExit([&] { g_dbus_node_info_unref(xml); });
     const GDBusInterfaceVTable vtable{.method_call = notificationCall};
     const auto registration = g_dbus_connection_register_object(
-        bus, "/org/freedesktop/Notifications", xml->interfaces[0], &vtable, &notifications, nullptr, nullptr
+        bus,
+        "/org/freedesktop/Notifications",
+        xml->interfaces[0],
+        &vtable,
+        &notifications,
+        nullptr,
+        nullptr
     );
     TEST_CHECK(registration);
-    const auto unregister =
-        nythera::test::makeScopeExit([&] { g_dbus_connection_unregister_object(bus, registration); });
+    const auto unregister = nythera::test::makeScopeExit([&] {
+      g_dbus_connection_unregister_object(bus, registration);
+    });
 
     int server = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     TEST_CHECK(server >= 0);
@@ -190,12 +219,17 @@ namespace {
     dispatch();
     TEST_CHECK(settings.loadFileView().showHidden && reports == 1);
     TEST_CHECK(!settings.reload() && reports == 1 && reloads == 0);
-    TEST_CHECK(rawDiagnostic == "Error while parsing key-value pair: expected a comment or line break, saw 'g'");
+    TEST_CHECK(
+        rawDiagnostic
+        == "Error while parsing key-value pair: expected a comment or line break, saw 'g'"
+    );
     const auto payload = receiveOsd(server);
     TEST_CHECK(payload.at("hide_delay_ms") == 5000);
     const auto text = payload.at("value").get<std::string>();
     TEST_CHECK(text.starts_with(
-        "Invalid configuration\n" + included.parent_path().string() + "/\nextra.toml · Line 2, column "
+        "Invalid configuration\n"
+        + included.parent_path().string()
+        + "/\nextra.toml · Line 2, column "
     ));
     TEST_CHECK(text.ends_with("\n> Unexpected 'g'; expected comment or line break"));
     drainFor(50ms);
@@ -213,7 +247,8 @@ namespace {
     drainFor(50ms);
     TEST_CHECK(notifications.messages.empty());
 
-    // Shell owns the alert while it monitors Files: Files must stay silent (no OSD, no desktop notice).
+    // Shell owns the alert while it monitors Files: Files must stay silent (no OSD, no desktop
+    // notice).
     filemanager::notifyConfigurationReloaded();
     {
       auto probe = acceptRequest(server);
@@ -250,7 +285,10 @@ namespace {
     write(included, "[files]\nshow_hidden = false\n");
     dispatch();
     waitFor([&] { return notifications.messages.size() == 2; });
-    TEST_CHECK(notifications.messages[1].first == "Config reloaded" && notifications.messages[1].second.empty());
+    TEST_CHECK(
+        notifications.messages[1].first == "Config reloaded"
+        && notifications.messages[1].second.empty()
+    );
     TEST_CHECK(!settings.loadFileView().showHidden && reloads == 2);
     const auto previous = settings.loadFileView();
     auto next = previous;
@@ -278,7 +316,9 @@ namespace {
     write(included, "[files]\nshow_hidden = [true false]\n");
     TEST_CHECK(!startup.reload());
     waitFor([&] { return notifications.messages.size() == 5; });
-    TEST_CHECK(notifications.messages[4].second.ends_with("\n> Unexpected 'f'; expected comma or closing ']'"));
+    TEST_CHECK(notifications.messages[4].second.ends_with(
+        "\n> Unexpected 'f'; expected comma or closing ']'"
+    ));
 
     write(included, "[files]\nshow_hidden = false\n");
     TEST_CHECK(startup.reload() && !startup.loadFileView().showHidden);
@@ -286,7 +326,8 @@ namespace {
     write(included, "[files.saved_places.example]\npath = 'relative'\n");
     write(
         configDir / "config.toml",
-        "[include]\nfiles = ['$HOME/../work/extra.toml']\n[files.saved_places.example]\nlabel = 'Example'\n"
+        "[include]\nfiles = ['$HOME/../work/extra.toml']\n[files.saved_places.example]\nlabel = "
+        "'Example'\n"
     );
     TEST_CHECK(!startup.reload() && !startup.loadFileView().showHidden);
     waitFor([&] { return notifications.messages.size() == 6; });
@@ -298,7 +339,9 @@ namespace {
 int main() {
   return nythera::test::runTest([] {
     const nythera::test::ScopedTestEnv env(
-        {.prefix = "files-config-notice", .isolateDbusSession = false, .requirePrivateDbusSession = true}
+        {.prefix = "files-config-notice",
+         .isolateDbusSession = false,
+         .requirePrivateDbusSession = true}
     );
     checkDeliveryAndRecovery(env);
   });

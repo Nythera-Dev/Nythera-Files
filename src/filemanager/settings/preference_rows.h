@@ -16,37 +16,60 @@ namespace filemanager {
   using PreferencePath = nythera::config::ConfigKeyPath;
 
   inline void preferenceRow(
-      Flex& card, const SettingsPageContext& ctx, std::string title, std::string subtitle, const PreferencePath& key,
-      std::unique_ptr<Node> control, bool enabled = true, float labelIndent = 0.F
+      Flex& card,
+      const SettingsPageContext& ctx,
+      std::string title,
+      std::string subtitle,
+      const PreferencePath& key,
+      std::unique_ptr<Node> control,
+      bool enabled = true,
+      float labelIndent = 0.F
   ) {
     const bool modified = ctx.settings.hasPreferenceKey(key);
     addPreferenceRow(
-        card, ctx,
+        card,
+        ctx,
         {
             .title = std::move(title),
             .subtitle = std::move(subtitle),
             .control = std::move(control),
             .scale = ctx.scale,
             .showReset = enabled && modified,
-            .onReset = [mutate = ctx.mutate,
-                        key] { mutate([key](FileManagerSettings& settings) { return settings.reset(key); }); },
+            .onReset =
+                [mutate = ctx.mutate, key] {
+                  mutate([key](FileManagerSettings& settings) { return settings.reset(key); });
+                },
         },
-        labelIndent, modified
+        labelIndent,
+        modified
     );
   }
 
   inline void togglePreference(
-      Flex& card, const SettingsPageContext& ctx, std::string title, std::string subtitle, const PreferencePath& key,
-      bool checked, bool (FileManagerSettings::*set)(bool), bool enabled = true
+      Flex& card,
+      const SettingsPageContext& ctx,
+      std::string title,
+      std::string subtitle,
+      const PreferencePath& key,
+      bool checked,
+      bool (FileManagerSettings::*set)(bool),
+      bool enabled = true
   ) {
     preferenceRow(
-        card, ctx, std::move(title), std::move(subtitle), key,
+        card,
+        ctx,
+        std::move(title),
+        std::move(subtitle),
+        key,
         makeStandardToggle({
             .checked = checked,
             .enabled = enabled,
-            .onChange = [mutate = ctx.mutate, set](
-                            bool value
-                        ) { mutate([set, value](FileManagerSettings& settings) { return (settings.*set)(value); }); },
+            .onChange =
+                [mutate = ctx.mutate, set](bool value) {
+                  mutate([set, value](FileManagerSettings& settings) {
+                    return (settings.*set)(value);
+                  });
+                },
         }),
         enabled
     );
@@ -54,13 +77,24 @@ namespace filemanager {
 
   template <typename Value>
   void choicePreference(
-      Flex& card, const SettingsPageContext& ctx, std::string title, std::string subtitle, const PreferencePath& key,
-      const std::vector<std::string>& labels, std::vector<Value> values, Value current,
-      bool (FileManagerSettings::*set)(Value), bool enabled = true
+      Flex& card,
+      const SettingsPageContext& ctx,
+      std::string title,
+      std::string subtitle,
+      const PreferencePath& key,
+      const std::vector<std::string>& labels,
+      std::vector<Value> values,
+      Value current,
+      bool (FileManagerSettings::*set)(Value),
+      bool enabled = true
   ) {
     const auto currentIndex = std::ranges::find(values, current) - values.begin();
     preferenceRow(
-        card, ctx, std::move(title), std::move(subtitle), key,
+        card,
+        ctx,
+        std::move(title),
+        std::move(subtitle),
+        key,
         ui::select({
             .options = std::move(labels),
             .selectedIndex = static_cast<std::size_t>(currentIndex),
@@ -69,9 +103,13 @@ namespace filemanager {
             .enabled = enabled,
             .width = 195.F * ctx.scale,
             .onSelectionChanged =
-                [mutate = ctx.mutate, set, values = std::move(values)](std::size_t i, std::string_view) {
+                [mutate = ctx.mutate,
+                 set,
+                 values = std::move(values)](std::size_t i, std::string_view) {
                   const auto value = values.at(i);
-                  mutate([set, value](FileManagerSettings& settings) { return (settings.*set)(value); });
+                  mutate([set, value](FileManagerSettings& settings) {
+                    return (settings.*set)(value);
+                  });
                 },
         }),
         enabled
@@ -79,7 +117,10 @@ namespace filemanager {
   }
 
   inline void directoryPreference(
-      Flex& card, const SettingsPageContext& ctx, const PreferencePath& key, const std::filesystem::path& current,
+      Flex& card,
+      const SettingsPageContext& ctx,
+      const PreferencePath& key,
+      const std::filesystem::path& current,
       bool (FileManagerSettings::*set)(const std::filesystem::path&)
   ) {
     auto control = std::make_unique<Flex>();
@@ -90,7 +131,9 @@ namespace filemanager {
             .placeholder = "Absolute path",
             .width = 160.F * ctx.scale,
             .onSubmit = [mutate = ctx.mutate, set](const std::string& value) {
-              mutate([set, value](FileManagerSettings& settings) { return (settings.*set)(value); });
+              mutate([set, value](FileManagerSettings& settings) {
+                return (settings.*set)(value);
+              });
             },
         })
     );
@@ -100,9 +143,13 @@ namespace filemanager {
             .tooltip = "Choose directory",
             .onClick = [pick = ctx.chooseFile, mutate = ctx.mutate, current, set] {
               pick(
-                  {.mode = FileDialogMode::SelectFolder, .startDirectory = current, .title = "Choose directory"},
+                  {.mode = FileDialogMode::SelectFolder,
+                   .startDirectory = current,
+                   .title = "Choose directory"},
                   [mutate, set](const auto& path) {
-                    mutate([set, path](FileManagerSettings& settings) { return (settings.*set)(path); });
+                    mutate([set, path](FileManagerSettings& settings) {
+                      return (settings.*set)(path);
+                    });
                   }
               );
             },

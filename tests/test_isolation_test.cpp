@@ -56,7 +56,13 @@ public:
     FileManager manager(env.work().string());
     bool resolved = false;
     manager.m_pathCache.setResolveHook([&](const std::filesystem::path&, const auto& done) {
-      done(FileManager::PlacePathResolution{.exists = true, .isDirectory = true, .canonicalPath = pinnedDir});
+      done(
+          FileManager::PlacePathResolution{
+              .exists = true,
+              .isDirectory = true,
+              .canonicalPath = pinnedDir
+          }
+      );
       resolved = true;
       return true;
     });
@@ -65,23 +71,31 @@ public:
     TEST_CHECK(manager.m_places.m_savedPlaces.size() == 1);
 
     const auto isolatedConfigFile =
-        std::filesystem::path(FileUtils::applicationConfigDir(FileUtils::Application::Files)) / "config.toml";
+        std::filesystem::path(FileUtils::applicationConfigDir(FileUtils::Application::Files))
+        / "config.toml";
     TEST_CHECK(nythera::test::isPathWithinRoot(isolatedConfigFile, env.config()));
     TEST_CHECK(std::filesystem::is_regular_file(isolatedConfigFile));
     {
       std::ifstream in(isolatedConfigFile);
-      const std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      const std::string content(
+          (std::istreambuf_iterator<char>(in)),
+          std::istreambuf_iterator<char>()
+      );
       TEST_CHECK(content.contains(pinnedDir.string()));
     }
 
     TEST_CHECK(manager.m_runtimeState.saveSidebarWidth(240));
     const auto isolatedStateFile =
-        std::filesystem::path(FileUtils::applicationStateDir(FileUtils::Application::Files)) / "state.toml";
+        std::filesystem::path(FileUtils::applicationStateDir(FileUtils::Application::Files))
+        / "state.toml";
     TEST_CHECK(nythera::test::isPathWithinRoot(isolatedStateFile, env.state()));
     TEST_CHECK(std::filesystem::is_regular_file(isolatedStateFile));
     {
       std::ifstream in(isolatedStateFile);
-      const std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      const std::string content(
+          (std::istreambuf_iterator<char>(in)),
+          std::istreambuf_iterator<char>()
+      );
       TEST_CHECK(content.contains("240"));
     }
 
@@ -132,7 +146,9 @@ namespace {
         &timedOut
     );
     auto isFinished = [&] {
-      return std::ranges::any_of(manager.operations(), [id](const auto& op) { return op.id == id && op.finished; });
+      return std::ranges::any_of(manager.operations(), [id](const auto& op) {
+        return op.id == id && op.finished;
+      });
     };
     while (!timedOut && !isFinished())
       g_main_context_iteration(nullptr, TRUE);
@@ -228,7 +244,12 @@ namespace {
         std::filesystem::path infoOut;
         std::filesystem::path filesOut;
         GError* err = nullptr;
-        TEST_CHECK(!filemanager::wastebin_fallback::ensureHomeWastebinDirs(rootOut, infoOut, filesOut, &err));
+        TEST_CHECK(!filemanager::wastebin_fallback::ensureHomeWastebinDirs(
+            rootOut,
+            infoOut,
+            filesOut,
+            &err
+        ));
         TEST_CHECK(err != nullptr);
         g_clear_error(&err);
         TEST_CHECK(!std::filesystem::exists(outsideDir.path() / "Trash"));
@@ -260,7 +281,10 @@ namespace {
     const auto outerVfs = getenvOpt("GIO_USE_VFS");
 
     std::filesystem::path capturedInnerRoot;
-    std::println(stderr, "Note: intentional TEST_CHECK(false) below verifies RAII failure cleanup.");
+    std::println(
+        stderr,
+        "Note: intentional TEST_CHECK(false) below verifies RAII failure cleanup."
+    );
     const int rc = nythera::test::runTest([&] {
       nythera::test::ScopedTestEnv innerEnv({.prefix = "nythera-isolation-fail"});
       capturedInnerRoot = innerEnv.root();
@@ -303,24 +327,42 @@ namespace {
     std::string err;
     TEST_CHECK(!nythera::test::validateRealNfsMountRoot(nullptr, env.realUserHome(), out, err));
     TEST_CHECK(!nythera::test::validateRealNfsMountRoot("", env.realUserHome(), out, err));
-    TEST_CHECK(!nythera::test::validateRealNfsMountRoot("relative/path", env.realUserHome(), out, err));
+    TEST_CHECK(
+        !nythera::test::validateRealNfsMountRoot("relative/path", env.realUserHome(), out, err)
+    );
     TEST_CHECK(!nythera::test::validateRealNfsMountRoot("/", env.realUserHome(), out, err));
     TEST_CHECK(!nythera::test::validateRealNfsMountRoot("/mnt", env.realUserHome(), out, err));
     TEST_CHECK(!nythera::test::validateRealNfsMountRoot("/tmp", env.realUserHome(), out, err));
     TEST_CHECK(!nythera::test::validateRealNfsMountRoot("/var/tmp", env.realUserHome(), out, err));
     TEST_CHECK(!nythera::test::validateRealNfsMountRoot("/etc", env.realUserHome(), out, err));
-    TEST_CHECK(!nythera::test::validateRealNfsMountRoot("/tmp/../mnt", env.realUserHome(), out, err));
-    TEST_CHECK(!nythera::test::validateRealNfsMountRoot(env.work().c_str(), env.realUserHome(), out, err));
     TEST_CHECK(
-        !nythera::test::validateRealNfsMountRoot((env.work() / "missing").c_str(), env.realUserHome(), out, err)
+        !nythera::test::validateRealNfsMountRoot("/tmp/../mnt", env.realUserHome(), out, err)
     );
-    TEST_CHECK(!nythera::test::validateRealNfsMountRoot(regularFile.c_str(), env.realUserHome(), out, err));
+    TEST_CHECK(
+        !nythera::test::validateRealNfsMountRoot(env.work().c_str(), env.realUserHome(), out, err)
+    );
+    TEST_CHECK(!nythera::test::validateRealNfsMountRoot(
+        (env.work() / "missing").c_str(),
+        env.realUserHome(),
+        out,
+        err
+    ));
+    TEST_CHECK(
+        !nythera::test::validateRealNfsMountRoot(regularFile.c_str(), env.realUserHome(), out, err)
+    );
 
     if (!env.realUserHome().empty() && std::filesystem::is_directory(env.realUserHome())) {
-      TEST_CHECK(!nythera::test::validateRealNfsMountRoot(env.realUserHome().c_str(), env.realUserHome(), out, err));
+      TEST_CHECK(!nythera::test::validateRealNfsMountRoot(
+          env.realUserHome().c_str(),
+          env.realUserHome(),
+          out,
+          err
+      ));
       const auto subHome = env.realUserHome() / ".config";
       if (std::filesystem::exists(subHome))
-        TEST_CHECK(!nythera::test::validateRealNfsMountRoot(subHome.c_str(), env.realUserHome(), out, err));
+        TEST_CHECK(
+            !nythera::test::validateRealNfsMountRoot(subHome.c_str(), env.realUserHome(), out, err)
+        );
     }
   }
 

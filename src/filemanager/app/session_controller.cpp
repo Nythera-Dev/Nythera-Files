@@ -24,7 +24,8 @@
 namespace filemanager {
 
   std::filesystem::path SessionController::resolveStartupLocationPath(
-      const FileManagerSettings& settings, const FilesRuntimeState& runtimeState
+      const FileManagerSettings& settings,
+      const FilesRuntimeState& runtimeState
   ) {
     using filemanager::StartupLocation;
     const auto mode = settings.startupLocation();
@@ -36,7 +37,8 @@ namespace filemanager {
   }
 
   std::filesystem::path SessionController::initialWindowLocation(
-      const std::optional<std::filesystem::path>& explicitPath, const FileManagerSettings& settings,
+      const std::optional<std::filesystem::path>& explicitPath,
+      const FileManagerSettings& settings,
       const FilesRuntimeState& runtimeState
   ) {
     if (explicitPath)
@@ -95,7 +97,8 @@ namespace filemanager {
   void SessionController::start() {
     startInstanceCoordinator();
     startFileManagerBus();
-    if (!m_instanceCoordinator.listening() && !filemanager::InstanceCoordinator::defaultSocketPath().empty()) {
+    if (!m_instanceCoordinator.listening()
+        && !filemanager::InstanceCoordinator::defaultSocketPath().empty()) {
       m_instanceRetryTimer.startRepeating(std::chrono::seconds(1), [this] {
         startInstanceCoordinator();
         if (m_instanceCoordinator.listening())
@@ -123,8 +126,11 @@ namespace filemanager {
         const auto id = insertion++ == 0
             ? m_dependencies.tabs.activeTabId()
             : m_dependencies.tabs.openTab(
-                  saved.paths[i], m_dependencies.viewPreferences.directoryViewForPath(saved.paths[i]), false,
-                  std::nullopt, false
+                  saved.paths[i],
+                  m_dependencies.viewPreferences.directoryViewForPath(saved.paths[i]),
+                  false,
+                  std::nullopt,
+                  false
               );
         if (insertion > 1)
           m_dependencies.tabs.findTab(id)->needsRefresh = true;
@@ -132,7 +138,8 @@ namespace filemanager {
         if (hasLayouts && !saved.layouts[i].nodes.empty()) {
           const auto& layout = saved.layouts[i];
           std::size_t leafCounter = 0;
-          auto restoreNode = [&](auto& self, int nodeIdx, filemanager::TabId currentPaneId) -> void {
+          auto restoreNode =
+              [&](auto& self, int nodeIdx, filemanager::TabId currentPaneId) -> void {
             if (nodeIdx < 0 || static_cast<std::size_t>(nodeIdx) >= layout.nodes.size())
               return;
             const auto& nodeData = layout.nodes[static_cast<std::size_t>(nodeIdx)];
@@ -140,18 +147,21 @@ namespace filemanager {
               if (auto* pane = m_dependencies.tabs.findTab(currentPaneId);
                   pane != nullptr && filemanager::isExistingDirectory(nodeData.path)) {
                 pane->session.navigateLocation(nodeData.path, false);
-                pane->needsRefresh = (i != saved.activeIndex || leafCounter != layout.activeLeafIndex);
+                pane->needsRefresh =
+                    (i != saved.activeIndex || leafCounter != layout.activeLeafIndex);
               }
               if (leafCounter == layout.activeLeafIndex)
                 activePaneInTab = currentPaneId;
               ++leafCounter;
               return;
             }
-            const auto newPaneId = m_dependencies.tabs.splitPane(currentPaneId, nodeData.orientation, false);
+            const auto newPaneId =
+                m_dependencies.tabs.splitPane(currentPaneId, nodeData.orientation, false);
             if (newPaneId == filemanager::kInvalidTabId)
               return;
             if (auto* logical = m_dependencies.tabs.findLogicalTab(currentPaneId)) {
-              auto findSplit = [&](auto& findSelf, filemanager::SplitNode* n) -> filemanager::SplitNode* {
+              auto findSplit = [&](auto& findSelf,
+                                   filemanager::SplitNode* n) -> filemanager::SplitNode* {
                 if (n == nullptr || n->isLeaf())
                   return nullptr;
                 if (filemanager::splitContainsPane(n->first.get(), currentPaneId)
@@ -180,16 +190,20 @@ namespace filemanager {
   }
 
   void SessionController::startInstanceCoordinator() {
-    (void)m_instanceCoordinator.start({}, [this](const std::filesystem::path& path, std::string_view activationToken) {
-      if (!m_dependencies.windowOpen
-          || m_dependencies.quitting
-          || m_dependencies.settings.externalOpenMode() != filemanager::ExternalOpenMode::NewTab)
-        return false;
-      if (m_dependencies.openFolderInNewTab(path, true) == filemanager::kInvalidTabId)
-        return false;
-      activateWindow(activationToken);
-      return true;
-    });
+    (void)m_instanceCoordinator.start(
+        {},
+        [this](const std::filesystem::path& path, std::string_view activationToken) {
+          if (!m_dependencies.windowOpen
+              || m_dependencies.quitting
+              || m_dependencies.settings.externalOpenMode()
+                  != filemanager::ExternalOpenMode::NewTab)
+            return false;
+          if (m_dependencies.openFolderInNewTab(path, true) == filemanager::kInvalidTabId)
+            return false;
+          activateWindow(activationToken);
+          return true;
+        }
+    );
   }
 
   void SessionController::activateWindow(std::string_view activationToken) {
@@ -200,7 +214,8 @@ namespace filemanager {
         Logger("files-wayland").debug("Activating main window (hasToken={})", !token.empty());
         m_dependencies.wayland.activateSurface(m_dependencies.window.surface()->wlSurface(), token);
       } else {
-        Logger("files-wayland").warn("Window activation request dropped: main window is unavailable");
+        Logger("files-wayland")
+            .warn("Window activation request dropped: main window is unavailable");
       }
     });
   }
@@ -210,18 +225,29 @@ namespace filemanager {
       return;
     g_autoptr(GDBusConnection) bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr);
     if (bus) {
-      (void)m_fileManagerBus.start(bus, [this](bool reveal, const auto& paths, std::string_view token) {
-        if (!m_dependencies.windowOpen || m_dependencies.quitting || !openExternalPaths(reveal, paths))
-          return false;
-        activateWindow(token);
-        return true;
-      });
+      (void)m_fileManagerBus.start(
+          bus,
+          [this](bool reveal, const auto& paths, std::string_view token) {
+            if (!m_dependencies.windowOpen
+                || m_dependencies.quitting
+                || !openExternalPaths(reveal, paths))
+              return false;
+            activateWindow(token);
+            return true;
+          }
+      );
     }
   }
 
-  bool SessionController::openExternalPaths(bool reveal, const std::vector<std::filesystem::path>& paths) {
+  bool SessionController::openExternalPaths(
+      bool reveal,
+      const std::vector<std::filesystem::path>& paths
+  ) {
     return m_dependencies.navigation.openExternalPaths(
-        reveal, paths, m_dependencies.fileManagerActivation, newTabInsertIndex()
+        reveal,
+        paths,
+        m_dependencies.fileManagerActivation,
+        newTabInsertIndex()
     );
   }
 
@@ -311,11 +337,13 @@ namespace filemanager {
         if (firstIdx < 0 && secondIdx < 0)
           return -1;
         if (firstIdx < 0) {
-          layout.nodes[static_cast<std::size_t>(idx)] = layout.nodes[static_cast<std::size_t>(secondIdx)];
+          layout.nodes[static_cast<std::size_t>(idx)] =
+              layout.nodes[static_cast<std::size_t>(secondIdx)];
           return idx;
         }
         if (secondIdx < 0) {
-          layout.nodes[static_cast<std::size_t>(idx)] = layout.nodes[static_cast<std::size_t>(firstIdx)];
+          layout.nodes[static_cast<std::size_t>(idx)] =
+              layout.nodes[static_cast<std::size_t>(firstIdx)];
           return idx;
         }
         layout.nodes[static_cast<std::size_t>(idx)].first = firstIdx;
@@ -342,7 +370,8 @@ namespace filemanager {
     if (m_dependencies.tabs.count() > 1 && m_dependencies.settings.confirmCloseMultipleTabs()) {
       const auto activeId = m_dependencies.tabs.activeTabId();
       m_dependencies.modalDialog.showDialog(
-          "Close window?", "This window has multiple tabs.",
+          "Close window?",
+          "This window has multiple tabs.",
           {{"Cancel", 0, DialogChoiceStyle::Cancel},
            {"Close current tab", 1, DialogChoiceStyle::Normal},
            {"Close entire window", 2, DialogChoiceStyle::Primary}},
@@ -361,10 +390,12 @@ namespace filemanager {
 
   bool SessionController::confirmCloseWithOperations() {
     using filemanager::DialogChoiceStyle;
-    if (!m_dependencies.operations.active() || !m_dependencies.settings.confirmCloseActiveOperations())
+    if (!m_dependencies.operations.active()
+        || !m_dependencies.settings.confirmCloseActiveOperations())
       return true;
     m_dependencies.modalDialog.showDialog(
-        "File operations are active", "Choose what to do with the running operations.",
+        "File operations are active",
+        "Choose what to do with the running operations.",
         {{"Keep window open", 0, DialogChoiceStyle::Cancel},
          {"Continue in background", 1, DialogChoiceStyle::Normal},
          {"Cancel operations and close", 2, DialogChoiceStyle::Destructive}},
@@ -402,16 +433,27 @@ namespace filemanager {
     const std::string executableText = executable.string();
     const std::string pathText = path.string();
     gchar* argv[] = {
-        const_cast<gchar*>(executableText.c_str()), const_cast<gchar*>("--new-window"),
-        const_cast<gchar*>(pathText.c_str()), nullptr
+        const_cast<gchar*>(executableText.c_str()),
+        const_cast<gchar*>("--new-window"),
+        const_cast<gchar*>(pathText.c_str()),
+        nullptr
     };
     GError* spawnError = nullptr;
-    const bool launched =
-        g_spawn_async(nullptr, argv, nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, &spawnError);
+    const bool launched = g_spawn_async(
+        nullptr,
+        argv,
+        nullptr,
+        G_SPAWN_SEARCH_PATH,
+        nullptr,
+        nullptr,
+        nullptr,
+        &spawnError
+    );
     if (!launched) {
       if (m_dependencies.setStatus) {
         m_dependencies.setStatus(
-            spawnError ? std::string("Could not open new window: ") + spawnError->message : "Could not open new window"
+            spawnError ? std::string("Could not open new window: ") + spawnError->message
+                       : "Could not open new window"
         );
       }
     }
@@ -419,8 +461,9 @@ namespace filemanager {
   }
 
   void SessionController::requestQuit(ToplevelSurface* parent) {
-    const auto pendingClipboard =
-        m_dependencies.pendingClipboardReads ? m_dependencies.pendingClipboardReads() : std::size_t{0};
+    const auto pendingClipboard = m_dependencies.pendingClipboardReads
+        ? m_dependencies.pendingClipboardReads()
+        : std::size_t{0};
     if (!m_dependencies.operations.active()) {
       m_dependencies.quitting = true;
       if (m_dependencies.window.surface() && m_dependencies.windowOpen)
@@ -429,15 +472,17 @@ namespace filemanager {
         m_dependencies.running = false;
       return;
     }
-    const auto activeCount = std::ranges::count_if(m_dependencies.operations.operations(), [](const auto& operation) {
-      return !operation.finished;
-    });
+    const auto activeCount =
+        std::ranges::count_if(m_dependencies.operations.operations(), [](const auto& operation) {
+          return !operation.finished;
+        });
     m_dependencies.modalDialog.showDialog(
         "Quit Nythera Files?",
         "Quitting will stop "
             + std::to_string(activeCount)
-            + (activeCount == 1 ? " active file operation. Incomplete staged copies will be removed."
-                                : " active file operations. Incomplete staged copies will be removed."),
+            + (activeCount == 1
+                   ? " active file operation. Incomplete staged copies will be removed."
+                   : " active file operations. Incomplete staged copies will be removed."),
         {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Quit", 1, DialogChoiceStyle::Destructive}},
         [this](int choice) {
           if (choice != 1)
@@ -448,8 +493,9 @@ namespace filemanager {
           m_dependencies.quitting = true;
           if (m_dependencies.window.surface() && m_dependencies.windowOpen)
             performWindowClose();
-          const auto clipboardReads =
-              m_dependencies.pendingClipboardReads ? m_dependencies.pendingClipboardReads() : std::size_t{0};
+          const auto clipboardReads = m_dependencies.pendingClipboardReads
+              ? m_dependencies.pendingClipboardReads()
+              : std::size_t{0};
           if (!m_dependencies.operations.active() && clipboardReads == 0)
             m_dependencies.running = false;
         },

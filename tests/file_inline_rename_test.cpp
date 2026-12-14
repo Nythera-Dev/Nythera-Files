@@ -26,7 +26,8 @@ namespace {
     int submissions = 0;
     bool cancelled = false;
     auto* editor = item->beginInlineEdit(
-        "/tmp/original.txt", "original.txt",
+        "/tmp/original.txt",
+        "original.txt",
         [&](const std::string& value) {
           proposed = value;
           ++submissions;
@@ -54,13 +55,18 @@ namespace {
     nythera::test::ScopedTempDir tempDir(".nythera-rename-test", parent);
     const auto& root = tempDir.path();
     FileOperationManager operations;
-    const auto rename = [&](const std::filesystem::path& source, const std::filesystem::path& destination) {
+    const auto rename = [&](const std::filesystem::path& source,
+                            const std::filesystem::path& destination) {
       struct stat identity{};
       TEST_CHECK(lstat(source.c_str(), &identity) == 0);
       bool done = false;
       bool success = false;
       operations.renameChecked(
-          source.string(), destination.string(), identity.st_dev, identity.st_ino, [&](bool ok, const std::string&) {
+          source.string(),
+          destination.string(),
+          identity.st_dev,
+          identity.st_ino,
+          [&](bool ok, const std::string&) {
             success = ok;
             done = true;
           }

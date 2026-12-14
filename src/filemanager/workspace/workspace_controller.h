@@ -42,11 +42,17 @@ namespace filemanager {
       std::function<void(const std::vector<std::size_t>&, bool, bool)> rubberBand;
       std::function<bool()> restoringSelection;
       std::function<void(std::optional<std::size_t>)> selectionChanged;
-      std::function<void(std::size_t, const std::filesystem::path&, const std::filesystem::path&)> selectColumnEntry;
+      std::function<void(std::size_t, const std::filesystem::path&, const std::filesystem::path&)>
+          selectColumnEntry;
     };
     WorkspaceController(
-        TabManager& tabs, FileManagerSettings& settings, WaylandConnection& wayland, InputDispatcher& dispatcher,
-        AnimationManager& animations, ThumbnailService& thumbnails, Callbacks callbacks
+        TabManager& tabs,
+        FileManagerSettings& settings,
+        WaylandConnection& wayland,
+        InputDispatcher& dispatcher,
+        AnimationManager& animations,
+        ThumbnailService& thumbnails,
+        Callbacks callbacks
     );
     WorkspaceController(const WorkspaceController&) = delete;
     WorkspaceController& operator=(const WorkspaceController&) = delete;
@@ -135,8 +141,10 @@ namespace filemanager {
       float y = 0.0F;
     };
 
-    [[nodiscard]] FileListHeaderController::Callbacks makeListHeaderCallbacks(std::size_t slotIndex);
-    [[nodiscard]] std::unique_ptr<FileListHeaderController> makeListHeaderController(std::size_t slotIndex);
+    [[nodiscard]] FileListHeaderController::Callbacks
+    makeListHeaderCallbacks(std::size_t slotIndex);
+    [[nodiscard]] std::unique_ptr<FileListHeaderController>
+    makeListHeaderController(std::size_t slotIndex);
     void syncPaneNetworkMode(std::size_t slotIndex);
     void setPaneCloseButtonVisible(std::size_t slotIndex, bool show, bool animate);
     void applyPaneViewState(std::size_t slotIndex);

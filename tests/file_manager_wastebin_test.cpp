@@ -24,14 +24,13 @@ namespace {
 class FileOperationManagerTestAccess {
 public:
   static void useIsolatedWastebinBackend(FileOperationManager& operations) {
-    operations.m_wastebinBackend.enumerateTopLevel = [](GCancellable*, std::vector<std::string>&, std::string&) {
-      return true;
-    };
-    operations.m_wastebinBackend.originalPath = [](const std::string&, GCancellable*, std::string&,
-                                                   std::string& error) {
-      error = "Fixture item does not exist.";
-      return false;
-    };
+    operations.m_wastebinBackend.enumerateTopLevel =
+        [](GCancellable*, std::vector<std::string>&, std::string&) { return true; };
+    operations.m_wastebinBackend.originalPath =
+        [](const std::string&, GCancellable*, std::string&, std::string& error) {
+          error = "Fixture item does not exist.";
+          return false;
+        };
   }
 };
 
@@ -55,7 +54,8 @@ public:
       while (!timedOut
              && (manager.m_operations.active()
                  || manager.activeSession().m_loading
-                 || (waitForEnumGen && manager.activeSession().m_enumerationGeneration == generation))) {
+                 || (waitForEnumGen
+                     && manager.activeSession().m_enumerationGeneration == generation))) {
         g_main_context_iteration(nullptr, TRUE);
       }
       if (!timedOut)
@@ -81,9 +81,15 @@ public:
     const auto trashEditMenus = manager.editMenuEntries();
     const auto restoreEntry = findMenuEntry(trashEditMenus, 70);
     const auto restoreToEntry = findMenuEntry(trashEditMenus, 71);
-    TEST_CHECK(restoreEntry != trashEditMenus.end() && restoreEntry->label == "Restore" && !restoreEntry->enabled);
     TEST_CHECK(
-        restoreToEntry != trashEditMenus.end() && restoreToEntry->label == "Restore to…" && !restoreToEntry->enabled
+        restoreEntry != trashEditMenus.end()
+        && restoreEntry->label == "Restore"
+        && !restoreEntry->enabled
+    );
+    TEST_CHECK(
+        restoreToEntry != trashEditMenus.end()
+        && restoreToEntry->label == "Restore to…"
+        && !restoreToEntry->enabled
     );
     TEST_CHECK(findMenuEntry(trashEditMenus, 4) == trashEditMenus.end());
     TEST_CHECK(findMenuEntry(trashEditMenus, 5) == trashEditMenus.end());
@@ -107,10 +113,13 @@ public:
     session.m_trashUris["trash:/item"] = "trash:///item";
     {
       CancelledPicker picker;
-      const auto resetPresenter = nythera::test::makeScopeExit([] { FileDialog::setPresenter(nullptr); });
+      const auto resetPresenter =
+          nythera::test::makeScopeExit([] { FileDialog::setPresenter(nullptr); });
       FileDialog::setPresenter(&picker);
       manager.activateContextMenuEntry({.id = 71});
-      TEST_CHECK(picker.opened && picker.selectFolderMode && manager.m_operations.operations().empty());
+      TEST_CHECK(
+          picker.opened && picker.selectFolderMode && manager.m_operations.operations().empty()
+      );
     }
 
     // A disconnected display cannot show confirmation; this must fail closed.
@@ -137,7 +146,9 @@ public:
     const auto generation = session.m_enumerationGeneration;
     const auto id = manager.m_operations.restore({"file:///not-a-wastebin-entry"});
     pumpOperationsAndSession(generation, true);
-    TEST_CHECK(session.m_entries.size() == 1 && session.m_entries.front().name == "destination-file");
+    TEST_CHECK(
+        session.m_entries.size() == 1 && session.m_entries.front().name == "destination-file"
+    );
     const auto& operation = manager.m_operations.operations().back();
     TEST_CHECK(operation.id == id && operation.finished && !operation.succeeded);
     TEST_CHECK(manager.m_status.m_statusMessage == operation.status);
@@ -145,9 +156,12 @@ public:
 
     // Stage 4 diagnostic checks:
     // 1. A missing source or read-only parent directory must NOT offer Home Wastebin fallback.
-    GError* fakeNotSupported = g_error_new_literal(G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "Trash not supported");
-    const auto missingDiag =
-        filemanager::wastebin_fallback::diagnoseTrashFailure(root / "does-not-exist", fakeNotSupported);
+    GError* fakeNotSupported =
+        g_error_new_literal(G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "Trash not supported");
+    const auto missingDiag = filemanager::wastebin_fallback::diagnoseTrashFailure(
+        root / "does-not-exist",
+        fakeNotSupported
+    );
     TEST_CHECK(!missingDiag.eligibleForHomeFallback);
 
     const auto roParent = root / "ro-parent";
@@ -156,7 +170,8 @@ public:
     std::ofstream(roFile) << "locked";
     TEST_CHECK(::chmod(roParent.c_str(), 0500) == 0);
     auto restoreRoParent = nythera::test::makeScopeExit([&] { ::chmod(roParent.c_str(), 0700); });
-    const auto roDiag = filemanager::wastebin_fallback::diagnoseTrashFailure(roFile, fakeNotSupported);
+    const auto roDiag =
+        filemanager::wastebin_fallback::diagnoseTrashFailure(roFile, fakeNotSupported);
     TEST_CHECK(::chmod(roParent.c_str(), 0700) == 0);
     restoreRoParent.release();
     TEST_CHECK(!roDiag.eligibleForHomeFallback);

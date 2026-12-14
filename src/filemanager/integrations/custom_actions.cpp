@@ -18,12 +18,16 @@ namespace filemanager::custom_actions {
           || !*argv[0])
         return std::nullopt;
       const fs::path program(argv[0]);
-      if ((program.has_parent_path() && !program.is_absolute()) || program == "." || program == "..")
+      if ((program.has_parent_path() && !program.is_absolute())
+          || program == "."
+          || program == "..")
         return std::nullopt;
       return std::vector<std::string>(argv, argv + g_strv_length(argv));
     }
 
-    bool placeholder(std::string_view arg) { return arg == "%f" || arg == "%F" || arg == "%u" || arg == "%U"; }
+    bool placeholder(std::string_view arg) {
+      return arg == "%f" || arg == "%F" || arg == "%u" || arg == "%U";
+    }
 
     bool mimeMatches(const std::string& filters, const std::string& name) {
       if (filters.empty())
@@ -52,7 +56,10 @@ namespace filemanager::custom_actions {
       return false;
     }
 
-    std::string commandError(const CustomAction& action, const std::optional<std::vector<std::string>>& parsed) {
+    std::string commandError(
+        const CustomAction& action,
+        const std::optional<std::vector<std::string>>& parsed
+    ) {
       if (action.name.find_first_not_of(" \t\r\n") == std::string::npos)
         return "Enter an action name.";
       if (!action.files && !action.directories)
@@ -68,12 +75,18 @@ namespace filemanager::custom_actions {
             return "Use %f, %F, %u or %U as a separate argument, or %% for a literal percent sign.";
         }
       }
-      if (action.multiple && std::ranges::any_of(*parsed, [](const auto& arg) { return arg == "%f" || arg == "%u"; }))
+      if (action.multiple && std::ranges::any_of(*parsed, [](const auto& arg) {
+            return arg == "%f" || arg == "%u";
+          }))
         return "Use %F or %U for multiple selections.";
       return {};
     }
 
-    bool matchesSelection(const CustomAction& action, Placement placement, std::span<const std::string> paths) {
+    bool matchesSelection(
+        const CustomAction& action,
+        Placement placement,
+        std::span<const std::string> paths
+    ) {
       if (!action.enabled
           || (placement == Placement::Context && !action.contextMenu)
           || (placement == Placement::Tools && !action.toolsMenu)
@@ -98,11 +111,16 @@ namespace filemanager::custom_actions {
     }
   } // namespace
 
-  std::string validationError(const CustomAction& action) { return commandError(action, parse(action.command)); }
+  std::string validationError(const CustomAction& action) {
+    return commandError(action, parse(action.command));
+  }
 
-  std::optional<std::vector<std::string>> arguments(const CustomAction& action, std::span<const std::string> paths) {
+  std::optional<std::vector<std::string>>
+  arguments(const CustomAction& action, std::span<const std::string> paths) {
     auto parsed = parse(action.command);
-    if (paths.empty() || (paths.size() > 1 && !action.multiple) || !commandError(action, parsed).empty())
+    if (paths.empty()
+        || (paths.size() > 1 && !action.multiple)
+        || !commandError(action, parsed).empty())
       return std::nullopt;
     std::vector<std::string> expanded;
     bool substituted = false;
@@ -131,12 +149,15 @@ namespace filemanager::custom_actions {
     return expanded;
   }
 
-  bool eligible(const CustomAction& action, Placement placement, std::span<const std::string> paths) {
+  bool
+  eligible(const CustomAction& action, Placement placement, std::span<const std::string> paths) {
     return matchesSelection(action, placement, paths) && arguments(action, paths).has_value();
   }
 
   std::string execute(
-      const CustomAction& action, Placement placement, std::span<const std::string> paths,
+      const CustomAction& action,
+      Placement placement,
+      std::span<const std::string> paths,
       const fs::path& workingDirectory
   ) {
     if (getuid() == 0 || geteuid() != getuid() || getegid() != getgid())
@@ -158,12 +179,17 @@ namespace filemanager::custom_actions {
     argv.push_back(nullptr);
     g_autoptr(GError) error = nullptr;
     if (!g_spawn_async(
-            workingDirectory.c_str(), argv.data(), nullptr, G_SPAWN_DEFAULT,
+            workingDirectory.c_str(),
+            argv.data(),
+            nullptr,
+            G_SPAWN_DEFAULT,
             [](gpointer) {
               if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0)
                 _exit(126);
             },
-            nullptr, nullptr, &error
+            nullptr,
+            nullptr,
+            &error
         ))
       return error ? error->message : "Could not start the custom action.";
     return {};

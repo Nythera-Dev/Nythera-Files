@@ -13,7 +13,10 @@
 namespace filemanager {
 
   ContextMenuPopupRequest addressBarMenuRequest(
-      std::vector<ContextMenuControlEntry> entries, const Node& trigger, std::uint32_t serial, float surfaceWidth
+      std::vector<ContextMenuControlEntry> entries,
+      const Node& trigger,
+      std::uint32_t serial,
+      float surfaceWidth
   ) {
     float left{}, top{}, right{}, bottom{};
     Node::transformedBounds(&trigger, left, top, right, bottom);
@@ -22,7 +25,8 @@ namespace filemanager {
         .maxMenuWidth = surfaceWidth,
         .maxVisible = 12,
         .anchor =
-            {static_cast<std::int32_t>(std::lround(left)), static_cast<std::int32_t>(std::lround(top)),
+            {static_cast<std::int32_t>(std::lround(left)),
+             static_cast<std::int32_t>(std::lround(top)),
              static_cast<std::int32_t>(std::lround(right - left)),
              static_cast<std::int32_t>(std::lround(bottom - top))},
         .inputSerial = serial,
@@ -36,7 +40,8 @@ namespace filemanager {
     bool completed = false;
   };
 
-  AddressBarMenuController::AddressBarMenuController(Callbacks callbacks) : m_callbacks(std::move(callbacks)) {}
+  AddressBarMenuController::AddressBarMenuController(Callbacks callbacks)
+      : m_callbacks(std::move(callbacks)) {}
 
   AddressBarMenuController::~AddressBarMenuController() { invalidate(); }
 
@@ -59,7 +64,9 @@ namespace filemanager {
   }
 
   void AddressBarMenuController::open(
-      AddressBar& bar, std::optional<std::size_t> parent, std::optional<std::uint32_t> pointerSerial
+      AddressBar& bar,
+      std::optional<std::size_t> parent,
+      std::optional<std::uint32_t> pointerSerial
   ) {
     const auto origin = m_callbacks.currentContext();
     if (!origin || !bar.menuTrigger(parent))
@@ -75,8 +82,15 @@ namespace filemanager {
     const auto pending = std::make_shared<Request>();
     m_request = pending;
 
-    auto show = [this, token = std::weak_ptr<Request>(pending), &bar, parent, origin = *origin, serial, keyboard,
-                 hiddenAncestors, smbShare](Children children, bool ok) {
+    auto show = [this,
+                 token = std::weak_ptr<Request>(pending),
+                 &bar,
+                 parent,
+                 origin = *origin,
+                 serial,
+                 keyboard,
+                 hiddenAncestors,
+                 smbShare](Children children, bool ok) {
       const auto request = token.lock();
       if (!request || !request->active || std::exchange(request->completed, true))
         return;
@@ -103,7 +117,9 @@ namespace filemanager {
       }
       std::vector<ContextMenuControlEntry> rows;
       if (!ok || children.empty()) {
-        rows.push_back({.id = -1, .label = ok ? "No folders" : "Could not list folders", .enabled = false});
+        rows.push_back(
+            {.id = -1, .label = ok ? "No folders" : "Could not list folders", .enabled = false}
+        );
       } else {
         for (std::size_t i = 0; i < children.size(); ++i) {
           rows.push_back(
@@ -114,7 +130,10 @@ namespace filemanager {
         }
       }
       m_callbacks.showPopup(
-          std::move(rows), *trigger, serial, keyboard,
+          std::move(rows),
+          *trigger,
+          serial,
+          keyboard,
           [this, token, origin, smbShare, children = std::move(children)](int id) {
             const auto selectedRequest = token.lock();
             if (!selectedRequest

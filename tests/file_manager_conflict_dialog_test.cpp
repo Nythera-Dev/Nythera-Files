@@ -28,7 +28,8 @@ public:
       const std::function<bool()>& pred;
       GMainLoop* loop;
       bool matched = false;
-      std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+      std::chrono::steady_clock::time_point deadline =
+          std::chrono::steady_clock::now() + std::chrono::seconds(5);
     } wait{pred, g_main_loop_new(nullptr, false)};
     g_timeout_add(
         1,
@@ -81,7 +82,8 @@ public:
   }
 
   static void buildKeepBothDialog(
-      filemanager::ModalDialogHost& dialog, const FileManager::ConflictDialogData& data,
+      filemanager::ModalDialogHost& dialog,
+      const FileManager::ConflictDialogData& data,
       std::function<void(int, std::string)> respond
   ) {
     dialog.m_presentToplevelForTest = [](auto&, auto*, auto) {};
@@ -113,9 +115,14 @@ public:
       using filemanager::DialogStyle;
       bool discarded = true;
       dialog.showDialog(
-          "Custom warning", "Test warning",
-          {{"Dismiss", 0, DialogChoiceStyle::Cancel}, {"Remove", 1, DialogChoiceStyle::Destructive}},
-          [&](int) { discarded = false; }, nullptr, std::nullopt, DialogStyle::Warning
+          "Custom warning",
+          "Test warning",
+          {{"Dismiss", 0, DialogChoiceStyle::Cancel},
+           {"Remove", 1, DialogChoiceStyle::Destructive}},
+          [&](int) { discarded = false; },
+          nullptr,
+          std::nullopt,
+          DialogStyle::Warning
       );
       TEST_CHECK(dialog.m_deleteWarning);
       const auto& pair = dialog.m_footer->children().back()->children().back();
@@ -128,17 +135,24 @@ public:
       dialog.forceCloseImmediate();
 
       std::optional<int> response;
-      dialog.showDialog("Permanently delete?", "Plain dialog", {{"Delete", 1}}, [&](int choice) { response = choice; });
+      dialog.showDialog("Permanently delete?", "Plain dialog", {{"Delete", 1}}, [&](int choice) {
+        response = choice;
+      });
       TEST_CHECK(!dialog.m_deleteWarning);
       const auto& plainButtons = dialog.m_footer->children().back()->children();
       auto* plain = dynamic_cast<Button*>(plainButtons.back().get());
-      TEST_CHECK(plain && plain->variant() == ButtonVariant::SingleActionCapsule && plain->hasBackgroundFill());
+      TEST_CHECK(
+          plain
+          && plain->variant() == ButtonVariant::SingleActionCapsule
+          && plain->hasBackgroundFill()
+      );
       dialog.closeDialog(1);
       TEST_CHECK(waitFor([&] { return response.has_value(); }));
       TEST_CHECK(discarded && *response == 1);
     }
 
-    // 1. Display sanitization escapes control chars and Unicode bidi overrides while keeping normal Unicode.
+    // 1. Display sanitization escapes control chars and Unicode bidi overrides while keeping normal
+    // Unicode.
     {
       const std::string sanitized = FileManager::sanitizeConflictDisplayText(
           "evil\n\nFolder\r\t\xE2\x80\xAE"
@@ -175,7 +189,8 @@ public:
       manager.m_modalDialog.m_conflictController->m_conflictDialogHook =
           [&](const FileManager::ConflictDialogData& data, bool, const auto& respond) {
             captured = data;
-            // Build the actual dialog widget tree from the structured conflict data to verify no card corruption.
+            // Build the actual dialog widget tree from the structured conflict data to verify no
+            // card corruption.
             buildKeepBothDialog(manager.m_modalDialog, data, [](int, const std::string&) {});
             dialogChecksOk = dialogChecksOk && manager.m_modalDialog.m_cards.size() == 2;
             std::vector<std::string> incomingLabels;
@@ -184,16 +199,23 @@ public:
               collectLabels(manager.m_modalDialog.m_cards[0], incomingLabels);
               collectLabels(manager.m_modalDialog.m_cards[1], existingLabels);
             }
-            dialogChecksOk = dialogChecksOk && !incomingLabels.empty() && incomingLabels.front() == "INCOMING ITEM";
-            dialogChecksOk =
-                dialogChecksOk && !existingLabels.empty() && existingLabels.front() == "EXISTING DESTINATION";
+            dialogChecksOk = dialogChecksOk
+                && !incomingLabels.empty()
+                && incomingLabels.front() == "INCOMING ITEM";
+            dialogChecksOk = dialogChecksOk
+                && !existingLabels.empty()
+                && existingLabels.front() == "EXISTING DESTINATION";
             if (!incomingLabels.empty()) {
               dialogChecksOk = dialogChecksOk
-                  && incomingLabels.back().contains(FileManager::sanitizeConflictDisplayText(srcFile.string()));
+                  && incomingLabels.back().contains(
+                      FileManager::sanitizeConflictDisplayText(srcFile.string())
+                  );
             }
             if (!existingLabels.empty()) {
               dialogChecksOk = dialogChecksOk
-                  && existingLabels.back().contains(FileManager::sanitizeConflictDisplayText(dstFile.string()));
+                  && existingLabels.back().contains(
+                      FileManager::sanitizeConflictDisplayText(dstFile.string())
+                  );
               dialogChecksOk = dialogChecksOk && !existingLabels.back().contains('\r');
               dialogChecksOk = dialogChecksOk && !existingLabels.back().contains("\n\n");
             }
@@ -233,8 +255,8 @@ public:
       bool namesMatched = true;
       manager.m_modalDialog.m_conflictController->m_conflictDialogHook =
           [&](const FileManager::ConflictDialogData& data, bool, const auto& respond) {
-            namesMatched =
-                namesMatched && data.incoming.path.filename().string() == data.existing.path.filename().string();
+            namesMatched = namesMatched
+                && data.incoming.path.filename().string() == data.existing.path.filename().string();
             respond(3, {}); // Skip
             return true;
           };
@@ -265,8 +287,11 @@ public:
           [&](const FileManager::ConflictDialogData& data, bool, auto respond) {
             auto& dialog = manager.m_modalDialog;
             buildKeepBothDialog(dialog, data, std::move(respond));
-            rejectedNames = rejectsName(dialog, "../escape") && rejectsName(dialog, occupied.filename().string());
-            dialog.m_conflictController->m_alternativeNameInput->setValue(renamedDst.filename().string());
+            rejectedNames = rejectsName(dialog, "../escape")
+                && rejectsName(dialog, occupied.filename().string());
+            dialog.m_conflictController->m_alternativeNameInput->setValue(
+                renamedDst.filename().string()
+            );
             dialog.closeDialog(2);
             return true;
           };
@@ -294,19 +319,26 @@ public:
       writeFile(srcFile, "INCOMING LARGER");
       writeFile(dstFile, "old");
       writeFile(occupied, "KEEP_OCCUPIED");
-      std::filesystem::last_write_time(dstFile, std::filesystem::last_write_time(srcFile) - std::chrono::hours(1));
+      std::filesystem::last_write_time(
+          dstFile,
+          std::filesystem::last_write_time(srcFile) - std::chrono::hours(1)
+      );
 
       FileManager manager(dstDir.string());
       auto& dialog = manager.m_modalDialog;
       using filemanager::ConflictPathAccess;
       const auto resolve = dialog.makeConflictResolver(ConflictPathAccess::ExecutorOnly);
       manager.m_operations.setConflictResolver([&, resolve](
-                                                   const auto& source, const auto& destination, bool hasRemaining,
-                                                   const auto& metadata, GCancellable* cancellable
+                                                   const auto& source,
+                                                   const auto& destination,
+                                                   bool hasRemaining,
+                                                   const auto& metadata,
+                                                   GCancellable* cancellable
                                                ) {
         if (::chmod(protectedDir.c_str(), 0000) != 0)
           return FileOperationManager::ConflictDecision{};
-        const auto restore = nythera::test::makeScopeExit([&] { ::chmod(protectedDir.c_str(), 0700); });
+        const auto restore =
+            nythera::test::makeScopeExit([&] { ::chmod(protectedDir.c_str(), 0700); });
         return resolve(source, destination, hasRemaining, metadata, cancellable);
       });
       std::optional<FileManager::ConflictDialogData> captured;
@@ -315,35 +347,40 @@ public:
       bool suggested = false;
       bool rejected = false;
       bool accepted = false;
-      dialog.m_conflictController->m_conflictDialogHook = [&](const FileManager::ConflictDialogData& data, bool,
-                                                              auto respond) {
-        captured = data;
-        std::error_code error;
-        const bool visible = std::filesystem::exists(occupied, error);
-        accessDenied = !visible && error == std::errc::permission_denied;
-        buildKeepBothDialog(dialog, data, std::move(respond));
-        const auto* icon = findControl<FileIcon>(*dialog.m_cards.back());
-        iconUsesMetadataOnly = icon && !icon->allowFilesystemQueries();
-        const auto* suggest = findControl<Button>(*dialog.m_conflictController->m_alternativeNameInput->parent());
-        if (suggest) {
-          auto* area = suggest->inputArea();
-          area->setSize(10.0F, 10.0F);
-          const auto click = [&] {
-            area->dispatchPress(1.0F, 1.0F, BTN_LEFT, true);
-            area->dispatchPress(1.0F, 1.0F, BTN_LEFT, false);
+      dialog.m_conflictController->m_conflictDialogHook =
+          [&](const FileManager::ConflictDialogData& data, bool, auto respond) {
+            captured = data;
+            std::error_code error;
+            const bool visible = std::filesystem::exists(occupied, error);
+            accessDenied = !visible && error == std::errc::permission_denied;
+            buildKeepBothDialog(dialog, data, std::move(respond));
+            const auto* icon = findControl<FileIcon>(*dialog.m_cards.back());
+            iconUsesMetadataOnly = icon && !icon->allowFilesystemQueries();
+            const auto* suggest =
+                findControl<Button>(*dialog.m_conflictController->m_alternativeNameInput->parent());
+            if (suggest) {
+              auto* area = suggest->inputArea();
+              area->setSize(10.0F, 10.0F);
+              const auto click = [&] {
+                area->dispatchPress(1.0F, 1.0F, BTN_LEFT, true);
+                area->dispatchPress(1.0F, 1.0F, BTN_LEFT, false);
+              };
+              click();
+              suggested = dialog.m_conflictController->m_alternativeNameInput->value()
+                  == "protected (copy).txt";
+              click();
+              suggested = suggested
+                  && dialog.m_conflictController->m_alternativeNameInput->value()
+                      == "protected (copy 2).txt";
+            }
+            rejected = rejectsName(dialog, "..") && rejectsName(dialog, "folder/name");
+            dialog.m_conflictController->m_alternativeNameInput->setValue(
+                occupied.filename().string()
+            );
+            dialog.closeDialog(2);
+            accepted = dialog.m_closeQueued;
+            return true;
           };
-          click();
-          suggested = dialog.m_conflictController->m_alternativeNameInput->value() == "protected (copy).txt";
-          click();
-          suggested =
-              suggested && dialog.m_conflictController->m_alternativeNameInput->value() == "protected (copy 2).txt";
-        }
-        rejected = rejectsName(dialog, "..") && rejectsName(dialog, "folder/name");
-        dialog.m_conflictController->m_alternativeNameInput->setValue(occupied.filename().string());
-        dialog.closeDialog(2);
-        accepted = dialog.m_closeQueued;
-        return true;
-      };
 
       const auto opId = manager.m_operations.copy({srcFile.string()}, protectedDir.string());
       TEST_CHECK(opId != 0);
@@ -361,12 +398,15 @@ public:
       TEST_CHECK(accepted);
       const auto& operation = manager.m_operations.operations().back();
       TEST_CHECK(!operation.succeeded && !operation.mutated);
-      TEST_CHECK(operation.status.starts_with("The alternative name already exists in the destination"));
+      TEST_CHECK(
+          operation.status.starts_with("The alternative name already exists in the destination")
+      );
       TEST_CHECK(readFile(dstFile) == "old");
       TEST_CHECK(readFile(occupied) == "KEEP_OCCUPIED");
     }
 
-    // 5. Apply to All (Replace all = choice 11) resolves multiple adversarial conflicts with one prompt.
+    // 5. Apply to All (Replace all = choice 11) resolves multiple adversarial conflicts with one
+    // prompt.
     {
       const auto src1 = srcDir / evilName;
       const auto dst1 = dstDir / evilName;
@@ -380,13 +420,13 @@ public:
       FileManager manager(dstDir.string());
       int prompts = 0;
       bool sawRemaining = true;
-      manager.m_modalDialog.m_conflictController->m_conflictDialogHook = [&](const FileManager::ConflictDialogData&,
-                                                                             bool hasRemaining, const auto& respond) {
-        ++prompts;
-        sawRemaining = sawRemaining && hasRemaining;
-        respond(11, {}); // Replace + Apply to All
-        return true;
-      };
+      manager.m_modalDialog.m_conflictController->m_conflictDialogHook =
+          [&](const FileManager::ConflictDialogData&, bool hasRemaining, const auto& respond) {
+            ++prompts;
+            sawRemaining = sawRemaining && hasRemaining;
+            respond(11, {}); // Replace + Apply to All
+            return true;
+          };
 
       const auto opId = manager.m_operations.copy({src1.string(), src2.string()}, dstDir.string());
       TEST_CHECK(opId != 0);
@@ -399,7 +439,8 @@ public:
       TEST_CHECK(readFile(dst2) == "BATCH_NEW_2");
     }
 
-    // 6. Cancellation while a conflict dialogue is pending completes cleanly without modifying destination.
+    // 6. Cancellation while a conflict dialogue is pending completes cleanly without modifying
+    // destination.
     {
       const auto srcFile = srcDir / evilName;
       const auto dstFile = dstDir / evilName;

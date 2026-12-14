@@ -39,7 +39,9 @@ namespace filemanager {
     dismiss();
   }
 
-  bool TrashFallbackDialogController::calculationFinished() const noexcept { return m_state && m_state->calculated; }
+  bool TrashFallbackDialogController::calculationFinished() const noexcept {
+    return m_state && m_state->calculated;
+  }
 
   bool TrashFallbackDialogController::moveToHomeEnabled() const noexcept {
     return m_state && m_state->calculated && m_state->sufficientSpace;
@@ -52,7 +54,8 @@ namespace filemanager {
   }
 
   void TrashFallbackDialogController::show(
-      const FileOperationManager::TrashFallbackOffer& offer, std::function<void(std::vector<std::string>)> onMoveToHome,
+      const FileOperationManager::TrashFallbackOffer& offer,
+      std::function<void(std::vector<std::string>)> onMoveToHome,
       std::function<void(std::vector<std::string>)> onPermanentDelete
   ) {
     if (offer.sources.empty() || m_dialogHost.isOpen())
@@ -60,7 +63,10 @@ namespace filemanager {
 
     if (offer.sourcePermissionDenied) {
       m_dialogHost.showDialog(
-          "Unable to Move to Wastebin", offer.diagnostic, {{"OK", 0, DialogChoiceStyle::Cancel}}, [](int) {}
+          "Unable to Move to Wastebin",
+          offer.diagnostic,
+          {{"OK", 0, DialogChoiceStyle::Cancel}},
+          [](int) {}
       );
       return;
     }
@@ -97,18 +103,23 @@ namespace filemanager {
     startCalculation(offer.sources);
 
     m_dialogHost.showDialog(
-        "Wastebin Unavailable", std::move(headerMessage),
+        "Wastebin Unavailable",
+        std::move(headerMessage),
         {{"Cancel", kCancelResponse, filemanager::DialogChoiceStyle::Cancel},
          {"Move to Home Wastebin", kMoveToHomeResponse},
-         {"Permanently Delete…", kPermanentDeleteResponse, filemanager::DialogChoiceStyle::Destructive}},
-        [sources = offer.sources, moveCb = std::move(onMoveToHome),
+         {"Permanently Delete…",
+          kPermanentDeleteResponse,
+          filemanager::DialogChoiceStyle::Destructive}},
+        [sources = offer.sources,
+         moveCb = std::move(onMoveToHome),
          deleteCb = std::move(onPermanentDelete)](int response) mutable {
           if (response == kMoveToHomeResponse && moveCb)
             moveCb(std::move(sources));
           else if (response == kPermanentDeleteResponse && deleteCb)
             deleteCb(std::move(sources));
         },
-        nullptr, std::move(custom)
+        nullptr,
+        std::move(custom)
     );
     if (!m_dialogHost.isOpen())
       dismiss();
@@ -134,8 +145,9 @@ namespace filemanager {
     card->setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh, kWarningCardOpacity));
     card->setBorder(
         colorSpecFromRole(
-            ColorRole::OutlineVariant, 0.72F /* palette-alpha-exception: The warning card uses a subdued rim over Files
-                                                glass. An opaque outline changes the contrast. */
+            ColorRole::OutlineVariant,
+            0.72F /* palette-alpha-exception: The warning card uses a subdued rim over Files
+                     glass. An opaque outline changes the contrast. */
         ),
         Style::borderWidth
     );
@@ -181,8 +193,10 @@ namespace filemanager {
         if (m_state->partialSize)
           sizeText += "≥ ";
         sizeText += wastebin_fallback::formatByteSize(m_state->estimatedBytes);
-        sizeText +=
-            " (" + std::to_string(m_state->estimatedItems) + (m_state->estimatedItems == 1 ? " item" : " items") + ")";
+        sizeText += " ("
+            + std::to_string(m_state->estimatedItems)
+            + (m_state->estimatedItems == 1 ? " item" : " items")
+            + ")";
         if (m_state->partialSize)
           sizeText += " (some subdirectories could not be inspected)";
         m_state->sizeLabel->setText(std::move(sizeText));
@@ -196,11 +210,13 @@ namespace filemanager {
         m_state->freeSpaceLabel->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
       } else if (m_state->availableBytes.has_value()) {
         m_state->freeSpaceLabel->setText(
-            "Home Wastebin free space: " + wastebin_fallback::formatByteSize(*m_state->availableBytes) + " available"
+            "Home Wastebin free space: "
+            + wastebin_fallback::formatByteSize(*m_state->availableBytes)
+            + " available"
         );
-        m_state->freeSpaceLabel->setColor(
-            colorSpecFromRole(m_state->sufficientSpace ? ColorRole::OnSurfaceVariant : ColorRole::Error)
-        );
+        m_state->freeSpaceLabel->setColor(colorSpecFromRole(
+            m_state->sufficientSpace ? ColorRole::OnSurfaceVariant : ColorRole::Error
+        ));
       } else {
         m_state->freeSpaceLabel->setText("Home Wastebin free space: Unavailable");
         m_state->freeSpaceLabel->setColor(colorSpecFromRole(ColorRole::Error));
@@ -240,7 +256,8 @@ namespace filemanager {
     };
 
     GTask* task = g_task_new(
-        nullptr, job->cancel.get(),
+        nullptr,
+        job->cancel.get(),
         [](GObject*, GAsyncResult* res, gpointer userData) {
           std::unique_ptr<TaskContext> ctx(static_cast<TaskContext*>(userData));
           GError* error = nullptr;
@@ -259,8 +276,8 @@ namespace filemanager {
           self->m_state->estimatedItems = std::max<std::uint64_t>(1, ctx->job->totalItems);
           self->m_state->partialSize = ctx->job->partial;
           self->m_state->availableBytes = ctx->job->availableBytes;
-          self->m_state->sufficientSpace =
-              ctx->job->availableBytes.has_value() && *ctx->job->availableBytes >= ctx->job->totalBytes;
+          self->m_state->sufficientSpace = ctx->job->availableBytes.has_value()
+              && *ctx->job->availableBytes >= ctx->job->totalBytes;
           self->updateLabels();
           self->m_dialogHost.requestLayout();
         },
@@ -269,39 +286,44 @@ namespace filemanager {
     g_task_set_task_data(task, new std::shared_ptr<SizeJob>(job), [](gpointer data) {
       delete static_cast<std::shared_ptr<SizeJob>*>(data);
     });
-    g_task_run_in_thread(task, [](GTask* workerTask, gpointer, gpointer taskData, GCancellable* cancellable) {
-      auto& activeJob = *static_cast<std::shared_ptr<SizeJob>*>(taskData);
-      for (const auto& sourcePath : activeJob->sources) {
-        if (g_cancellable_is_cancelled(cancellable))
-          break;
-        struct stat st{};
-        if (lstat(sourcePath.c_str(), &st) != 0) {
-          activeJob->partial = true;
-          continue;
+    g_task_run_in_thread(
+        task,
+        [](GTask* workerTask, gpointer, gpointer taskData, GCancellable* cancellable) {
+          auto& activeJob = *static_cast<std::shared_ptr<SizeJob>*>(taskData);
+          for (const auto& sourcePath : activeJob->sources) {
+            if (g_cancellable_is_cancelled(cancellable))
+              break;
+            struct stat st{};
+            if (lstat(sourcePath.c_str(), &st) != 0) {
+              activeJob->partial = true;
+              continue;
+            }
+            if (S_ISDIR(st.st_mode)) {
+              const auto folderRes = calculateFolderSize(
+                  FolderSizeRequest{
+                      .path = sourcePath,
+                      .device = static_cast<std::uint64_t>(st.st_dev),
+                      .inode = static_cast<std::uint64_t>(st.st_ino),
+                  },
+                  [cancellable] { return g_cancellable_is_cancelled(cancellable) != FALSE; }
+              );
+              activeJob->totalBytes += folderRes.bytes;
+              activeJob->totalItems +=
+                  1 + folderRes.files + folderRes.folders + folderRes.links + folderRes.other;
+              activeJob->partial |= folderRes.partial();
+            } else if (S_ISLNK(st.st_mode)) {
+              activeJob->totalBytes += static_cast<std::uint64_t>(std::max<off_t>(0, st.st_size));
+              activeJob->totalItems += 1;
+            } else {
+              activeJob->totalBytes += static_cast<std::uint64_t>(std::max<off_t>(0, st.st_size));
+              activeJob->totalItems += 1;
+            }
+          }
+          activeJob->availableBytes =
+              wastebin_fallback::queryAvailableBytes(wastebin_fallback::homeWastebinRoot());
+          g_task_return_boolean(workerTask, TRUE);
         }
-        if (S_ISDIR(st.st_mode)) {
-          const auto folderRes = calculateFolderSize(
-              FolderSizeRequest{
-                  .path = sourcePath,
-                  .device = static_cast<std::uint64_t>(st.st_dev),
-                  .inode = static_cast<std::uint64_t>(st.st_ino),
-              },
-              [cancellable] { return g_cancellable_is_cancelled(cancellable) != FALSE; }
-          );
-          activeJob->totalBytes += folderRes.bytes;
-          activeJob->totalItems += 1 + folderRes.files + folderRes.folders + folderRes.links + folderRes.other;
-          activeJob->partial |= folderRes.partial();
-        } else if (S_ISLNK(st.st_mode)) {
-          activeJob->totalBytes += static_cast<std::uint64_t>(std::max<off_t>(0, st.st_size));
-          activeJob->totalItems += 1;
-        } else {
-          activeJob->totalBytes += static_cast<std::uint64_t>(std::max<off_t>(0, st.st_size));
-          activeJob->totalItems += 1;
-        }
-      }
-      activeJob->availableBytes = wastebin_fallback::queryAvailableBytes(wastebin_fallback::homeWastebinRoot());
-      g_task_return_boolean(workerTask, TRUE);
-    });
+    );
     g_object_unref(task);
   }
 

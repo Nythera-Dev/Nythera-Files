@@ -44,7 +44,13 @@ namespace {
   class StubRenderer final : public Renderer {
   public:
     TextMetrics measureText(
-        std::string_view text, float fontSize, const TextFont&, float maxWidth, int maxLines, TextAlign, TextEllipsize,
+        std::string_view text,
+        float fontSize,
+        const TextFont&,
+        float maxWidth,
+        int maxLines,
+        TextAlign,
+        TextEllipsize,
         bool
     ) override {
       constexpr float kAdvance = 8.0F;
@@ -66,14 +72,27 @@ namespace {
       };
     }
 
-    TextMetrics measureFont(float fontSize, const TextFont&) override { return TextMetrics{.bottom = fontSize}; }
+    TextMetrics measureFont(float fontSize, const TextFont&) override {
+      return TextMetrics{.bottom = fontSize};
+    }
     void measureTextCursorStops(
-        std::string_view, float, const std::vector<std::size_t>&, std::vector<float>&, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>&,
+        std::vector<float>&,
+        const TextFont&
     ) override {}
     void measureTextCursorStopsWrapped(
-        std::string_view, float, const std::vector<std::size_t>&, float, std::vector<TextCursorStop>&, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>&,
+        float,
+        std::vector<TextCursorStop>&,
+        const TextFont&
     ) override {}
-    TextMetrics measureGlyph(char32_t, float) override { return {.width = 16.0F, .right = 16.0F, .bottom = 16.0F}; }
+    TextMetrics measureGlyph(char32_t, float) override {
+      return {.width = 16.0F, .right = 16.0F, .bottom = 16.0F};
+    }
     TextureManager& textureManager() override { std::abort(); }
     [[nodiscard]] float renderScale() const noexcept override { return 1.0F; }
   };
@@ -108,7 +127,8 @@ namespace {
     return std::ranges::any_of(texts, [needle](const std::string& text) { return text == needle; });
   }
 
-  std::vector<ContextMenuControlEntry> interactiveOnly(const std::vector<ContextMenuControlEntry>& entries) {
+  std::vector<ContextMenuControlEntry>
+  interactiveOnly(const std::vector<ContextMenuControlEntry>& entries) {
     std::vector<ContextMenuControlEntry> out;
     for (const auto& entry : entries) {
       if (!entry.separator && !entry.header)
@@ -122,16 +142,25 @@ namespace {
     TEST_CHECK(items.size() == 5);
 
     constexpr std::array<int, 5> expectedIds{
-        filemanager::menu_id::kKeyboardShortcuts, filemanager::menu_id::kPatchNotes,
-        filemanager::menu_id::kReportBug,         filemanager::menu_id::kGitHub,
+        filemanager::menu_id::kKeyboardShortcuts,
+        filemanager::menu_id::kPatchNotes,
+        filemanager::menu_id::kReportBug,
+        filemanager::menu_id::kGitHub,
         filemanager::menu_id::kAboutFiles,
     };
     constexpr std::array<std::string_view, 5> expectedLabels{
-        "Keyboard Shortcuts",      "Patch Notes",         "Report a Bug\xE2\x80\xA6",
-        "Nythera Files on GitHub", "About Nythera Files",
+        "Keyboard Shortcuts",
+        "Patch Notes",
+        "Report a Bug\xE2\x80\xA6",
+        "Nythera Files on GitHub",
+        "About Nythera Files",
     };
     constexpr std::array<std::string_view, 5> expectedGlyphs{
-        "keyboard", "notes", "bug", "brand-github", "info-circle",
+        "keyboard",
+        "notes",
+        "bug",
+        "brand-github",
+        "info-circle",
     };
 
     for (std::size_t i = 0; i < items.size(); ++i) {
@@ -142,7 +171,8 @@ namespace {
     }
   }
 
-  Palette makeTestPalette(Color primary, Color surfaceLow, Color surfaceContainer, Color onSurface) {
+  Palette
+  makeTestPalette(Color primary, Color surfaceLow, Color surfaceContainer, Color onSurface) {
     Palette p{};
     p.primary = primary;
     p.onPrimary = rgba(1.0F, 1.0F, 1.0F, 1.0F);
@@ -201,7 +231,10 @@ public:
       session.m_entries.push_back({.name = "private.7z", .absPath = sevenZip});
       tab.m_selectedPaths = {sevenZip.native()};
       tab.m_selectedPath = sevenZip;
-      const nythera::test::ScopedEnvVar missingTools("PATH", (directory / "no-optional-tools").native());
+      const nythera::test::ScopedEnvVar missingTools(
+          "PATH",
+          (directory / "no-optional-tools").native()
+      );
       int opened = 0;
       filemanager::InlineSettingsHint hint([&] { ++opened; });
       manager.m_status.m_selectionDependencyHint = &hint;
@@ -217,7 +250,9 @@ public:
     }
     auto archiveMenu = manager.m_menus.archiveMenuEntries();
     TEST_CHECK(
-        archiveMenu.size() == 2 && archiveMenu[0].id == kArchiveCompress && archiveMenu[1].id == kArchiveExtract
+        archiveMenu.size() == 2
+        && archiveMenu[0].id == kArchiveCompress
+        && archiveMenu[1].id == kArchiveExtract
     );
     TEST_CHECK(archiveMenu[0].submenuEntries.front().label == R"(Compress to "Archive.tar.gz")");
     TEST_CHECK(archiveMenu[1].submenuEntries.size() == 3);
@@ -244,7 +279,9 @@ public:
       FileDialog::setPresenter(nullptr);
     });
     TEST_CHECK(manager.m_archive.activateArchiveAction(kExtractTo));
-    TEST_CHECK(picker.opens == 1 && FileDialog::currentOptions().mode == FileDialogMode::SelectFolder);
+    TEST_CHECK(
+        picker.opens == 1 && FileDialog::currentOptions().mode == FileDialogMode::SelectFolder
+    );
     FileDialog::complete(std::nullopt);
     TEST_CHECK(manager.m_operations.operations().empty());
     const auto previousWindowState = manager.m_windowOpen;
@@ -383,12 +420,17 @@ public:
     selectFormat("TAR");
     TEST_CHECK(!methods->parent()->visible() && !normal->enabled());
     if (containsText(formatOptions, "7z")) {
-      const nythera::test::ScopedEnvVar missingTools("PATH", (directory / "no-optional-tools").native());
+      const nythera::test::ScopedEnvVar missingTools(
+          "PATH",
+          (directory / "no-optional-tools").native()
+      );
       selectFormat("7z");
       layout();
       labels.clear();
       collectLabelTexts(modal.m_root.get(), labels);
-      TEST_CHECK(containsText(labels, "Encrypted 7z unavailable —") && containsText(labels, "see Settings"));
+      TEST_CHECK(
+          containsText(labels, "Encrypted 7z unavailable —") && containsText(labels, "see Settings")
+      );
       TEST_CHECK(!password->enabled());
       const auto sevenZipMethods = options(*methods);
       TEST_CHECK(sevenZipMethods == (std::vector<std::string>{"Copy", "Deflate", "LZMA", "LZMA2"}));
@@ -411,7 +453,9 @@ public:
 
   static void run(const std::filesystem::path& browseDir) {
     const Palette initialPalette = makeTestPalette(
-        rgba(0.85F, 0.12F, 0.32F, 1.0F), rgba(0.08F, 0.08F, 0.11F, 1.0F), rgba(0.14F, 0.14F, 0.19F, 1.0F),
+        rgba(0.85F, 0.12F, 0.32F, 1.0F),
+        rgba(0.08F, 0.08F, 0.11F, 1.0F),
+        rgba(0.14F, 0.14F, 0.19F, 1.0F),
         rgba(0.95F, 0.95F, 0.97F, 1.0F)
     );
     setPalette(initialPalette);
@@ -424,7 +468,10 @@ public:
 #endif
 
     {
-      const nythera::test::ScopedEnvVar missingTools("PATH", (browseDir / "no-optional-tools").native());
+      const nythera::test::ScopedEnvVar missingTools(
+          "PATH",
+          (browseDir / "no-optional-tools").native()
+      );
       auto& tab = manager.activeTab();
       const auto video = browseDir / "sample.mp4";
       tab.session.m_entries = {{.name = "sample.mp4", .absPath = video, .type = "video/mp4"}};
@@ -483,24 +530,36 @@ public:
       }
       TEST_CHECK(dispatcher.inputAreaAt(width / 2.0F, height / 2.0F) == nullptr);
     };
-    TEST_CHECK(manager.m_menus.m_applicationMenuButtons[filemanager::menu_id::kHelpMenuIndex] != nullptr);
-    TEST_CHECK(manager.m_menus.m_applicationMenuButtons[filemanager::menu_id::kHelpMenuIndex]->label() != nullptr);
     TEST_CHECK(
-        manager.m_menus.m_applicationMenuButtons[filemanager::menu_id::kHelpMenuIndex]->label()->text() == "Help"
+        manager.m_menus.m_applicationMenuButtons[filemanager::menu_id::kHelpMenuIndex] != nullptr
+    );
+    TEST_CHECK(
+        manager.m_menus.m_applicationMenuButtons[filemanager::menu_id::kHelpMenuIndex]->label()
+        != nullptr
+    );
+    TEST_CHECK(
+        manager.m_menus.m_applicationMenuButtons[filemanager::menu_id::kHelpMenuIndex]
+            ->label()
+            ->text()
+        == "Help"
     );
     TEST_CHECK(manager.m_menus.m_appMenuItems != nullptr);
     TEST_CHECK(manager.m_menus.m_compactMenuButton != nullptr);
 
     manager.m_menus.syncResponsiveMenuBar(1120);
     layoutWindow(1120.0F, 760.0F);
-    TEST_CHECK(areaAtCenter(manager.m_window.m_appBrandContainer) == manager.m_window.m_windowMoveArea);
+    TEST_CHECK(
+        areaAtCenter(manager.m_window.m_appBrandContainer) == manager.m_window.m_windowMoveArea
+    );
     TEST_CHECK(dispatcher.inputAreaAt(12.0F, 12.0F) == manager.m_window.m_windowMoveArea);
-    const auto* helpButton = manager.m_menus.m_applicationMenuButtons[filemanager::menu_id::kHelpMenuIndex];
+    const auto* helpButton =
+        manager.m_menus.m_applicationMenuButtons[filemanager::menu_id::kHelpMenuIndex];
     TEST_CHECK(areaAtCenter(helpButton) == helpButton->inputArea());
     TEST_CHECK(manager.m_menus.m_appMenuItems->visible());
     TEST_CHECK(!manager.m_menus.m_compactMenuButton->visible());
 
-    const auto directHelp = manager.m_menus.applicationMenuEntries(filemanager::menu_id::kHelpMenuIndex);
+    const auto directHelp =
+        manager.m_menus.applicationMenuEntries(filemanager::menu_id::kHelpMenuIndex);
     TEST_CHECK(directHelp.has_value());
     verifyHelpEntries(*directHelp);
 
@@ -513,7 +572,10 @@ public:
     // Narrow width collapse exposes Help in the hamburger menu.
     manager.m_menus.syncResponsiveMenuBar(500);
     layoutWindow(560.0F, 380.0F);
-    TEST_CHECK(areaAtCenter(manager.m_menus.m_compactMenuButton) == manager.m_menus.m_compactMenuButton->inputArea());
+    TEST_CHECK(
+        areaAtCenter(manager.m_menus.m_compactMenuButton)
+        == manager.m_menus.m_compactMenuButton->inputArea()
+    );
     TEST_CHECK(!manager.m_menus.m_appMenuItems->visible());
     TEST_CHECK(manager.m_menus.m_compactMenuButton->visible());
     const auto collapsedByWidth = manager.m_menus.applicationMenuEntries(0);
@@ -526,8 +588,10 @@ public:
     TEST_CHECK(compactHelpIt->hasSubmenu);
     verifyHelpEntries(compactHelpIt->submenuEntries);
     for (const int expectedCompactId :
-         {filemanager::menu_id::kCompactEditMenu, filemanager::menu_id::kCompactViewMenu,
-          filemanager::menu_id::kCompactToolsMenu, filemanager::menu_id::kCompactHelpMenu}) {
+         {filemanager::menu_id::kCompactEditMenu,
+          filemanager::menu_id::kCompactViewMenu,
+          filemanager::menu_id::kCompactToolsMenu,
+          filemanager::menu_id::kCompactHelpMenu}) {
       TEST_CHECK(std::ranges::any_of(*collapsedByWidth, [expectedCompactId](const auto& entry) {
         return entry.id == expectedCompactId;
       }));
@@ -617,7 +681,11 @@ public:
       session.closeMonitor();
 
       manager.m_input.handleWindowKeyEvent(
-          KeyboardEvent{.sym = XKB_KEY_N, .modifiers = KeyMod::Ctrl | KeyMod::Shift, .pressed = true}
+          KeyboardEvent{
+              .sym = XKB_KEY_N,
+              .modifiers = KeyMod::Ctrl | KeyMod::Shift,
+              .pressed = true
+          }
       );
       waitForPredicate([&] { return !manager.m_operations.active() && !session.m_loading; });
       session.closeMonitor();
@@ -631,7 +699,11 @@ public:
 
       manager.m_inlineEdit.m_pendingInlineRenamePath.reset();
       manager.m_input.handleWindowKeyEvent(
-          KeyboardEvent{.sym = XKB_KEY_n, .modifiers = KeyMod::Ctrl | KeyMod::Shift, .pressed = true}
+          KeyboardEvent{
+              .sym = XKB_KEY_n,
+              .modifiers = KeyMod::Ctrl | KeyMod::Shift,
+              .pressed = true
+          }
       );
       waitForPredicate([&] { return !manager.m_operations.active() && !session.m_loading; });
       session.closeMonitor();
@@ -645,14 +717,22 @@ public:
 
       manager.m_inlineEdit.m_pendingInlineRenamePath.reset();
       manager.m_input.handleWindowKeyEvent(
-          KeyboardEvent{.sym = XKB_KEY_N, .modifiers = KeyMod::Ctrl | KeyMod::Shift | KeyMod::Alt, .pressed = true}
+          KeyboardEvent{
+              .sym = XKB_KEY_N,
+              .modifiers = KeyMod::Ctrl | KeyMod::Shift | KeyMod::Alt,
+              .pressed = true
+          }
       );
       TEST_CHECK(!manager.m_operations.active());
       TEST_CHECK(!std::filesystem::exists(browseDir / "New Folder 3"));
 
       session.m_browsingTrash = true;
       manager.m_input.handleWindowKeyEvent(
-          KeyboardEvent{.sym = XKB_KEY_N, .modifiers = KeyMod::Ctrl | KeyMod::Shift, .pressed = true}
+          KeyboardEvent{
+              .sym = XKB_KEY_N,
+              .modifiers = KeyMod::Ctrl | KeyMod::Shift,
+              .pressed = true
+          }
       );
       TEST_CHECK(!manager.m_operations.active());
       TEST_CHECK(!std::filesystem::exists(browseDir / "New Folder 3"));
@@ -672,13 +752,21 @@ public:
       TEST_CHECK(
           std::ranges::count_if(
               modal.m_root->children(),
-              [](const auto& child) { return dynamic_cast<const DialogBackgroundArtwork*>(child.get()) != nullptr; }
+              [](const auto& child) {
+                return dynamic_cast<const DialogBackgroundArtwork*>(child.get()) != nullptr;
+              }
           )
           == 2
       );
       TEST_CHECK(modal.m_deleteWarning == nullptr);
-      TEST_CHECK(modal.m_footer && dynamic_cast<const Separator*>(modal.m_footer->children().front().get()));
-      TEST_CHECK(modal.m_spacer != nullptr && !modal.m_spacer->visible() && !modal.m_spacer->participatesInLayout());
+      TEST_CHECK(
+          modal.m_footer && dynamic_cast<const Separator*>(modal.m_footer->children().front().get())
+      );
+      TEST_CHECK(
+          modal.m_spacer != nullptr
+          && !modal.m_spacer->visible()
+          && !modal.m_spacer->participatesInLayout()
+      );
       TEST_CHECK(manager.m_helpDialog.m_shortcutsScroll != nullptr);
       TEST_CHECK(manager.m_helpDialog.m_shortcutsClose != nullptr);
       TEST_CHECK(manager.m_helpDialog.m_shortcutsClose->label() != nullptr);
@@ -716,22 +804,32 @@ public:
       TEST_CHECK(scroll->maxScrollOffset() > 0.0F);
       TEST_CHECK(scroll->scrollOffset() == 0.0F);
 
-      TEST_CHECK(modal.m_customContent->onKeyEvent(KeyboardEvent{.sym = XKB_KEY_Down, .pressed = true}));
+      TEST_CHECK(
+          modal.m_customContent->onKeyEvent(KeyboardEvent{.sym = XKB_KEY_Down, .pressed = true})
+      );
       TEST_CHECK(scroll->scrollOffset() > 0.0F);
       const float afterDown = scroll->scrollOffset();
 
-      TEST_CHECK(modal.m_customContent->onKeyEvent(KeyboardEvent{.sym = XKB_KEY_Page_Down, .pressed = true}));
+      TEST_CHECK(modal.m_customContent->onKeyEvent(
+          KeyboardEvent{.sym = XKB_KEY_Page_Down, .pressed = true}
+      ));
       TEST_CHECK(scroll->scrollOffset() >= afterDown);
 
-      TEST_CHECK(modal.m_customContent->onKeyEvent(KeyboardEvent{.sym = XKB_KEY_End, .pressed = true}));
+      TEST_CHECK(
+          modal.m_customContent->onKeyEvent(KeyboardEvent{.sym = XKB_KEY_End, .pressed = true})
+      );
       TEST_CHECK(std::abs(scroll->scrollOffset() - scroll->maxScrollOffset()) < 0.01F);
 
-      TEST_CHECK(modal.m_customContent->onKeyEvent(KeyboardEvent{.sym = XKB_KEY_Home, .pressed = true}));
+      TEST_CHECK(
+          modal.m_customContent->onKeyEvent(KeyboardEvent{.sym = XKB_KEY_Home, .pressed = true})
+      );
       TEST_CHECK(scroll->scrollOffset() == 0.0F);
 
       // Theme reload updates root and all registered shortcut group cards.
       const Palette updatedPalette = makeTestPalette(
-          rgba(0.18F, 0.72F, 0.85F, 1.0F), rgba(0.10F, 0.12F, 0.16F, 1.0F), rgba(0.18F, 0.22F, 0.28F, 1.0F),
+          rgba(0.18F, 0.72F, 0.85F, 1.0F),
+          rgba(0.10F, 0.12F, 0.16F, 1.0F),
+          rgba(0.18F, 0.22F, 0.28F, 1.0F),
           rgba(0.98F, 0.98F, 1.0F, 1.0F)
       );
       setPalette(updatedPalette);
@@ -739,7 +837,9 @@ public:
       const auto* updatedRootBg = backgroundRect(modal.m_root.get());
       TEST_CHECK(updatedRootBg != nullptr);
       TEST_CHECK(updatedRootBg->style().border == updatedPalette.primary);
-      TEST_CHECK(std::abs(updatedRootBg->style().fill.r - updatedPalette.surfaceContainerLow.r) < 0.01F);
+      TEST_CHECK(
+          std::abs(updatedRootBg->style().fill.r - updatedPalette.surfaceContainerLow.r) < 0.01F
+      );
       for (const auto* card : modal.m_cards) {
         const auto* cardBg = backgroundRect(card);
         TEST_CHECK(cardBg != nullptr);
@@ -766,7 +866,8 @@ public:
       TEST_CHECK(info.copyright == "Copyright \xC2\xA9 2026 Kangy");
       TEST_CHECK(
           info.credits
-          == "Incorporates rendering and UI infrastructure derived from Noctalia, and selected features adapted from "
+          == "Incorporates rendering and UI infrastructure derived from Noctalia, and selected "
+             "features adapted from "
              "Luciole."
       );
       TEST_CHECK(info.creditsCopyright == "Copyright \xC2\xA9 2026 noctalia-dev");
@@ -797,12 +898,16 @@ public:
       TEST_CHECK(
           std::ranges::count_if(
               modal.m_root->children(),
-              [](const auto& child) { return dynamic_cast<const DialogBackgroundArtwork*>(child.get()) != nullptr; }
+              [](const auto& child) {
+                return dynamic_cast<const DialogBackgroundArtwork*>(child.get()) != nullptr;
+              }
           )
           == 2
       );
       TEST_CHECK(modal.m_deleteWarning == nullptr);
-      TEST_CHECK(modal.m_footer && dynamic_cast<const Separator*>(modal.m_footer->children().front().get()));
+      TEST_CHECK(
+          modal.m_footer && dynamic_cast<const Separator*>(modal.m_footer->children().front().get())
+      );
       TEST_CHECK(modal.m_cards.size() == 1);
       TEST_CHECK(manager.m_helpDialog.m_aboutIcon != nullptr);
       TEST_CHECK(std::abs(manager.m_helpDialog.m_aboutIcon->width() - 84.0F) < 0.01F);
@@ -871,7 +976,9 @@ public:
       auto* versionFeedback = manager.m_helpDialog.m_versionCopyFeedback;
       TEST_CHECK(versionButton->inputArea() != nullptr);
       TEST_CHECK(versionButton->inputArea()->enabled());
-      TEST_CHECK(versionButton->inputArea()->cursorShape() == WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER);
+      TEST_CHECK(
+          versionButton->inputArea()->cursorShape() == WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER
+      );
       std::string copiedVersion;
       manager.m_helpDialog.m_callbacks.copyText = [&](const std::string& text) {
         copiedVersion = text;
@@ -912,7 +1019,9 @@ public:
       TEST_CHECK(narrowRepoButton->label()->width() < fullRepoLabelWidth);
 
       const Palette secondPalette = makeTestPalette(
-          rgba(0.24F, 0.80F, 0.45F, 1.0F), rgba(0.09F, 0.11F, 0.10F, 1.0F), rgba(0.15F, 0.19F, 0.17F, 1.0F),
+          rgba(0.24F, 0.80F, 0.45F, 1.0F),
+          rgba(0.09F, 0.11F, 0.10F, 1.0F),
+          rgba(0.15F, 0.19F, 0.17F, 1.0F),
           rgba(0.94F, 0.96F, 0.95F, 1.0F)
       );
       setPalette(secondPalette);

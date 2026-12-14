@@ -70,7 +70,11 @@ namespace filemanager {
     return columns;
   }();
   inline constexpr std::size_t kLegacyColumnCount = 6;
-  inline constexpr std::array kDefaultViewColumns{ViewColumn::Name, ViewColumn::Size, ViewColumn::Modified};
+  inline constexpr std::array kDefaultViewColumns{
+      ViewColumn::Name,
+      ViewColumn::Size,
+      ViewColumn::Modified
+  };
   inline constexpr std::array<std::string_view, kViewColumns.size()> kViewColumnLabels{
       "Name",
       "Size",
@@ -120,13 +124,20 @@ namespace filemanager {
       "Group",
   };
 
-  inline constexpr auto kLegacySortFields =
-      std::array{FileDialogSortField::Name, FileDialogSortField::Size,    FileDialogSortField::Modified,
-                 FileDialogSortField::Type, FileDialogSortField::Created, FileDialogSortField::Accessed};
+  inline constexpr auto kLegacySortFields = std::array{
+      FileDialogSortField::Name,
+      FileDialogSortField::Size,
+      FileDialogSortField::Modified,
+      FileDialogSortField::Type,
+      FileDialogSortField::Created,
+      FileDialogSortField::Accessed
+  };
   inline constexpr int kMetadataSortBase = 7;
   constexpr std::optional<ViewColumn> metadataSortColumn(FileDialogSortField field) {
-    const int index = static_cast<int>(field) - kMetadataSortBase + static_cast<int>(ViewColumn::MimeType);
-    if (index < static_cast<int>(ViewColumn::MimeType) || index >= static_cast<int>(ViewColumn::Count))
+    const int index =
+        static_cast<int>(field) - kMetadataSortBase + static_cast<int>(ViewColumn::MimeType);
+    if (index < static_cast<int>(ViewColumn::MimeType)
+        || index >= static_cast<int>(ViewColumn::Count))
       return std::nullopt;
     return static_cast<ViewColumn>(index);
   }
@@ -139,7 +150,9 @@ namespace filemanager {
   constexpr std::optional<nythera::metadata::Role> metadataRole(ViewColumn column) {
     if (column < ViewColumn::MimeType || column >= ViewColumn::Count)
       return std::nullopt;
-    return static_cast<nythera::metadata::Role>(static_cast<int>(column) - static_cast<int>(ViewColumn::MimeType));
+    return static_cast<nythera::metadata::Role>(
+        static_cast<int>(column) - static_cast<int>(ViewColumn::MimeType)
+    );
   }
   // Search uses the Created cell for Location. The shared row keeps its existing layout.
   inline constexpr ViewColumn kSearchViewLocationSlot = ViewColumn::Created;
@@ -173,7 +186,9 @@ namespace filemanager {
         || column == ViewColumn::Deleted;
   }
 
-  constexpr std::size_t viewColumnIndex(ViewColumn column) noexcept { return static_cast<std::size_t>(column); }
+  constexpr std::size_t viewColumnIndex(ViewColumn column) noexcept {
+    return static_cast<std::size_t>(column);
+  }
 
   // Logical pixels, keyed by identity so moving or hiding a column retains its width.
   struct ViewColumns {
@@ -209,7 +224,9 @@ namespace filemanager {
     bool move(ViewColumn column, std::size_t destination) {
       auto columns = displayed();
       const auto from = std::ranges::find(columns, column);
-      if (from == columns.end() || destination >= columns.size() || from == columns.begin() + destination)
+      if (from == columns.end()
+          || destination >= columns.size()
+          || from == columns.begin() + destination)
         return false;
       columns.erase(from);
       columns.insert(columns.begin() + destination, column);
@@ -225,7 +242,11 @@ namespace filemanager {
     ViewColumnLayout layout;
     std::ranges::copy(
         std::array{
-            ViewColumn::Name, kSearchViewLocationSlot, ViewColumn::Size, ViewColumn::Modified, ViewColumn::Type,
+            ViewColumn::Name,
+            kSearchViewLocationSlot,
+            ViewColumn::Size,
+            ViewColumn::Modified,
+            ViewColumn::Type,
             ViewColumn::Accessed
         },
         layout.order.begin()
@@ -250,7 +271,10 @@ namespace filemanager {
 
   inline std::vector<FileDialogSortField> availableViewSortFields(bool search) {
     std::vector fields{
-        FileDialogSortField::Name, FileDialogSortField::Size, FileDialogSortField::Type, FileDialogSortField::Modified
+        FileDialogSortField::Name,
+        FileDialogSortField::Size,
+        FileDialogSortField::Type,
+        FileDialogSortField::Modified
     };
     if (search) {
       fields.push_back(FileDialogSortField::Location);

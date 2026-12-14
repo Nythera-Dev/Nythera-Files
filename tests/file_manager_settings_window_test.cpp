@@ -53,7 +53,13 @@ namespace {
   class StubRenderer final : public Renderer {
   public:
     TextMetrics measureText(
-        std::string_view text, float fontSize, const TextFont&, float maxWidth, int maxLines, TextAlign, TextEllipsize,
+        std::string_view text,
+        float fontSize,
+        const TextFont&,
+        float maxWidth,
+        int maxLines,
+        TextAlign,
+        TextEllipsize,
         bool
     ) override {
       constexpr float kAdvance = 8.0F;
@@ -75,14 +81,27 @@ namespace {
       };
     }
 
-    TextMetrics measureFont(float fontSize, const TextFont&) override { return TextMetrics{.bottom = fontSize}; }
+    TextMetrics measureFont(float fontSize, const TextFont&) override {
+      return TextMetrics{.bottom = fontSize};
+    }
     void measureTextCursorStops(
-        std::string_view, float, const std::vector<std::size_t>&, std::vector<float>&, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>&,
+        std::vector<float>&,
+        const TextFont&
     ) override {}
     void measureTextCursorStopsWrapped(
-        std::string_view, float, const std::vector<std::size_t>&, float, std::vector<TextCursorStop>&, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>&,
+        float,
+        std::vector<TextCursorStop>&,
+        const TextFont&
     ) override {}
-    TextMetrics measureGlyph(char32_t, float) override { return {.width = 16.0F, .right = 16.0F, .bottom = 16.0F}; }
+    TextMetrics measureGlyph(char32_t, float) override {
+      return {.width = 16.0F, .right = 16.0F, .bottom = 16.0F};
+    }
     TextureManager& textureManager() override { std::abort(); }
     [[nodiscard]] float renderScale() const noexcept override { return 1.0F; }
   };
@@ -148,7 +167,13 @@ public:
     TEST_CHECK(areaAtCenter(titles.front()) == window.m_moveHandle);
 
     float x = 0.0F, y = 0.0F;
-    Node::mapToScene(titles.front(), titles.front()->width() * 0.5F, titles.front()->height() * 0.5F, x, y);
+    Node::mapToScene(
+        titles.front(),
+        titles.front()->width() * 0.5F,
+        titles.front()->height() * 0.5F,
+        x,
+        y
+    );
     TEST_CHECK(!window.m_input.pointerButton(x, y, BTN_RIGHT, true, 1, 1, false));
     TEST_CHECK(window.m_input.pointerButton(x, y, BTN_LEFT, true, 2, 2, false));
     TEST_CHECK(window.m_input.pointerButton(x, y, BTN_LEFT, false, 3, 3, false));
@@ -181,7 +206,11 @@ public:
     int prefCallbacks = 0;
     int searchCallbacks = 0;
     SettingsWindow win(
-        wayland, renderContext, shellConfig, windowA, runtimeState,
+        wayland,
+        renderContext,
+        shellConfig,
+        windowA,
+        runtimeState,
         {
             .onPreferencesChanged = [&](const toml::table&) { ++prefCallbacks; },
             .onSearchSettingsChanged = [&](const SearchSettings&) { ++searchCallbacks; },
@@ -191,8 +220,17 @@ public:
     // 1. Verify exact sidebar categories in order, no About category, and layout boundary
     TEST_CHECK(kSettingsCategories.size() == 11);
     const std::array<std::string_view, 11> expectedLabels{
-        "General",      "Appearance",    "Navigation", "Files & Folders", "File Picker", "Search",
-        "Integrations", "Customisation", "Shortcuts",  "Advanced",        "Maintenance",
+        "General",
+        "Appearance",
+        "Navigation",
+        "Files & Folders",
+        "File Picker",
+        "Search",
+        "Integrations",
+        "Customisation",
+        "Shortcuts",
+        "Advanced",
+        "Maintenance",
     };
     for (std::size_t i = 0; i < kSettingsCategories.size(); ++i) {
       TEST_CHECK(kSettingsCategories[i].label == expectedLabels[i]);
@@ -219,13 +257,18 @@ public:
       return b->label() != nullptr ? std::string_view(b->label()->text()) : std::string_view{};
     };
     for (const auto expected : expectedLabels) {
-      TEST_CHECK(std::ranges::any_of(sidebarButtons, [&](const Button* b) { return buttonText(b) == expected; }));
+      TEST_CHECK(std::ranges::any_of(sidebarButtons, [&](const Button* b) {
+        return buttonText(b) == expected;
+      }));
     }
-    TEST_CHECK(std::ranges::none_of(sidebarButtons, [&](const Button* b) { return buttonText(b) == "About"; }));
+    TEST_CHECK(std::ranges::none_of(sidebarButtons, [&](const Button* b) {
+      return buttonText(b) == "About";
+    }));
 
     // A frame between press and release must keep the same capture and activate the row.
-    const auto appearance =
-        std::ranges::find_if(sidebarButtons, [&](const Button* button) { return buttonText(button) == "Appearance"; });
+    const auto appearance = std::ranges::find_if(sidebarButtons, [&](const Button* button) {
+      return buttonText(button) == "Appearance";
+    });
     TEST_CHECK(appearance != sidebarButtons.end());
     float x = 0.F, y = 0.F;
     Node::absolutePosition(*appearance, x, y);
@@ -323,7 +366,9 @@ public:
     TEST_CHECK(toggles[1]->checked());
 
     // 4. Failed configuration write & rollback: UI must remain consistent with persisted state
-    TEST_CHECK(!win.mutatePreferences([](FileManagerSettings& s) { return s.setThumbnailMaxFileMiB(999); }));
+    TEST_CHECK(!win.mutatePreferences([](FileManagerSettings& s) {
+      return s.setThumbnailMaxFileMiB(999);
+    }));
     TEST_CHECK(win.m_statusIsError);
     TEST_CHECK(!win.m_statusMessage.empty());
     TEST_CHECK(windowA.thumbnailMaxFileMiB() == 32);
@@ -331,7 +376,9 @@ public:
     win.buildSceneForTesting(renderer, 860, 620);
     std::vector<const Stepper*> steppers;
     collectNodes(win.m_contentScroll, steppers);
-    TEST_CHECK(std::ranges::any_of(steppers, [](const auto* stepper) { return stepper->value() == 32; }));
+    TEST_CHECK(std::ranges::any_of(steppers, [](const auto* stepper) {
+      return stepper->value() == 32;
+    }));
   }
 
   static void runResetWithIncludesAndSymlinksTest() {
@@ -430,7 +477,11 @@ public:
     StubRenderer renderer;
     std::optional<Color> pickerInitial;
     SettingsWindow window(
-        wayland, renderContext, shellConfig, settings, runtimeState,
+        wayland,
+        renderContext,
+        shellConfig,
+        settings,
+        runtimeState,
         {.onPickColor = [&](const std::string& title, Color initial, const auto&) {
           TEST_CHECK(title == "Edit Primary");
           pickerInitial = initial;
@@ -448,8 +499,8 @@ public:
       const auto* select = paletteRoleSelect(*window.m_contentScroll, entry.token);
       TEST_CHECK(select);
       const auto overrideColor = settings.themeColorOverride(entry.role);
-      const auto expected =
-          overrideColor ? colorSpecToConfigString(fixedColorSpec(*overrideColor)) : std::string(entry.token);
+      const auto expected = overrideColor ? colorSpecToConfigString(fixedColorSpec(*overrideColor))
+                                          : std::string(entry.token);
       TEST_CHECK(select->selectedText() == expected);
     }
 
@@ -481,10 +532,13 @@ public:
     TEST_CHECK(pickerInitial == colorForRole(ColorRole::Primary));
     TEST_CHECK(!settings.themeColorOverride(ColorRole::Primary));
 
-    const auto* const secondary = std::ranges::find(kColorRoleTokens, ColorRole::Secondary, &ColorRoleToken::role);
+    const auto* const secondary =
+        std::ranges::find(kColorRoleTokens, ColorRole::Secondary, &ColorRoleToken::role);
     TEST_CHECK(secondary != kColorRoleTokens.end());
     const auto expected = colorForRole(ColorRole::Secondary);
-    primarySelect()->setSelectedIndex(static_cast<std::size_t>(secondary - kColorRoleTokens.begin()));
+    primarySelect()->setSelectedIndex(
+        static_cast<std::size_t>(secondary - kColorRoleTokens.begin())
+    );
     TEST_CHECK(!window.m_statusIsError);
     rebuild();
     auto* modified = primarySelect();
@@ -549,13 +603,16 @@ public:
     KeybindMatcher::setMatcher(KeybindAction::Validate, [&](std::uint32_t sym, std::uint32_t mods) {
       return shellConfig.matchesKeybind(KeybindAction::Validate, sym, mods);
     });
-    const auto restoreMatcher =
-        nythera::test::makeScopeExit([] { KeybindMatcher::setMatcher(KeybindAction::Validate, {}); });
+    const auto restoreMatcher = nythera::test::makeScopeExit([] {
+      KeybindMatcher::setMatcher(KeybindAction::Validate, {});
+    });
     const auto rebuild = [&] { window.buildSceneForTesting(renderer, 860, 620); };
     const auto labelVisible = [&](std::string_view text) {
       std::vector<const Label*> labels;
       collectNodes(window.m_contentScroll, labels);
-      return std::ranges::any_of(labels, [text](const Label* label) { return label->text() == text; });
+      return std::ranges::any_of(labels, [text](const Label* label) {
+        return label->text() == text;
+      });
     };
     const auto checkEmptyState = [&] {
       TEST_CHECK(window.m_contentScroll == nullptr);
@@ -673,7 +730,9 @@ public:
     std::vector<const Label*> labels;
     collectNodes(child.m_root.get(), labels);
     const auto hasLabel = [&](std::string_view text) {
-      return std::ranges::any_of(labels, [text](const Label* label) { return label->text() == text; });
+      return std::ranges::any_of(labels, [text](const Label* label) {
+        return label->text() == text;
+      });
     };
     TEST_CHECK(child.m_sidebar == nullptr && child.m_modifiedOnly);
     TEST_CHECK(hasLabel("Configure View") && hasLabel("Test folder") && hasLabel(folder));
@@ -729,11 +788,19 @@ public:
     };
     const auto folderWidth = [&](int value) { return widthControl(value, child); };
     const auto pointer = [&](PointerEvent::Type type, float x, bool pressed, std::uint32_t time) {
-      TEST_CHECK(header.handlePointer({.type = type, .time = time, .button = BTN_LEFT, .pressed = pressed}, x, 12.F));
+      TEST_CHECK(header.handlePointer(
+          {.type = type, .time = time, .button = BTN_LEFT, .pressed = pressed},
+          x,
+          12.F
+      ));
     };
     const auto divider = [&] {
       return filemanager::listColumnBounds(
-                 ViewColumn::Size, header.listColumns(), header.visibleColumns(), Style::spaceSm, header.scrollOffset()
+                 ViewColumn::Size,
+                 header.listColumns(),
+                 header.visibleColumns(),
+                 Style::spaceSm,
+                 header.scrollOffset()
              )
                  .right
           + Style::spaceSm * 0.5F;
@@ -764,7 +831,9 @@ public:
     const auto globalWidth = static_cast<int>(global.widths[ViewColumn::Size]);
     TEST_CHECK(settings.loadDirectoryView(folder).widths[ViewColumn::Size] == globalWidth);
     TEST_CHECK(settings.folderViewOverrides().empty());
-    TEST_CHECK(manager.m_viewPreferences.directoryViewForPath(folder).widths[ViewColumn::Size] == 277.F);
+    TEST_CHECK(
+        manager.m_viewPreferences.directoryViewForPath(folder).widths[ViewColumn::Size] == 277.F
+    );
     TEST_CHECK(settings.loadDirectoryView() == global);
 
     TEST_CHECK(!widthControl(277, window));
@@ -779,13 +848,18 @@ public:
     const auto* unit = dynamic_cast<const Label*>(control->parent()->children()[2].get());
     TEST_CHECK(field && field->value() == std::to_string(globalWidth));
     TEST_CHECK(unit && unit->text() == "px");
-    TEST_CHECK(control->x() + control->width() < field->x() && field->x() + field->width() < unit->x());
+    TEST_CHECK(
+        control->x() + control->width() < field->x() && field->x() + field->width() < unit->x()
+    );
     const auto submit = [](Input& input, const std::string& text) {
       input.setValue(std::move(text));
       input.inputArea()->dispatchFocusLoss();
     };
     submit(*field, "10001");
-    TEST_CHECK(field->invalid() && settings.loadDirectoryView(folder).widths[ViewColumn::Size] == globalWidth);
+    TEST_CHECK(
+        field->invalid()
+        && settings.loadDirectoryView(folder).widths[ViewColumn::Size] == globalWidth
+    );
     submit(*field, "10000");
     TEST_CHECK(settings.loadDirectoryView(folder).widths[ViewColumn::Size] == 10000.F);
     control = folderWidth(10000);
@@ -795,7 +869,8 @@ public:
     sliderInput->dispatchKey(XKB_KEY_Home, 0, 0, true);
     TEST_CHECK(settings.loadDirectoryView(folder).widths[ViewColumn::Size] == 32.F);
     TEST_CHECK(folderWidth(32));
-    const auto nameWidth = static_cast<int>(settings.loadDirectoryView(folder).widths[ViewColumn::Name]);
+    const auto nameWidth =
+        static_cast<int>(settings.loadDirectoryView(folder).widths[ViewColumn::Name]);
     control = folderWidth(nameWidth);
     TEST_CHECK(control && control->minValue() == 0);
     auto* nameField = dynamic_cast<Input*>(control->parent()->children()[1].get());
@@ -837,7 +912,14 @@ public:
     };
     const auto make = [&](Flex& card, std::optional<ColorSpec> overrideValue) {
       paletteColourPreference(
-          card, ctx, "Example colour", {}, key, overrideValue, inherited, "Inherit",
+          card,
+          ctx,
+          "Example colour",
+          {},
+          key,
+          overrideValue,
+          inherited,
+          "Inherit",
           [&](FileManagerSettings&, ColorSpec color) {
             saved = color;
             return true;
@@ -893,7 +975,9 @@ public:
       return labels;
     };
     const auto hasLabel = [](const std::vector<const Label*>& labels, std::string_view text) {
-      return std::ranges::any_of(labels, [text](const Label* label) { return label->text() == text; });
+      return std::ranges::any_of(labels, [text](const Label* label) {
+        return label->text() == text;
+      });
     };
 
     const auto allLabels = collectLabels(win.m_contentScroll);
@@ -926,7 +1010,11 @@ public:
 
   static void runShortcutEditorTest() {
     const nythera::test::ScopedTestEnv env({.prefix = "files-shortcut-editor", .setXdgDirs = true});
-    constexpr std::array actions{KeybindAction::Validate, KeybindAction::TabNext, KeybindAction::TabPrevious};
+    constexpr std::array actions{
+        KeybindAction::Validate,
+        KeybindAction::TabNext,
+        KeybindAction::TabPrevious
+    };
     for (auto action : actions)
       KeybindMatcher::setMatcher(action, [](std::uint32_t, std::uint32_t) { return false; });
     const auto resetMatchers = nythera::test::makeScopeExit([&] {
@@ -941,7 +1029,11 @@ public:
     StubRenderer renderer;
     int saves = 0;
     SettingsWindow win(
-        wayland, renderContext, shell, settings, runtimeState,
+        wayland,
+        renderContext,
+        shell,
+        settings,
+        runtimeState,
         {.onPreferencesChanged = [&](const toml::table&) { ++saves; }}
     );
     win.selectCategory(SettingsCategory::Shortcuts);
@@ -950,7 +1042,8 @@ public:
     const auto findArea = [&](std::string_view key) -> InputArea* {
       std::vector<const InputArea*> areas;
       collectNodes(win.m_contentScroll, areas);
-      const auto found = std::ranges::find_if(areas, [&](const auto* item) { return item->tabFocusKey() == key; });
+      const auto found =
+          std::ranges::find_if(areas, [&](const auto* item) { return item->tabFocusKey() == key; });
       return found == areas.end() ? nullptr : const_cast<InputArea*>(*found);
     };
     const auto area = [&](std::string_view key) -> InputArea* {
@@ -961,7 +1054,8 @@ public:
     const auto heading = [&](std::string_view title) -> const Node& {
       std::vector<const Label*> labels;
       collectNodes(win.m_contentScroll, labels);
-      const auto found = std::ranges::find_if(labels, [&](const auto* item) { return item->text() == title; });
+      const auto found =
+          std::ranges::find_if(labels, [&](const auto* item) { return item->text() == title; });
       TEST_CHECK(found != labels.end());
       return *(*found)->parent();
     };
@@ -1016,7 +1110,9 @@ public:
     win.m_input.setFocus(query);
     for (const char value : std::string_view("new folder"))
       win.handleKeyboard(
-          {.sym = static_cast<std::uint32_t>(value), .utf32 = static_cast<std::uint32_t>(value), .pressed = true}
+          {.sym = static_cast<std::uint32_t>(value),
+           .utf32 = static_cast<std::uint32_t>(value),
+           .pressed = true}
       );
     TEST_CHECK(win.m_shortcutEditor.query == "new folder");
 
@@ -1041,10 +1137,13 @@ public:
     auto* field = area("shortcut-new-folder-1")->parent();
     const auto* clearButton = clear->parent();
     TEST_CHECK(clearButton->parent() == field);
-    TEST_CHECK(clearButton->x() >= 0.0F && clearButton->x() + clearButton->width() <= field->width());
+    TEST_CHECK(
+        clearButton->x() >= 0.0F && clearButton->x() + clearButton->width() <= field->width()
+    );
     TEST_CHECK(
         Node::hitTest(
-            field, field->x() + clearButton->x() + clearButton->width() * 0.5F,
+            field,
+            field->x() + clearButton->x() + clearButton->width() * 0.5F,
             field->y() + clearButton->y() + clearButton->height() * 0.5F
         )
         == clear
@@ -1077,8 +1176,9 @@ public:
     KeybindMatcher::setMatcher(KeybindAction::Validate, [](std::uint32_t sym, std::uint32_t mods) {
       return sym == XKB_KEY_Return && mods == 0;
     });
-    const auto restoreMatcher =
-        nythera::test::makeScopeExit([] { KeybindMatcher::setMatcher(KeybindAction::Validate, {}); });
+    const auto restoreMatcher = nythera::test::makeScopeExit([] {
+      KeybindMatcher::setMatcher(KeybindAction::Validate, {});
+    });
 
     const auto check = [&](SettingsWindow& editor, std::string_view id) {
       const auto rebuild = [&] { editor.updateScene(renderer, 800, 680); };
@@ -1094,15 +1194,17 @@ public:
       const auto category = [&](std::string_view text) -> const Node* {
         const auto* toggle = button(text);
         const auto& children = toggle->parent()->children();
-        const auto element =
-            std::ranges::find_if(children, [toggle](const auto& child) { return child.get() == toggle; });
+        const auto element = std::ranges::find_if(children, [toggle](const auto& child) {
+          return child.get() == toggle;
+        });
         TEST_CHECK(element != children.end() && std::next(element) != children.end());
         return std::next(element)->get();
       };
       const auto titleColumn = [&](const Node* container) -> const StandardToggle* {
         std::vector<const Label*> labels;
         collectNodes(container, labels);
-        const auto label = std::ranges::find_if(labels, [](const auto* item) { return item->text() == "Title"; });
+        const auto label =
+            std::ranges::find_if(labels, [](const auto* item) { return item->text() == "Title"; });
         TEST_CHECK(label != labels.end());
         const Node* row = *label;
         while (row && row != container) {
@@ -1136,7 +1238,8 @@ public:
       activateToggle(disabled);
       TEST_CHECK(disabled->checked());
       TEST_CHECK(!editor.m_statusIsError);
-      TEST_CHECK(manager.m_settings.loadDirectoryView(id).columns.visible[viewColumnIndex(ViewColumn::Title)]);
+      TEST_CHECK(manager.m_settings.loadDirectoryView(id)
+                     .columns.visible[viewColumnIndex(ViewColumn::Title)]);
       rebuild();
 
       originalLayout.visible[viewColumnIndex(ViewColumn::Title)] = true;
@@ -1160,7 +1263,9 @@ public:
       activateToggle(titleColumn(editor.m_contentScroll));
       rebuild();
       TEST_CHECK(manager.m_settings.loadDirectoryView(id).columns.displayed() == previous);
-      TEST_CHECK(category("Documents")->visible() && !titleColumn(category("Documents"))->checked());
+      TEST_CHECK(
+          category("Documents")->visible() && !titleColumn(category("Documents"))->checked()
+      );
     };
 
     check(window, {});
@@ -1179,7 +1284,11 @@ public:
     int usageChecks = 0;
     std::vector<std::function<void()>> pending;
     SettingsWindow window(
-        wayland, renderContext, config, settings, runtimeState,
+        wayland,
+        renderContext,
+        config,
+        settings,
+        runtimeState,
         {
             .onManageCache = [&](FilesCache cache, bool clear, auto reply) {
               auto index = static_cast<std::size_t>(cache);
@@ -1188,7 +1297,10 @@ public:
               else
                 ++usageChecks;
               pending.push_back([reply = std::move(reply), clear, cache] {
-                reply(clear ? (cache == FilesCache::Metadata ? "Clear incomplete." : "Cleared.") : "17 bytes");
+                reply(
+                    clear ? (cache == FilesCache::Metadata ? "Clear incomplete." : "Cleared.")
+                          : "17 bytes"
+                );
               });
             },
         }
@@ -1198,7 +1310,9 @@ public:
       window.buildSceneForTesting(renderer, 860, 620);
       std::vector<const Button*> buttons;
       collectNodes(window.m_contentScroll, buttons);
-      std::erase_if(buttons, [&](const auto* button) { return !button->label() || button->label()->text() != name; });
+      std::erase_if(buttons, [&](const auto* button) {
+        return !button->label() || button->label()->text() != name;
+      });
       TEST_CHECK(index < buttons.size());
       const_cast<Button*>(buttons[index])->inputArea()->dispatchKey(XKB_KEY_space, ' ', 0, true);
     };
@@ -1220,7 +1334,9 @@ public:
     pending[0]();
     TEST_CHECK(window.m_pendingCacheRequests == 1);
     pending[2]();
-    TEST_CHECK((window.m_cacheMessages == CacheMessages{"Cleared.", "Clear incomplete.", "Cleared."}));
+    TEST_CHECK(
+        (window.m_cacheMessages == CacheMessages{"Cleared.", "Clear incomplete.", "Cleared."})
+    );
     TEST_CHECK(window.m_pendingCacheRequests == 0);
   }
 
@@ -1238,7 +1354,11 @@ public:
     StubRenderer renderer;
     int refreshed = 0;
     SettingsWindow window(
-        wayland, renderContext, config, settings, runtimeState,
+        wayland,
+        renderContext,
+        config,
+        settings,
+        runtimeState,
         {
             .onDependenciesRefreshed = [&](const auto&) { ++refreshed; },
         }
@@ -1246,7 +1366,9 @@ public:
 
     window.m_modifiedOnly = true;
     window.showOptionalDependencies();
-    TEST_CHECK(window.selectedCategory() == SettingsCategory::Integrations && !window.m_modifiedOnly);
+    TEST_CHECK(
+        window.selectedCategory() == SettingsCategory::Integrations && !window.m_modifiedOnly
+    );
     window.buildSceneForTesting(renderer, 860, 520);
     TEST_CHECK(window.m_optionalDependenciesSection && window.m_contentScrollState.offset > 0);
     TEST_CHECK(window.m_dependencyRefreshPending);
@@ -1254,7 +1376,9 @@ public:
       std::vector<const Label*> labels;
       collectNodes(window.m_optionalDependenciesSection, labels);
       const auto has = [&](std::string_view value) {
-        return std::ranges::any_of(labels, [&](const Label* label) { return label->text() == value; });
+        return std::ranges::any_of(labels, [&](const Label* label) {
+          return label->text() == value;
+        });
       };
       for (const auto& [feature, package] : std::array{
 #ifdef NYTHERA_FILES_ARCHIVES
@@ -1263,15 +1387,25 @@ public:
                std::pair{"Filmstrip borders on video thumbnails.", "ffmpegthumbnailer"},
                std::pair{"Fuzzy matching and advanced filename search modes.", "fzf"},
                std::pair{"Search plain-text file contents.", "ripgrep"},
-               std::pair{"Search extracted text from supported files and archives. Uses Ripgrep.", "ripgrep-all"},
-               std::pair{"Search text in additional document formats such as DOCX and EPUB.", "pandoc"},
+               std::pair{
+                   "Search extracted text from supported files and archives. Uses Ripgrep.",
+                   "ripgrep-all"
+               },
+               std::pair{
+                   "Search text in additional document formats such as DOCX and EPUB.",
+                   "pandoc"
+               },
                std::pair{"General local network host discovery.", "nmap"},
-               std::pair{"Discover advertised local network services and device metadata.", "avahi"},
+               std::pair{
+                   "Discover advertised local network services and device metadata.",
+                   "avahi"
+               },
            }) {
         TEST_CHECK(has(feature));
         TEST_CHECK(has(std::string("Requires: ") + package) == missing);
       }
-      const auto state = std::ranges::find_if(labels, [&](const Label* label) { return label->text() == status; });
+      const auto state =
+          std::ranges::find_if(labels, [&](const Label* label) { return label->text() == status; });
       TEST_CHECK(state != labels.end());
       if (status == "Missing")
         TEST_CHECK((*state)->color() == resolveColorSpec(colorSpecFromRole(ColorRole::Error)));
@@ -1293,7 +1427,15 @@ public:
     checkDescriptions(true, "Missing");
 
     for (const auto* name :
-         {"7zz", "ffmpegthumbnailer", "fzf", "rg", "rga", "rga-preproc", "pandoc", "nmap", "avahi-browse"}) {
+         {"7zz",
+          "ffmpegthumbnailer",
+          "fzf",
+          "rg",
+          "rga",
+          "rga-preproc",
+          "pandoc",
+          "nmap",
+          "avahi-browse"}) {
       writeText(bin / name, "#!/bin/sh\nexit 0\n");
       fs::permissions(bin / name, fs::perms::owner_exec, fs::perm_options::add);
     }
@@ -1308,22 +1450,31 @@ public:
     awaitRefresh();
     TEST_CHECK(refreshed == 2);
     checkDescriptions(false, "Available");
-    TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::VideoFilmstrip)]);
+    TEST_CHECK(
+        (*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::VideoFilmstrip)]
+    );
     TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::Fzf)]);
     TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::Ripgrep)]);
-    TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::RipgrepAll)]);
+    TEST_CHECK(
+        (*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::RipgrepAll)]
+    );
     TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::Pandoc)]);
     TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::Nmap)]);
     TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::Avahi)]);
 #ifdef NYTHERA_FILES_ARCHIVES
-    TEST_CHECK((*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::SevenZip)]);
+    TEST_CHECK(
+        (*window.m_dependencyStatus)[static_cast<std::size_t>(OptionalDependency::SevenZip)]
+    );
 #endif
   }
 
   static void runLoggingAndDiagnosticsTest() {
     using namespace std::chrono_literals;
     const nythera::test::ScopedTestEnv env({.prefix = "files-stage6d", .setXdgDirs = true});
-    const nythera::test::ScopedEnvVar socket("UMBRIEL_SOCKET", "/private/DIAGNOSTIC-SENTINEL/umbriel.sock");
+    const nythera::test::ScopedEnvVar socket(
+        "UMBRIEL_SOCKET",
+        "/private/DIAGNOSTIC-SENTINEL/umbriel.sock"
+    );
     const nythera::test::ScopedEnvVar sensitive("UNRELATED_PRIVATE_VALUE", "DIAGNOSTIC-SENTINEL");
     const auto editor = env.work() / "text-handler";
     const auto opened = env.work() / "opened.txt";
@@ -1331,9 +1482,14 @@ public:
     fs::permissions(editor, fs::perms::owner_exec, fs::perm_options::add);
     writeText(
         env.data() / "applications/test-text.desktop",
-        "[Desktop Entry]\nType=Application\nName=Test Text\nMimeType=text/plain;\nExec=" + editor.string() + " %f\n"
+        "[Desktop Entry]\nType=Application\nName=Test Text\nMimeType=text/plain;\nExec="
+            + editor.string()
+            + " %f\n"
     );
-    writeText(env.config() / "mimeapps.list", "[Default Applications]\ntext/plain=test-text.desktop;\n");
+    writeText(
+        env.config() / "mimeapps.list",
+        "[Default Applications]\ntext/plain=test-text.desktop;\n"
+    );
 
     initLogFile({.application = "files", .basename = "files", .dailyRetentionDays = 7});
     setLogLevel(LogLevel::Info);
@@ -1341,7 +1497,9 @@ public:
     TEST_CHECK(log.parent_path() == env.state() / "nythera/files/logs");
     FileManager manager(env.work().string());
     auto& settings = manager.m_settings;
-    settings.setReloadCallback([&](const auto& previous) { manager.applyFilesPreferences(previous); });
+    settings.setReloadCallback([&](const auto& previous) {
+      manager.applyFilesPreferences(previous);
+    });
     auto& window = manager.settingsWindow();
     window.selectCategory(SettingsCategory::MaintenanceAndDiagnostics);
     StubRenderer renderer;
@@ -1351,7 +1509,9 @@ public:
     setDiskLogLevel(settings.diskLogLevel());
     logDebug("suppressed at default info");
     logInfo("info before change");
-    TEST_CHECK(window.mutatePreferences([](auto& prefs) { return prefs.setDiskLogLevel(LogLevel::Warn); }));
+    TEST_CHECK(window.mutatePreferences([](auto& prefs) {
+      return prefs.setDiskLogLevel(LogLevel::Warn);
+    }));
     TEST_CHECK(currentLogLevel() == LogLevel::Info);
     logInfo("suppressed after change");
     logWarn("warn after change");
@@ -1360,9 +1520,12 @@ public:
     const auto configPath = settings.configDir() / "config.toml";
     TEST_CHECK(readText(configPath).contains("warn"));
     TEST_CHECK(
-        std::ranges::any_of(categoryResettableKeys(SettingsCategory::MaintenanceAndDiagnostics), [](const auto& item) {
-          return item == nythera::config::ConfigKeyPath{"files", "log_level"};
-        })
+        std::ranges::any_of(
+            categoryResettableKeys(SettingsCategory::MaintenanceAndDiagnostics),
+            [](const auto& item) {
+              return item == nythera::config::ConfigKeyPath{"files", "log_level"};
+            }
+        )
     );
     window.resetCurrentPage();
     window.resetCurrentPage();
@@ -1380,10 +1543,15 @@ public:
     const auto logText = readText(currentLogFilePath());
     TEST_CHECK(!logText.contains("suppressed at default info"));
     TEST_CHECK(logText.contains("info before change") && logText.contains("warn after change"));
-    TEST_CHECK(logText.contains("info after page reset") && logText.contains("info after global reset"));
-    TEST_CHECK(!logText.contains("suppressed after change") && !logText.contains("suppressed after reload"));
+    TEST_CHECK(
+        logText.contains("info after page reset") && logText.contains("info after global reset")
+    );
+    TEST_CHECK(
+        !logText.contains("suppressed after change") && !logText.contains("suppressed after reload")
+    );
 
-    // Exercise the real actions without opening a Wayland window. The text application above records its argument.
+    // Exercise the real actions without opening a Wayland window. The text application above
+    // records its argument.
     writeText(configPath, "[files]\n# DIAGNOSTIC-SENTINEL\n");
     const auto themePath = settings.configDir() / "theme.toml";
     writeText(themePath, "[theme]\n");
@@ -1424,8 +1592,13 @@ public:
     TEST_CHECK(status == "Diagnostic report exported.");
     const auto text = readText(report);
     for (const auto* field :
-         {"Nythera Files version: ", "NytheraLib version: ", "Linux distribution: ", "Kernel version: ",
-          "Compositor: Umbriel", "Optional dependencies", "ripgrep-all: "})
+         {"Nythera Files version: ",
+          "NytheraLib version: ",
+          "Linux distribution: ",
+          "Kernel version: ",
+          "Compositor: Umbriel",
+          "Optional dependencies",
+          "ripgrep-all: "})
       TEST_CHECK(text.contains(field));
     TEST_CHECK(!text.contains("DIAGNOSTIC-SENTINEL") && !text.contains(env.root().string()));
     TEST_CHECK((fs::status(report).permissions() & fs::perms::group_all) == fs::perms::none);
@@ -1434,7 +1607,9 @@ public:
     std::vector<const Label*> labels;
     collectNodes(&page, labels);
     for (const auto& path : {configPath, themePath, statePath, cachePath})
-      TEST_CHECK(std::ranges::any_of(labels, [&](const auto* label) { return label->text() == path.string(); }));
+      TEST_CHECK(std::ranges::any_of(labels, [&](const auto* label) {
+        return label->text() == path.string();
+      }));
 
     for (const auto index : {0U, 2U, 3U, 4U})
       click("Open", index);
@@ -1474,15 +1649,18 @@ public:
     ModalDialogHost host(wayland, renderContext, settings, runtimeState, {});
 
     bool presented = false;
-    host.m_presentToplevelForTest = [&](ToplevelSurface&, ToplevelSurface*, ModalDialogHost::DialogSize size) {
-      presented = true;
-      TEST_CHECK(size.first == 440U);
-    };
+    host.m_presentToplevelForTest =
+        [&](ToplevelSurface&, ToplevelSurface*, ModalDialogHost::DialogSize size) {
+          presented = true;
+          TEST_CHECK(size.first == 440U);
+        };
 
     const auto color = std::make_shared<Color>(hex("#336699CC"));
     std::optional<Color> applied;
     host.showDialog(
-        "Edit Primary", {}, {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Apply", 1, DialogChoiceStyle::Normal}},
+        "Edit Primary",
+        {},
+        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Apply", 1, DialogChoiceStyle::Normal}},
         [color, &applied](int result) {
           if (result == 1)
             applied = *color;

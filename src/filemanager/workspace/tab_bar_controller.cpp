@@ -53,10 +53,18 @@ namespace filemanager {
   } // namespace
 
   TabBarController::TabBarController(
-      TabManager& tabs, const FileManagerSettings& settings, AnimationManager& animations, InputDispatcher& dispatcher,
-      WaylandConnection& wayland, Callbacks callbacks
+      TabManager& tabs,
+      const FileManagerSettings& settings,
+      AnimationManager& animations,
+      InputDispatcher& dispatcher,
+      WaylandConnection& wayland,
+      Callbacks callbacks
   )
-      : m_tabs(tabs), m_settings(settings), m_animations(animations), m_dispatcher(dispatcher), m_wayland(wayland),
+      : m_tabs(tabs),
+        m_settings(settings),
+        m_animations(animations),
+        m_dispatcher(dispatcher),
+        m_wayland(wayland),
         m_callbacks(std::move(callbacks)) {}
 
   TabBarController::~TabBarController() { detachUi(); }
@@ -174,7 +182,9 @@ namespace filemanager {
     updateVisibility();
   }
 
-  bool TabBarController::visible() const noexcept { return m_container != nullptr && m_container->visible(); }
+  bool TabBarController::visible() const noexcept {
+    return m_container != nullptr && m_container->visible();
+  }
 
   TabId TabBarController::fileDropTabAt(float x, float y) const {
     if (!visible() || !m_scroll)
@@ -194,7 +204,10 @@ namespace filemanager {
           || tab->session.loading())
         continue;
       Node::absolutePosition(slot.container, left, top);
-      if (x >= left && y >= top && x < left + slot.container->width() && y < top + slot.container->height())
+      if (x >= left
+          && y >= top
+          && x < left + slot.container->width()
+          && y < top + slot.container->height())
         return tab->id;
     }
     return kInvalidTabId;
@@ -221,15 +234,17 @@ namespace filemanager {
     }
     m_slots.clear();
 
-    const std::filesystem::path home = m_callbacks.homePath ? m_callbacks.homePath() : std::filesystem::path{};
+    const std::filesystem::path home =
+        m_callbacks.homePath ? m_callbacks.homePath() : std::filesystem::path{};
     const TabId activeId = m_tabs.activeLogicalTabId();
     if (activeId != m_lastActiveTabId) {
       m_pendingScrollToActive = true;
       m_lastActiveTabId = activeId;
     }
 
-    const float initialWidth =
-        m_lastTabWidth >= kMinTabWidth && m_lastTabWidth <= kMaxTabWidth ? m_lastTabWidth : kMaxTabWidth;
+    const float initialWidth = m_lastTabWidth >= kMinTabWidth && m_lastTabWidth <= kMaxTabWidth
+        ? m_lastTabWidth
+        : kMaxTabWidth;
     for (const auto& logical : m_tabs.logicalTabs()) {
       const TabId tabId = logical.id;
       const auto* tabPtr = m_tabs.findTab(logical.activePaneId);
@@ -310,7 +325,8 @@ namespace filemanager {
       paneCountLabel->setFontSize(Style::fontSizeCaption);
       paneCountLabel->setFontWeight(FontWeight::SemiBold);
       paneCountLabel->setHitTestVisible(false);
-      auto* paneCountLabelPtr = static_cast<Label*>(paneCountBadge->addChild(std::move(paneCountLabel)));
+      auto* paneCountLabelPtr =
+          static_cast<Label*>(paneCountBadge->addChild(std::move(paneCountLabel)));
       auto* paneCountBadgePtr = static_cast<Flex*>(slotNode->addChild(std::move(paneCountBadge)));
 
       auto hitArea = std::make_unique<InputArea>();
@@ -383,7 +399,8 @@ namespace filemanager {
         if (data.button == BTN_LEFT && data.pressed) {
           if (m_tabs.activeLogicalTabId() != tabId && m_callbacks.onActivateTab)
             m_callbacks.onActivateTab(tabId);
-          if (m_tabs.count() > 1 && (!m_callbacks.canHandlePointer || m_callbacks.canHandlePointer())) {
+          if (m_tabs.count() > 1
+              && (!m_callbacks.canHandlePointer || m_callbacks.canHandlePointer())) {
             m_dragArmed = true;
             m_dragging = false;
             m_dragTabId = tabId;
@@ -396,7 +413,8 @@ namespace filemanager {
         if (data.button == BTN_RIGHT && data.pressed) {
           m_contextMenuTabId = tabId;
           if (m_callbacks.onOpenTabContextMenu)
-            m_callbacks.onOpenTabContextMenu(tabContextMenuEntries(tabId), data.sceneX, data.sceneY);
+            m_callbacks
+                .onOpenTabContextMenu(tabContextMenuEntries(tabId), data.sceneX, data.sceneY);
         }
       });
       hitAreaPtr->setOnClick([this, tabId](const InputArea::PointerData& data) {
@@ -418,7 +436,8 @@ namespace filemanager {
     // The spinner takes the place of the folder icon, so the label and close button stay in place.
     const bool searching = std::ranges::any_of(panes, [this](TabId paneId) {
       const auto* pane = m_tabs.findTab(paneId);
-      return pane != nullptr && pane->session.search().status() == FileSearchSession::Status::Searching;
+      return pane != nullptr
+          && pane->session.search().status() == FileSearchSession::Status::Searching;
     });
     if (slot->searchSpinner->spinning() == searching)
       return;
@@ -448,9 +467,13 @@ namespace filemanager {
     else
       slot.container->setFill(clearColorSpec());
     if (slot.label != nullptr)
-      slot.label->setColor(slot.active ? colorSpecFromRole(ColorRole::Primary) : fixedColorSpec(hex("#FFFFFF")));
+      slot.label->setColor(
+          slot.active ? colorSpecFromRole(ColorRole::Primary) : fixedColorSpec(hex("#FFFFFF"))
+      );
     if (slot.icon != nullptr)
-      slot.icon->setColor(colorForRole(slot.active ? ColorRole::OnSurface : ColorRole::OnSurfaceVariant));
+      slot.icon->setColor(
+          colorForRole(slot.active ? ColorRole::OnSurface : ColorRole::OnSurfaceVariant)
+      );
     if (slot.paneCountBadge != nullptr) {
       const ColorRole bgRole = slot.administrator ? ColorRole::ErrorContainer
           : slot.active                           ? ColorRole::PrimaryContainer
@@ -466,7 +489,10 @@ namespace filemanager {
   }
 
   void TabBarController::syncLayout(Renderer& renderer) {
-    if (m_container == nullptr || !m_container->visible() || m_scroll == nullptr || m_tabsRow == nullptr)
+    if (m_container == nullptr
+        || !m_container->visible()
+        || m_scroll == nullptr
+        || m_tabsRow == nullptr)
       return;
 
     const float viewportW = m_scroll->contentViewportWidth();
@@ -523,7 +549,8 @@ namespace filemanager {
     m_underline->setVisible(true);
     const float targetX = active->container->x();
     const float targetW = active->container->width();
-    const float targetY = std::max(0.0F, active->container->y() + active->container->height() - kUnderlineHeight);
+    const float targetY =
+        std::max(0.0F, active->container->y() + active->container->height() - kUnderlineHeight);
 
     const bool switched = m_hasUnderlineGeometry
         && m_renderedUnderlineTabId != kInvalidTabId
@@ -538,11 +565,16 @@ namespace filemanager {
       m_underlineTargetW = targetW;
       m_underlineProgress = 0.0F;
       m_underlineAnimation = m_animations.animate(
-          0.0F, 1.0F, kUnderlineDurationMs, Easing::EaseOutCubic,
+          0.0F,
+          1.0F,
+          kUnderlineDurationMs,
+          Easing::EaseOutCubic,
           [this, targetY](float progress) {
             m_underlineProgress = progress;
-            m_underlineCurrentX = std::lerp(m_underlineStartX, m_underlineTargetX, m_underlineProgress);
-            m_underlineCurrentW = std::lerp(m_underlineStartW, m_underlineTargetW, m_underlineProgress);
+            m_underlineCurrentX =
+                std::lerp(m_underlineStartX, m_underlineTargetX, m_underlineProgress);
+            m_underlineCurrentW =
+                std::lerp(m_underlineStartW, m_underlineTargetW, m_underlineProgress);
             if (m_underline != nullptr) {
               m_underline->setPosition(m_underlineCurrentX, targetY);
               m_underline->setFrameSize(m_underlineCurrentW, kUnderlineHeight);
@@ -550,7 +582,8 @@ namespace filemanager {
             if (m_callbacks.onRequestRedraw)
               m_callbacks.onRequestRedraw();
           },
-          [this] { m_underlineAnimation = 0; }, this
+          [this] { m_underlineAnimation = 0; },
+          this
       );
       return;
     }
@@ -582,7 +615,9 @@ namespace filemanager {
     if (m_dropIndicator != nullptr)
       m_dropIndicator->setFill(colorSpecFromRole(ColorRole::Primary));
     if (m_bottomSeparator != nullptr)
-      m_bottomSeparator->setColor(colorSpecFromRole(ColorRole::OutlineVariant, kTabBarSeparatorAlpha));
+      m_bottomSeparator->setColor(
+          colorSpecFromRole(ColorRole::OutlineVariant, kTabBarSeparatorAlpha)
+      );
   }
 
   std::optional<std::size_t> TabBarController::computeDropInsertionIndex(float sceneX) const {
@@ -615,7 +650,8 @@ namespace filemanager {
     if (idx == 0)
       indicatorX = m_slots.front().container->x();
     else if (idx >= m_slots.size())
-      indicatorX = m_slots.back().container->x() + m_slots.back().container->width() - kDropIndicatorWidth;
+      indicatorX =
+          m_slots.back().container->x() + m_slots.back().container->width() - kDropIndicatorWidth;
     else {
       const float prevEnd = m_slots[idx - 1].container->x() + m_slots[idx - 1].container->width();
       const float nextStart = m_slots[idx].container->x();
@@ -657,7 +693,8 @@ namespace filemanager {
           if (const auto srcIdx = m_tabs.indexOf(m_dragTabId)) {
             const std::size_t insertBefore = *m_dropInsertIndex;
             if (insertBefore != *srcIdx && insertBefore != *srcIdx + 1) {
-              const std::size_t targetIdx = insertBefore > *srcIdx ? insertBefore - 1 : insertBefore;
+              const std::size_t targetIdx =
+                  insertBefore > *srcIdx ? insertBefore - 1 : insertBefore;
               if (m_callbacks.onReorderTab)
                 m_callbacks.onReorderTab(m_dragTabId, targetIdx);
             }
@@ -720,9 +757,16 @@ namespace filemanager {
          .enabled = canMoveToSplit,
          .actionGlyph = "layout-bottombar"},
         {.separator = true},
-        {.id = menu_id::kTabContextClose, .label = "Close Tab", .enabled = idx.has_value(), .actionGlyph = "x"},
-        {.id = menu_id::kTabContextCloseOthers, .label = "Close Other Tabs", .enabled = canCloseOthers},
-        {.id = menu_id::kTabContextCloseRight, .label = "Close Tabs to the Right", .enabled = canCloseRight},
+        {.id = menu_id::kTabContextClose,
+         .label = "Close Tab",
+         .enabled = idx.has_value(),
+         .actionGlyph = "x"},
+        {.id = menu_id::kTabContextCloseOthers,
+         .label = "Close Other Tabs",
+         .enabled = canCloseOthers},
+        {.id = menu_id::kTabContextCloseRight,
+         .label = "Close Tabs to the Right",
+         .enabled = canCloseRight},
     };
     context_menus::apply(entries, m_settings.contextMenuLayout(context_menus::Menu::Tab));
     return entries;

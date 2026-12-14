@@ -4,6 +4,9 @@
 
 namespace filemanager::file_operation_engine {
   Result executeProtectedFile(
-      Request& request, GCancellable* cancellable, FileTransferPauseState* pause, const TransferCallbacks& callbacks
+      Request& request,
+      GCancellable* cancellable,
+      FileTransferPauseState* pause,
+      const TransferCallbacks& callbacks
   );
 }

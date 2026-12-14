@@ -40,7 +40,9 @@ namespace filemanager {
 
     std::optional<SearchSettings> parseSearchSettings(const toml::table& table) {
       if (std::ranges::any_of(table, [](const auto& item) {
-            return item.first != "exclusions" && item.first != "profiles" && item.first != "options";
+            return item.first != "exclusions"
+                && item.first != "profiles"
+                && item.first != "options";
           }))
         return std::nullopt;
       auto global = readLocations(table["exclusions"]);
@@ -124,12 +126,16 @@ namespace filemanager {
 
     template <typename T>
     bool saveSetting(
-        const fs::path& path, std::string key, const T& value, std::string& writtenContent,
+        const fs::path& path,
+        std::string key,
+        const T& value,
+        std::string& writtenContent,
         const std::vector<CustomSearch>* expectedProfiles = nullptr
     ) {
       const TomlFileEdits edits{path, {{{std::move(key)}, printToml(value)}}};
       const auto result = persistTomlEdits(
-          std::span(&edits, 1), [&](std::span<const StagedTomlFile> staged) -> std::optional<std::string> {
+          std::span(&edits, 1),
+          [&](std::span<const StagedTomlFile> staged) -> std::optional<std::string> {
             if (expectedProfiles) {
               const auto current = readSearchSettings(path);
               if (!current || current->profiles != *expectedProfiles)
@@ -148,7 +154,9 @@ namespace filemanager {
     }
   } // namespace
 
-  fs::path FileManagerSettings::searchSettingsPath() const { return m_configDir / "search" / "config.toml"; }
+  fs::path FileManagerSettings::searchSettingsPath() const {
+    return m_configDir / "search" / "config.toml";
+  }
 
   bool FileManagerSettings::reloadSearchSettings() {
     if (m_configDir.empty())
@@ -170,7 +178,10 @@ namespace filemanager {
   bool FileManagerSettings::saveStandardSearchOptions(SearchOptions options) {
     if (m_configDir.empty())
       return false;
-    toml::table fields{{"show_hidden", options.showHidden}, {"follow_symlinks", options.followSymlinks}};
+    toml::table fields{
+        {"show_hidden", options.showHidden},
+        {"follow_symlinks", options.followSymlinks}
+    };
     fields.is_inline(true);
     const auto path = searchSettingsPath();
     std::string written;
@@ -192,7 +203,8 @@ namespace filemanager {
   }
 
   bool FileManagerSettings::editCustomSearch(
-      const std::optional<CustomSearch>& previous, const std::optional<CustomSearch>& replacement
+      const std::optional<CustomSearch>& previous,
+      const std::optional<CustomSearch>& replacement
   ) {
     if (m_configDir.empty())
       return false;

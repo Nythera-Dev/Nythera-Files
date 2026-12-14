@@ -34,7 +34,9 @@ namespace filemanager::file_operation_engine {
     ProtectedFolderSize
   };
   constexpr bool isProtectedRead(Kind kind) {
-    return kind == Kind::ExportProtectedFile || kind == Kind::ProtectedChecksum || kind == Kind::ProtectedFolderSize;
+    return kind == Kind::ExportProtectedFile
+        || kind == Kind::ProtectedChecksum
+        || kind == Kind::ProtectedFolderSize;
   }
   enum class ConflictAction { Replace, Skip, Rename, Cancel, Merge };
 
@@ -102,7 +104,10 @@ namespace filemanager::file_operation_engine {
 
   struct TransferCallbacks {
     std::function<void(
-        std::uint64_t bytes, std::uint64_t totalBytes, std::uint64_t items, std::uint64_t totalItems,
+        std::uint64_t bytes,
+        std::uint64_t totalBytes,
+        std::uint64_t items,
+        std::uint64_t totalItems,
         std::uint64_t speed
     )>
         report;
@@ -113,14 +118,21 @@ namespace filemanager::file_operation_engine {
   };
 
   using ConflictResolver = std::function<ConflictDecision(
-      const std::string& source, const std::string& destination, bool hasRemaining, const ConflictMetadata& metadata,
+      const std::string& source,
+      const std::string& destination,
+      bool hasRemaining,
+      const ConflictMetadata& metadata,
       GCancellable*
   )>;
 
   // Keep the types already inspected by the executing operation. Read the
   // comparison details on the same side, without following symbolic links.
   ConflictMetadata queryConflictMetadata(
-      GFile* incoming, GFile* existing, GFileType incomingType, GFileType existingType, GCancellable* cancellable
+      GFile* incoming,
+      GFile* existing,
+      GFileType incomingType,
+      GFileType existingType,
+      GCancellable* cancellable
   );
 
   struct Callbacks {
@@ -128,9 +140,14 @@ namespace filemanager::file_operation_engine {
     ConflictResolver resolveConflict;
     // Filesystem observations at the original history-recording boundary.
     std::function<void(
-        const std::string& source, const std::string& destination, const std::optional<Revision>& sourceRevision,
-        const std::optional<Revision>& resultRevision, FileIdentity sourceParent, FileIdentity destinationParent,
-        std::string linkTarget, std::optional<std::vector<std::uint8_t>> createdContent
+        const std::string& source,
+        const std::string& destination,
+        const std::optional<Revision>& sourceRevision,
+        const std::optional<Revision>& resultRevision,
+        FileIdentity sourceParent,
+        FileIdentity destinationParent,
+        std::string linkTarget,
+        std::optional<std::vector<std::uint8_t>> createdContent
     )>
         recordChange;
   };
@@ -168,7 +185,10 @@ namespace filemanager::file_operation_engine {
   // Synchronous execution. Callbacks run on the calling thread. A successful
   // create may update request.destination to the path actually created.
   Result executeLocalOperation(
-      Request& request, GCancellable* cancellable, FileTransferPauseState* pause, const Callbacks& callbacks
+      Request& request,
+      GCancellable* cancellable,
+      FileTransferPauseState* pause,
+      const Callbacks& callbacks
   );
 
   // Primitives also used by the manager's replay and Wastebin paths.
@@ -189,16 +209,24 @@ namespace filemanager::file_operation_engine {
 
   struct PrivateStaging {
     std::string directory;
-    explicit PrivateStaging(const std::string& sibling, std::string_view nameTemplate = ".nythera-stage-XXXXXX");
+    explicit PrivateStaging(
+        const std::string& sibling,
+        std::string_view nameTemplate = ".nythera-stage-XXXXXX"
+    );
     ~PrivateStaging();
   };
 
   void publishProgress(TransferProgress& context, std::uint64_t currentBytes, bool force = false);
   bool transferCheckpoint(TransferProgress* progress, std::uint64_t currentBytes = 0);
-  bool measureTree(GFile* file, GCancellable* cancellable, TransferMeasure& measure, GError** error);
+  bool
+  measureTree(GFile* file, GCancellable* cancellable, TransferMeasure& measure, GError** error);
   enum class CopyMetadata { Copy, Move, DirectoryModeAndTimes };
   bool copyTree(
-      GFile* source, GFile* destination, GCancellable* cancellable, GError** error, TransferProgress* progress,
+      GFile* source,
+      GFile* destination,
+      GCancellable* cancellable,
+      GError** error,
+      TransferProgress* progress,
       CopyMetadata metadata = CopyMetadata::Copy
   );
   bool removeTree(GFile* file, GCancellable* cancellable, GError** error, bool* mutated = nullptr);
@@ -210,8 +238,14 @@ namespace filemanager::file_operation_engine {
   bool reject(GError** error, const char* message);
   void setErrorFromPublishOutcome(const fs_compat::PublishOutcome& outcome, GError** error);
   bool createItem(
-      Kind kind, GFile* target, const std::string& link, const std::optional<std::vector<std::uint8_t>>& content,
-      const std::string& pinnedTemplatePath, GCancellable* cancellable, GError** error, bool& created
+      Kind kind,
+      GFile* target,
+      const std::string& link,
+      const std::optional<std::vector<std::uint8_t>>& content,
+      const std::string& pinnedTemplatePath,
+      GCancellable* cancellable,
+      GError** error,
+      bool& created
   );
 
 } // namespace filemanager::file_operation_engine

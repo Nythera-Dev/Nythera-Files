@@ -29,7 +29,8 @@ namespace filemanager {
       std::string revision;
       ~ProtectedCopy();
     };
-    using ProtectedCopyReady = std::function<void(std::shared_ptr<ProtectedCopy>, const std::string&)>;
+    using ProtectedCopyReady =
+        std::function<void(std::shared_ptr<ProtectedCopy>, const std::string&)>;
 
     struct Callbacks {
       std::function<VirtualGridView*()> grid;
@@ -47,20 +48,29 @@ namespace filemanager {
 
     void shutdown();
 
-    [[nodiscard]] std::shared_ptr<ProtectedCopy> findEdit(TabId tab, const std::filesystem::path& path) const;
+    [[nodiscard]] std::shared_ptr<ProtectedCopy>
+    findEdit(TabId tab, const std::filesystem::path& path) const;
     [[nodiscard]] bool hasEdit(TabId tab, const std::filesystem::path& path) const {
       return findEdit(tab, path) != nullptr;
     }
 
-    std::function<bool()>
-    requestCopy(BrowserTab& tab, const std::filesystem::path& path, ProtectedCopyReady ready, bool thumbnail = false);
-    void
-    openFile(TabId tabId, const std::filesystem::path& path, std::function<void(const std::filesystem::path&)> launch);
+    std::function<bool()> requestCopy(
+        BrowserTab& tab,
+        const std::filesystem::path& path,
+        ProtectedCopyReady ready,
+        bool thumbnail = false
+    );
+    void openFile(
+        TabId tabId,
+        const std::filesystem::path& path,
+        std::function<void(const std::filesystem::path&)> launch
+    );
     void saveChanges(BrowserTab& tab, const std::filesystem::path& path);
 
     void clearThumbnails();
     void clearThumbnailsForTab(TabId tabId);
-    [[nodiscard]] std::optional<std::string> thumbnailPath(BrowserTab& tab, const FileEntry& entry, std::size_t index);
+    [[nodiscard]] std::optional<std::string>
+    thumbnailPath(BrowserTab& tab, const FileEntry& entry, std::size_t index);
 
   private:
     struct ProtectedThumbnail {

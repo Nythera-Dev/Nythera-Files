@@ -26,7 +26,8 @@ namespace filemanager {
 
   } // namespace
 
-  PathAutocompleteResult completeDirectoryPath(std::string_view input, const std::filesystem::path& homeDir) {
+  PathAutocompleteResult
+  completeDirectoryPath(std::string_view input, const std::filesystem::path& homeDir) {
     PathAutocompleteResult result;
     if (input.empty()) {
       return result;
@@ -59,9 +60,12 @@ namespace filemanager {
     const bool includeHidden = !namePrefix.empty() && namePrefix.front() == '.';
     std::error_code ec;
     for (auto it = std::filesystem::directory_iterator(
-             scanDir, std::filesystem::directory_options::skip_permission_denied, ec
+             scanDir,
+             std::filesystem::directory_options::skip_permission_denied,
+             ec
          );
-         !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+         !ec && it != std::filesystem::directory_iterator();
+         it.increment(ec)) {
       const auto& entry = *it;
       std::error_code typeError;
       if (!entry.is_directory(typeError))

@@ -124,11 +124,19 @@ private:
   class NativeTextClipboard;
   void installInputHooks();
   void uninstallInputHooks();
-  void activateContextMenuEntry(const ContextMenuControlEntry& entry) { m_menus.activateEntry(entry); }
+  void activateContextMenuEntry(const ContextMenuControlEntry& entry) {
+    m_menus.activateEntry(entry);
+  }
   [[nodiscard]] filemanager::BrowserTab& activeTab() noexcept { return m_tabs.activeTab(); }
-  [[nodiscard]] const filemanager::BrowserTab& activeTab() const noexcept { return m_tabs.activeTab(); }
-  [[nodiscard]] filemanager::DirectorySession& activeSession() noexcept { return activeTab().session; }
-  [[nodiscard]] const filemanager::DirectorySession& activeSession() const noexcept { return activeTab().session; }
+  [[nodiscard]] const filemanager::BrowserTab& activeTab() const noexcept {
+    return m_tabs.activeTab();
+  }
+  [[nodiscard]] filemanager::DirectorySession& activeSession() noexcept {
+    return activeTab().session;
+  }
+  [[nodiscard]] const filemanager::DirectorySession& activeSession() const noexcept {
+    return activeTab().session;
+  }
   void enumerate(const std::filesystem::path& path) {
     auto& tab = activeTab();
     m_adminMode.recordUserActivity(tab);
@@ -157,11 +165,21 @@ private:
   bool openApplicationMenu(float x, float y, std::size_t menuIndex = 0) {
     return m_menus.openApplicationMenu(x, y, menuIndex);
   }
-  [[nodiscard]] std::vector<ContextMenuControlEntry> fileMenuEntries() const { return m_menus.fileMenuEntries(); }
-  [[nodiscard]] std::vector<ContextMenuControlEntry> editMenuEntries() const { return m_menus.editMenuEntries(); }
-  [[nodiscard]] std::vector<ContextMenuControlEntry> viewMenuEntries() const { return m_menus.viewMenuEntries(); }
-  [[nodiscard]] std::vector<ContextMenuControlEntry> toolsMenuEntries() { return m_menus.toolsMenuEntries(); }
-  [[nodiscard]] std::vector<ContextMenuControlEntry> helpMenuEntries() const { return m_menus.helpMenuEntries(); }
+  [[nodiscard]] std::vector<ContextMenuControlEntry> fileMenuEntries() const {
+    return m_menus.fileMenuEntries();
+  }
+  [[nodiscard]] std::vector<ContextMenuControlEntry> editMenuEntries() const {
+    return m_menus.editMenuEntries();
+  }
+  [[nodiscard]] std::vector<ContextMenuControlEntry> viewMenuEntries() const {
+    return m_menus.viewMenuEntries();
+  }
+  [[nodiscard]] std::vector<ContextMenuControlEntry> toolsMenuEntries() {
+    return m_menus.toolsMenuEntries();
+  }
+  [[nodiscard]] std::vector<ContextMenuControlEntry> helpMenuEntries() const {
+    return m_menus.helpMenuEntries();
+  }
   void restoreSelection(bool chooseFirst = false) { m_selection.restoreSelection(chooseFirst); }
   using SelectionChange = filemanager::SelectionChange;
   [[nodiscard]] bool canChangeSelection() const;
@@ -188,7 +206,8 @@ private:
     if (!m_transfers.switchingDragTab())
       m_transfers.cancelFileGesture();
   }
-  std::optional<std::filesystem::path> dropDestination(float x, float y, bool incoming = false) const {
+  std::optional<std::filesystem::path>
+  dropDestination(float x, float y, bool incoming = false) const {
     return m_transfers.dropDestination(x, y, incoming);
   }
   using PlacePathResolution = filemanager::PlacePathResolution;
@@ -213,14 +232,21 @@ private:
   void syncRelativeTimeRefreshTimer();
   void syncProgressWindow();
   void showDialog(
-      std::string title, std::string message, std::vector<filemanager::DialogChoice> choices,
-      std::function<void(int)> response, ToplevelSurface* parent = nullptr,
+      std::string title,
+      std::string message,
+      std::vector<filemanager::DialogChoice> choices,
+      std::function<void(int)> response,
+      ToplevelSurface* parent = nullptr,
       filemanager::DialogStyle style = filemanager::DialogStyle::Standard
   );
   void closeDialog(int response);
   void cancelStatusFreeSpaceQuery() { activeTab().cancelStatusFreeSpaceQuery(); }
-  [[nodiscard]] bool currentDirectoryWritable() const { return activeSession().currentDirectoryWritable(); }
-  [[nodiscard]] std::vector<std::string> selectedPaths() const { return activeTab().selectedPathsOrdered(); }
+  [[nodiscard]] bool currentDirectoryWritable() const {
+    return activeSession().currentDirectoryWritable();
+  }
+  [[nodiscard]] std::vector<std::string> selectedPaths() const {
+    return activeTab().selectedPathsOrdered();
+  }
   [[nodiscard]] std::optional<std::pair<std::filesystem::path, bool>> symlinkSelection() const {
     return activeTab().symlinkSelection();
   }
@@ -231,7 +257,9 @@ private:
     return m_clipboard.recordPasteCompletion(operation);
   }
   void applyPendingPasteSelection() { m_clipboard.applyPendingPasteSelection(); }
-  void finishPendingTransferReveal(Renderer& renderer) { m_clipboard.finishPendingTransferReveal(renderer); }
+  void finishPendingTransferReveal(Renderer& renderer) {
+    m_clipboard.finishPendingTransferReveal(renderer);
+  }
   void copyToDesktopClipboard(bool cut) {
     if (activeSession().browsingArchive()) {
       if (!cut)

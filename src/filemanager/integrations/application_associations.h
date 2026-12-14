@@ -15,6 +15,10 @@ namespace filemanager::application_associations {
 
   App installedApplication(const std::string& desktopId, bool requireUris = false);
   App systemDefault(const std::string& mime, bool requireUris = false);
-  App effectiveDefault(const std::string& mime, const std::string& overrideId, bool requireUris = false);
+  App effectiveDefault(
+      const std::string& mime,
+      const std::string& overrideId,
+      bool requireUris = false
+  );
   std::vector<Choice> applicationChoices(const std::string& mime);
 } // namespace filemanager::application_associations

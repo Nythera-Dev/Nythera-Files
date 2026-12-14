@@ -14,7 +14,10 @@ namespace filemanager::application_associations {
   App installedApplication(const std::string& desktopId, bool requireUris) {
     if (desktopId.empty())
       return {};
-    const std::shared_ptr<GDesktopAppInfo> desktop(g_desktop_app_info_new(desktopId.c_str()), g_object_unref);
+    const std::shared_ptr<GDesktopAppInfo> desktop(
+        g_desktop_app_info_new(desktopId.c_str()),
+        g_object_unref
+    );
     if (!desktop
         || g_desktop_app_info_get_is_hidden(desktop.get())
         || !acceptsFiles(G_APP_INFO(desktop.get()), requireUris))
@@ -39,7 +42,11 @@ namespace filemanager::application_associations {
     std::unordered_set<std::string> seen;
     const auto append = [&](App app, bool compatible) {
       const char* id = app ? g_app_info_get_id(app.get()) : nullptr;
-      if (id && *id && g_app_info_should_show(app.get()) && acceptsFiles(app.get(), false) && seen.emplace(id).second)
+      if (id
+          && *id
+          && g_app_info_should_show(app.get())
+          && acceptsFiles(app.get(), false)
+          && seen.emplace(id).second)
         result.push_back({std::move(app), compatible});
     };
     const auto appendList = [&](GList* apps, bool compatible) {

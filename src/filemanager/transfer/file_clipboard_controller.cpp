@@ -12,15 +12,20 @@
 namespace filemanager {
 
   namespace {
-    std::string normalizeCutPathKey(const std::filesystem::path& path) { return normalizeTransferPath(path).string(); }
+    std::string normalizeCutPathKey(const std::filesystem::path& path) {
+      return normalizeTransferPath(path).string();
+    }
 
-    std::optional<filemanager::FileTransferPayload> decodeClipboardPayload(const NativeDataTransfer::Payload& payload) {
+    std::optional<filemanager::FileTransferPayload>
+    decodeClipboardPayload(const NativeDataTransfer::Payload& payload) {
       try {
         if (payload.contains("text/uri-list")) {
-          bool cut =
-              payload.contains("application/x-kde-cutselection") && payload.at("application/x-kde-cutselection") == "1";
-          if (!payload.contains("application/x-kde-cutselection") && payload.contains("x-special/gnome-copied-files")) {
-            cut = filemanager::decodeFileTransfer(payload.at("x-special/gnome-copied-files"), true).cut;
+          bool cut = payload.contains("application/x-kde-cutselection")
+              && payload.at("application/x-kde-cutselection") == "1";
+          if (!payload.contains("application/x-kde-cutselection")
+              && payload.contains("x-special/gnome-copied-files")) {
+            cut = filemanager::decodeFileTransfer(payload.at("x-special/gnome-copied-files"), true)
+                      .cut;
           }
           return filemanager::decodeFileTransfer(payload.at("text/uri-list"), false, cut);
         }
@@ -33,11 +38,21 @@ namespace filemanager {
   } // namespace
 
   FileClipboardController::FileClipboardController(
-      WaylandConnection& wayland, NativeDataTransfer& transfer, FileOperationManager& operations, TabManager& tabs,
-      PlacesSidebarController& places, PathResolutionCache& pathCache, Callbacks callbacks
+      WaylandConnection& wayland,
+      NativeDataTransfer& transfer,
+      FileOperationManager& operations,
+      TabManager& tabs,
+      PlacesSidebarController& places,
+      PathResolutionCache& pathCache,
+      Callbacks callbacks
   )
-      : m_wayland(wayland), m_transfer(transfer), m_operations(operations), m_tabs(tabs), m_places(places),
-        m_pathCache(pathCache), m_callbacks(std::move(callbacks)) {}
+      : m_wayland(wayland),
+        m_transfer(transfer),
+        m_operations(operations),
+        m_tabs(tabs),
+        m_places(places),
+        m_pathCache(pathCache),
+        m_callbacks(std::move(callbacks)) {}
 
   FileClipboardController::~FileClipboardController() { shutdown(); }
 
@@ -53,13 +68,16 @@ namespace filemanager {
     tab.pendingRevealOnActivate = false;
   }
 
-  void FileClipboardController::onEnumerateStarted(BrowserTab& tab) { tab.identityCheckedPaths.clear(); }
+  void FileClipboardController::onEnumerateStarted(BrowserTab& tab) {
+    tab.identityCheckedPaths.clear();
+  }
 
   void FileClipboardController::registerPasteRequest(std::uint64_t opId, PasteRequest request) {
     m_pasteRequests[opId] = std::move(request);
   }
 
-  bool FileClipboardController::onOperationFinished(const FileOperationManager::Operation& operation) {
+  bool
+  FileClipboardController::onOperationFinished(const FileOperationManager::Operation& operation) {
     const bool pastedEntries = recordPasteCompletion(operation);
     if (auto cut = m_cutOperations.find(operation.id); cut != m_cutOperations.end()) {
       const auto cutGeneration = cut->second;
@@ -72,7 +90,8 @@ namespace filemanager {
 
       if (cutGeneration == m_transfer.selectionGeneration()) {
         if (operation.succeeded
-            && (!operation.adminOrigin || operation.movedSources.size() == originalSources.size())) {
+            && (!operation.adminOrigin
+                || operation.movedSources.size() == originalSources.size())) {
           m_transfer.consumeSelection(cutGeneration);
           m_consumedCutSelection = cutGeneration;
           const bool hadActiveCut = !m_activeCutPaths.empty();
@@ -102,7 +121,9 @@ namespace filemanager {
             m_consumedCutSelection = cutGeneration;
           } else if (m_transfer.ownsSelection()) {
             try {
-              m_transfer.updateOwnedSelection(filemanager::encodeFileTransfer(m_activeCutOrdered, true));
+              m_transfer.updateOwnedSelection(
+                  filemanager::encodeFileTransfer(m_activeCutOrdered, true)
+              );
             } catch (const std::exception&) {
             }
           }
@@ -124,7 +145,9 @@ namespace filemanager {
           return;
         const auto key = normalizeCutPathKey(raw);
         if (m_activeCutPaths.erase(key) > 0) {
-          std::erase_if(m_activeCutOrdered, [&](const std::string& p) { return normalizeCutPathKey(p) == key; });
+          std::erase_if(m_activeCutOrdered, [&](const std::string& p) {
+            return normalizeCutPathKey(p) == key;
+          });
           changed = true;
         }
       };
@@ -140,7 +163,9 @@ namespace filemanager {
           m_transfer.consumeSelection(m_transfer.selectionGeneration());
         else if (m_transfer.ownsSelection()) {
           try {
-            m_transfer.updateOwnedSelection(filemanager::encodeFileTransfer(m_activeCutOrdered, true));
+            m_transfer.updateOwnedSelection(
+                filemanager::encodeFileTransfer(m_activeCutOrdered, true)
+            );
           } catch (const std::exception&) {
           }
         }
@@ -175,8 +200,15 @@ namespace filemanager {
       return;
     }
     ++m_pendingClipboardReads;
-    auto onSelection = [this, alive = std::weak_ptr<bool>(m_alive), tabId, destination, navigation, generation,
-                        adminPaste, adminGeneration, listing](std::optional<NativeDataTransfer::Payload> payload) {
+    auto onSelection = [this,
+                        alive = std::weak_ptr<bool>(m_alive),
+                        tabId,
+                        destination,
+                        navigation,
+                        generation,
+                        adminPaste,
+                        adminGeneration,
+                        listing](std::optional<NativeDataTransfer::Payload> payload) {
       const auto locked = alive.lock();
       if (!locked || !*locked)
         return;
@@ -214,10 +246,13 @@ namespace filemanager {
                 && payload->at("application/x-kde-cutselection") == "1";
             if (!payload->contains("application/x-kde-cutselection")
                 && payload->contains("x-special/gnome-copied-files"))
-              cut = filemanager::decodeFileTransfer(payload->at("x-special/gnome-copied-files"), true).cut;
+              cut =
+                  filemanager::decodeFileTransfer(payload->at("x-special/gnome-copied-files"), true)
+                      .cut;
             transfer = filemanager::decodeFileTransfer(payload->at("text/uri-list"), false, cut);
           } else {
-            transfer = filemanager::decodeFileTransfer(payload->at("x-special/gnome-copied-files"), true);
+            transfer =
+                filemanager::decodeFileTransfer(payload->at("x-special/gnome-copied-files"), true);
           }
           if (adminPaste) {
             const auto kde = payload->find("application/x-kde-cutselection");
@@ -244,7 +279,11 @@ namespace filemanager {
               return;
             }
             auto cutSources = transfer.paths;
-            const auto id = m_operations.move(std::move(transfer.paths), destination, adminOperationContext(adminTab));
+            const auto id = m_operations.move(
+                std::move(transfer.paths),
+                destination,
+                adminOperationContext(adminTab)
+            );
             if (adminPaste && !id) {
               reportStatus("Wait for the current Administrator operation to finish");
             } else {
@@ -253,7 +292,11 @@ namespace filemanager {
               m_pasteRequests[id] = PasteRequest{tabId, destination, navigation};
             }
           } else {
-            const auto id = m_operations.copy(std::move(transfer.paths), destination, adminOperationContext(adminTab));
+            const auto id = m_operations.copy(
+                std::move(transfer.paths),
+                destination,
+                adminOperationContext(adminTab)
+            );
             if (adminPaste && !id)
               reportStatus("Wait for the current Administrator operation to finish");
             else
@@ -274,7 +317,8 @@ namespace filemanager {
       m_transfer.readSelection(std::move(onSelection), adminPaste);
   }
 
-  bool FileClipboardController::recordPasteCompletion(const FileOperationManager::Operation& operation) {
+  bool
+  FileClipboardController::recordPasteCompletion(const FileOperationManager::Operation& operation) {
     const auto found = m_pasteRequests.find(operation.id);
     if (found == m_pasteRequests.end())
       return false;
@@ -287,26 +331,30 @@ namespace filemanager {
         || request.navigation != tab->session.navigationGeneration()
         || operation.completedEntries.empty())
       return false;
-    const auto applyMatch = [this](
-                                BrowserTab& targetTab, const PasteRequest& matchedRequest,
-                                const std::vector<FileOperationManager::CompletedEntry>& completedEntries
-                            ) {
-      const auto samePending = targetTab.pendingPasteSelection
-          && (targetTab.administratorBrowsing
-                  ? targetTab.pendingPasteSelection->request.destination == matchedRequest.destination
-                  : m_pathCache
-                        .sameDirectoryPathCached(
-                            targetTab.pendingPasteSelection->request.destination, matchedRequest.destination
-                        )
-                        .value_or(false));
-      if (!targetTab.pendingPasteSelection
-          || targetTab.pendingPasteSelection->request.tabId != matchedRequest.tabId
-          || targetTab.pendingPasteSelection->request.navigation != matchedRequest.navigation
-          || !samePending)
-        targetTab.pendingPasteSelection = PasteSelection{matchedRequest, {}};
-      auto& entries = targetTab.pendingPasteSelection->entries;
-      entries.insert(entries.end(), completedEntries.begin(), completedEntries.end());
-    };
+    const auto applyMatch =
+        [this](
+            BrowserTab& targetTab,
+            const PasteRequest& matchedRequest,
+            const std::vector<FileOperationManager::CompletedEntry>& completedEntries
+        ) {
+          const auto samePending = targetTab.pendingPasteSelection
+              && (targetTab.administratorBrowsing
+                      ? targetTab.pendingPasteSelection->request.destination
+                          == matchedRequest.destination
+                      : m_pathCache
+                            .sameDirectoryPathCached(
+                                targetTab.pendingPasteSelection->request.destination,
+                                matchedRequest.destination
+                            )
+                            .value_or(false));
+          if (!targetTab.pendingPasteSelection
+              || targetTab.pendingPasteSelection->request.tabId != matchedRequest.tabId
+              || targetTab.pendingPasteSelection->request.navigation != matchedRequest.navigation
+              || !samePending)
+            targetTab.pendingPasteSelection = PasteSelection{matchedRequest, {}};
+          auto& entries = targetTab.pendingPasteSelection->entries;
+          entries.insert(entries.end(), completedEntries.begin(), completedEntries.end());
+        };
     if (operation.adminOrigin) {
       if (!tab->hasActiveAdminSession()
           || tab->adminSession.sessionGeneration() != operation.adminOrigin->sessionGeneration
@@ -315,7 +363,8 @@ namespace filemanager {
       applyMatch(*tab, request, operation.completedEntries);
       return true;
     }
-    if (const auto sameDest = m_pathCache.sameDirectoryPathCached(request.destination, tab->session.path())) {
+    if (const auto sameDest =
+            m_pathCache.sameDirectoryPathCached(request.destination, tab->session.path())) {
       if (!*sameDest)
         return false;
       applyMatch(*tab, request, operation.completedEntries);
@@ -325,9 +374,16 @@ namespace filemanager {
     const auto expectedPath = tab->session.path();
     auto completedEntries = operation.completedEntries;
     m_pathCache.compareDirectoriesAsync(
-        request.destination, expectedPath,
-        [this, alive = std::weak_ptr<bool>(m_alive), tabAlive = std::weak_ptr<bool>(tab->alive), tabId, request,
-         expectedPath, completedEntries = std::move(completedEntries), applyMatch](bool equivalent) {
+        request.destination,
+        expectedPath,
+        [this,
+         alive = std::weak_ptr<bool>(m_alive),
+         tabAlive = std::weak_ptr<bool>(tab->alive),
+         tabId,
+         request,
+         expectedPath,
+         completedEntries = std::move(completedEntries),
+         applyMatch](bool equivalent) {
           const auto locked = alive.lock();
           const auto tabLocked = tabAlive.lock();
           const bool quitting = m_callbacks.isQuitting && m_callbacks.isQuitting();
@@ -367,7 +423,8 @@ namespace filemanager {
     const bool admin = tab.administratorBrowsing;
     if (const auto sameDest = admin
             ? std::optional(pending.request.destination == tab.session.path())
-            : m_pathCache.sameDirectoryPathCached(pending.request.destination, tab.session.path())) {
+            : m_pathCache
+                  .sameDirectoryPathCached(pending.request.destination, tab.session.path())) {
       if (!*sameDest)
         return;
     } else {
@@ -375,9 +432,14 @@ namespace filemanager {
       const auto expectedPath = tab.session.path();
       const auto destination = pending.request.destination;
       m_pathCache.compareDirectoriesAsync(
-          destination, expectedPath,
-          [this, alive = std::weak_ptr<bool>(m_alive), tabAlive = std::weak_ptr<bool>(tab.alive), tabId,
-           pending = std::move(pending), expectedPath](bool equivalent) mutable {
+          destination,
+          expectedPath,
+          [this,
+           alive = std::weak_ptr<bool>(m_alive),
+           tabAlive = std::weak_ptr<bool>(tab.alive),
+           tabId,
+           pending = std::move(pending),
+           expectedPath](bool equivalent) mutable {
             const auto locked = alive.lock();
             const auto tabLocked = tabAlive.lock();
             const bool quitting = m_callbacks.isQuitting && m_callbacks.isQuitting();
@@ -411,7 +473,8 @@ namespace filemanager {
         const std::filesystem::path reported(completed.path);
         return reported == entry.absPath
             || (reported.filename() == entry.absPath.filename()
-                && m_pathCache.sameDirectoryPathCached(reported.parent_path(), entry.absPath.parent_path())
+                && m_pathCache
+                       .sameDirectoryPathCached(reported.parent_path(), entry.absPath.parent_path())
                        .value_or(false));
       });
       if (nameMatches)
@@ -445,18 +508,25 @@ namespace filemanager {
         };
         GFile* file = g_file_new_for_path(candidate.c_str());
         g_file_query_info_async(
-            file, "unix::device,unix::inode", G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, G_PRIORITY_DEFAULT, cancellable,
+            file,
+            "unix::device,unix::inode",
+            G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+            G_PRIORITY_DEFAULT,
+            cancellable,
             [](GObject* source, GAsyncResult* result, gpointer userData) {
               std::unique_ptr<IdentityQuery> query(static_cast<IdentityQuery*>(userData));
               GError* error = nullptr;
               GFileInfo* info = g_file_query_info_finish(G_FILE(source), result, &error);
-              const bool cancelled = g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) != FALSE;
+              const bool cancelled =
+                  g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) != FALSE;
               g_clear_error(&error);
               const auto locked = query->alive.lock();
               const auto tabLocked = query->batch->tabAlive.lock();
               auto* self = query->controller;
-              const bool quitting = self && self->m_callbacks.isQuitting && self->m_callbacks.isQuitting();
-              const bool stillOpen = self && self->m_callbacks.isWindowOpen && self->m_callbacks.isWindowOpen();
+              const bool quitting =
+                  self && self->m_callbacks.isQuitting && self->m_callbacks.isQuitting();
+              const bool stillOpen =
+                  self && self->m_callbacks.isWindowOpen && self->m_callbacks.isWindowOpen();
               BrowserTab* targetTab = self ? self->m_tabs.findTab(query->batch->tabId) : nullptr;
               if (cancelled
                   || !locked
@@ -467,7 +537,8 @@ namespace filemanager {
                   || !stillOpen
                   || targetTab == nullptr
                   || query->batch->enumGeneration != targetTab->session.enumerationGeneration()
-                  || query->batch->pending.request.navigation != targetTab->session.navigationGeneration()
+                  || query->batch->pending.request.navigation
+                      != targetTab->session.navigationGeneration()
                   || targetTab->session.path() != query->batch->expectedPath) {
                 g_clear_object(&info);
                 return;
@@ -475,10 +546,16 @@ namespace filemanager {
               if (info != nullptr
                   && g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_DEVICE)
                   && g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_INODE)) {
-                const auto dev =
-                    static_cast<std::uint64_t>(g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_DEVICE));
-                const auto ino = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_UNIX_INODE);
-                if (auto it = std::ranges::find(targetTab->session.entries(), query->path, &FileEntry::absPath);
+                const auto dev = static_cast<std::uint64_t>(
+                    g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_DEVICE)
+                );
+                const auto ino =
+                    g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_UNIX_INODE);
+                if (auto it = std::ranges::find(
+                        targetTab->session.entries(),
+                        query->path,
+                        &FileEntry::absPath
+                    );
                     it != targetTab->session.entries().end()) {
                   it->device = dev;
                   it->inode = ino;
@@ -513,7 +590,9 @@ namespace filemanager {
             return reported == path
                 || (!admin
                     && reported.filename() == path.filename()
-                    && m_pathCache.sameDirectoryPathCached(reported.parent_path(), path.parent_path()).value_or(false));
+                    && m_pathCache
+                           .sameDirectoryPathCached(reported.parent_path(), path.parent_path())
+                           .value_or(false));
           }))
         continue;
       paths.insert(path.string());
@@ -552,15 +631,22 @@ namespace filemanager {
     auto& tab = m_tabs.activeTab();
     auto* grid = m_callbacks.grid ? m_callbacks.grid() : nullptr;
     if (tab.pendingDropScrollGeneration) {
-      if (!grid || *tab.pendingDropScrollGeneration != tab.displayedScrollState().userScrollGeneration) {
+      if (!grid
+          || *tab.pendingDropScrollGeneration != tab.displayedScrollState().userScrollGeneration) {
         tab.pendingPasteRevealPath.reset();
         tab.pendingDropScrollGeneration.reset();
         return;
       }
-      if (tab.session.loading() || tab.session.pendingMonitorQueries() != 0 || tab.session.hasPendingMonitorChanges())
+      if (tab.session.loading()
+          || tab.session.pendingMonitorQueries() != 0
+          || tab.session.hasPendingMonitorChanges())
         return;
       if (tab.pendingPasteRevealPath && tab.selectedPath() == tab.pendingPasteRevealPath) {
-        const auto entry = std::ranges::find(tab.session.entries(), *tab.pendingPasteRevealPath, &FileEntry::absPath);
+        const auto entry = std::ranges::find(
+            tab.session.entries(),
+            *tab.pendingPasteRevealPath,
+            &FileEntry::absPath
+        );
         if (entry != tab.session.entries().end()) {
           grid->scrollToIndex(static_cast<std::size_t>(entry - tab.session.entries().begin()));
           grid->layout(renderer);
@@ -583,12 +669,15 @@ namespace filemanager {
         );
       return;
     }
-    const auto paths =
-        m_callbacks.selectedPathsOrdered ? m_callbacks.selectedPathsOrdered() : std::vector<std::string>{};
+    const auto paths = m_callbacks.selectedPathsOrdered ? m_callbacks.selectedPathsOrdered()
+                                                        : std::vector<std::string>{};
     if (paths.empty())
       return;
     try {
-      if (!m_transfer.setSelection(filemanager::encodeFileTransfer(paths, cut), m_wayland.lastInputSerial())) {
+      if (!m_transfer.setSelection(
+              filemanager::encodeFileTransfer(paths, cut),
+              m_wayland.lastInputSerial()
+          )) {
         if (m_callbacks.onStatus)
           m_callbacks.onStatus("Could not publish the file clipboard");
         return;
@@ -600,7 +689,8 @@ namespace filemanager {
   }
 
   void FileClipboardController::writeDesktopClipboard(std::string payload, const char* mime) {
-    if (!m_transfer.setSelection({{mime, std::move(payload)}}, m_wayland.lastInputSerial()) && m_callbacks.onStatus)
+    if (!m_transfer.setSelection({{mime, std::move(payload)}}, m_wayland.lastInputSerial())
+        && m_callbacks.onStatus)
       m_callbacks.onStatus("Could not publish the clipboard");
   }
 
@@ -667,8 +757,9 @@ namespace filemanager {
     if (!m_transfer.ownsSelection() && m_transfer.selectionOffersFileCut()) {
       const auto queryGen = m_externalCutQueryGeneration;
       ++m_pendingClipboardReads;
-      m_transfer.readSelection([this, alive = std::weak_ptr<bool>(m_alive), queryGen,
-                                generation](std::optional<NativeDataTransfer::Payload> payload) {
+      m_transfer.readSelection([this, alive = std::weak_ptr<bool>(m_alive), queryGen, generation](
+                                   std::optional<NativeDataTransfer::Payload> payload
+                               ) {
         const auto locked = alive.lock();
         if (!locked || !*locked)
           return;

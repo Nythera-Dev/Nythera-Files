@@ -57,5 +57,7 @@ int main() {
   changing.observe(origin + 63s, 500, false);
   TEST_CHECK(changing.displaySpeed() == 500);
   changing.observe(origin + 62s, std::numeric_limits<std::uint64_t>::max(), false);
-  TEST_CHECK(changing.displaySpeed() == 500); // Out-of-order clocks do not corrupt the counter window.
+  TEST_CHECK(
+      changing.displaySpeed() == 500
+  ); // Out-of-order clocks do not corrupt the counter window.
 }

@@ -11,7 +11,20 @@
 
 namespace filemanager::shortcuts {
 
-  enum class Route { Window, File, Edit, View, Tools, Help, Item, Empty, Search, Places, ExternalTool, Custom };
+  enum class Route {
+    Window,
+    File,
+    Edit,
+    View,
+    Tools,
+    Help,
+    Item,
+    Empty,
+    Search,
+    Places,
+    ExternalTool,
+    Custom
+  };
 
   struct Definition {
     std::string id;
@@ -85,9 +98,14 @@ namespace filemanager::shortcuts {
   std::optional<KeyChord> parseChord(std::string_view spec);
   bool valid(KeyChord chord);
   const Bindings& effective(const Definition& action, const Overrides& overrides);
-  std::vector<Slot>
-  conflicts(std::span<const Definition> actions, const Overrides& overrides, const Slot& target, KeyChord chord);
-  const Definition* resolve(std::span<const Definition> actions, const Overrides& overrides, KeyChord chord);
+  std::vector<Slot> conflicts(
+      std::span<const Definition> actions,
+      const Overrides& overrides,
+      const Slot& target,
+      KeyChord chord
+  );
+  const Definition*
+  resolve(std::span<const Definition> actions, const Overrides& overrides, KeyChord chord);
   bool isSelectionMovement(int command);
   bool allowedInText(int command, KeyChord chord);
   bool isEditorKey(KeyChord chord);

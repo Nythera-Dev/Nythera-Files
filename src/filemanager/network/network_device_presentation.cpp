@@ -30,8 +30,10 @@ namespace filemanager::network {
       return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
     }
 
-    [[nodiscard]] bool isIpLiteral(std::string_view text, const net::discovery::DiscoveredDevice& device) {
-      return std::ranges::contains(device.ipv4Addresses, text) || std::ranges::contains(device.ipv6Addresses, text);
+    [[nodiscard]] bool
+    isIpLiteral(std::string_view text, const net::discovery::DiscoveredDevice& device) {
+      return std::ranges::contains(device.ipv4Addresses, text)
+          || std::ranges::contains(device.ipv6Addresses, text);
     }
 
     [[nodiscard]] std::string meaningfulName(std::string_view value) {
@@ -64,24 +66,29 @@ namespace filemanager::network {
       return name;
     }
 
-    [[nodiscard]] std::string extractTxtValue(const std::vector<std::string>& notes, std::string_view prefix) {
+    [[nodiscard]] std::string
+    extractTxtValue(const std::vector<std::string>& notes, std::string_view prefix) {
       for (const auto& note : notes) {
         if (note.starts_with(prefix)) {
-          if (auto name = meaningfulName(std::string_view(note).substr(prefix.size())); !name.empty())
+          if (auto name = meaningfulName(std::string_view(note).substr(prefix.size()));
+              !name.empty())
             return name;
         }
       }
       return {};
     }
 
-    [[nodiscard]] bool
-    containsAnyToken(std::string_view haystackLower, std::initializer_list<std::string_view> tokens) {
+    [[nodiscard]] bool containsAnyToken(
+        std::string_view haystackLower,
+        std::initializer_list<std::string_view> tokens
+    ) {
       return std::ranges::any_of(tokens, [haystackLower](std::string_view token) {
         return haystackLower.contains(token);
       });
     }
 
-    [[nodiscard]] std::string combinedSearchTextLower(const net::discovery::DiscoveredDevice& device) {
+    [[nodiscard]] std::string
+    combinedSearchTextLower(const net::discovery::DiscoveredDevice& device) {
       std::string text;
       auto append = [&text](std::string_view part) {
         if (part.empty())
@@ -98,7 +105,8 @@ namespace filemanager::network {
       return text;
     }
 
-    [[nodiscard]] bool hasService(const std::vector<std::string>& services, std::string_view needle) {
+    [[nodiscard]] bool
+    hasService(const std::vector<std::string>& services, std::string_view needle) {
       const std::string lowerNeedle = asciiLower(needle);
       return std::ranges::any_of(services, [&lowerNeedle](const auto& service) {
         return asciiLower(service).contains(lowerNeedle);
@@ -144,7 +152,8 @@ namespace filemanager::network {
     return {};
   }
 
-  std::string_view presentedDeviceName(const net::discovery::DiscoveredDevice& device, const DeviceLabels& labels) {
+  std::string_view
+  presentedDeviceName(const net::discovery::DiscoveredDevice& device, const DeviceLabels& labels) {
     const auto key = deviceLabelKey(device);
     if (!key.empty()) {
       const auto label = labels.find(device.id);
@@ -184,7 +193,11 @@ namespace filemanager::network {
     }
 
     // Standard 8-4-4-4-12 UUID
-    if (text.size() == 36 && text[8] == '-' && text[13] == '-' && text[18] == '-' && text[23] == '-') {
+    if (text.size() == 36
+        && text[8] == '-'
+        && text[13] == '-'
+        && text[18] == '-'
+        && text[23] == '-') {
       bool allHex = true;
       for (std::size_t i = 0; i < text.size(); ++i) {
         if (i == 8 || i == 13 || i == 18 || i == 23)
@@ -261,14 +274,17 @@ namespace filemanager::network {
     return "Network Device";
   }
 
-  net::discovery::DeviceKind classifyDeviceForPresentation(const net::discovery::DiscoveredDevice& device) {
+  net::discovery::DeviceKind
+  classifyDeviceForPresentation(const net::discovery::DiscoveredDevice& device) {
     const std::string text = combinedSearchTextLower(device);
 
     const bool looksLikeRouter = device.isGateway
-        || containsAnyToken(text, {"zenwifi", "rt-ax",   "rt-ac",     "router",  "gateway",  "unifi",    "udm",
-                                   "usg",     "openwrt", "fritz",     "pfsense", "opnsense", "mikrotik", "orbi",
-                                   "deco",    "eero",    "nighthawk", "asus",    "linksys",  "netgear",  "tp-link",
-                                   "archer",  "et12",    "xt8",       "xt12",    "ax86"});
+        || containsAnyToken(text,
+                            {"zenwifi",  "rt-ax",   "rt-ac",   "router", "gateway",   "unifi",
+                             "udm",      "usg",     "openwrt", "fritz",  "pfsense",   "opnsense",
+                             "mikrotik", "orbi",    "deco",    "eero",   "nighthawk", "asus",
+                             "linksys",  "netgear", "tp-link", "archer", "et12",      "xt8",
+                             "xt12",     "ax86"});
     if (looksLikeRouter || device.kind == net::discovery::DeviceKind::Router)
       return net::discovery::DeviceKind::Router;
 
@@ -277,7 +293,8 @@ namespace filemanager::network {
       return net::discovery::DeviceKind::Modem;
     }
 
-    if (device.kind == net::discovery::DeviceKind::Switch || containsAnyToken(text, {"managed switch", "switch"})) {
+    if (device.kind == net::discovery::DeviceKind::Switch
+        || containsAnyToken(text, {"managed switch", "switch"})) {
       return net::discovery::DeviceKind::Switch;
     }
 
@@ -298,7 +315,8 @@ namespace filemanager::network {
         || hasService(device.avahiServices, "_printer._tcp")
         || hasService(device.avahiServices, "_pdl-datastream._tcp")
         || containsAnyToken(
-            text, {"printer", "laserjet", "officejet", "deskjet", "epson", "brother", "canon", "pixma"}
+            text,
+            {"printer", "laserjet", "officejet", "deskjet", "epson", "brother", "canon", "pixma"}
         )) {
       return net::discovery::DeviceKind::Printer;
     }
@@ -311,8 +329,19 @@ namespace filemanager::network {
         || hasService(device.avahiServices, "_spotify-connect._tcp")
         || containsAnyToken(
             text,
-            {"roku", "spotify", "chromecast", "appletv", "apple tv", "shield", "sonos", "bravia", "webos", "tizen",
-             "homepod", "echo", "nest"}
+            {"roku",
+             "spotify",
+             "chromecast",
+             "appletv",
+             "apple tv",
+             "shield",
+             "sonos",
+             "bravia",
+             "webos",
+             "tizen",
+             "homepod",
+             "echo",
+             "nest"}
         )) {
       return net::discovery::DeviceKind::MediaDevice;
     }
@@ -321,15 +350,20 @@ namespace filemanager::network {
         || hasService(device.avahiServices, "_workstation._tcp")
         || hasService(device.avahiServices, "_sftp-ssh._tcp")
         || hasService(device.avahiServices, "_ssh._tcp")
-        || net::discovery::hasSource(device.sourcesMask, net::discovery::DiscoverySource::WsDiscovery)) {
+        || net::discovery::hasSource(
+            device.sourcesMask,
+            net::discovery::DiscoverySource::WsDiscovery
+        )) {
       return net::discovery::DeviceKind::Workstation;
     }
 
     return net::discovery::DeviceKind::Unknown;
   }
 
-  std::optional<std::string>
-  resolveManagementUrlForPresentation(const net::discovery::DiscoveredDevice& device, net::discovery::DeviceKind kind) {
+  std::optional<std::string> resolveManagementUrlForPresentation(
+      const net::discovery::DiscoveredDevice& device,
+      net::discovery::DeviceKind kind
+  ) {
     if (kind != net::discovery::DeviceKind::Router
         && kind != net::discovery::DeviceKind::Switch
         && kind != net::discovery::DeviceKind::Modem) {
@@ -345,7 +379,8 @@ namespace filemanager::network {
   }
 
   bool isLocalHostDevice(
-      const net::discovery::DiscoveredDevice& device, const std::vector<net::discovery::AdapterInfo>& adapters,
+      const net::discovery::DiscoveredDevice& device,
+      const std::vector<net::discovery::AdapterInfo>& adapters,
       std::string_view localHostname
   ) {
     for (const auto& adapter : adapters) {
@@ -393,11 +428,16 @@ namespace filemanager::network {
     });
   }
 
-  void
-  prepareSnapshotForPresentation(net::discovery::NetworkDiscoverySnapshot& snapshot, std::string_view localHostname) {
-    std::erase_if(snapshot.devices, [&snapshot, localHostname](const net::discovery::DiscoveredDevice& dev) {
-      return isLocalHostDevice(dev, snapshot.adapters, localHostname);
-    });
+  void prepareSnapshotForPresentation(
+      net::discovery::NetworkDiscoverySnapshot& snapshot,
+      std::string_view localHostname
+  ) {
+    std::erase_if(
+        snapshot.devices,
+        [&snapshot, localHostname](const net::discovery::DiscoveredDevice& dev) {
+          return isLocalHostDevice(dev, snapshot.adapters, localHostname);
+        }
+    );
 
     for (auto& dev : snapshot.devices) {
       dev.kind = classifyDeviceForPresentation(dev);
@@ -406,7 +446,8 @@ namespace filemanager::network {
     }
 
     std::ranges::sort(
-        snapshot.devices, [](const net::discovery::DiscoveredDevice& a, const net::discovery::DiscoveredDevice& b) {
+        snapshot.devices,
+        [](const net::discovery::DiscoveredDevice& a, const net::discovery::DiscoveredDevice& b) {
           if (a.isGateway != b.isGateway)
             return a.isGateway > b.isGateway;
           const int pa = kindSortPriority(a.kind);

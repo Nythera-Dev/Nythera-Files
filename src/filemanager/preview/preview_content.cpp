@@ -50,7 +50,9 @@ namespace filemanager::preview {
     const char* end = nullptr;
     if (!g_utf8_validate(bytes.data(), static_cast<gssize>(bytes.size()), &end)) {
       const auto remainder = bytes.data() + bytes.size() - end;
-      if (!truncated || remainder > 3 || g_utf8_get_char_validated(end, remainder) != static_cast<gunichar>(-2))
+      if (!truncated
+          || remainder > 3
+          || g_utf8_get_char_validated(end, remainder) != static_cast<gunichar>(-2))
         return {{}, "This file is not UTF-8 text."};
       bytes = bytes.substr(0, static_cast<std::size_t>(end - bytes.data()));
     }
@@ -91,8 +93,12 @@ namespace filemanager::preview {
     }
     const auto& entry = request.entry;
     g_autoptr(GFile) file = g_file_new_for_path(request.source.c_str());
-    g_autoptr(GFileInfo) fs =
-        g_file_query_filesystem_info(file, "filesystem::remote,filesystem::use-preview", cancel, nullptr);
+    g_autoptr(GFileInfo) fs = g_file_query_filesystem_info(
+        file,
+        "filesystem::remote,filesystem::use-preview",
+        cancel,
+        nullptr
+    );
     const bool local = SearchThumbnails::permitsAutomaticPreview(fs);
     const bool full = request.mode == PreviewMode::Full;
     content.imageAllowed = request.policy != ThumbnailPolicy::Never
@@ -103,7 +109,11 @@ namespace filemanager::preview {
 
     if (entry.isSymlink) {
       g_autoptr(GFileInfo) info = g_file_query_info(
-          file, G_FILE_ATTRIBUTE_STANDARD_SYMLINK_TARGET, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancel, nullptr
+          file,
+          G_FILE_ATTRIBUTE_STANDARD_SYMLINK_TARGET,
+          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+          cancel,
+          nullptr
       );
       if (info) {
         if (const char* target = g_file_info_get_symlink_target(info)) {
@@ -111,9 +121,13 @@ namespace filemanager::preview {
           std::error_code error;
           const auto resolved = std::filesystem::canonical(entry.absPath, error);
           if (error)
-            content.details.push_back({"Target Status", sanitizeFilenameForDisplay(error.message())});
+            content.details.push_back(
+                {"Target Status", sanitizeFilenameForDisplay(error.message())}
+            );
           else
-            content.details.push_back({"Resolved Target", sanitizeFilenameForDisplay(resolved.string())});
+            content.details.push_back(
+                {"Resolved Target", sanitizeFilenameForDisplay(resolved.string())}
+            );
         }
       }
       return content;
@@ -121,20 +135,27 @@ namespace filemanager::preview {
 
     if (entry.isDir) {
       if (full && entry.hasIdentity) {
-        const auto result = calculateFolderSize({entry.absPath, entry.device, entry.inode}, [cancel] {
-          return g_cancellable_is_cancelled(cancel);
-        });
+        const auto result =
+            calculateFolderSize({entry.absPath, entry.device, entry.inode}, [cancel] {
+              return g_cancellable_is_cancelled(cancel);
+            });
         if (!result.failed && !result.cancelled) {
-          const auto size = filemanager::formatCompactByteSize(result.bytes, request.displayFormat.sizeUnits);
-          content.details.push_back({"Contents", std::format("{} files · {} folders", result.files, result.folders)});
-          content.details.push_back({"Total Size", std::format("{}{}", result.partial() ? "≥ " : "", size)});
+          const auto size =
+              filemanager::formatCompactByteSize(result.bytes, request.displayFormat.sizeUnits);
+          content.details.push_back(
+              {"Contents", std::format("{} files · {} folders", result.files, result.folders)}
+          );
+          content.details.push_back(
+              {"Total Size", std::format("{}{}", result.partial() ? "≥ " : "", size)}
+          );
         }
       }
       return content;
     }
 
     const bool knownText = !imageThumbnail(entry.type)
-        && (textMime(entry.type) || (!entry.type.empty() && g_content_type_is_a(entry.type.c_str(), "text/plain")));
+        && (textMime(entry.type)
+            || (!entry.type.empty() && g_content_type_is_a(entry.type.c_str(), "text/plain")));
     const bool sniff = entry.type.empty() || entry.type == "application/octet-stream";
     if (!full || (!knownText && !sniff && !content.imageAllowed))
       return content;
@@ -152,7 +173,10 @@ namespace filemanager::preview {
         || (entry.hasIdentity && (entry.device != before.st_dev || entry.inode != before.st_ino))) {
       if (knownText) {
         Logger("files-preview")
-            .debug("Preview extraction failed for '{}': could not open regular file", entry.absPath.string());
+            .debug(
+                "Preview extraction failed for '{}': could not open regular file",
+                entry.absPath.string()
+            );
       }
       content.imageAllowed = false;
       if (knownText)
@@ -161,7 +185,9 @@ namespace filemanager::preview {
     }
 
     if (mediaThumbnail(entry.type)) {
-      content.details = mediaDetails(source.fd, entry.type, [cancel] { return g_cancellable_is_cancelled(cancel); });
+      content.details = mediaDetails(source.fd, entry.type, [cancel] {
+        return g_cancellable_is_cancelled(cancel);
+      });
       struct stat named{};
       if (g_cancellable_is_cancelled(cancel)
           || ::lstat(request.source.c_str(), &named) != 0
@@ -173,7 +199,8 @@ namespace filemanager::preview {
     std::string bytes;
     std::array<char, 4096> buffer{};
     while (bytes.size() < limit && !g_cancellable_is_cancelled(cancel)) {
-      const auto count = ::read(source.fd, buffer.data(), std::min(buffer.size(), limit - bytes.size()));
+      const auto count =
+          ::read(source.fd, buffer.data(), std::min(buffer.size(), limit - bytes.size()));
       if (count < 0 && errno == EINTR)
         continue;
       if (count < 0) {
@@ -194,13 +221,20 @@ namespace filemanager::preview {
       return {};
 
     if (content.imageAllowed && !bytes.empty()) {
-      const auto dimensions = probeRasterImageExtent(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size());
+      const auto dimensions =
+          probeRasterImageExtent(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size());
       if (dimensions)
-        content.details.push_back({"Dimensions", std::format("{} × {} px", dimensions->width, dimensions->height)});
+        content.details.push_back(
+            {"Dimensions", std::format("{} × {} px", dimensions->width, dimensions->height)}
+        );
     }
     if (!knownText && sniff && !bytes.empty()) {
-      g_autofree char* mime =
-          g_content_type_guess(nullptr, reinterpret_cast<const guchar*>(bytes.data()), bytes.size(), nullptr);
+      g_autofree char* mime = g_content_type_guess(
+          nullptr,
+          reinterpret_cast<const guchar*>(bytes.data()),
+          bytes.size(),
+          nullptr
+      );
       if (!mime || !textMime(mime))
         return content;
     }
@@ -210,8 +244,15 @@ namespace filemanager::preview {
       content.notice = std::move(text.notice);
       if (entry.type == "application/x-desktop") {
         g_autoptr(GKeyFile) desktop = g_key_file_new();
-        if (g_key_file_load_from_data(desktop, bytes.data(), bytes.size(), G_KEY_FILE_NONE, nullptr)) {
-          g_autofree char* name = g_key_file_get_locale_string(desktop, "Desktop Entry", "Name", nullptr, nullptr);
+        if (g_key_file_load_from_data(
+                desktop,
+                bytes.data(),
+                bytes.size(),
+                G_KEY_FILE_NONE,
+                nullptr
+            )) {
+          g_autofree char* name =
+              g_key_file_get_locale_string(desktop, "Desktop Entry", "Name", nullptr, nullptr);
           g_autofree char* comment =
               g_key_file_get_locale_string(desktop, "Desktop Entry", "Comment", nullptr, nullptr);
           if (name)

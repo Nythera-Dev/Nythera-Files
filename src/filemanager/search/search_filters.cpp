@@ -17,7 +17,15 @@ namespace {
 
   std::optional<std::uint64_t> bytes(std::string_view number, SizeUnit unit) {
     constexpr std::array<std::uint64_t, 9> multipliers{
-        1, 1'000, 1'000'000, 1'000'000'000, 1'000'000'000'000, 1ULL << 10, 1ULL << 20, 1ULL << 30, 1ULL << 40,
+        1,
+        1'000,
+        1'000'000,
+        1'000'000'000,
+        1'000'000'000'000,
+        1ULL << 10,
+        1ULL << 20,
+        1ULL << 30,
+        1ULL << 40,
     };
     const auto multiplier = multipliers[static_cast<std::size_t>(unit)];
     const auto point = number.find('.');
@@ -53,7 +61,9 @@ namespace {
         || date.day < 1
         || date.day > 31
         || !g_date_valid_dmy(
-            static_cast<GDateDay>(date.day), static_cast<GDateMonth>(date.month), static_cast<GDateYear>(date.year)
+            static_cast<GDateDay>(date.day),
+            static_cast<GDateMonth>(date.month),
+            static_cast<GDateYear>(date.year)
         ))
       return nullptr;
     return g_date_time_new(g_date_time_get_timezone(now), date.year, date.month, date.day, 0, 0, 0);
@@ -98,14 +108,16 @@ namespace filemanager {
 
   std::optional<SizeFilter> resolveSizeFilter(const SearchFilterDraft& draft) {
     const auto first = bytes(draft.sizeFirst, draft.sizeFirstUnit);
-    const auto second =
-        draft.sizeComparison == SizeComparison::Between ? bytes(draft.sizeSecond, draft.sizeSecondUnit) : first;
+    const auto second = draft.sizeComparison == SizeComparison::Between
+        ? bytes(draft.sizeSecond, draft.sizeSecondUnit)
+        : first;
     if (!first || !second || *first > *second)
       return {};
     return SizeFilter{draft.sizeComparison, *first, *second};
   }
 
-  std::optional<ModifiedFilter> resolveModifiedFilter(const SearchFilterDraft& draft, GDateTime* now) {
+  std::optional<ModifiedFilter>
+  resolveModifiedFilter(const SearchFilterDraft& draft, GDateTime* now) {
     using enum DateComparison;
     const auto comparison = draft.dateComparison;
     if (comparison == Within || comparison == Older) {
@@ -149,8 +161,9 @@ namespace filemanager {
     return {
         resolveSizeFilter(draft),
         resolveModifiedFilter(draft, now),
-        !draft.content.query.empty() && draft.submitted && validContentQuery(draft.submitted->query) ? draft.submitted
-                                                                                                     : std::nullopt,
+        !draft.content.query.empty() && draft.submitted && validContentQuery(draft.submitted->query)
+            ? draft.submitted
+            : std::nullopt,
     };
   }
 } // namespace filemanager

@@ -34,8 +34,12 @@ namespace filemanager {
     };
 
     InlineEditController(
-        TabManager& tabs, WorkspaceController& workspace, FileOperationManager& operations, InputDispatcher& dispatcher,
-        WaylandConnection& wayland, Callbacks callbacks
+        TabManager& tabs,
+        WorkspaceController& workspace,
+        FileOperationManager& operations,
+        InputDispatcher& dispatcher,
+        WaylandConnection& wayland,
+        Callbacks callbacks
     );
 
     InlineEditController(const InlineEditController&) = delete;
@@ -43,7 +47,9 @@ namespace filemanager {
 
     [[nodiscard]] bool renaming() const noexcept { return m_renamePath.has_value(); }
     [[nodiscard]] InputArea* editor() const noexcept { return m_inlineEditArea; }
-    [[nodiscard]] bool hasPendingRename() const noexcept { return m_pendingInlineRenamePath.has_value(); }
+    [[nodiscard]] bool hasPendingRename() const noexcept {
+      return m_pendingInlineRenamePath.has_value();
+    }
     void beginRename();
     void beginRenamePath(const std::filesystem::path& path);
     void scheduleRename(const std::filesystem::path& path) { m_pendingInlineRenamePath = path; }
@@ -52,7 +58,10 @@ namespace filemanager {
 
     // Called for the matching operation callback. adminContextCurrent is the
     // coordinator's existing session/context check for privileged operations.
-    void operationFinished(const FileOperationManager::Operation& operation, bool adminContextCurrent = false);
+    void operationFinished(
+        const FileOperationManager::Operation& operation,
+        bool adminContextCurrent = false
+    );
     void deferRefresh(TabId tabId);
     void beforeTabSwitch(BrowserTab& outgoing);
     void beforeNavigate(bool pathChanged, bool searchOpen);

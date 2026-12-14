@@ -57,11 +57,18 @@ namespace filemanager {
 
   struct FolderColumns::Divider {
     Divider(
-        Flex& parent, float hitOutsetX, std::function<void()> onBeginDrag, std::function<void(float)> onDragDelta,
-        std::function<void()> onResetWidth, std::function<void()> onRequestLayout
+        Flex& parent,
+        float hitOutsetX,
+        std::function<void()> onBeginDrag,
+        std::function<void(float)> onDragDelta,
+        std::function<void()> onResetWidth,
+        std::function<void()> onRequestLayout
     )
-        : host(parent), onBegin(std::move(onBeginDrag)), onDrag(std::move(onDragDelta)),
-          onReset(std::move(onResetWidth)), requestLayout(std::move(onRequestLayout)) {
+        : host(parent),
+          onBegin(std::move(onBeginDrag)),
+          onDrag(std::move(onDragDelta)),
+          onReset(std::move(onResetWidth)),
+          requestLayout(std::move(onRequestLayout)) {
       auto container = std::make_unique<Flex>();
       container->setAlign(FlexAlign::Stretch);
       container->setClipChildren(false);
@@ -101,7 +108,8 @@ namespace filemanager {
         if (data.pressed) {
           const bool isDoubleClick = hasLastClick
               && (data.time - lastClickTime) <= kDividerDoubleClickMs
-              && std::hypot(data.sceneX - lastClickX, data.sceneY - lastClickY) < Style::dragStartThreshold;
+              && std::hypot(data.sceneX - lastClickX, data.sceneY - lastClickY)
+                  < Style::dragStartThreshold;
           if (isDoubleClick) {
             hasLastClick = false;
             dragging = false;
@@ -206,7 +214,9 @@ namespace filemanager {
 
   struct FolderColumns::Column final : VirtualGridAdapter {
     Column(Flex& parent, const fs::path& directory, FolderColumns& owner, bool withDivider)
-        : host(parent), select(owner.m_select), filter(owner.m_filter),
+        : host(parent),
+          select(owner.m_select),
+          filter(owner.m_filter),
           session(directory, callbacks(owner.m_requestLayout)) {
       auto container = std::make_unique<Flex>();
       container->setAlign(FlexAlign::Stretch);
@@ -227,21 +237,26 @@ namespace filemanager {
       host.addChild(std::move(container));
       if (withDivider) {
         divider = std::make_unique<Divider>(
-            parent, 0.0F, [this] { divider->dragStartWidth = frame->width(); },
+            parent,
+            0.0F,
+            [this] { divider->dragStartWidth = frame->width(); },
             [this, &owner](float delta) {
-              const float newWidth = std::clamp(divider->dragStartWidth + delta, kMinColumnWidth, kMaxColumnWidth);
+              const float newWidth =
+                  std::clamp(divider->dragStartWidth + delta, kMinColumnWidth, kMaxColumnWidth);
               owner.m_columnWidths[session.path()] = newWidth;
               if (owner.m_ancestors != nullptr && owner.m_ancestorViewport != nullptr) {
-                const float neededWidth =
-                    (frame->x() + newWidth + kAncestorDividerWidth) - owner.m_ancestors->scrollOffset();
+                const float neededWidth = (frame->x() + newWidth + kAncestorDividerWidth)
+                    - owner.m_ancestors->scrollOffset();
                 if (neededWidth > owner.m_ancestorViewport->width()
                     && owner.m_ancestorViewport->width() < owner.m_lastHardMaxAncestors) {
                   const float minBudget = std::min(kMinColumnWidth, owner.m_lastHardMaxAncestors);
-                  owner.m_ancestorViewportMaxWidth = std::clamp(neededWidth, minBudget, owner.m_lastHardMaxAncestors);
+                  owner.m_ancestorViewportMaxWidth =
+                      std::clamp(neededWidth, minBudget, owner.m_lastHardMaxAncestors);
                 }
               }
             },
-            [this, &owner] { owner.m_columnWidths.erase(session.path()); }, owner.m_requestLayout
+            [this, &owner] { owner.m_columnWidths.erase(session.path()); },
+            owner.m_requestLayout
         );
       }
     }
@@ -310,7 +325,9 @@ namespace filemanager {
       revealPath();
     }
 
-    const FileEntry& entryAt(std::size_t index) const { return session.entries()[filter ? visible[index] : index]; }
+    const FileEntry& entryAt(std::size_t index) const {
+      return session.entries()[filter ? visible[index] : index];
+    }
 
     void revealPath() {
       if (highlighted.empty())
@@ -323,13 +340,18 @@ namespace filemanager {
       }
     }
 
-    std::size_t itemCount() const override { return filter ? visible.size() : session.entries().size(); }
+    std::size_t itemCount() const override {
+      return filter ? visible.size() : session.entries().size();
+    }
     std::optional<bool> selectedState(std::size_t index) const override {
       return entryAt(index).absPath == highlighted;
     }
     std::unique_ptr<Node> createTile() override {
       auto row = std::make_unique<FileEntryRow>(1.0F, view_zoom::metrics(scale).listIcon);
-      row->setSelectionColors(colorSpecFromRole(ColorRole::PrimaryContainer), kFilledPrimarySelectionText);
+      row->setSelectionColors(
+          colorSpecFromRole(ColorRole::PrimaryContainer),
+          kFilledPrimarySelectionText
+      );
       row->setAllowThumbnailsAndMetadata(false);
       return row;
     }
@@ -361,8 +383,15 @@ namespace filemanager {
     bool started = false;
   };
 
-  FolderColumns::FolderColumns(Flex& row, SelectEntry select, std::function<void()> requestLayout, EntryFilter filter)
-      : m_select(std::move(select)), m_filter(std::move(filter)), m_requestLayout(std::move(requestLayout)) {
+  FolderColumns::FolderColumns(
+      Flex& row,
+      SelectEntry select,
+      std::function<void()> requestLayout,
+      EntryFilter filter
+  )
+      : m_select(std::move(select)),
+        m_filter(std::move(filter)),
+        m_requestLayout(std::move(requestLayout)) {
     auto viewport = std::make_unique<Flex>();
     viewport->setAlign(FlexAlign::Stretch);
     auto scroll = std::make_unique<ScrollView>();
@@ -378,25 +407,33 @@ namespace filemanager {
     m_ancestorViewport = static_cast<Flex*>(row.addChild(std::move(viewport)));
 
     m_ancestorDivider = std::make_unique<Divider>(
-        row, 2.0F,
+        row,
+        2.0F,
         [this] {
           if (!m_chain.empty())
             m_ancestorDivider->dragStartWidth = m_chain.back()->frame->width();
           m_ancestorDivider->dragStartViewportWidth = m_ancestorViewport->width();
-          m_ancestorDivider->dragStartAtBottom = m_ancestors->scrollOffset() >= m_ancestors->maxScrollOffset() - 1.0F;
+          m_ancestorDivider->dragStartAtBottom =
+              m_ancestors->scrollOffset() >= m_ancestors->maxScrollOffset() - 1.0F;
         },
         [this](float delta) {
           if (m_chain.empty())
             return;
           const float effectiveDelta =
               std::min(delta, m_lastHardMaxAncestors - m_ancestorDivider->dragStartViewportWidth);
-          const float newWidth =
-              std::clamp(m_ancestorDivider->dragStartWidth + effectiveDelta, kMinColumnWidth, kMaxColumnWidth);
+          const float newWidth = std::clamp(
+              m_ancestorDivider->dragStartWidth + effectiveDelta,
+              kMinColumnWidth,
+              kMaxColumnWidth
+          );
           m_columnWidths[m_chain.back()->session.path()] = newWidth;
           const float appliedDelta = newWidth - m_ancestorDivider->dragStartWidth;
           const float minBudget = std::min(kMinColumnWidth, m_lastHardMaxAncestors);
-          m_ancestorViewportMaxWidth =
-              std::clamp(m_ancestorDivider->dragStartViewportWidth + appliedDelta, minBudget, m_lastHardMaxAncestors);
+          m_ancestorViewportMaxWidth = std::clamp(
+              m_ancestorDivider->dragStartViewportWidth + appliedDelta,
+              minBudget,
+              m_lastHardMaxAncestors
+          );
           if (m_ancestorDivider->dragStartAtBottom && m_ancestors->scrollable())
             m_ancestors->requestScrollToBottom();
         },
@@ -417,14 +454,19 @@ namespace filemanager {
 
   void FolderColumns::attachPreview(Flex& row) {
     m_previewDivider = std::make_unique<Divider>(
-        row, 2.0F,
-        [this] { m_previewDivider->dragStartWidth = m_preview != nullptr ? m_preview->width() : kDefaultColumnWidth; },
+        row,
+        2.0F,
+        [this] {
+          m_previewDivider->dragStartWidth =
+              m_preview != nullptr ? m_preview->width() : kDefaultColumnWidth;
+        },
         [this](float delta) {
           if (!m_child)
             return;
           const float maxAllowed = std::clamp(m_lastMaxPreviewWidth, 0.0F, kMaxColumnWidth);
           const float minAllowed = std::min(kMinColumnWidth, maxAllowed);
-          const float newWidth = std::clamp(m_previewDivider->dragStartWidth - delta, minAllowed, maxAllowed);
+          const float newWidth =
+              std::clamp(m_previewDivider->dragStartWidth - delta, minAllowed, maxAllowed);
           m_columnWidths[m_child->session.path()] = newWidth;
           m_previewWidth = newWidth;
         },
@@ -468,7 +510,8 @@ namespace filemanager {
       setShown(*m_preview, false);
   }
 
-  void FolderColumns::synchronize(Renderer& renderer, const BrowserTab& tab, float width, float height) {
+  void
+  FolderColumns::synchronize(Renderer& renderer, const BrowserTab& tab, float width, float height) {
     const auto& session = tab.session;
     if (!tab.viewState.columnMode
         || session.search().active()
@@ -486,13 +529,16 @@ namespace filemanager {
 
     // Reuse the common ancestor prefix when navigating across branches.
     std::vector<fs::path> ancestors;
-    for (auto path = session.path(); path != path.root_path() && ancestors.size() < kMaxAncestors;) {
+    for (auto path = session.path();
+         path != path.root_path() && ancestors.size() < kMaxAncestors;) {
       path = path.parent_path();
       ancestors.push_back(path);
     }
     std::ranges::reverse(ancestors);
     std::size_t keep = 0;
-    while (keep < m_chain.size() && keep < ancestors.size() && m_chain[keep]->session.path() == ancestors[keep])
+    while (keep < m_chain.size()
+           && keep < ancestors.size()
+           && m_chain[keep]->session.path() == ancestors[keep])
       ++keep;
     const bool changed = keep != m_chain.size() || keep != ancestors.size();
     m_chain.resize(keep);
@@ -515,7 +561,8 @@ namespace filemanager {
 
     const auto& view = tab.viewState;
     for (std::size_t i = 0; i < m_chain.size(); ++i)
-      m_chain[i]->update(renderer, view, i + 1 < ancestors.size() ? ancestors[i + 1] : session.path());
+      m_chain[i]
+          ->update(renderer, view, i + 1 < ancestors.size() ? ancestors[i + 1] : session.path());
     if (m_child)
       m_child->update(renderer, view, {});
 
@@ -527,7 +574,12 @@ namespace filemanager {
 
     const float maxPreview = std::min(
         kMaxColumnWidth,
-        std::max(0.0F, usableWidth - minActive - (hasAncestors ? std::min(kMinColumnWidth, usableWidth * 0.25F) : 0.0F))
+        std::max(
+            0.0F,
+            usableWidth
+                - minActive
+                - (hasAncestors ? std::min(kMinColumnWidth, usableWidth * 0.25F) : 0.0F)
+        )
     );
     m_lastMaxPreviewWidth = maxPreview;
 
@@ -537,7 +589,8 @@ namespace filemanager {
       if (it != m_columnWidths.end())
         previewWidth = std::clamp(it->second, std::min(kMinColumnWidth, maxPreview), maxPreview);
       else if (m_previewWidth.has_value())
-        previewWidth = std::clamp(*m_previewWidth, std::min(kMinColumnWidth, maxPreview), maxPreview);
+        previewWidth =
+            std::clamp(*m_previewWidth, std::min(kMinColumnWidth, maxPreview), maxPreview);
       else
         previewWidth = std::min({kDefaultColumnWidth, usableWidth * 0.30F, maxPreview});
     }
@@ -557,7 +610,8 @@ namespace filemanager {
     for (const auto& i : m_chain) {
       float colWidth = kDefaultColumnWidth;
       if (const auto it = m_columnWidths.find(i->session.path()); it != m_columnWidths.end())
-        colWidth = std::clamp(it->second, std::min(kMinColumnWidth, hardMaxAncestors), kMaxColumnWidth);
+        colWidth =
+            std::clamp(it->second, std::min(kMinColumnWidth, hardMaxAncestors), kMaxColumnWidth);
       else if (m_chain.size() == 1)
         colWidth = std::min(kDefaultColumnWidth, ancestorBudget);
       columnWidths.push_back(colWidth);
@@ -575,7 +629,12 @@ namespace filemanager {
       m_chain[i]->frame->setMinHeight(columnHeight);
       m_chain[i]->frame->setMaxHeight(columnHeight);
       if (m_chain[i]->divider)
-        m_chain[i]->divider->layout(renderer, kAncestorDividerWidth, columnHeight, i + 1 < m_chain.size());
+        m_chain[i]->divider->layout(
+            renderer,
+            kAncestorDividerWidth,
+            columnHeight,
+            i + 1 < m_chain.size()
+        );
     }
     if (m_ancestorDivider)
       m_ancestorDivider->layout(renderer, kRowDividerWidth, height, hasAncestors);

@@ -14,7 +14,8 @@
 namespace filemanager {
   inline bool isSmbLocationInput(std::string_view input) {
     constexpr std::string_view prefix = "smb://";
-    return input.size() >= prefix.size() && g_ascii_strncasecmp(input.data(), prefix.data(), prefix.size()) == 0;
+    return input.size() >= prefix.size()
+        && g_ascii_strncasecmp(input.data(), prefix.data(), prefix.size()) == 0;
   }
 
   inline bool userCanReadPath(const std::filesystem::path& path, bool directory = false) {
@@ -50,13 +51,17 @@ namespace filemanager {
     return expanded;
   }
 
-  /// Resolve the initial directory for the symlink target picker from the current target field text.
+  /// Resolve the initial directory for the symlink target picker from the current target field
+  /// text.
   inline std::filesystem::path resolveSymlinkTargetPickerStartDirectory(
-      std::string_view currentTarget, const std::filesystem::path& baseDirectory, const char* homeDir
+      std::string_view currentTarget,
+      const std::filesystem::path& baseDirectory,
+      const char* homeDir
   ) {
     if (currentTarget.empty() || currentTarget.contains('\0'))
       return baseDirectory;
-    const std::string_view home = homeDir != nullptr ? std::string_view(homeDir) : std::string_view{};
+    const std::string_view home =
+        homeDir != nullptr ? std::string_view(homeDir) : std::string_view{};
     const std::string expanded = expandHomePath(currentTarget, home);
     if (expanded.empty())
       return baseDirectory;
@@ -67,16 +72,20 @@ namespace filemanager {
     if (std::filesystem::is_directory(candidate, ec) && !ec)
       return candidate;
     ec.clear();
-    if (candidate.has_parent_path() && std::filesystem::is_directory(candidate.parent_path(), ec) && !ec)
+    if (candidate.has_parent_path()
+        && std::filesystem::is_directory(candidate.parent_path(), ec)
+        && !ec)
       return candidate.parent_path();
     return baseDirectory;
   }
 
-  constexpr bool locationEditCancelIsCurrent(bool editing, std::uint64_t current, std::uint64_t captured) {
+  constexpr bool
+  locationEditCancelIsCurrent(bool editing, std::uint64_t current, std::uint64_t captured) {
     return editing && current == captured;
   }
 
-  constexpr bool pointerOutsideRect(float x, float y, float left, float top, float width, float height) {
+  constexpr bool
+  pointerOutsideRect(float x, float y, float left, float top, float width, float height) {
     return x < left || y < top || x >= left + width || y >= top + height;
   }
 
@@ -92,12 +101,16 @@ namespace filemanager {
     return {};
   }
 
-  constexpr bool validFileName(std::string_view name) { return invalidFileNameReason(name).empty(); }
+  constexpr bool validFileName(std::string_view name) {
+    return invalidFileNameReason(name).empty();
+  }
 
   // Resolve only explicitly selected paths and the chosen drop target. Discovery
   // and recursive copy retain their existing no-follow policies.
-  inline std::optional<std::filesystem::path>
-  checkedDropTarget(const std::vector<std::string>& sources, const std::filesystem::path& destination) {
+  inline std::optional<std::filesystem::path> checkedDropTarget(
+      const std::vector<std::string>& sources,
+      const std::filesystem::path& destination
+  ) {
     std::error_code error;
     auto target = std::filesystem::canonical(destination, error);
     if (sources.empty() || error || !std::filesystem::is_directory(target, error))
@@ -125,7 +138,10 @@ namespace filemanager {
     return target;
   }
 
-  inline bool copyDropByDefault(const std::vector<std::string>& sources, const std::filesystem::path& destination) {
+  inline bool copyDropByDefault(
+      const std::vector<std::string>& sources,
+      const std::filesystem::path& destination
+  ) {
     struct stat target{};
     if (stat(destination.c_str(), &target) != 0)
       return true;

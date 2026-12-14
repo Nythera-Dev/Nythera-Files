@@ -22,7 +22,11 @@ namespace filemanager {
     constexpr std::string_view kOwner = "files";
 
     float loadClampedFloat(
-        const StateStore& state, std::string_view key, float defaultValue, float minValue, float maxValue
+        const StateStore& state,
+        std::string_view key,
+        float defaultValue,
+        float minValue,
+        float maxValue
     ) {
       if (const auto stored = state.stringValue(kOwner, key)) {
         try {
@@ -38,7 +42,8 @@ namespace filemanager {
 
   FilesRuntimeState::FilesRuntimeState() : FilesRuntimeState(defaultStatePath()) {}
 
-  FilesRuntimeState::FilesRuntimeState(fs::path runtimeStatePath) : m_state(std::move(runtimeStatePath)) {
+  FilesRuntimeState::FilesRuntimeState(fs::path runtimeStatePath)
+      : m_state(std::move(runtimeStatePath)) {
     if (!prepareStateLayout())
       throw std::runtime_error("Could not prepare the Nythera Files state directory layout");
     m_state.load();
@@ -63,8 +68,13 @@ namespace filemanager {
     }
     bool hasLegacyFiles = false;
     for (const auto* name :
-         {"checksums.sqlite3", "recent_activity.json", "search-history.json", "recent_activity.json.lock",
-          "search-history.json.lock", "state.toml.lock", "wastebin.lock"}) {
+         {"checksums.sqlite3",
+          "recent_activity.json",
+          "search-history.json",
+          "recent_activity.json.lock",
+          "search-history.json.lock",
+          "state.toml.lock",
+          "wastebin.lock"}) {
       if (fs::exists(root / name, ec))
         hasLegacyFiles = true;
       else if (ec)
@@ -111,11 +121,15 @@ namespace filemanager {
       return !ec;
     };
     for (const auto* name :
-         {"recent_activity.json.lock", "search-history.json.lock", "state.toml.lock", "wastebin.lock"}) {
+         {"recent_activity.json.lock",
+          "search-history.json.lock",
+          "state.toml.lock",
+          "wastebin.lock"}) {
       if (!moveIfMissing(root / name, root / "locks" / name))
         return false;
     }
-    const RuntimeFileLock migrationLock = RuntimeFileLock::acquireLockFile(root / "locks/state.toml.lock");
+    const RuntimeFileLock migrationLock =
+        RuntimeFileLock::acquireLockFile(root / "locks/state.toml.lock");
     if (!migrationLock)
       return false;
     for (const auto& [name, directory] : std::array<std::pair<const char*, const char*>, 3>{
@@ -129,7 +143,9 @@ namespace filemanager {
     ec.clear();
     for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
       const auto name = it->path().filename().string();
-      if (name.starts_with("files-") && name.ends_with(".log") && !moveIfMissing(it->path(), root / "logs" / name))
+      if (name.starts_with("files-")
+          && name.ends_with(".log")
+          && !moveIfMissing(it->path(), root / "logs" / name))
         return false;
     }
     return !ec;
@@ -153,7 +169,8 @@ namespace filemanager {
   }
 
   bool FilesRuntimeState::updateRuntimeState(const std::function<bool()>& update) {
-    const RuntimeFileLock lock = RuntimeFileLock::acquireLockFile(stateDir() / "locks" / "state.toml.lock");
+    const RuntimeFileLock lock =
+        RuntimeFileLock::acquireLockFile(stateDir() / "locks" / "state.toml.lock");
     if (!lock)
       return false;
     m_state.loadReadOnly();
@@ -223,7 +240,8 @@ namespace filemanager {
     return labels;
   }
 
-  bool FilesRuntimeState::saveNetworkDeviceLabel(std::string_view deviceKey, std::string_view label) {
+  bool
+  FilesRuntimeState::saveNetworkDeviceLabel(std::string_view deviceKey, std::string_view label) {
     if (deviceKey.empty())
       return false;
     return updateRuntimeState([&] {
@@ -234,13 +252,21 @@ namespace filemanager {
 
   float FilesRuntimeState::loadNetworkGridZoom() const {
     return loadClampedFloat(
-        m_state, kNetworkGridZoom, view_zoom::kDefaultScale, view_zoom::kMinScale, view_zoom::kMaxScale
+        m_state,
+        kNetworkGridZoom,
+        view_zoom::kDefaultScale,
+        view_zoom::kMinScale,
+        view_zoom::kMaxScale
     );
   }
 
   float FilesRuntimeState::loadNetworkListZoom() const {
     return loadClampedFloat(
-        m_state, kNetworkListZoom, view_zoom::kDefaultScale, view_zoom::kMinScale, view_zoom::kMaxScale
+        m_state,
+        kNetworkListZoom,
+        view_zoom::kDefaultScale,
+        view_zoom::kMinScale,
+        view_zoom::kMaxScale
     );
   }
 
@@ -261,23 +287,31 @@ namespace filemanager {
   }
 
   bool FilesRuntimeState::savePreviewWidth(float width) {
-    return updateRuntimeState([&] { return m_state.setString(kOwner, "preview_width", std::to_string(width)); });
+    return updateRuntimeState([&] {
+      return m_state.setString(kOwner, "preview_width", std::to_string(width));
+    });
   }
 
-  float FilesRuntimeState::loadSidebarWidth(float defaultWidth, float minWidth, float maxWidth) const {
+  float
+  FilesRuntimeState::loadSidebarWidth(float defaultWidth, float minWidth, float maxWidth) const {
     return loadClampedFloat(m_state, "sidebar_width", defaultWidth, minWidth, maxWidth);
   }
 
   bool FilesRuntimeState::saveSidebarWidth(float width) {
-    return updateRuntimeState([&] { return m_state.setString(kOwner, "sidebar_width", std::to_string(width)); });
+    return updateRuntimeState([&] {
+      return m_state.setString(kOwner, "sidebar_width", std::to_string(width));
+    });
   }
 
-  float FilesRuntimeState::loadStatusHeight(float defaultHeight, float minHeight, float maxHeight) const {
+  float
+  FilesRuntimeState::loadStatusHeight(float defaultHeight, float minHeight, float maxHeight) const {
     return loadClampedFloat(m_state, "status_height", defaultHeight, minHeight, maxHeight);
   }
 
   bool FilesRuntimeState::saveStatusHeight(float height) {
-    return updateRuntimeState([&] { return m_state.setString(kOwner, "status_height", std::to_string(height)); });
+    return updateRuntimeState([&] {
+      return m_state.setString(kOwner, "status_height", std::to_string(height));
+    });
   }
 
   bool FilesRuntimeState::placesSectionExpanded(std::string_view key) const {
@@ -297,7 +331,8 @@ namespace filemanager {
       if ((character >= 'A' && character <= 'Z')
           || (character >= 'a' && character <= 'z')
           || (character >= '0' && character <= '9')) {
-        const auto normalized = character >= 'A' && character <= 'Z' ? character + ('a' - 'A') : character;
+        const auto normalized =
+            character >= 'A' && character <= 'Z' ? character + ('a' - 'A') : character;
         key.push_back(static_cast<char>(normalized));
         separator = false;
       } else if (!separator && key.back() != '_') {
@@ -310,8 +345,11 @@ namespace filemanager {
     return key;
   }
 
-  std::optional<std::pair<std::uint32_t, std::uint32_t>>
-  FilesRuntimeState::loadWindowSize(std::string_view key, std::uint32_t minWidth, std::uint32_t minHeight) const {
+  std::optional<std::pair<std::uint32_t, std::uint32_t>> FilesRuntimeState::loadWindowSize(
+      std::string_view key,
+      std::uint32_t minWidth,
+      std::uint32_t minHeight
+  ) const {
     const auto saved = m_state.stringValue(kOwner, key);
     if (!saved)
       return std::nullopt;
@@ -320,7 +358,8 @@ namespace filemanager {
       return std::nullopt;
     std::uint32_t savedWidth = 0;
     std::uint32_t savedHeight = 0;
-    const auto [widthEnd, widthError] = std::from_chars(saved->data(), saved->data() + separator, savedWidth);
+    const auto [widthEnd, widthError] =
+        std::from_chars(saved->data(), saved->data() + separator, savedWidth);
     const auto [heightEnd, heightError] =
         std::from_chars(saved->data() + separator + 1, saved->data() + saved->size(), savedHeight);
     if (widthError == std::errc{}
@@ -334,13 +373,20 @@ namespace filemanager {
     return std::nullopt;
   }
 
-  bool FilesRuntimeState::saveDialogSize(std::string_view key, std::uint32_t width, std::uint32_t height) {
+  bool FilesRuntimeState::saveDialogSize(
+      std::string_view key,
+      std::uint32_t width,
+      std::uint32_t height
+  ) {
     const auto size = std::to_string(width) + "x" + std::to_string(height);
     return updateRuntimeState([&] { return m_state.setString(kOwner, key, size); });
   }
 
-  std::optional<std::pair<std::uint32_t, std::uint32_t>>
-  FilesRuntimeState::loadDialogSize(std::string_view key, std::uint32_t minWidth, std::uint32_t minHeight) const {
+  std::optional<std::pair<std::uint32_t, std::uint32_t>> FilesRuntimeState::loadDialogSize(
+      std::string_view key,
+      std::uint32_t minWidth,
+      std::uint32_t minHeight
+  ) const {
     return loadWindowSize(key, minWidth, minHeight);
   }
 
@@ -357,10 +403,13 @@ namespace filemanager {
   }
 
   bool FilesRuntimeState::saveDialogWidth(std::string_view key, std::uint32_t width) {
-    return updateRuntimeState([&] { return m_state.setString(kOwner, key, std::to_string(width)); });
+    return updateRuntimeState([&] {
+      return m_state.setString(kOwner, key, std::to_string(width));
+    });
   }
 
-  std::optional<std::pair<std::uint32_t, std::uint32_t>> FilesRuntimeState::loadPropertiesSize() const {
+  std::optional<std::pair<std::uint32_t, std::uint32_t>>
+  FilesRuntimeState::loadPropertiesSize() const {
     return loadWindowSize("properties_window_size", 440, 400);
   }
 
@@ -368,7 +417,8 @@ namespace filemanager {
     return saveDialogSize("properties_window_size", width, height);
   }
 
-  std::optional<std::pair<std::uint32_t, std::uint32_t>> FilesRuntimeState::loadSettingsWindowSize() const {
+  std::optional<std::pair<std::uint32_t, std::uint32_t>>
+  FilesRuntimeState::loadSettingsWindowSize() const {
     return loadWindowSize("settings_window_size", 640, 420);
   }
 
@@ -377,7 +427,8 @@ namespace filemanager {
   }
 
   std::vector<std::string> FilesRuntimeState::loadCollapsedSettingsSections() const {
-    return m_state.stringArrayValue(kOwner, "collapsed_settings_sections").value_or(std::vector<std::string>{});
+    return m_state.stringArrayValue(kOwner, "collapsed_settings_sections")
+        .value_or(std::vector<std::string>{});
   }
 
   bool FilesRuntimeState::saveCollapsedSettingsSections(const std::vector<std::string>& sections) {
@@ -414,7 +465,9 @@ namespace filemanager {
   bool FilesRuntimeState::saveLastVisitedLocation(const fs::path& path) {
     if (path.empty() || !path.is_absolute())
       return false;
-    return updateRuntimeState([&] { return m_state.setString(kOwner, "last_visited_location", path.string()); });
+    return updateRuntimeState([&] {
+      return m_state.setString(kOwner, "last_visited_location", path.string());
+    });
   }
 
   std::optional<fs::path> FilesRuntimeState::loadLastPickerFolder() const {
@@ -425,7 +478,9 @@ namespace filemanager {
   bool FilesRuntimeState::saveLastPickerFolder(const fs::path& path) {
     if (!path.is_absolute() || !g_utf8_validate(path.c_str(), -1, nullptr))
       return false;
-    return updateRuntimeState([&] { return m_state.setString(kOwner, "last_picker_folder", path.string()); });
+    return updateRuntimeState([&] {
+      return m_state.setString(kOwner, "last_picker_folder", path.string());
+    });
   }
 
   SavedTabsState FilesRuntimeState::loadLastWindowTabs() const {
@@ -452,7 +507,8 @@ namespace filemanager {
             continue;
           SavedTabLayout layout;
           layout.activeLeafIndex = layoutEntry.value("activeLeaf", std::size_t{0});
-          if (const auto nodesIt = layoutEntry.find("nodes"); nodesIt != layoutEntry.end() && nodesIt->is_array()) {
+          if (const auto nodesIt = layoutEntry.find("nodes");
+              nodesIt != layoutEntry.end() && nodesIt->is_array()) {
             for (const auto& nodeEntry : *nodesIt) {
               if (!nodeEntry.is_object())
                 continue;
@@ -462,10 +518,12 @@ namespace filemanager {
                 if (p.is_absolute())
                   node.path = p;
               }
-              node.orientation = nodeEntry.value("orientation", std::string("horizontal")) == "vertical"
+              node.orientation =
+                  nodeEntry.value("orientation", std::string("horizontal")) == "vertical"
                   ? SplitOrientation::Vertical
                   : SplitOrientation::Horizontal;
-              node.fraction = clampSplitFraction(nodeEntry.value("fraction", kDefaultSplitFraction));
+              node.fraction =
+                  clampSplitFraction(nodeEntry.value("fraction", kDefaultSplitFraction));
               node.first = nodeEntry.value("first", -1);
               node.second = nodeEntry.value("second", -1);
               layout.nodes.push_back(std::move(node));
@@ -495,7 +553,8 @@ namespace filemanager {
         for (const auto& node : layout.nodes) {
           nodesJson.push_back({
               {"path", node.path.string()},
-              {"orientation", node.orientation == SplitOrientation::Vertical ? "vertical" : "horizontal"},
+              {"orientation",
+               node.orientation == SplitOrientation::Vertical ? "vertical" : "horizontal"},
               {"fraction", node.fraction},
               {"first", node.first},
               {"second", node.second},
@@ -511,20 +570,24 @@ namespace filemanager {
           {"layouts", std::move(layoutsJson)},
           {"active", tabs.activeIndex},
       };
-      return updateRuntimeState([&] { return m_state.setString(kOwner, "last_window_tabs", root.dump()); });
+      return updateRuntimeState([&] {
+        return m_state.setString(kOwner, "last_window_tabs", root.dump());
+      });
     } catch (const std::exception&) {
       return false;
     }
   }
 
-  std::optional<WastebinAutoCleanupRecord> FilesRuntimeState::loadWastebinAutoCleanupRecord(bool reloadFromDisk) {
+  std::optional<WastebinAutoCleanupRecord>
+  FilesRuntimeState::loadWastebinAutoCleanupRecord(bool reloadFromDisk) {
     if (reloadFromDisk)
       m_state.loadReadOnly();
     const auto stored = m_state.stringValue(kOwner, "wastebin_last_auto_cleanup");
     if (!stored || stored->empty())
       return std::nullopt;
     std::int64_t value = 0;
-    const auto [end, error] = std::from_chars(stored->data(), stored->data() + stored->size(), value);
+    const auto [end, error] =
+        std::from_chars(stored->data(), stored->data() + stored->size(), value);
     if (error != std::errc{} || end != stored->data() + stored->size() || value < 0)
       return std::nullopt;
     const auto policy = m_state.stringValue(kOwner, "wastebin_last_auto_cleanup_policy");
@@ -536,13 +599,19 @@ namespace filemanager {
 
   bool FilesRuntimeState::saveWastebinAutoCleanupRecord(const WastebinAutoCleanupRecord& record) {
     return updateRuntimeState([&] {
-      return m_state.setString(kOwner, "wastebin_last_auto_cleanup", std::to_string(record.timestampSec))
+      return m_state.setString(
+                 kOwner,
+                 "wastebin_last_auto_cleanup",
+                 std::to_string(record.timestampSec)
+             )
           && m_state.setString(kOwner, "wastebin_last_auto_cleanup_policy", record.policyToken);
     });
   }
 
   bool FilesRuntimeState::clearWastebinAutoCleanupPolicyToken() {
-    return updateRuntimeState([&] { return m_state.setString(kOwner, "wastebin_last_auto_cleanup_policy", ""); });
+    return updateRuntimeState([&] {
+      return m_state.setString(kOwner, "wastebin_last_auto_cleanup_policy", "");
+    });
   }
 
   std::optional<std::int64_t> FilesRuntimeState::loadWastebinLastAutoCleanup(bool reloadFromDisk) {

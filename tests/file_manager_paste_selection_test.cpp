@@ -19,22 +19,41 @@
 #include <wayland-client-protocol.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
-void setFileOperationRenameNoReplaceHookForTesting(std::function<int(const char*, const char*)> hook);
+void setFileOperationRenameNoReplaceHookForTesting(
+    std::function<int(const char*, const char*)> hook
+);
 void setFileOperationRemoveEntryHookForTesting(std::function<int(const char*)> hook);
 
 namespace {
   class StubRenderer final : public Renderer {
   public:
-    TextMetrics
-    measureText(std::string_view, float size, const TextFont&, float, int, TextAlign, TextEllipsize, bool) override {
+    TextMetrics measureText(
+        std::string_view,
+        float size,
+        const TextFont&,
+        float,
+        int,
+        TextAlign,
+        TextEllipsize,
+        bool
+    ) override {
       return {.bottom = size};
     }
     TextMetrics measureFont(float size, const TextFont&) override { return {.bottom = size}; }
     void measureTextCursorStops(
-        std::string_view, float, const std::vector<std::size_t>&, std::vector<float>&, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>&,
+        std::vector<float>&,
+        const TextFont&
     ) override {}
     void measureTextCursorStopsWrapped(
-        std::string_view, float, const std::vector<std::size_t>&, float, std::vector<TextCursorStop>&, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>&,
+        float,
+        std::vector<TextCursorStop>&,
+        const TextFont&
     ) override {}
     TextMetrics measureGlyph(char32_t, float) override { return {}; }
     TextureManager& textureManager() override { std::abort(); }
@@ -53,7 +72,11 @@ namespace {
   FileOperationManager::CompletedEntry identity(const std::filesystem::path& path) {
     struct stat state{};
     TEST_CHECK(lstat(path.c_str(), &state) == 0);
-    return {path.string(), static_cast<std::uint64_t>(state.st_dev), static_cast<std::uint64_t>(state.st_ino)};
+    return {
+        path.string(),
+        static_cast<std::uint64_t>(state.st_dev),
+        static_cast<std::uint64_t>(state.st_ino)
+    };
   }
 } // namespace
 
@@ -79,9 +102,11 @@ public:
     manager.m_workspace.m_paneSlots[0].grid = &grid;
     manager.m_navigation.navigate(pictures, false);
     manager.m_workspace.activeListHeader().m_sortOrder = FileDialogSortOrder::Ascending;
-    for (const auto action : {WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY, WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE}) {
-      const std::string name =
-          action == WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY ? "2026-11-17 22-10-26.mp4" : "zz-symlink-move.mp4";
+    for (const auto action :
+         {WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY, WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE}) {
+      const std::string name = action == WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY
+          ? "2026-11-17 22-10-26.mp4"
+          : "zz-symlink-move.mp4";
       const auto source = incoming / name;
       std::ofstream(source) << "isolated video-named transfer fixture";
       manager.m_transfers.m_dragTargetValid = true;
@@ -89,7 +114,9 @@ public:
       auto receive = manager.m_transfers.receiveProtocolDrop(action);
       TEST_CHECK(receive);
       std::optional<bool> finished;
-      receive(filemanager::encodeFileTransfer({source.string()}, false), [&](bool success) { finished = success; });
+      receive(filemanager::encodeFileTransfer({source.string()}, false), [&](bool success) {
+        finished = success;
+      });
       bool timeout = false;
       const auto timer = g_timeout_add(
           5000,
@@ -106,9 +133,13 @@ public:
       TEST_CHECK(!timeout && finished && *finished);
       session.closeMonitor();
       TEST_CHECK(session.m_path == pictures);
-      TEST_CHECK(tab.m_selectedPaths == std::unordered_set<std::string>{(pictures / name).string()});
+      TEST_CHECK(
+          tab.m_selectedPaths == std::unordered_set<std::string>{(pictures / name).string()}
+      );
       TEST_CHECK(tab.m_selectedPath == pictures / name);
-      TEST_CHECK(std::filesystem::exists(source) == (action == WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY));
+      TEST_CHECK(
+          std::filesystem::exists(source) == (action == WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY)
+      );
       grid.layout(renderer);
       manager.finishPendingTransferReveal(renderer);
       const auto entry = std::ranges::find(session.m_entries, pictures / name, &FileEntry::absPath);
@@ -166,9 +197,11 @@ public:
         const std::string prefix = trailingSlash ? "slash-" : "plain-";
         const auto name = prefix + (move ? "pasted-move.txt" : "pasted-copy.txt");
         std::ofstream(source / name) << "clipboard transfer";
-        const auto id = move ? manager.m_operations.move({(source / name).string()}, session.m_path.string())
-                             : manager.m_operations.copy({(source / name).string()}, session.m_path.string());
-        manager.m_clipboard.m_pasteRequests[id] = {tab.id, session.m_path, session.m_navigationGeneration};
+        const auto id = move
+            ? manager.m_operations.move({(source / name).string()}, session.m_path.string())
+            : manager.m_operations.copy({(source / name).string()}, session.m_path.string());
+        manager.m_clipboard
+            .m_pasteRequests[id] = {tab.id, session.m_path, session.m_navigationGeneration};
         waitForRefresh();
         TEST_CHECK(tab.m_selectedPaths == std::unordered_set<std::string>{(root / name).string()});
         TEST_CHECK(tab.m_selectedPath == root / name);
@@ -185,28 +218,37 @@ public:
     }
     // Exercise real multi-source completion: Keep Both, Skip and cancellation
     // after earlier successes must select only finalized destination identities.
-    for (const auto* name : {"batch-first.txt", "batch-renamed.txt", "batch-skipped.txt", "batch-cancelled.txt"})
+    for (const auto* name :
+         {"batch-first.txt", "batch-renamed.txt", "batch-skipped.txt", "batch-cancelled.txt"})
       std::ofstream(source / name) << "batch source";
     for (const auto* name : {"batch-renamed.txt", "batch-skipped.txt", "batch-cancelled.txt"})
       std::ofstream(root / name) << "existing destination";
-    manager.m_operations.setConflictResolver([](const std::string& path, const std::string&, bool, const auto&,
-                                                GCancellable*) {
-      using Action = FileOperationManager::ConflictAction;
-      if (std::filesystem::path(path).filename() == "batch-renamed.txt")
-        return FileOperationManager::ConflictDecision{.action = Action::Rename, .alternativeName = "batch-actual.txt"};
-      if (std::filesystem::path(path).filename() == "batch-skipped.txt")
-        return FileOperationManager::ConflictDecision{.action = Action::Skip};
-      return FileOperationManager::ConflictDecision{.action = Action::Cancel};
-    });
+    manager.m_operations.setConflictResolver(
+        [](const std::string& path, const std::string&, bool, const auto&, GCancellable*) {
+          using Action = FileOperationManager::ConflictAction;
+          if (std::filesystem::path(path).filename() == "batch-renamed.txt")
+            return FileOperationManager::ConflictDecision{
+                .action = Action::Rename,
+                .alternativeName = "batch-actual.txt"
+            };
+          if (std::filesystem::path(path).filename() == "batch-skipped.txt")
+            return FileOperationManager::ConflictDecision{.action = Action::Skip};
+          return FileOperationManager::ConflictDecision{.action = Action::Cancel};
+        }
+    );
     const auto id = manager.m_operations.copy(
-        {(source / "batch-first.txt").string(), (source / "batch-renamed.txt").string(),
-         (source / "batch-skipped.txt").string(), (source / "batch-cancelled.txt").string()},
+        {(source / "batch-first.txt").string(),
+         (source / "batch-renamed.txt").string(),
+         (source / "batch-skipped.txt").string(),
+         (source / "batch-cancelled.txt").string()},
         session.m_path.string()
     );
-    manager.m_clipboard.m_pasteRequests[id] = {tab.id, session.m_path, session.m_navigationGeneration};
+    manager.m_clipboard
+        .m_pasteRequests[id] = {tab.id, session.m_path, session.m_navigationGeneration};
     waitForRefresh();
     const std::unordered_set<std::string> expected{
-        (root / "batch-first.txt").string(), (root / "batch-actual.txt").string()
+        (root / "batch-first.txt").string(),
+        (root / "batch-actual.txt").string()
     };
     TEST_CHECK(tab.m_selectedPaths == expected);
     manager.m_operations.setConflictResolver({});
@@ -271,9 +313,10 @@ public:
     manager.m_transfers.m_protocolDropDestination = root;
     const auto before = manager.m_operations.operations().size();
     std::optional<bool> finished;
-    receive(filemanager::encodeFileTransfer({(root / "cancelled.txt").string()}, false), [&](bool success) {
-      finished = success;
-    });
+    receive(
+        filemanager::encodeFileTransfer({(root / "cancelled.txt").string()}, false),
+        [&](bool success) { finished = success; }
+    );
     bool timedOut = false;
     const auto timer = g_timeout_add(
         5000,
@@ -305,7 +348,8 @@ public:
     grid.setSize(200, 90);
     grid.layout(renderer);
     manager.m_workspace.m_paneSlots[0].grid = &grid;
-    tab.viewState.sortOrder = manager.m_workspace.activeListHeader().m_sortOrder = FileDialogSortOrder::Ascending;
+    tab.viewState.sortOrder = manager.m_workspace.activeListHeader().m_sortOrder =
+        FileDialogSortOrder::Ascending;
     const auto waitForDrop = [&] {
       bool timeout = false;
       const auto timeoutId = g_timeout_add(
@@ -323,14 +367,17 @@ public:
       TEST_CHECK(!timeout && finished && *finished);
       session.closeMonitor();
     };
-    for (const auto action : {WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY, WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE}) {
+    for (const auto action :
+         {WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY, WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE}) {
       tab.viewState.sortOrder = manager.m_workspace.activeListHeader().m_sortOrder =
           action == WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY ? FileDialogSortOrder::Ascending
                                                            : FileDialogSortOrder::Descending;
       grid.scrollView().setScrollOffset(
-          action == WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY ? 0.0F : grid.scrollView().maxScrollOffset()
+          action == WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY ? 0.0F
+                                                           : grid.scrollView().maxScrollOffset()
       );
-      const std::string prefix = action == WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY ? "zz-copy-drop-" : "zz-move-drop-";
+      const std::string prefix =
+          action == WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY ? "zz-copy-drop-" : "zz-move-drop-";
       std::vector<std::string> sources;
       for (const auto* suffix : {"a.txt", "b.txt"}) {
         const auto source = incoming / (prefix + suffix);
@@ -342,15 +389,19 @@ public:
       receive = manager.m_transfers.receiveProtocolDrop(action);
       TEST_CHECK(receive);
       finished.reset();
-      receive(filemanager::encodeFileTransfer(sources, false), [&](bool success) { finished = success; });
+      receive(filemanager::encodeFileTransfer(sources, false), [&](bool success) {
+        finished = success;
+      });
       waitForDrop();
       TEST_CHECK(tab.m_selectedPaths.size() == 2);
       TEST_CHECK(
           tab.m_selectedPath
           == root
               / (prefix
-                 + (manager.m_workspace.activeListHeader().m_sortOrder == FileDialogSortOrder::Ascending ? "a.txt"
-                                                                                                         : "b.txt"))
+                 + (manager.m_workspace.activeListHeader().m_sortOrder
+                            == FileDialogSortOrder::Ascending
+                        ? "a.txt"
+                        : "b.txt"))
       );
       TEST_CHECK(manager.m_clipboard.m_pasteRequests.empty());
       // A frame while a follow-up enumeration is pending must not consume the
@@ -367,7 +418,8 @@ public:
       waitForDrop();
       grid.layout(renderer);
       manager.finishPendingTransferReveal(renderer);
-      const auto first = std::ranges::find(session.m_entries, *tab.m_selectedPath, &FileEntry::absPath);
+      const auto first =
+          std::ranges::find(session.m_entries, *tab.m_selectedPath, &FileEntry::absPath);
       const auto index = static_cast<std::size_t>(first - session.m_entries.begin());
       TEST_CHECK(grid.selectedIndex() == index);
       TEST_CHECK(grid.scrollView().scrollOffset() <= index * 30);
@@ -378,13 +430,16 @@ public:
         const auto destination = root / std::filesystem::path(source).filename();
         TEST_CHECK(tab.m_selectedPaths.contains(destination.string()));
         TEST_CHECK(std::filesystem::exists(destination));
-        TEST_CHECK(std::filesystem::exists(source) == (action == WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY));
+        TEST_CHECK(
+            std::filesystem::exists(source) == (action == WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY)
+        );
       }
     }
 
     // User scrolling between the physical drop and completion cancels only
     // the reveal, even if the user subsequently returns to the old offset.
-    tab.viewState.sortOrder = manager.m_workspace.activeListHeader().m_sortOrder = FileDialogSortOrder::Ascending;
+    tab.viewState.sortOrder = manager.m_workspace.activeListHeader().m_sortOrder =
+        FileDialogSortOrder::Ascending;
     manager.m_viewPreferences.sortEntries();
     grid.notifyDataChanged();
     grid.layout(renderer);
@@ -395,16 +450,28 @@ public:
     receive = manager.m_transfers.receiveProtocolDrop(WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
     auto& scroll = grid.scrollView();
     TEST_CHECK(scroll.viewportArea()->dispatchAxis(
-        10, 10, WL_POINTER_AXIS_VERTICAL_SCROLL, WL_POINTER_AXIS_SOURCE_FINGER, -30, 0, 0, 0
+        10,
+        10,
+        WL_POINTER_AXIS_VERTICAL_SCROLL,
+        WL_POINTER_AXIS_SOURCE_FINGER,
+        -30,
+        0,
+        0,
+        0
     ));
     TEST_CHECK(scroll.userScrollGeneration() > 0);
     scroll.setScrollOffset(0);
     finished.reset();
-    receive(filemanager::encodeFileTransfer({manualSource.string()}, false), [&](bool success) { finished = success; });
+    receive(filemanager::encodeFileTransfer({manualSource.string()}, false), [&](bool success) {
+      finished = success;
+    });
     waitForDrop();
     grid.layout(renderer);
     manager.finishPendingTransferReveal(renderer);
-    TEST_CHECK(tab.m_selectedPaths == std::unordered_set<std::string>{(root / manualSource.filename()).string()});
+    TEST_CHECK(
+        tab.m_selectedPaths
+        == std::unordered_set<std::string>{(root / manualSource.filename()).string()}
+    );
     TEST_CHECK(scroll.scrollOffset() == 0);
     TEST_CHECK(!tab.pendingPasteRevealPath);
 
@@ -415,11 +482,20 @@ public:
     manager.m_transfers.m_protocolDropDestination = root;
     receive = manager.m_transfers.receiveProtocolDrop(WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
     finished.reset();
-    receive(filemanager::encodeFileTransfer({lateSource.string()}, false), [&](bool success) { finished = success; });
+    receive(filemanager::encodeFileTransfer({lateSource.string()}, false), [&](bool success) {
+      finished = success;
+    });
     waitForDrop();
     TEST_CHECK(tab.pendingPasteRevealPath);
     TEST_CHECK(scroll.viewportArea()->dispatchAxis(
-        10, 10, WL_POINTER_AXIS_VERTICAL_SCROLL, WL_POINTER_AXIS_SOURCE_WHEEL, 30, 1, 120, 0
+        10,
+        10,
+        WL_POINTER_AXIS_VERTICAL_SCROLL,
+        WL_POINTER_AXIS_SOURCE_WHEEL,
+        30,
+        1,
+        120,
+        0
     ));
     const auto manualOffset = scroll.scrollOffset();
     grid.layout(renderer);
@@ -439,15 +515,17 @@ public:
     std::ofstream(delayedSource) << "delayed incoming drop";
     manager.m_transfers.m_dragTargetValid = true;
     manager.m_transfers.m_protocolDropDestination = root;
-    auto delayedReceive = manager.m_transfers.receiveProtocolDrop(WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
+    auto delayedReceive =
+        manager.m_transfers.receiveProtocolDrop(WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
     manager.m_navigation.navigate(root / "other", false);
     manager.m_navigation.navigate(root, false);
     waitForDrop();
     const auto selectedBeforeDelayedDrop = tab.m_selectedPaths;
     finished.reset();
-    delayedReceive(filemanager::encodeFileTransfer({delayedSource.string()}, false), [&](bool success) {
-      finished = success;
-    });
+    delayedReceive(
+        filemanager::encodeFileTransfer({delayedSource.string()}, false),
+        [&](bool success) { finished = success; }
+    );
     waitForDrop();
     TEST_CHECK(session.m_path == root);
     TEST_CHECK(std::filesystem::exists(root / "delayed-drop.txt"));
@@ -459,9 +537,10 @@ public:
     receive = manager.m_transfers.receiveProtocolDrop(WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE);
     const auto after = manager.m_operations.operations().size();
     finished.reset();
-    receive(NativeDataTransfer::Payload{{"text/uri-list", "file://remote-host/tmp/item\r\n"}}, [&](bool success) {
-      finished = success;
-    });
+    receive(
+        NativeDataTransfer::Payload{{"text/uri-list", "file://remote-host/tmp/item\r\n"}},
+        [&](bool success) { finished = success; }
+    );
     TEST_CHECK(finished && !*finished);
     TEST_CHECK(manager.m_operations.operations().size() == after);
     finished.reset();
@@ -493,8 +572,10 @@ public:
     auto& tab = manager.activeTab();
     auto& session = tab.session;
     session.m_path = root;
-    tab.viewState.sortField = manager.m_workspace.activeListHeader().m_sortField = FileDialogSortField::Name;
-    tab.viewState.sortOrder = manager.m_workspace.activeListHeader().m_sortOrder = FileDialogSortOrder::Ascending;
+    tab.viewState.sortField = manager.m_workspace.activeListHeader().m_sortField =
+        FileDialogSortField::Name;
+    tab.viewState.sortOrder = manager.m_workspace.activeListHeader().m_sortOrder =
+        FileDialogSortOrder::Ascending;
     manager.m_clipboard.m_pasteRequests[1] = {tab.id, root, session.m_navigationGeneration};
     FileOperationManager::Operation partial{.id = 1};
     partial.finished = true;
@@ -538,23 +619,32 @@ public:
     grid.bindScrollState(&tab.scrollState);
     grid.layout(renderer);
     manager.m_workspace.m_paneSlots[0].grid = &grid;
-    tab.pendingPasteSelection =
-        FileManager::PasteSelection{{tab.id, root, session.m_navigationGeneration}, partial.completedEntries};
+    tab.pendingPasteSelection = FileManager::PasteSelection{
+        {tab.id, root, session.m_navigationGeneration},
+        partial.completedEntries
+    };
     manager.applyPendingPasteSelection();
     manager.restoreSelection(); // A monitor refresh must preserve the deferred reveal.
     grid.layout(renderer);
     const auto selected = std::ranges::find(session.m_entries, first, &FileEntry::absPath);
-    TEST_CHECK(grid.selectedIndex() == static_cast<std::size_t>(selected - session.m_entries.begin()));
+    TEST_CHECK(
+        grid.selectedIndex() == static_cast<std::size_t>(selected - session.m_entries.begin())
+    );
     TEST_CHECK(grid.scrollView().scrollOffset() > 0);
 
-    tab.viewState.sortOrder = manager.m_workspace.activeListHeader().m_sortOrder = FileDialogSortOrder::Descending;
+    tab.viewState.sortOrder = manager.m_workspace.activeListHeader().m_sortOrder =
+        FileDialogSortOrder::Descending;
     manager.m_viewPreferences.sortEntries();
-    tab.pendingPasteSelection =
-        FileManager::PasteSelection{{tab.id, root, session.m_navigationGeneration}, partial.completedEntries};
+    tab.pendingPasteSelection = FileManager::PasteSelection{
+        {tab.id, root, session.m_navigationGeneration},
+        partial.completedEntries
+    };
     manager.applyPendingPasteSelection();
     TEST_CHECK(tab.m_selectedPath == second);
     const auto descending = std::ranges::find(session.m_entries, second, &FileEntry::absPath);
-    TEST_CHECK(grid.selectedIndex() == static_cast<std::size_t>(descending - session.m_entries.begin()));
+    TEST_CHECK(
+        grid.selectedIndex() == static_cast<std::size_t>(descending - session.m_entries.begin())
+    );
     grid.bindScrollState(nullptr);
     manager.m_workspace.m_paneSlots[0].grid = nullptr;
     grid.setAdapter(nullptr);
@@ -584,8 +674,10 @@ public:
     partial.id = 2;
     TEST_CHECK(!manager.recordPasteCompletion(partial));
     TEST_CHECK(tab.m_selectedPaths == before);
-    tab.pendingPasteSelection =
-        FileManager::PasteSelection{{tab.id, root, session.m_navigationGeneration - 1}, partial.completedEntries};
+    tab.pendingPasteSelection = FileManager::PasteSelection{
+        {tab.id, root, session.m_navigationGeneration - 1},
+        partial.completedEntries
+    };
     manager.applyPendingPasteSelection();
     TEST_CHECK(tab.m_selectedPaths == before);
     // Failed/skipped-only operations have no completed entries to select.
@@ -633,7 +725,9 @@ public:
       transient->enumerate(dirA);
       auto& transientSession = transient->activeSession();
       transientSession.queryMonitoredFile(dirA / "item-0.txt");
-      (void)transientSession.folderItemCount(FileEntry{.name = "sub", .absPath = subDir, .isDir = true});
+      (void)transientSession.folderItemCount(
+          FileEntry{.name = "sub", .absPath = subDir, .isDir = true}
+      );
       transient->closeDialog(1);
       transient.reset();
     }
@@ -645,8 +739,13 @@ public:
       auto transient = std::make_unique<FileManager>(dirA.string());
       auto& transientSession = transient->activeSession();
       GFile* gf = g_file_new_for_path(dirA.c_str());
-      GFileEnumerator* enumerator =
-          g_file_enumerate_children(gf, "standard::name,standard::type", G_FILE_QUERY_INFO_NONE, nullptr, nullptr);
+      GFileEnumerator* enumerator = g_file_enumerate_children(
+          gf,
+          "standard::name,standard::type",
+          G_FILE_QUERY_INFO_NONE,
+          nullptr,
+          nullptr
+      );
       TEST_CHECK(enumerator != nullptr);
       if (transientSession.m_enumerationCancellable == nullptr)
         transientSession.m_enumerationCancellable = g_cancellable_new();
@@ -691,13 +790,15 @@ public:
       auto transient = std::make_unique<FileManager>(dirB.string());
       transient->m_transfers.m_dragTargetValid = true;
       transient->m_transfers.m_protocolDropDestination = dirB;
-      auto receiver = transient->m_transfers.receiveProtocolDrop(WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
+      auto receiver =
+          transient->m_transfers.receiveProtocolDrop(WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
       TEST_CHECK(static_cast<bool>(receiver));
       transient.reset();
       std::optional<bool> finishResult;
-      receiver(filemanager::encodeFileTransfer({(dirA / "item-0.txt").string()}, false), [&](bool ok) {
-        finishResult = ok;
-      });
+      receiver(
+          filemanager::encodeFileTransfer({(dirA / "item-0.txt").string()}, false),
+          [&](bool ok) { finishResult = ok; }
+      );
       TEST_CHECK(finishResult && !*finishResult);
     }
   }
@@ -711,19 +812,26 @@ public:
     std::ofstream(dstDir / "existing.txt") << "keep selected";
 
     const auto dstPrefix = dstDir.string() + "/";
-    setFileOperationRenameNoReplaceHookForTesting([&](const char* sourcePath, const char* destinationPath) -> int {
-      const bool directCross = sourcePath != nullptr
-          && destinationPath != nullptr
-          && !std::string(sourcePath).starts_with(dstPrefix)
-          && std::string(destinationPath).starts_with(dstPrefix);
-      if (directCross) {
-        errno = EXDEV;
-        return -1;
-      }
-      return static_cast<int>(
-          syscall(SYS_renameat2, AT_FDCWD, sourcePath, AT_FDCWD, destinationPath, RENAME_NOREPLACE)
-      );
-    });
+    setFileOperationRenameNoReplaceHookForTesting(
+        [&](const char* sourcePath, const char* destinationPath) -> int {
+          const bool directCross = sourcePath != nullptr
+              && destinationPath != nullptr
+              && !std::string(sourcePath).starts_with(dstPrefix)
+              && std::string(destinationPath).starts_with(dstPrefix);
+          if (directCross) {
+            errno = EXDEV;
+            return -1;
+          }
+          return static_cast<int>(syscall(
+              SYS_renameat2,
+              AT_FDCWD,
+              sourcePath,
+              AT_FDCWD,
+              destinationPath,
+              RENAME_NOREPLACE
+          ));
+        }
+    );
 
     FileManager manager(dstDir.string());
     const auto waitForPredicate = [&](auto predicate) {
@@ -766,17 +874,26 @@ public:
     const auto partialId = manager.m_operations.move({partialSrc.string()}, dstDir.string());
     TEST_CHECK(partialId != 0);
     waitForPredicate([&] {
-      return !manager.m_operations.active() && !session.m_loading && session.m_enumerationGeneration > genBeforePartial;
+      return !manager.m_operations.active()
+          && !session.m_loading
+          && session.m_enumerationGeneration > genBeforePartial;
     });
     setFileOperationRemoveEntryHookForTesting({});
     const auto& partialOp = manager.m_operations.operations().back();
-    TEST_CHECK(partialOp.id == partialId && !partialOp.succeeded && !partialOp.cancelled && partialOp.mutated);
+    TEST_CHECK(
+        partialOp.id == partialId
+        && !partialOp.succeeded
+        && !partialOp.cancelled
+        && partialOp.mutated
+    );
     TEST_CHECK(partialOp.completedEntries.empty());
     TEST_CHECK(std::ranges::any_of(session.m_entries, [&](const FileEntry& entry) {
       return entry.absPath == partialDst;
     }));
     TEST_CHECK(tab.m_selectedPath == dstDir / "existing.txt");
-    TEST_CHECK(tab.m_selectedPaths == std::unordered_set<std::string>{(dstDir / "existing.txt").string()});
+    TEST_CHECK(
+        tab.m_selectedPaths == std::unordered_set<std::string>{(dstDir / "existing.txt").string()}
+    );
     TEST_CHECK(manager.m_status.m_statusMessage == partialOp.status);
     TEST_CHECK(manager.m_status.m_statusMessage.contains("Moved copy remains at "));
     TEST_CHECK(manager.m_status.m_statusMessage.contains(partialDst.string()));
@@ -791,10 +908,14 @@ public:
     const auto replaceDst = dstDir / "replace-ui.txt";
     std::ofstream(replaceSrc) << "replacement ui payload";
     std::ofstream(replaceDst) << "original ui backup";
-    manager.m_operations.setConflictResolver([](const std::string&, const std::string&, bool, const auto&,
-                                                GCancellable*) {
-      return FileOperationManager::ConflictDecision{FileOperationManager::ConflictAction::Replace, false};
-    });
+    manager.m_operations.setConflictResolver(
+        [](const std::string&, const std::string&, bool, const auto&, GCancellable*) {
+          return FileOperationManager::ConflictDecision{
+              FileOperationManager::ConflictAction::Replace,
+              false
+          };
+        }
+    );
     setFileOperationRemoveEntryHookForTesting([&](const char* path) -> int {
       return path != nullptr && path == replaceSrc ? EIO : 0;
     });
@@ -802,7 +923,9 @@ public:
     const auto replaceId = manager.m_operations.move({replaceSrc.string()}, dstDir.string());
     TEST_CHECK(replaceId != 0);
     waitForPredicate([&] {
-      return !manager.m_operations.active() && !session.m_loading && session.m_enumerationGeneration > genBeforeReplace;
+      return !manager.m_operations.active()
+          && !session.m_loading
+          && session.m_enumerationGeneration > genBeforeReplace;
     });
     setFileOperationRemoveEntryHookForTesting({});
     manager.m_operations.setConflictResolver({});
@@ -810,7 +933,9 @@ public:
     TEST_CHECK(replaceOp.id == replaceId && !replaceOp.succeeded && replaceOp.mutated);
     TEST_CHECK(manager.m_status.m_statusMessage == replaceOp.status);
     TEST_CHECK(manager.m_status.m_statusMessage.contains("Moved copy remains at "));
-    TEST_CHECK(manager.m_status.m_statusMessage.contains("previous destination backup remains at "));
+    TEST_CHECK(
+        manager.m_status.m_statusMessage.contains("previous destination backup remains at ")
+    );
     TEST_CHECK(!tab.operationResultAfterRefresh);
 
     // 3. Non-mutating failed/cancelled move must NOT trigger an unnecessary refresh.
@@ -821,7 +946,12 @@ public:
     TEST_CHECK(noChangeId != 0);
     waitForPredicate([&] { return !manager.m_operations.active(); });
     const auto& noChangeOp = manager.m_operations.operations().back();
-    TEST_CHECK(noChangeOp.id == noChangeId && !noChangeOp.succeeded && noChangeOp.cancelled && !noChangeOp.mutated);
+    TEST_CHECK(
+        noChangeOp.id == noChangeId
+        && !noChangeOp.succeeded
+        && noChangeOp.cancelled
+        && !noChangeOp.mutated
+    );
     TEST_CHECK(session.m_enumerationGeneration == genBeforeNoChange);
     TEST_CHECK(!session.m_loading);
     TEST_CHECK(manager.m_status.m_statusMessage == noChangeOp.status);
@@ -882,15 +1012,23 @@ public:
     //    (itemA), while keeping unmoved items (itemB, itemC) dimmed.
     manager.m_clipboard.setCutPaths({itemA.string(), itemB.string(), itemC.string()});
     std::ofstream(dstDir / "beta.txt") << "collision blocks itemB";
-    manager.m_operations.setConflictResolver([](const std::string&, const std::string&, bool, const auto&,
-                                                GCancellable*) {
-      return FileOperationManager::ConflictDecision{FileOperationManager::ConflictAction::Cancel, false};
-    });
+    manager.m_operations.setConflictResolver(
+        [](const std::string&, const std::string&, bool, const auto&, GCancellable*) {
+          return FileOperationManager::ConflictDecision{
+              FileOperationManager::ConflictAction::Cancel,
+              false
+          };
+        }
+    );
     const auto partialGen = manager.m_transfer.selectionGeneration();
-    const auto partialId = manager.m_operations.move({itemA.string(), itemB.string(), itemC.string()}, dstDir.string());
+    const auto partialId = manager.m_operations.move(
+        {itemA.string(), itemB.string(), itemC.string()},
+        dstDir.string()
+    );
     TEST_CHECK(partialId != 0);
     manager.m_clipboard.m_cutOperations[partialId] = partialGen;
-    manager.m_clipboard.m_cutOperationSources[partialId] = {itemA.string(), itemB.string(), itemC.string()};
+    manager.m_clipboard
+        .m_cutOperationSources[partialId] = {itemA.string(), itemB.string(), itemC.string()};
     waitForPredicate([&] { return !manager.m_operations.active(); });
     manager.m_operations.setConflictResolver({});
 
@@ -905,7 +1043,8 @@ public:
     // 4. Full move completion consumes the remaining cut items and clears dimming.
     std::filesystem::remove(dstDir / "beta.txt");
     const auto fullGen = manager.m_transfer.selectionGeneration();
-    const auto fullId = manager.m_operations.move({itemB.string(), itemC.string()}, dstDir.string());
+    const auto fullId =
+        manager.m_operations.move({itemB.string(), itemC.string()}, dstDir.string());
     TEST_CHECK(fullId != 0);
     manager.m_clipboard.m_cutOperations[fullId] = fullGen;
     manager.m_clipboard.m_cutOperationSources[fullId] = {itemB.string(), itemC.string()};

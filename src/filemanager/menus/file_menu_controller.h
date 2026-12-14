@@ -136,11 +136,22 @@ namespace filemanager {
     };
 
     FileMenuController(
-        WaylandConnection& wayland, RenderContext& renderContext, AnimationManager& menuAnimations,
-        InputDispatcher& dispatcher, FileManagerSettings& settings, FileOperationManager& operations, TabManager& tabs,
-        PlacesSidebarController& places, WorkspaceController& workspace, FileSelectionController& selection,
-        std::uint32_t& lastInputSerial, HelpDialogController& helpDialog, ProtectedFileManager& protectedFiles,
-        FileLaunchController& launcher, FileClipboardController& clipboard, NativeDataTransfer& transfer,
+        WaylandConnection& wayland,
+        RenderContext& renderContext,
+        AnimationManager& menuAnimations,
+        InputDispatcher& dispatcher,
+        FileManagerSettings& settings,
+        FileOperationManager& operations,
+        TabManager& tabs,
+        PlacesSidebarController& places,
+        WorkspaceController& workspace,
+        FileSelectionController& selection,
+        std::uint32_t& lastInputSerial,
+        HelpDialogController& helpDialog,
+        ProtectedFileManager& protectedFiles,
+        FileLaunchController& launcher,
+        FileClipboardController& clipboard,
+        NativeDataTransfer& transfer,
         Callbacks callbacks
     );
     ~FileMenuController();
@@ -167,33 +178,62 @@ namespace filemanager {
     void toggleMenuBarVisibility();
     void updateApplicationMenuUnderline();
 
-    bool openApplicationMenu(float x, float y, std::size_t menuIndex = 0, bool highlightOnOpen = false);
+    bool
+    openApplicationMenu(float x, float y, std::size_t menuIndex = 0, bool highlightOnOpen = false);
     bool openApplicationMenuFromKeyboard(std::size_t menuIndex = 0);
     void openContextMenu(std::size_t index, float x, float y, bool highlightOnOpen = false);
     void openEmptyContextMenu(float x, float y, bool highlightOnOpen = false);
     void showPlacesMenu(
-        std::vector<ContextMenuControlEntry> entries, float x, float y, bool highlightOnOpen = false,
+        std::vector<ContextMenuControlEntry> entries,
+        float x,
+        float y,
+        bool highlightOnOpen = false,
         std::function<void(int)> activate = {}
     );
     void openAddressBarMenu(
-        std::vector<ContextMenuControlEntry> entries, const Node& trigger, std::uint32_t serial, bool keyboard,
+        std::vector<ContextMenuControlEntry> entries,
+        const Node& trigger,
+        std::uint32_t serial,
+        bool keyboard,
         std::function<void(int)> activate
     );
     void closeAddressBarMenu();
     void openFrequentMenu(
-        std::vector<ContextMenuControlEntry> entries, const Node& trigger, std::function<void(int)> activate
+        std::vector<ContextMenuControlEntry> entries,
+        const Node& trigger,
+        std::function<void(int)> activate
     );
-    [[nodiscard]] std::vector<ContextMenuControlEntry> columnVisibilityEntries(bool keepOpen = false) const;
-    void
-    openColumnHeaderMenu(std::vector<ContextMenuControlEntry> entries, float x, float y, bool highlightOnOpen = false);
-    void
-    openTabContextMenu(std::vector<ContextMenuControlEntry> entries, float x, float y, bool highlightOnOpen = false);
+    [[nodiscard]] std::vector<ContextMenuControlEntry>
+    columnVisibilityEntries(bool keepOpen = false) const;
+    void openColumnHeaderMenu(
+        std::vector<ContextMenuControlEntry> entries,
+        float x,
+        float y,
+        bool highlightOnOpen = false
+    );
+    void openTabContextMenu(
+        std::vector<ContextMenuControlEntry> entries,
+        float x,
+        float y,
+        bool highlightOnOpen = false
+    );
     void openNetworkDeviceMenu(
-        std::vector<ContextMenuControlEntry> entries, float x, float y, std::function<void(int)> activate
+        std::vector<ContextMenuControlEntry> entries,
+        float x,
+        float y,
+        std::function<void(int)> activate
     );
-    void openSearchDropdown(std::vector<ContextMenuControlEntry> entries, const Node& trigger, bool highlightOnOpen);
-    void setNextPlacesHighlightOnOpen(bool highlight) noexcept { m_nextPlacesHighlightOnOpen = highlight; }
-    [[nodiscard]] bool applicationMenuCollapsed() const noexcept { return m_applicationMenuCollapsed; }
+    void openSearchDropdown(
+        std::vector<ContextMenuControlEntry> entries,
+        const Node& trigger,
+        bool highlightOnOpen
+    );
+    void setNextPlacesHighlightOnOpen(bool highlight) noexcept {
+      m_nextPlacesHighlightOnOpen = highlight;
+    }
+    [[nodiscard]] bool applicationMenuCollapsed() const noexcept {
+      return m_applicationMenuCollapsed;
+    }
 
     [[nodiscard]] ContextMenuControlEntry newItemMenu() const;
     [[nodiscard]] std::optional<document_templates::Entry> documentTemplate(int id) const;
@@ -204,21 +244,31 @@ namespace filemanager {
     [[nodiscard]] std::vector<ContextMenuControlEntry> archiveMenuEntries() const;
     [[nodiscard]] std::vector<ContextMenuControlEntry> helpMenuEntries() const;
     [[nodiscard]] std::vector<ContextMenuControlEntry> splitViewMenuEntries() const;
-    [[nodiscard]] std::optional<std::vector<ContextMenuControlEntry>> applicationMenuEntries(std::size_t menuIndex);
+    [[nodiscard]] std::optional<std::vector<ContextMenuControlEntry>>
+    applicationMenuEntries(std::size_t menuIndex);
 
     [[nodiscard]] const std::optional<std::filesystem::path>& contextMenuTarget() const noexcept {
       return m_contextMenuTarget;
     }
-    void setContextMenuTarget(std::optional<std::filesystem::path> target) { m_contextMenuTarget = std::move(target); }
+    void setContextMenuTarget(std::optional<std::filesystem::path> target) {
+      m_contextMenuTarget = std::move(target);
+    }
 
   private:
     void openMainContextMenu(
-        ContextMenuPopupRequest request, bool highlightOnOpen, bool preferSurfaceOutput, bool showShortcuts = true
+        ContextMenuPopupRequest request,
+        bool highlightOnOpen,
+        bool preferSurfaceOutput,
+        bool showShortcuts = true
     );
     [[nodiscard]] std::vector<ContextMenuControlEntry>
     itemContextMenuEntries(std::size_t index, bool applyLayout = true);
-    [[nodiscard]] std::vector<ContextMenuControlEntry> emptyContextMenuEntries(bool applyLayout = true) const;
-    void appendCustomActions(std::vector<ContextMenuControlEntry>& entries, custom_actions::Placement placement);
+    [[nodiscard]] std::vector<ContextMenuControlEntry>
+    emptyContextMenuEntries(bool applyLayout = true) const;
+    void appendCustomActions(
+        std::vector<ContextMenuControlEntry>& entries,
+        custom_actions::Placement placement
+    );
     bool dispatchCustomAction(int id);
     bool dispatchSearchAndArchiveAction(const ContextMenuControlEntry& entry);
     bool dispatchToolsAndAdminAction(const ContextMenuControlEntry& entry);

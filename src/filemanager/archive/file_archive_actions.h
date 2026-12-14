@@ -10,7 +10,8 @@ struct FileEntry;
 namespace filemanager {
   class BrowserTab;
 
-  [[nodiscard]] bool canRouteArchive(const BrowserTab& tab, const FileEntry& entry, bool afterNativeFailure = false);
+  [[nodiscard]] bool
+  canRouteArchive(const BrowserTab& tab, const FileEntry& entry, bool afterNativeFailure = false);
   [[nodiscard]] bool canBrowseArchive(const BrowserTab& tab, const FileEntry& entry);
 
   enum class ArchiveOpenRoute { File, Native, External };

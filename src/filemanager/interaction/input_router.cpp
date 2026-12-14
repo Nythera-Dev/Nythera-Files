@@ -48,7 +48,9 @@
 
 namespace filemanager {
   bool InputRouter::dispatchApplicationShortcut(
-      const filemanager::shortcuts::Definition& shortcut, const KeyboardEvent& event, bool gridFocused
+      const filemanager::shortcuts::Definition& shortcut,
+      const KeyboardEvent& event,
+      bool gridFocused
   ) {
     using namespace filemanager::shortcuts;
     using namespace filemanager::menu_id;
@@ -74,21 +76,34 @@ namespace filemanager {
       const auto found = std::ranges::find_if(rows, [focused](const auto& row) {
         return row.first && row.first->inputArea() == focused;
       });
-      m_services.menus.activatePlaceShortcut(command, found == rows.end() ? nullptr : &found->second);
+      m_services.menus.activatePlaceShortcut(
+          command,
+          found == rows.end() ? nullptr : &found->second
+      );
       return true;
     }
 
     if (isSelectionMovement(command)) {
-      constexpr std::array keys{XKB_KEY_Up,   XKB_KEY_Down, XKB_KEY_Left,    XKB_KEY_Right,
-                                XKB_KEY_Home, XKB_KEY_End,  XKB_KEY_Page_Up, XKB_KEY_Page_Down};
+      constexpr std::array keys{
+          XKB_KEY_Up,
+          XKB_KEY_Down,
+          XKB_KEY_Left,
+          XKB_KEY_Right,
+          XKB_KEY_Home,
+          XKB_KEY_End,
+          XKB_KEY_Page_Up,
+          XKB_KEY_Page_Down
+      };
       const auto mods = event.modifiers & (KeyMod::Ctrl | KeyMod::Shift);
       const bool inherited = resolve(
-                                 m_services.settings.shortcutActions(), m_services.settings.shortcutOverrides(),
+                                 m_services.settings.shortcutActions(),
+                                 m_services.settings.shortcutOverrides(),
                                  {event.sym, event.modifiers}
                              )
           != &shortcut;
       (void)m_services.selection.navigateByKeyboard(
-          keys[static_cast<std::size_t>(command - SelectionUp)], inherited ? mods : 0
+          keys[static_cast<std::size_t>(command - SelectionUp)],
+          inherited ? mods : 0
       );
       return true;
     }
@@ -149,13 +164,15 @@ namespace filemanager {
         m_services.clipboard.writeDesktopClipboard(paths.front(), "text/plain;charset=utf-8");
       else if (paths.empty())
         m_services.clipboard.writeDesktopClipboard(
-            m_services.tabs.activeTab().session.path().string(), "text/plain;charset=utf-8"
+            m_services.tabs.activeTab().session.path().string(),
+            "text/plain;charset=utf-8"
         );
       return true;
     }
     case kQuickLook: {
       const auto chord = normalize({event.sym, event.modifiers});
-      if (chord == KeyChord{XKB_KEY_space, 0} && m_services.selection.isTypeaheadActive(std::chrono::milliseconds(800)))
+      if (chord == KeyChord{XKB_KEY_space, 0}
+          && m_services.selection.isTypeaheadActive(std::chrono::milliseconds(800)))
         (void)m_services.selection.handleTypeahead(' ');
       else if (!m_services.preview.openQuickLook() && chord == KeyChord{XKB_KEY_space, 0})
         (void)m_services.selection.handleSpaceSelection(0);
@@ -178,7 +195,9 @@ namespace filemanager {
       // chords inherit the semantics of the slot they replace.
       const auto& keys = effective(shortcut, m_services.settings.shortcutOverrides());
       const auto chord = normalize({event.sym, event.modifiers});
-      (void)m_services.selection.handleSpaceSelection(keys[0] == chord ? KeyMod::Ctrl : KeyMod::Shift);
+      (void)m_services.selection.handleSpaceSelection(
+          keys[0] == chord ? KeyMod::Ctrl : KeyMod::Shift
+      );
       return true;
     }
     case kFileNewWindow:
@@ -241,16 +260,21 @@ namespace filemanager {
         m_services.navigation.cancelListing();
         m_services.lastInputSerial = m_services.wayland.lastInputSerial();
       }
-      if (m_services.launcher.isApplicationPickerOpen() && m_services.launcher.handleKeyboard(event))
+      if (m_services.launcher.isApplicationPickerOpen()
+          && m_services.launcher.handleKeyboard(event))
         return;
       if (m_services.destinationPicker
-          && m_services.destinationPicker->handlesKeyboardForSurface(m_services.wayland.lastKeyboardSurface()))
+          && m_services.destinationPicker->handlesKeyboardForSurface(
+              m_services.wayland.lastKeyboardSurface()
+          ))
         m_services.destinationPicker->onKeyboardEvent(event);
       else if (m_services.menus.isContextMenuOpen() && m_services.menus.handleKeyboard(event))
         return;
       else if (m_services.patternDropdown && m_services.patternDropdown->isSelectDropdownOpen())
         m_services.patternDropdown->onKeyboardEvent(event);
-      else if (m_callbacks.activeModalDialog().ownsSurface(m_services.wayland.lastKeyboardSurface()))
+      else if (
+          m_callbacks.activeModalDialog().ownsSurface(m_services.wayland.lastKeyboardSurface())
+      )
         m_callbacks.activeModalDialog().handleKeyboard(event);
       else if (
           m_services.propertiesWindow
@@ -296,7 +320,11 @@ namespace filemanager {
     }
   } // namespace
 
-  bool InputRouter::hasActiveGesture(bool includeStatusResize, bool includeListHeader, bool includeTabBar) const {
+  bool InputRouter::hasActiveGesture(
+      bool includeStatusResize,
+      bool includeListHeader,
+      bool includeTabBar
+  ) const {
     return m_services.transfers.isDragPending()
         || m_services.transfers.isDraggingFiles()
         || m_services.transfer.dragging()
@@ -307,13 +335,15 @@ namespace filemanager {
         || m_services.window.resizingSidebar()
         || m_services.preview.resizing()
         || (includeStatusResize && m_services.status.resizing())
-        || (m_services.workspace.activeGrid() && m_services.workspace.activeGrid()->rubberBandActive());
+        || (m_services.workspace.activeGrid()
+            && m_services.workspace.activeGrid()->rubberBandActive());
   }
 
   void InputRouter::syncTooltipHover() {
     m_services.dispatcher.syncPointerHover();
-    const auto column =
-        m_filePointerX ? m_services.workspace.activeListHeader().columnAt(*m_filePointerX) : std::nullopt;
+    const auto column = m_filePointerX
+        ? m_services.workspace.activeListHeader().columnAt(*m_filePointerX)
+        : std::nullopt;
     if (column != m_hoveredFileColumn) {
       m_hoveredFileColumn = column;
       if (m_services.dispatcher.hoveredArea())
@@ -321,7 +351,8 @@ namespace filemanager {
     }
     if (m_services.window.surface() && !m_callbacks.activeModalDialog().hoverTooltipsEnabled())
       TooltipManager::instance().onHoverChange(
-          m_services.dispatcher.hoveredArea(), m_services.window.surface()->xdgSurface(),
+          m_services.dispatcher.hoveredArea(),
+          m_services.window.surface()->xdgSurface(),
           m_services.wayland.outputForSurface(m_services.window.surface()->wlSurface())
       );
   }
@@ -330,14 +361,18 @@ namespace filemanager {
     if (m_services.window.surface() && event.surface == m_services.window.surface()->wlSurface()) {
       if (event.type == PointerEvent::Type::Enter || event.type == PointerEvent::Type::Motion) {
         m_filePointerX = static_cast<float>(event.sx);
-        TooltipManager::instance().setPointerPosition(*m_filePointerX, static_cast<float>(event.sy));
+        TooltipManager::instance().setPointerPosition(
+            *m_filePointerX,
+            static_cast<float>(event.sy)
+        );
       }
       // Menu routing below can consume the leave before the main dispatcher sees it.
       if (event.type == PointerEvent::Type::Leave) {
         m_filePointerX.reset();
         m_services.dispatcher.pointerLeave();
       }
-      if (event.type == PointerEvent::Type::Axis || (event.type == PointerEvent::Type::Button && event.pressed))
+      if (event.type == PointerEvent::Type::Axis
+          || (event.type == PointerEvent::Type::Button && event.pressed))
         TooltipManager::instance().forceDestroy();
     } else if (event.type == PointerEvent::Type::Enter) {
       m_filePointerX.reset();
@@ -369,7 +404,8 @@ namespace filemanager {
       const auto x = static_cast<float>(event.sx), y = static_cast<float>(event.sy);
       if (const auto direction = m_services.window.historyButtonAt(x, y)) {
         m_services.lastInputSerial = event.serial;
-        m_services.navigation.openHistoryMenu(*direction == MainWindowController::HistoryButton::Forward, x, y);
+        m_services.navigation
+            .openHistoryMenu(*direction == MainWindowController::HistoryButton::Forward, x, y);
         return;
       }
     }
@@ -393,7 +429,8 @@ namespace filemanager {
     }
     if (!m_services.window.surface() || event.surface != m_services.window.surface()->wlSurface())
       return;
-    if ((event.type == PointerEvent::Type::Button && event.pressed) || event.type == PointerEvent::Type::Axis)
+    if ((event.type == PointerEvent::Type::Button && event.pressed)
+        || event.type == PointerEvent::Type::Axis)
       m_callbacks.recordActivity();
     const auto x = static_cast<float>(event.sx), y = static_cast<float>(event.sy);
     if (event.type == PointerEvent::Type::Button
@@ -463,13 +500,15 @@ namespace filemanager {
          || m_services.transfers.isDragPending())
         && m_services.transfers.handleFileDragPointer(event, x, y))
       return;
-    if (!m_services.window.resizingSidebar() && m_services.preview.handlePreviewDivider(event, x, y))
+    if (!m_services.window.resizingSidebar()
+        && m_services.preview.handlePreviewDivider(event, x, y))
       return;
     if (m_services.window.handleSidebarDivider(event, x, y, m_pointerSerial, m_services.places))
       return;
     if (m_services.selection.handleActiveRubberBandPointer(event, x, y))
       return;
-    if ((event.type == PointerEvent::Type::Button && event.pressed) && m_services.selection.focusVisible()) {
+    if ((event.type == PointerEvent::Type::Button && event.pressed)
+        && m_services.selection.focusVisible()) {
       m_services.selection.setFocusVisible(false);
       if (auto* grid = m_services.workspace.activeGrid())
         grid->notifyDataChanged();
@@ -504,7 +543,8 @@ namespace filemanager {
       if (event.button == BTN_LEFT || event.button == BTN_RIGHT || event.button == BTN_MIDDLE) {
         if (event.pressed && event.button == BTN_LEFT)
           m_services.selection.recordPointerClickTime(event.time);
-        m_services.dispatcher.pointerButton(x, y, event.button, event.pressed, event.serial, event.time, false);
+        m_services.dispatcher
+            .pointerButton(x, y, event.button, event.pressed, event.serial, event.time, false);
         // The virtual canvas only covers populated rows. The remainder of the
         // grid viewport still belongs to the directory background.
         if (!browsingNetwork
@@ -525,7 +565,14 @@ namespace filemanager {
       break;
     case PointerEvent::Type::Axis:
       m_services.dispatcher.pointerAxis(
-          x, y, event.axis, event.axisSource, event.axisValue, event.axisDiscrete, event.axisValue120, event.axisLines,
+          x,
+          y,
+          event.axis,
+          event.axisSource,
+          event.axisValue,
+          event.axisDiscrete,
+          event.axisValue120,
+          event.axisLines,
           event.axisGestureSerial
       );
       break;
@@ -543,7 +590,9 @@ namespace filemanager {
           Node::absolutePosition(button, x, y);
           m_services.menus.setNextPlacesHighlightOnOpen(true);
           m_services.places.openPlaceMenu(
-              place, x + std::min(24.0F, button->width() * 0.5F), y + button->height() * 0.5F
+              place,
+              x + std::min(24.0F, button->width() * 0.5F),
+              y + button->height() * 0.5F
           );
           m_services.menus.setNextPlacesHighlightOnOpen(false);
           return;
@@ -571,7 +620,9 @@ namespace filemanager {
   }
 
   bool InputRouter::handleSidebarKeyboardNavigation(std::uint32_t sym, std::uint32_t mods) {
-    if (mods != 0U || m_services.window.sidebar() == nullptr || (!KeySymbol::isUp(sym) && !KeySymbol::isDown(sym)))
+    if (mods != 0U
+        || m_services.window.sidebar() == nullptr
+        || (!KeySymbol::isUp(sym) && !KeySymbol::isDown(sym)))
       return false;
     InputArea* focused = m_services.dispatcher.focusedArea();
     if (focused == nullptr || !m_services.window.sidebarFocused())
@@ -602,7 +653,8 @@ namespace filemanager {
 
   void InputRouter::handleWindowKeyEvent(const KeyboardEvent& event) {
     if (!event.pressed) {
-      m_services.dispatcher.keyEvent(event.sym, event.utf32, event.modifiers, false, event.preedit, false);
+      m_services.dispatcher
+          .keyEvent(event.sym, event.utf32, event.modifiers, false, event.preedit, false);
       return;
     }
     if (event.preedit) {
@@ -614,19 +666,25 @@ namespace filemanager {
     if (!event.repeat)
       m_callbacks.recordActivity();
 
-    const std::uint32_t mods = event.modifiers & (KeyMod::Ctrl | KeyMod::Shift | KeyMod::Alt | KeyMod::Super);
+    const std::uint32_t mods =
+        event.modifiers & (KeyMod::Ctrl | KeyMod::Shift | KeyMod::Alt | KeyMod::Super);
     InputArea* focused = m_services.dispatcher.focusedArea();
     const bool inLocationEdit = m_services.navigation.editorFocused();
-    const bool inInlineRename = m_services.inlineEdit.editor() != nullptr && focused == m_services.inlineEdit.editor();
+    const bool inInlineRename =
+        m_services.inlineEdit.editor() != nullptr && focused == m_services.inlineEdit.editor();
 
     using namespace filemanager::shortcuts;
     const KeyChord chord = normalize({event.sym, mods});
-    const auto* shortcut =
-        resolve(m_services.settings.shortcutActions(), m_services.settings.shortcutOverrides(), chord);
+    const auto* shortcut = resolve(
+        m_services.settings.shortcutActions(),
+        m_services.settings.shortcutOverrides(),
+        chord
+    );
     const bool inSearch = m_services.searchBarController.ownsFocusedInput(focused);
     const bool inText = focused && focused->textInputClient();
     const bool gridIsFocused = focused == nullptr
-        || (m_services.workspace.activeGrid() != nullptr && focused == m_services.workspace.activeGrid()->focusArea());
+        || (m_services.workspace.activeGrid() != nullptr
+            && focused == m_services.workspace.activeGrid()->focusArea());
 
     if ((shortcut
          && shortcut->command == Cancel
@@ -689,7 +747,8 @@ namespace filemanager {
         return;
       }
       if (m_services.tabs.activeTab().session.searchOpen()) {
-        if (m_services.tabs.activeTab().session.search().status() == filemanager::FileSearchSession::Status::Searching)
+        if (m_services.tabs.activeTab().session.search().status()
+            == filemanager::FileSearchSession::Status::Searching)
           m_services.tabs.activeTab().session.stopSearch();
         else
           m_callbacks.closeSearch();
@@ -713,7 +772,10 @@ namespace filemanager {
       return;
     }
 
-    if (shortcut && shortcut->command == Find && !inInlineRename && (!inText || allowedInText(Find, chord))) {
+    if (shortcut
+        && shortcut->command == Find
+        && !inInlineRename
+        && (!inText || allowedInText(Find, chord))) {
       if (!event.repeat)
         m_callbacks.focusSearch();
       return;
@@ -729,18 +791,24 @@ namespace filemanager {
     }
 
     if (inSearch) {
-      if (shortcut && shortcut->command == filemanager::menu_id::kRefresh && allowedInText(shortcut->command, chord)) {
+      if (shortcut
+          && shortcut->command == filemanager::menu_id::kRefresh
+          && allowedInText(shortcut->command, chord)) {
         if (!event.repeat)
           m_services.menus.activateEntry({.id = filemanager::menu_id::kRefresh});
         return;
       }
-      m_services.dispatcher.keyEvent(event.sym, event.utf32, event.modifiers, true, event.preedit, event.repeat);
+      m_services.dispatcher
+          .keyEvent(event.sym, event.utf32, event.modifiers, true, event.preedit, event.repeat);
       return;
     }
 
     if (inLocationEdit) {
       m_services.navigation.handleEditorKey(
-          event, mods, chord, shortcut && shortcut->command == Location && allowedInText(Location, chord)
+          event,
+          mods,
+          chord,
+          shortcut && shortcut->command == Location && allowedInText(Location, chord)
       );
       return;
     }
@@ -751,16 +819,27 @@ namespace filemanager {
       if (event.sym == XKB_KEY_F2 || event.sym == XKB_KEY_Menu || event.sym == XKB_KEY_F10)
         return;
       m_services.dispatcher.keyEvent(
-          event.sym, event.utf32, event.modifiers, event.pressed, event.preedit, event.repeat
+          event.sym,
+          event.utf32,
+          event.modifiers,
+          event.pressed,
+          event.preedit,
+          event.repeat
       );
       return;
     }
 
-    if (!shortcut && (mods == KeyMod::Shift || mods == KeyMod::Ctrl || mods == (KeyMod::Shift | KeyMod::Ctrl))) {
+    if (!shortcut
+        && (mods == KeyMod::Shift
+            || mods == KeyMod::Ctrl
+            || mods == (KeyMod::Shift | KeyMod::Ctrl))) {
       // Shift extends the range and Ctrl moves the selection cursor for the
       // unmodified movement binding, unless that modified combination is assigned.
-      const auto* movement =
-          resolve(m_services.settings.shortcutActions(), m_services.settings.shortcutOverrides(), {chord.sym, 0});
+      const auto* movement = resolve(
+          m_services.settings.shortcutActions(),
+          m_services.settings.shortcutOverrides(),
+          {chord.sym, 0}
+      );
       if (movement && isSelectionMovement(movement->command))
         shortcut = movement;
     }
@@ -772,16 +851,25 @@ namespace filemanager {
             || KeySymbol::isDown(chord.sym)
             || KeySymbol::isLeft(chord.sym)
             || KeySymbol::isRight(chord.sym));
-    if (shortcut && !inText && !controlNavigation && dispatchApplicationShortcut(*shortcut, event, gridIsFocused))
+    if (shortcut
+        && !inText
+        && !controlNavigation
+        && dispatchApplicationShortcut(*shortcut, event, gridIsFocused))
       return;
 
     if (KeybindMatcher::matches(KeybindAction::TabNext, event.sym, event.modifiers)
         || KeybindMatcher::matches(KeybindAction::TabPrevious, event.sym, event.modifiers)) {
       m_services.dispatcher.keyEvent(
-          event.sym, event.utf32, event.modifiers, event.pressed, event.preedit, event.repeat
+          event.sym,
+          event.utf32,
+          event.modifiers,
+          event.pressed,
+          event.preedit,
+          event.repeat
       );
       if (m_services.workspace.activeGrid() != nullptr
-          && m_services.dispatcher.focusedArea() == m_services.workspace.activeGrid()->focusArea()) {
+          && m_services.dispatcher.focusedArea()
+              == m_services.workspace.activeGrid()->focusArea()) {
         m_services.selection.setFocusVisible(true);
         m_services.workspace.activeGrid()->notifyDataChanged();
         if (m_services.window.surface())
@@ -794,7 +882,12 @@ namespace filemanager {
       if (handleSidebarKeyboardNavigation(event.sym, mods))
         return;
       m_services.dispatcher.keyEvent(
-          event.sym, event.utf32, event.modifiers, event.pressed, event.preedit, event.repeat
+          event.sym,
+          event.utf32,
+          event.modifiers,
+          event.pressed,
+          event.preedit,
+          event.repeat
       );
       return;
     }
@@ -802,13 +895,22 @@ namespace filemanager {
     if (m_services.workspace.activeGrid() == nullptr)
       return;
 
-    if ((mods & (KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super)) == 0U && event.utf32 > 0x20U && event.utf32 != 0x7FU) {
+    if ((mods & (KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super)) == 0U
+        && event.utf32 > 0x20U
+        && event.utf32 != 0x7FU) {
       if (!event.repeat)
         (void)m_services.selection.handleTypeahead(event.utf32);
       return;
     }
 
-    m_services.dispatcher.keyEvent(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit, event.repeat);
+    m_services.dispatcher.keyEvent(
+        event.sym,
+        event.utf32,
+        event.modifiers,
+        event.pressed,
+        event.preedit,
+        event.repeat
+    );
   }
 
 } // namespace filemanager

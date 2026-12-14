@@ -37,7 +37,10 @@ namespace filemanager {
     std::string formatBytes(std::uint64_t bytes, SizeFormat units) {
       const auto size = compactByteSize(bytes, units);
       std::ostringstream out;
-      out << std::fixed << std::setprecision(size.value == std::round(size.value) ? 0 : 1) << size.value;
+      out
+          << std::fixed
+          << std::setprecision(size.value == std::round(size.value) ? 0 : 1)
+          << size.value;
       return out.str() + " " + std::string(size.unit);
     }
   } // namespace
@@ -54,11 +57,19 @@ namespace filemanager {
   }
 
   StatusBarController::StatusBarController(
-      FileManagerSettings& settings, FilesRuntimeState& runtimeState, FileOperationManager& operations,
-      NetworkDiscoveryController& networkDiscovery, SearchBarController& searchBar, Callbacks callbacks
+      FileManagerSettings& settings,
+      FilesRuntimeState& runtimeState,
+      FileOperationManager& operations,
+      NetworkDiscoveryController& networkDiscovery,
+      SearchBarController& searchBar,
+      Callbacks callbacks
   )
-      : m_settings(settings), m_runtimeState(runtimeState), m_operations(operations),
-        m_networkDiscovery(networkDiscovery), m_searchBar(searchBar), m_callbacks(std::move(callbacks)),
+      : m_settings(settings),
+        m_runtimeState(runtimeState),
+        m_operations(operations),
+        m_networkDiscovery(networkDiscovery),
+        m_searchBar(searchBar),
+        m_callbacks(std::move(callbacks)),
         m_statusSelectionSize([this] { updateStatusBar(); }) {}
 
   void StatusBarController::setStatus(std::string text) {
@@ -78,8 +89,9 @@ namespace filemanager {
   void StatusBarController::restoreStatusMessage(std::string text) {
     m_statusMessageTimer.stop();
     m_statusMessage = std::move(text);
-    m_statusMessageUntil = m_statusMessage.empty() ? std::chrono::steady_clock::time_point{}
-                                                   : std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    m_statusMessageUntil = m_statusMessage.empty()
+        ? std::chrono::steady_clock::time_point{}
+        : std::chrono::steady_clock::now() + std::chrono::seconds(5);
   }
 
   void StatusBarController::updateStatusBar() {
@@ -140,10 +152,12 @@ namespace filemanager {
     if (!showTransfer)
       m_transferStatusThrottle = {};
     if (showTransfer) {
-      const bool anyVerifying = std::ranges::any_of(activeTransfers, [](const auto* op) { return op->verifying; });
+      const bool anyVerifying =
+          std::ranges::any_of(activeTransfers, [](const auto* op) { return op->verifying; });
       const Kind firstKind = activeTransfers.front()->kind;
-      const bool sameKind =
-          std::ranges::all_of(activeTransfers, [firstKind](const auto* op) { return op->kind == firstKind; });
+      const bool sameKind = std::ranges::all_of(activeTransfers, [firstKind](const auto* op) {
+        return op->kind == firstKind;
+      });
       std::string glyph = "copy";
       std::string opLabel = "Transferring";
       if (anyVerifying) {
@@ -198,15 +212,23 @@ namespace filemanager {
           totalBytes += op->verificationTotal;
           fractionSum += op->verificationTotal > 0
               ? std::clamp(
-                    static_cast<double>(op->verificationBytes) / static_cast<double>(op->verificationTotal), 0.0, 1.0
+                    static_cast<double>(op->verificationBytes)
+                        / static_cast<double>(op->verificationTotal),
+                    0.0,
+                    1.0
                 )
               : 0.0;
         } else {
           processedBytes += op->processedBytes;
           totalBytes += op->totalBytes;
-          speed += op->displaySpeedBytesPerSecond > 0 ? op->displaySpeedBytesPerSecond : op->speedBytesPerSecond;
+          speed += op->displaySpeedBytesPerSecond > 0 ? op->displaySpeedBytesPerSecond
+                                                      : op->speedBytesPerSecond;
           fractionSum += op->totalBytes > 0
-              ? std::clamp(static_cast<double>(op->processedBytes) / static_cast<double>(op->totalBytes), 0.0, 1.0)
+              ? std::clamp(
+                    static_cast<double>(op->processedBytes) / static_cast<double>(op->totalBytes),
+                    0.0,
+                    1.0
+                )
               : std::clamp(op->fraction, 0.0, 1.0);
         }
       }
@@ -232,7 +254,11 @@ namespace filemanager {
       const bool allPaused = pausedCount == activeTransfers.size();
       const bool allQueued = queuedCount == activeTransfers.size();
       const double fraction = totalBytes > 0
-          ? std::clamp(static_cast<double>(processedBytes) / static_cast<double>(totalBytes), 0.0, 1.0)
+          ? std::clamp(
+                static_cast<double>(processedBytes) / static_cast<double>(totalBytes),
+                0.0,
+                1.0
+            )
           : std::clamp(fractionSum / static_cast<double>(activeTransfers.size()), 0.0, 1.0);
       if (m_transferStatusIcon)
         m_transferStatusIcon->setGlyph(glyph);
@@ -280,7 +306,8 @@ namespace filemanager {
     std::string primary;
     std::string details;
     std::string freeSpace;
-    const bool hasStatusMessage = !m_statusMessage.empty() && std::chrono::steady_clock::now() < m_statusMessageUntil;
+    const bool hasStatusMessage =
+        !m_statusMessage.empty() && std::chrono::steady_clock::now() < m_statusMessageUntil;
     if (browsingNetwork) {
       const auto count = network.devices.size();
       primary = formatCount(count) + (count == 1 ? " device" : " devices");
@@ -295,7 +322,8 @@ namespace filemanager {
     } else if (tab.selectionCount() == 1) {
       const std::filesystem::path path(*tab.selectedPaths().begin());
       const auto entry = std::ranges::find(session.entries(), path, &FileEntry::absPath);
-      const std::string name = entry == session.entries().end() ? path.filename().string() : entry->name;
+      const std::string name =
+          entry == session.entries().end() ? path.filename().string() : entry->name;
       primary = sanitizeFilenameForDisplay(name);
       if (const auto& info = tab.selectionInfo(); info && info->path == path) {
         details = info->type;
@@ -303,7 +331,8 @@ namespace filemanager {
           details += "  |  Target: " + sanitizeFilenameForDisplay(info->target);
       } else {
         const bool isDir = entry != session.entries().end() && entry->isDir;
-        const std::string entryType = entry != session.entries().end() ? entry->type : std::string{};
+        const std::string entryType =
+            entry != session.entries().end() ? entry->type : std::string{};
         details = guessFileTypeDescription(path, isDir, entryType);
         if (tab.selectionInfoPendingPath() != path)
           tab.querySelectionInfoAsync(path);
@@ -366,10 +395,17 @@ namespace filemanager {
           freeSpace = formatBytes(*tab.freeSpaceBytes(), m_settings.sizeFormat()) + " free";
       }
     }
-    if (!browsingNetwork && tab.hasSelection() && !virtualSelection && !session.administratorAccessDenied()) {
+    if (!browsingNetwork
+        && tab.hasSelection()
+        && !virtualSelection
+        && !session.administratorAccessDenied()) {
       std::string sizeText;
       if (const auto& size = m_statusSelectionSize.result()) {
-        if (size->failed && size->files == 0 && size->folders == 0 && size->links == 0 && size->other == 0)
+        if (size->failed
+            && size->files == 0
+            && size->folders == 0
+            && size->links == 0
+            && size->other == 0)
           sizeText = "Size unavailable";
         else {
           sizeText = formatCompactByteSize(size->bytes, m_settings.sizeFormat());
@@ -450,13 +486,15 @@ namespace filemanager {
     progress->setSize(108.0F, 5.0F);
     progress->setFillColor(colorSpecFromRole(ColorRole::Primary));
     progress->setTrackColor(colorSpecFromRole(ColorRole::SurfaceContainerHighest));
-    m_transferStatusProgress = static_cast<ProgressBar*>(transferRow->addChild(std::move(progress)));
+    m_transferStatusProgress =
+        static_cast<ProgressBar*>(transferRow->addChild(std::move(progress)));
 
     auto percentLabel = std::make_unique<Label>();
     percentLabel->setFontSize(fontSize);
     percentLabel->setMaxLines(1);
     percentLabel->setColor(colorSpecFromRole(ColorRole::OnSurface));
-    m_transferStatusPercentLabel = static_cast<Label*>(transferRow->addChild(std::move(percentLabel)));
+    m_transferStatusPercentLabel =
+        static_cast<Label*>(transferRow->addChild(std::move(percentLabel)));
 
     auto bytesLabel = std::make_unique<Label>();
     bytesLabel->setFontSize(fontSize);
@@ -488,7 +526,8 @@ namespace filemanager {
   }
 
   void StatusBarController::attachStatusStrip(Flex& mainPane, PatternSelectionBar& patternBar) {
-    m_statusHeight = m_runtimeState.loadStatusHeight(m_statusHeight, kStatusMinHeight, kStatusMaxHeight);
+    m_statusHeight =
+        m_runtimeState.loadStatusHeight(m_statusHeight, kStatusMinHeight, kStatusMaxHeight);
     const float fontSize = statusFontSize();
     auto divider = std::make_unique<Flex>();
     divider->setMinHeight(4.0F);
@@ -519,7 +558,10 @@ namespace filemanager {
   float StatusBarController::availableWidth(float headerWidth) const {
     if (!m_statusStrip)
       return std::max(1.0F, headerWidth);
-    return std::max(1.0F, headerWidth - m_statusStrip->paddingLeft() - m_statusStrip->paddingRight());
+    return std::max(
+        1.0F,
+        headerWidth - m_statusStrip->paddingLeft() - m_statusStrip->paddingRight()
+    );
   }
 
   void StatusBarController::updateStatusWidth(float summaryWidth) {
@@ -527,7 +569,9 @@ namespace filemanager {
     if (m_statusLabel)
       m_statusLabel->setMaxWidth(
           std::max(
-              1.0F, m_statusDetailLabel && m_statusDetailLabel->text().empty() ? summaryWidth : summaryWidth * 0.6F
+              1.0F,
+              m_statusDetailLabel && m_statusDetailLabel->text().empty() ? summaryWidth
+                                                                         : summaryWidth * 0.6F
           )
       );
     if (m_networkCoverageLabel)
@@ -537,7 +581,8 @@ namespace filemanager {
   }
 
   float StatusBarController::statusFontSize() const noexcept {
-    return 12.0F + (m_statusHeight - kStatusMinHeight) * (10.0F / (kStatusMaxHeight - kStatusMinHeight));
+    return 12.0F
+        + (m_statusHeight - kStatusMinHeight) * (10.0F / (kStatusMaxHeight - kStatusMinHeight));
   }
 
   void StatusBarController::applyStatusFontSize(float fontSize) {
@@ -571,23 +616,30 @@ namespace filemanager {
       return false;
     float dx = 0.0F, dy = 0.0F;
     Node::absolutePosition(m_statusDivider, dx, dy);
-    const bool over =
-        x >= dx && x <= dx + m_statusDivider->width() && y >= dy - 2.0F && y <= dy + m_statusDivider->height() + 2.0F;
+    const bool over = x >= dx
+        && x <= dx + m_statusDivider->width()
+        && y >= dy - 2.0F
+        && y <= dy + m_statusDivider->height() + 2.0F;
     if ((over || m_resizingStatus) && m_callbacks.setResizeCursor)
       m_callbacks.setResizeCursor();
-    if (over && (event.type == PointerEvent::Type::Motion || event.type == PointerEvent::Type::Enter)) {
+    if (over
+        && (event.type == PointerEvent::Type::Motion || event.type == PointerEvent::Type::Enter)) {
       if (m_callbacks.pointerLeave)
         m_callbacks.pointerLeave();
-      m_statusDivider->setFill(
-          colorSpecFromRole(ColorRole::Primary, m_resizingStatus ? 1.0F : chrome::kResizeDividerHoverOpacity)
-      );
+      m_statusDivider->setFill(colorSpecFromRole(
+          ColorRole::Primary,
+          m_resizingStatus ? 1.0F : chrome::kResizeDividerHoverOpacity
+      ));
       surface->requestRedraw();
     } else if (!m_resizingStatus) {
       m_statusDivider->setFill(clearColorSpec());
     }
     if (m_resizingStatus)
       m_statusDivider->setFill(colorSpecFromRole(ColorRole::Primary));
-    if (over && event.type == PointerEvent::Type::Button && event.button == BTN_LEFT && event.pressed) {
+    if (over
+        && event.type == PointerEvent::Type::Button
+        && event.button == BTN_LEFT
+        && event.pressed) {
       if (m_callbacks.cancelPointerCapture)
         m_callbacks.cancelPointerCapture();
       m_resizingStatus = true;
@@ -596,12 +648,16 @@ namespace filemanager {
       return true;
     }
     if (m_resizingStatus && event.type == PointerEvent::Type::Motion) {
-      m_statusHeight = std::clamp(m_statusDragHeight + m_statusDragY - y, kStatusMinHeight, kStatusMaxHeight);
+      m_statusHeight =
+          std::clamp(m_statusDragHeight + m_statusDragY - y, kStatusMinHeight, kStatusMaxHeight);
       applyStatusFontSize(statusFontSize());
       surface->requestLayout();
       return true;
     }
-    if (m_resizingStatus && event.type == PointerEvent::Type::Button && event.button == BTN_LEFT && !event.pressed) {
+    if (m_resizingStatus
+        && event.type == PointerEvent::Type::Button
+        && event.button == BTN_LEFT
+        && !event.pressed) {
       m_resizingStatus = false;
       (void)m_runtimeState.saveStatusHeight(m_statusHeight);
       if (m_callbacks.cancelPointerCapture)

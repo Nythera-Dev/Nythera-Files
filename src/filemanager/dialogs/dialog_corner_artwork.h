@@ -9,10 +9,12 @@ namespace filemanager {
   class DialogCornerArtwork {
   public:
     void attach(Flex& root) {
-      auto top = std::make_unique<DialogBackgroundArtwork>("top-left-diagonals.svg", 126.0F, 78.27F);
+      auto top =
+          std::make_unique<DialogBackgroundArtwork>("top-left-diagonals.svg", 126.0F, 78.27F);
       m_top = top.get();
       root.addChild(std::move(top));
-      auto bottom = std::make_unique<DialogBackgroundArtwork>("bottom-right-contour.svg", 78.0F, 46.0F);
+      auto bottom =
+          std::make_unique<DialogBackgroundArtwork>("bottom-right-contour.svg", 78.0F, 46.0F);
       m_bottom = bottom.get();
       root.addChild(std::move(bottom));
     }

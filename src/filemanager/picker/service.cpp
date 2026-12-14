@@ -27,20 +27,26 @@ namespace filemanager::picker {
     Style::setRtl(i18n::Service::instance().rtl());
     PickerEnvironment env;
     Input::setReadlineShortcutsEnabled(env.settings.readlineShortcuts());
-    const auto validate = [](std::uint32_t sym, std::uint32_t mods) { return !mods && KeySymbol::isEnter(sym); };
+    const auto validate = [](std::uint32_t sym, std::uint32_t mods) {
+      return !mods && KeySymbol::isEnter(sym);
+    };
     Input::setValidateKeyMatcher(validate);
     KeybindMatcher::setMatcher(KeybindAction::Validate, validate);
     KeybindMatcher::setMatcher(KeybindAction::TabNext, [](std::uint32_t sym, std::uint32_t mods) {
       return !mods && sym == XKB_KEY_Tab;
     });
-    KeybindMatcher::setMatcher(KeybindAction::TabPrevious, [](std::uint32_t sym, std::uint32_t mods) {
-      return (sym == XKB_KEY_ISO_Left_Tab && (!mods || mods == KeyMod::Shift))
-          || (sym == XKB_KEY_Tab && mods == KeyMod::Shift);
-    });
+    KeybindMatcher::setMatcher(
+        KeybindAction::TabPrevious,
+        [](std::uint32_t sym, std::uint32_t mods) {
+          return (sym == XKB_KEY_ISO_Left_Tab && (!mods || mods == KeyMod::Shift))
+              || (sym == XKB_KEY_Tab && mods == KeyMod::Shift);
+        }
+    );
     std::vector<std::unique_ptr<PickerWindow>> windows;
     Timer idle;
     bool idleExpired = false;
-    FileChooserService service([&](FileChooserRequest request, std::shared_ptr<FileChooserCall> call) {
+    FileChooserService service([&](FileChooserRequest request,
+                                   std::shared_ptr<FileChooserCall> call) {
       idle.stop();
       idleExpired = false;
       windows.push_back(std::make_unique<PickerWindow>(env, std::move(request), std::move(call)));
@@ -88,7 +94,15 @@ namespace filemanager::picker {
     MainLoop loop(
         env.wayland,
         [&] {
-          return std::vector<PollSource*>{&gio, &config, &env.settings, &fileWatch, &timers, &repeat, &env.thumbnails};
+          return std::vector<PollSource*>{
+              &gio,
+              &config,
+              &env.settings,
+              &fileWatch,
+              &timers,
+              &repeat,
+              &env.thumbnails
+          };
         },
         [&] {
           std::erase_if(windows, [](const auto& window) { return window->closed(); });

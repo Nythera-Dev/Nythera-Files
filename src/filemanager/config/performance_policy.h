@@ -20,7 +20,9 @@ namespace filemanager {
   [[nodiscard]] nythera::files::WorkPriority operationPriority(FileOperationKind kind) noexcept;
 
   [[nodiscard]] std::vector<std::string> resolveOperationDrives(
-      FileOperationKind kind, std::span<const std::string> sources, const std::string& destination,
+      FileOperationKind kind,
+      std::span<const std::string> sources,
+      const std::string& destination,
       const StorageDriveResolver& resolver = {}
   );
 

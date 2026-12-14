@@ -28,7 +28,8 @@ namespace filemanager {
   public:
     struct Callbacks {
       std::function<bool(const std::filesystem::path&)> isPathCut;
-      std::function<std::optional<std::string>(BrowserTab&, const FileEntry&, std::size_t)> protectedThumbnail;
+      std::function<std::optional<std::string>(BrowserTab&, const FileEntry&, std::size_t)>
+          protectedThumbnail;
       std::function<bool()> selectionFocusVisible;
       std::function<TabId()> dropTargetPaneId;
       std::function<std::optional<std::size_t>()> dropIndex;
@@ -40,8 +41,13 @@ namespace filemanager {
     };
 
     PaneViewAdapter(
-        TabManager& tabs, FileManagerSettings& settings, ThumbnailService& thumbnails, FileListHeaderController& header,
-        VirtualGridView* const& grid, std::function<BrowserTab*()> pane, const Callbacks& callbacks
+        TabManager& tabs,
+        FileManagerSettings& settings,
+        ThumbnailService& thumbnails,
+        FileListHeaderController& header,
+        VirtualGridView* const& grid,
+        std::function<BrowserTab*()> pane,
+        const Callbacks& callbacks
     );
 
     std::size_t itemCount() const override;
@@ -54,7 +60,10 @@ namespace filemanager {
     void onSecondaryActivate(std::size_t index, float anchorX, float anchorY) override;
     void onSecondaryEmptyActivate(float anchorX, float anchorY) override;
     InputArea* beginInlineEdit(
-        Node& tile, const std::string& path, const std::string& name, std::function<void(const std::string&)> submit,
+        Node& tile,
+        const std::string& path,
+        const std::string& name,
+        std::function<void(const std::string&)> submit,
         std::function<void()> cancel
     ) override;
     void endInlineEdit(Node& tile, const std::string& path) override;

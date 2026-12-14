@@ -35,9 +35,14 @@ namespace filemanager {
     };
 
     SearchController(
-        FileManagerSettings& settings, SearchHistoryStore& searchHistory, TabManager& tabs,
-        WorkspaceController& workspace, SearchBarController& searchBar, ThumbnailService& thumbnailService,
-        std::function<void()> requestThumbnailUpdate, Callbacks callbacks
+        FileManagerSettings& settings,
+        SearchHistoryStore& searchHistory,
+        TabManager& tabs,
+        WorkspaceController& workspace,
+        SearchBarController& searchBar,
+        ThumbnailService& thumbnailService,
+        std::function<void()> requestThumbnailUpdate,
+        Callbacks callbacks
     );
 
     void refreshSearchQuery(std::string query);
@@ -49,7 +54,8 @@ namespace filemanager {
     void applyPreferences(const toml::table& previous);
     void toggleSearchOption(bool SearchOptions::* option);
     void selectSearchScope(SearchSelection selection);
-    [[nodiscard]] std::pair<SearchSelection, std::optional<CustomSearch>> defaultSearchSelection() const;
+    [[nodiscard]] std::pair<SearchSelection, std::optional<CustomSearch>>
+    defaultSearchSelection() const;
     void refreshSearchSettings(const SearchSettings& previous);
     void selectSearchMode(SearchMode mode);
     void updateSearchThumbnails(Renderer& renderer);

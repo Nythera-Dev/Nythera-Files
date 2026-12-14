@@ -38,7 +38,8 @@ namespace filemanager::preview {
       int value;
     };
 
-    std::optional<std::vector<std::uint8_t>> readThumbnailFile(const std::filesystem::path& path, std::size_t limit) {
+    std::optional<std::vector<std::uint8_t>>
+    readThumbnailFile(const std::filesystem::path& path, std::size_t limit) {
       const Fd file(::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
       struct stat info{};
       if (!file.valid()
@@ -60,16 +61,22 @@ namespace filemanager::preview {
       return bytes;
     }
 
-    std::expected<DecodedRasterImage, std::string> decodeOutput(const std::vector<std::uint8_t>& bytes, int side) {
+    std::expected<DecodedRasterImage, std::string>
+    decodeOutput(const std::vector<std::uint8_t>& bytes, int side) {
       return decodeRasterImage(
-          bytes.data(), bytes.size(), {.maxDimension = side, .maxDecodedBytes = 8ULL * side * side + 65536}
+          bytes.data(),
+          bytes.size(),
+          {.maxDimension = side, .maxDecodedBytes = 8ULL * side * side + 65536}
       );
     }
 
     char* videoFilmstripProgram() { return g_find_program_in_path("ffmpegthumbnailer"); }
 
     DecodedRasterImage videoFilmstrip(
-        DecodedRasterImage frame, int side, const std::function<bool()>& cancel, const std::filesystem::path& directory,
+        DecodedRasterImage frame,
+        int side,
+        const std::function<bool()>& cancel,
+        const std::filesystem::path& directory,
         std::chrono::steady_clock::time_point deadline
     ) {
       g_autofree char* helper = videoFilmstripProgram();
@@ -83,7 +90,9 @@ namespace filemanager::preview {
       // This retains the source decoder's pixel/protocol limits on older thumbnailer releases too.
       const auto bytes = encodePng(frame.pixels.data(), frame.width, frame.height);
       const auto inputPath = directory / "filmstrip-input.png";
-      const Fd input(::open(inputPath.c_str(), O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
+      const Fd input(
+          ::open(inputPath.c_str(), O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600)
+      );
       if (bytes.empty() || !input.valid()) {
         return frame;
       }
@@ -102,7 +111,9 @@ namespace filemanager::preview {
         return frame;
       }
       const auto remaining = std::min(
-          std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()),
+          std::chrono::duration_cast<std::chrono::milliseconds>(
+              deadline - std::chrono::steady_clock::now()
+          ),
           std::chrono::milliseconds(2000)
       );
       if (remaining <= std::chrono::milliseconds::zero()) {
@@ -110,9 +121,24 @@ namespace filemanager::preview {
       }
       const auto output = directory / "filmstrip.png";
       const auto result = runProviderProcess(
-          {helper, "-i", "/proc/self/fd/3", "-o", output.native(), "-s", std::to_string(side), "-t", "0", "-f", "-c",
+          {helper,
+           "-i",
+           "/proc/self/fd/3",
+           "-o",
+           output.native(),
+           "-s",
+           std::to_string(side),
+           "-t",
+           "0",
+           "-f",
+           "-c",
            "png"},
-          input.get(), cancel, 8U * 1024U * 1024U, 1, -1, remaining
+          input.get(),
+          cancel,
+          8U * 1024U * 1024U,
+          1,
+          -1,
+          remaining
       );
       if (result) {
         if (const auto encoded = readThumbnailFile(output, 8U * 1024U * 1024U)) {
@@ -124,15 +150,33 @@ namespace filemanager::preview {
       }
       return frame;
     }
-    std::optional<double>
-    videoDuration(int source, const std::filesystem::path& directory, const std::function<bool()>& cancel) {
+    std::optional<double> videoDuration(
+        int source,
+        const std::filesystem::path& directory,
+        const std::function<bool()>& cancel
+    ) {
       const auto path = directory / "duration";
-      const Fd output(::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
+      const Fd output(
+          ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600)
+      );
       if (!output.valid()
           || !runProviderProcess(
-              {"ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-show_entries", "format=duration", "-of",
-               "default=noprint_wrappers=1:nokey=1", "/proc/self/fd/3"},
-              source, cancel, 4096, 1, output.get(), std::chrono::seconds(2)
+              {"ffprobe",
+               "-v",
+               "error",
+               "-protocol_whitelist",
+               "file,pipe",
+               "-show_entries",
+               "format=duration",
+               "-of",
+               "default=noprint_wrappers=1:nokey=1",
+               "/proc/self/fd/3"},
+              source,
+              cancel,
+              4096,
+              1,
+              output.get(),
+              std::chrono::seconds(2)
           )) {
         return std::nullopt;
       }
@@ -143,8 +187,9 @@ namespace filemanager::preview {
       const auto* begin = reinterpret_cast<const char*>(bytes->data());
       double duration = 0;
       const auto parsed = std::from_chars(begin, begin + bytes->size(), duration);
-      return parsed.ec == std::errc{} && std::isfinite(duration) && duration > 0 ? std::optional(duration)
-                                                                                 : std::nullopt;
+      return parsed.ec == std::errc{} && std::isfinite(duration) && duration > 0
+          ? std::optional(duration)
+          : std::nullopt;
     }
     bool darkFrame(const DecodedRasterImage& image) {
       std::size_t dark = 0;
@@ -155,58 +200,96 @@ namespace filemanager::preview {
       return pixels != 0 && dark * 100 >= pixels * 98;
     }
     std::expected<DecodedRasterImage, std::string> videoThumbnail(
-        int source, int side, const std::function<bool()>& cancel, const std::filesystem::path& output, bool browsing
+        int source,
+        int side,
+        const std::function<bool()>& cancel,
+        const std::filesystem::path& output,
+        bool browsing
     ) {
       const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
       const auto duration = videoDuration(source, output.parent_path(), cancel);
-      const std::vector<double> positions =
-          duration && *duration >= 1 ? std::vector{*duration * 0.1, *duration / 3, 0.0} : std::vector{0.0};
+      const std::vector<double> positions = duration && *duration >= 1
+          ? std::vector{*duration * 0.1, *duration / 3, 0.0}
+          : std::vector{0.0};
       std::optional<DecodedRasterImage> dark;
       std::string failure = "no video frame available";
       for (const auto position : positions) {
         if (cancel()) {
           return std::unexpected("thumbnail request cancelled");
         }
-        const auto remaining =
-            std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+        const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+            deadline - std::chrono::steady_clock::now()
+        );
         if (remaining <= std::chrono::milliseconds::zero()) {
           break;
         }
-        std::vector<std::string> arguments{"ffmpeg",   "-nostdin",
-                                           "-v",       "error",
-                                           "-xerror",  "-threads",
-                                           "1",        "-filter_threads",
-                                           "1",        "-protocol_whitelist",
-                                           "file,pipe"};
-        // Decode only keyframes: an accurate seek decodes every frame since the previous keyframe, which dominates
-        // generation time for long GOPs.
+        std::vector<std::string> arguments{
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-xerror",
+            "-threads",
+            "1",
+            "-filter_threads",
+            "1",
+            "-protocol_whitelist",
+            "file,pipe"
+        };
+        // Decode only keyframes: an accurate seek decodes every frame since the previous keyframe,
+        // which dominates generation time for long GOPs.
         arguments.insert(arguments.end(), {"-skip_frame:v", "nokey"});
         if (position > 0) {
           arguments.insert(arguments.end(), {"-noaccurate_seek", "-ss", std::to_string(position)});
         }
         arguments.insert(
             arguments.end(),
-            {"-i", "/proc/self/fd/3", "-map", "0:V:0", "-frames:v", "1", "-an", "-sn", "-threads", "1", "-vf",
-             "scale=" + std::to_string(side) + ':' + std::to_string(side) + ":force_original_aspect_ratio=decrease",
-             "-y", output.native()}
+            {"-i",
+             "/proc/self/fd/3",
+             "-map",
+             "0:V:0",
+             "-frames:v",
+             "1",
+             "-an",
+             "-sn",
+             "-threads",
+             "1",
+             "-vf",
+             "scale="
+                 + std::to_string(side)
+                 + ':'
+                 + std::to_string(side)
+                 + ":force_original_aspect_ratio=decrease",
+             "-y",
+             output.native()}
         );
         (void)::unlink(output.c_str());
-        const auto result =
-            runProviderProcess(std::move(arguments), source, cancel, 8U * 1024U * 1024U, 0, -1, remaining);
+        const auto result = runProviderProcess(
+            std::move(arguments),
+            source,
+            cancel,
+            8U * 1024U * 1024U,
+            0,
+            -1,
+            remaining
+        );
         if (!result) {
           failure = result.error();
           continue;
         }
         const auto bytes = readThumbnailFile(output, 8U * 1024U * 1024U);
         auto image = bytes ? decodeOutput(*bytes, side)
-                           : std::expected<DecodedRasterImage, std::string>(std::unexpected("no video frame output"));
+                           : std::expected<DecodedRasterImage, std::string>(
+                                 std::unexpected("no video frame output")
+                             );
         if (!image) {
           failure = image.error();
           continue;
         }
         if (!darkFrame(*image)) {
-          return browsing ? videoFilmstrip(std::move(*image), side, cancel, output.parent_path(), deadline)
-                          : std::move(*image);
+          return browsing
+              ? videoFilmstrip(std::move(*image), side, cancel, output.parent_path(), deadline)
+              : std::move(*image);
         }
         if (dark) {
           break;
@@ -217,8 +300,9 @@ namespace filemanager::preview {
       if (!dark) {
         return std::unexpected(failure);
       }
-      return browsing ? videoFilmstrip(std::move(*dark), side, cancel, output.parent_path(), deadline)
-                      : std::move(*dark);
+      return browsing
+          ? videoFilmstrip(std::move(*dark), side, cancel, output.parent_path(), deadline)
+          : std::move(*dark);
     }
 
   } // namespace
@@ -235,7 +319,12 @@ namespace filemanager::preview {
   bool imageThumbnail(std::string_view mime) { return mime.starts_with("image/"); }
 
   std::optional<DecodedRasterImage> provideThumbnail(
-      int fd, const std::string& path, std::size_t bytes, std::size_t sourceLimit, int side, bool browsing,
+      int fd,
+      const std::string& path,
+      std::size_t bytes,
+      std::size_t sourceLimit,
+      int side,
+      bool browsing,
       const std::function<bool()>& canceled
   ) {
     // Use NytheraLib's current decoders for its established image formats.
@@ -248,7 +337,12 @@ namespace filemanager::preview {
       const auto count = ::pread(fd, header.data(), header.size(), 0);
       if (count > 0) {
         g_free(type);
-        type = g_content_type_guess(path.c_str(), header.data(), static_cast<std::size_t>(count), nullptr);
+        type = g_content_type_guess(
+            path.c_str(),
+            header.data(),
+            static_cast<std::size_t>(count),
+            nullptr
+        );
       }
     }
     const std::string_view mime = type ? type : "";
@@ -283,14 +377,26 @@ namespace filemanager::preview {
     std::expected<void, std::string> result;
     if (image) {
       result = runProviderProcess(
-          {"/proc/self/exe", "--internal-preview-image", std::to_string(side), output.string()}, fd, canceled,
-          kProviderMemoryBytes, 2
+          {"/proc/self/exe", "--internal-preview-image", std::to_string(side), output.string()},
+          fd,
+          canceled,
+          kProviderMemoryBytes,
+          2
       );
     } else if (mime == "application/pdf") {
       result = runProviderProcess(
-          {"pdftoppm", "-f", "1", "-singlefile", "-scale-to", std::to_string(side), "-png", "-q", "/proc/self/fd/3",
+          {"pdftoppm",
+           "-f",
+           "1",
+           "-singlefile",
+           "-scale-to",
+           std::to_string(side),
+           "-png",
+           "-q",
+           "/proc/self/fd/3",
            (work.directory / "result").string()},
-          fd, canceled
+          fd,
+          canceled
       );
     } else {
       result = runProviderProcess(
@@ -323,7 +429,8 @@ namespace filemanager::preview {
                + ":force_original_aspect_ratio=decrease",
            "-y",
            output.string()},
-          fd, canceled
+          fd,
+          canceled
       );
     }
     if (!result)
@@ -335,26 +442,36 @@ namespace filemanager::preview {
     return decoded ? std::optional(std::move(*decoded)) : std::nullopt;
   }
 
-  std::vector<Detail> mediaDetails(int fd, std::string_view mime, const std::function<bool()>& canceled) {
+  std::vector<Detail>
+  mediaDetails(int fd, std::string_view mime, const std::function<bool()>& canceled) {
     const bool pdf = mime == "application/pdf";
     Fd output(::memfd_create("nythera-preview-metadata", MFD_CLOEXEC));
     if (!output.valid())
       return {};
-    const auto arguments = pdf ? std::vector<std::string>{"pdfinfo", "/proc/self/fd/3"}
-                               : std::vector<std::string>{
-                                     "ffprobe",
-                                     "-v",
-                                     "error",
-                                     "-protocol_whitelist",
-                                     "file,pipe",
-                                     "-show_entries",
-                                     "format=duration,format_long_name:format_tags=title,artist,album:stream=width,"
-                                     "height,sample_rate,channels",
-                                     "-of",
-                                     "default=noprint_wrappers=1",
-                                     "/proc/self/fd/3"
-                                 };
-    if (!runProviderProcess(arguments, fd, canceled, 4096, 1, output.get(), std::chrono::seconds(2)))
+    const auto arguments = pdf
+        ? std::vector<std::string>{"pdfinfo", "/proc/self/fd/3"}
+        : std::vector<std::string>{
+              "ffprobe",
+              "-v",
+              "error",
+              "-protocol_whitelist",
+              "file,pipe",
+              "-show_entries",
+              "format=duration,format_long_name:format_tags=title,artist,album:stream=width,"
+              "height,sample_rate,channels",
+              "-of",
+              "default=noprint_wrappers=1",
+              "/proc/self/fd/3"
+          };
+    if (!runProviderProcess(
+            arguments,
+            fd,
+            canceled,
+            4096,
+            1,
+            output.get(),
+            std::chrono::seconds(2)
+        ))
       return {};
     std::array<char, 4096> buffer;
     const auto count = ::pread(output.get(), buffer.data(), buffer.size(), 0);
@@ -433,7 +550,8 @@ namespace filemanager::preview {
     if (!gdk_pixbuf_get_file_info("/proc/self/fd/3", &width, &height))
       return 1;
     size = std::min(size, std::max(width, height));
-    g_autoptr(GdkPixbuf) decoded = gdk_pixbuf_new_from_file_at_scale("/proc/self/fd/3", size, size, true, nullptr);
+    g_autoptr(GdkPixbuf) decoded =
+        gdk_pixbuf_new_from_file_at_scale("/proc/self/fd/3", size, size, true, nullptr);
     if (!decoded)
       return 1;
     g_autoptr(GdkPixbuf) image = gdk_pixbuf_apply_embedded_orientation(decoded);

@@ -49,10 +49,12 @@ namespace filemanager {
           if (line.empty() || line.front() == '#')
             continue;
           const auto weightEnd = line.find(':');
-          const auto typeEnd = weightEnd == std::string::npos ? weightEnd : line.find(':', weightEnd + 1);
+          const auto typeEnd =
+              weightEnd == std::string::npos ? weightEnd : line.find(':', weightEnd + 1);
           if (typeEnd == std::string::npos)
             continue;
-          const auto pattern = line.substr(typeEnd + 1, line.find(':', typeEnd + 1) - (typeEnd + 1));
+          const auto pattern =
+              line.substr(typeEnd + 1, line.find(':', typeEnd + 1) - (typeEnd + 1));
           if (pattern.starts_with("*.") && pattern.find_first_of("*?[", 2) == std::string::npos) {
             const auto mime = line.substr(weightEnd + 1, typeEnd - weightEnd - 1);
             g_autofree char* canonical = g_content_type_from_mime_type(mime.c_str());
@@ -106,10 +108,17 @@ namespace filemanager {
     ScrollView* scroll = nullptr;
   };
 
-  IntegrationDialogController::IntegrationDialogController(ModalDialogHost& host, FileManagerSettings& settings)
+  IntegrationDialogController::IntegrationDialogController(
+      ModalDialogHost& host,
+      FileManagerSettings& settings
+  )
       : m_host(host), m_settings(settings) {}
 
-  void IntegrationDialogController::editCustomTool(ToplevelSurface* parent, external_tools::Tool tool, Save save) {
+  void IntegrationDialogController::editCustomTool(
+      ToplevelSurface* parent,
+      external_tools::Tool tool,
+      Save save
+  ) {
     if (m_host.isOpen())
       return;
     struct Fields {
@@ -123,12 +132,16 @@ namespace filemanager {
         "Custom Application",
         terminal ? "Files starts the terminal in the selected directory."
                  : "Files appends the selected path or paths to the command.",
-        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Save", 1, DialogChoiceStyle::Primary}}, {}, parent,
+        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Save", 1, DialogChoiceStyle::Primary}},
+        {},
+        parent,
         ModalDialogHost::CustomContent{
             .buildFields =
                 [fields, preference](Flex& root, float) {
                   auto input = ui::input({
-                      .value = preference.mode == external_tools::Preference::Mode::Custom ? preference.value : "",
+                      .value = preference.mode == external_tools::Preference::Mode::Custom
+                          ? preference.value
+                          : "",
                       .placeholder = "Executable and arguments",
                   });
                   fields->command = input.get();
@@ -145,15 +158,20 @@ namespace filemanager {
                   const auto command = fields->command->value();
                   g_auto(GStrv) argv = nullptr;
                   g_autoptr(GError) error = nullptr;
-                  if (!g_shell_parse_argv(command.c_str(), nullptr, &argv, &error) || !argv[0] || !*argv[0]) {
+                  if (!g_shell_parse_argv(command.c_str(), nullptr, &argv, &error)
+                      || !argv[0]
+                      || !*argv[0]) {
                     fields->error->setText("Enter an executable and check the argument quoting.");
                   } else {
                     const auto executable = std::filesystem::path(argv[0]);
                     if (executable.has_parent_path() && !executable.is_absolute()) {
-                      fields->error->setText("Enter an executable name on PATH or an absolute path.");
+                      fields->error->setText(
+                          "Enter an executable name on PATH or an absolute path."
+                      );
                     } else if (save([tool, command](FileManagerSettings& settings) {
                                  return settings.setToolPreference(
-                                     tool, {external_tools::Preference::Mode::Custom, command}
+                                     tool,
+                                     {external_tools::Preference::Mode::Custom, command}
                                  );
                                })) {
                       return false;
@@ -205,7 +223,11 @@ namespace filemanager {
 
     const auto schedule = [this, view] { scheduleRefresh(view); };
     m_host.showDialog(
-        "File Associations", {}, {{"Close", 0}}, {}, parent,
+        "File Associations",
+        {},
+        {{"Close", 0}},
+        {},
+        parent,
         ModalDialogHost::CustomContent{
             .buildFields =
                 [view, schedule](Flex& root, float) {
@@ -255,7 +277,10 @@ namespace filemanager {
                   scroll->setViewportPaddingV(Style::spaceSm);
                   scroll->setRadius(Style::radiusMd);
                   scroll->setFill(colorSpecFromRole(ColorRole::Surface));
-                  scroll->setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
+                  scroll->setBorder(
+                      colorSpecFromRole(ColorRole::OutlineVariant),
+                      Style::borderWidth
+                  );
                   scroll->content()->setAlign(FlexAlign::Stretch);
                   scroll->content()->setGap(Style::spaceSm);
                   view->scroll = scroll.get();
@@ -264,7 +289,11 @@ namespace filemanager {
                   root.addChild(
                       ui::row(
                           {.align = FlexAlign::Center, .gap = Style::spaceSm},
-                          ui::label({.out = &view->summary, .fontSize = Style::fontSizeCaption, .flexGrow = 1.F}),
+                          ui::label(
+                              {.out = &view->summary,
+                               .fontSize = Style::fontSizeCaption,
+                               .flexGrow = 1.F}
+                          ),
                           ui::button(
                               {.out = &view->previous,
                                .text = "Previous",
@@ -275,10 +304,12 @@ namespace filemanager {
                                      schedule();
                                    }}
                           ),
-                          ui::button({.out = &view->next, .text = "Next", .onClick = [view, schedule] {
-                                        ++view->page;
-                                        schedule();
-                                      }})
+                          ui::button(
+                              {.out = &view->next, .text = "Next", .onClick = [view, schedule] {
+                                 ++view->page;
+                                 schedule();
+                               }}
+                          )
                       )
                   );
                   auto status = detail("");
@@ -321,16 +352,22 @@ namespace filemanager {
       scheduleRefresh(view);
   }
 
-  void IntegrationDialogController::refreshAssociations(const std::shared_ptr<AssociationView>& view) {
+  void
+  IntegrationDialogController::refreshAssociations(const std::shared_ptr<AssociationView>& view) {
     view->overrides = m_settings.fileAssociations();
     for (const auto& [mime, _] : view->overrides) {
       if (!view->types.contains(mime))
-        view->types.emplace(mime, AssociationView::Type{mime, {}, associations::systemDefault(mime), {}});
+        view->types.emplace(
+            mime,
+            AssociationView::Type{mime, {}, associations::systemDefault(mime), {}}
+        );
     }
     const bool choosing = !view->mime.empty();
     view->back->setVisible(choosing);
     view->filter->setVisible(!choosing);
-    view->search->setPlaceholder(choosing ? "Search applications…" : "Search file types, extensions or applications…");
+    view->search->setPlaceholder(
+        choosing ? "Search applications…" : "Search file types, extensions or applications…"
+    );
     view->status->setText(view->message);
     view->status->setVisible(!view->message.empty());
     auto& content = *view->scroll->content();
@@ -348,8 +385,9 @@ namespace filemanager {
     };
     const auto schedule = [this, view] { scheduleRefresh(view); };
     const auto reset = [this, view, schedule](const std::string& mime) {
-      const bool saved =
-          view->save([mime](FileManagerSettings& settings) { return settings.setFileAssociation(mime, {}); });
+      const bool saved = view->save([mime](FileManagerSettings& settings) {
+        return settings.setFileAssociation(mime, {});
+      });
       view->message = saved ? "Files override cleared." : m_settings.lastSaveError();
       schedule();
     };
@@ -373,11 +411,14 @@ namespace filemanager {
               ui::column(
                   {.align = FlexAlign::Stretch, .flexGrow = 1.F},
                   ui::label({.text = type.description + " (" + mime + ")"}),
-                  detail("System default: " + appName(type.systemApp)), detail("Files override: " + overrideName(id))
+                  detail("System default: " + appName(type.systemApp)),
+                  detail("Files override: " + overrideName(id))
               ),
-              ui::button({.text = "Reset Files Override", .enabled = !id.empty(), .onClick = [reset, mime] {
-                            reset(mime);
-                          }})
+              ui::button(
+                  {.text = "Reset Files Override",
+                   .enabled = !id.empty(),
+                   .onClick = [reset, mime] { reset(mime); }}
+              )
           )
       );
       std::vector<const associations::Choice*> matches;
@@ -392,31 +433,39 @@ namespace filemanager {
             ui::row(
                 {.align = FlexAlign::Center, .gap = Style::spaceSm},
                 ui::column(
-                    {.align = FlexAlign::Stretch, .flexGrow = 1.F}, ui::label({.text = appName(app)}),
-                    detail(choice->compatible ? "Compatible with this file type" : "Installed application")
+                    {.align = FlexAlign::Stretch, .flexGrow = 1.F},
+                    ui::label({.text = appName(app)}),
+                    detail(
+                        choice->compatible ? "Compatible with this file type"
+                                           : "Installed application"
+                    )
                 ),
                 ui::button({
                     .text = "Use for Files",
                     .enabled = id != desktopId,
                     .onClick =
                         [this, view, schedule, mime, desktopId] {
-                          const bool saved = view->save([mime, desktopId](FileManagerSettings& settings) {
-                            return settings.setFileAssociation(mime, desktopId);
-                          });
-                          view->message = saved ? "Files override saved." : m_settings.lastSaveError();
+                          const bool saved =
+                              view->save([mime, desktopId](FileManagerSettings& settings) {
+                                return settings.setFileAssociation(mime, desktopId);
+                              });
+                          view->message =
+                              saved ? "Files override saved." : m_settings.lastSaveError();
                           schedule();
                         },
                 }),
                 ui::button({
                     .text = "Set System Default",
-                    .enabled = !type.systemApp || !g_app_info_equal(type.systemApp.get(), app.get()),
+                    .enabled =
+                        !type.systemApp || !g_app_info_equal(type.systemApp.get(), app.get()),
                     .onClick = [view, schedule, mime, app] {
                       g_autoptr(GError) error = nullptr;
                       if (savePropertyDefaultApplication(app.get(), mime, &error)) {
                         view->types.at(mime).systemApp = associations::systemDefault(mime);
                         view->message = "System default saved.";
                       } else {
-                        view->message = error ? error->message : "Could not save the system default.";
+                        view->message =
+                            error ? error->message : "Could not save the system default.";
                       }
                       schedule();
                     },
@@ -456,9 +505,15 @@ namespace filemanager {
             ui::row(
                 {.align = FlexAlign::Center, .gap = Style::spaceSm},
                 ui::column(
-                    {.align = FlexAlign::Stretch, .flexGrow = 1.F}, ui::label({.text = type.description}),
+                    {.align = FlexAlign::Stretch, .flexGrow = 1.F},
+                    ui::label({.text = type.description}),
                     detail(type.extensions.empty() ? mime : mime + "  ·  " + type.extensions),
-                    detail("System default: " + appName(type.systemApp) + "    Files override: " + overrideName(id))
+                    detail(
+                        "System default: "
+                        + appName(type.systemApp)
+                        + "    Files override: "
+                        + overrideName(id)
+                    )
                 ),
                 ui::button({
                     .text = "Edit…",

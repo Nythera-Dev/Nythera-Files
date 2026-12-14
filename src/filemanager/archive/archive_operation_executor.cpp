@@ -50,7 +50,13 @@ namespace filemanager {
     if (request.kind == FileOperationKind::Compress) {
       std::vector<std::filesystem::path> sources(request.sources.begin(), request.sources.end());
       archiveResult = archives::compress(
-          sources, out.destination, request.format, request.level, request.cancellable, callbacks, request.encryption
+          sources,
+          out.destination,
+          request.format,
+          request.level,
+          request.cancellable,
+          callbacks,
+          request.encryption
       );
       if (!request.encryption.password.empty()) {
         explicit_bzero(request.encryption.password.data(), request.encryption.password.size());
@@ -59,10 +65,19 @@ namespace filemanager {
       if (!archiveResult.completedEntries.empty())
         out.destination = archiveResult.completedEntries.front().path;
     } else if (request.selection) {
-      archiveResult = archives::extractSelected(*request.selection, out.destination, request.cancellable, callbacks);
+      archiveResult = archives::extractSelected(
+          *request.selection,
+          out.destination,
+          request.cancellable,
+          callbacks
+      );
     } else {
       archiveResult = archives::extract(
-          request.sources.front(), out.destination, request.cancellable, callbacks, request.extraction
+          request.sources.front(),
+          out.destination,
+          request.cancellable,
+          callbacks,
+          request.extraction
       );
     }
     out.skippedEntries = archiveResult.skippedEntries.size();

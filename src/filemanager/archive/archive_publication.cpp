@@ -42,7 +42,10 @@ namespace filemanager::archive_backend {
           throwFileError(FileErrorKind::InvalidArgument, "Invalid archive conflict rename.");
         auto candidate = target.parent_path() / requested;
         if (existingEntry(candidate))
-          throwFileError(FileErrorKind::Other, "The alternative archive destination already exists.");
+          throwFileError(
+              FileErrorKind::Other,
+              "The alternative archive destination already exists."
+          );
         return candidate;
       }
       const auto stem = (directory ? target.filename() : target.stem()).native();
@@ -62,7 +65,11 @@ namespace filemanager::archive_backend {
       Publication(Work& work, Result& result, std::span<const struct stat> inputs)
           : m_work(work), m_result(result), m_inputs(inputs) {}
 
-      void directory(const fs::path& source, const fs::path& destination, const fs::path& relative = {}) {
+      void directory(
+          const fs::path& source,
+          const fs::path& destination,
+          const fs::path& relative = {}
+      ) {
         std::vector<fs::path> children;
         for (const auto& item : fs::directory_iterator(source))
           children.push_back(item.path().filename());
@@ -73,7 +80,8 @@ namespace filemanager::archive_backend {
         }
       }
 
-      void item(const fs::path& source, fs::path target, const fs::path& relative, bool hasRemaining) {
+      void
+      item(const fs::path& source, fs::path target, const fs::path& relative, bool hasRemaining) {
         m_work.check();
         const auto staged = existingEntry(source);
         if (!staged)
@@ -82,9 +90,11 @@ namespace filemanager::archive_backend {
         std::optional<fs_compat::ReplacementBackup> backup;
         if (existing) {
           const auto incoming = type(staged->st_mode), current = type(existing->st_mode);
-          const bool isInput =
-              std::ranges::any_of(m_inputs, [&](const auto& input) { return sameIdentity(input, *existing); });
-          auto decision = conflict(source, target, relative, incoming, current, isInput, hasRemaining);
+          const bool isInput = std::ranges::any_of(m_inputs, [&](const auto& input) {
+            return sameIdentity(input, *existing);
+          });
+          auto decision =
+              conflict(source, target, relative, incoming, current, isInput, hasRemaining);
           m_work.check();
           switch (decision.action) {
           case engine::ConflictAction::Skip:
@@ -93,7 +103,8 @@ namespace filemanager::archive_backend {
           case engine::ConflictAction::Cancel:
             throwFileError(FileErrorKind::Cancelled, "Archive publication cancelled.");
           case engine::ConflictAction::Rename:
-            target = alternatePath(target, incoming == G_FILE_TYPE_DIRECTORY, decision.alternativeName);
+            target =
+                alternatePath(target, incoming == G_FILE_TYPE_DIRECTORY, decision.alternativeName);
             break;
           case engine::ConflictAction::Merge: {
             const auto folder = existingEntry(target);
@@ -101,13 +112,19 @@ namespace filemanager::archive_backend {
                 || current != G_FILE_TYPE_DIRECTORY
                 || !folder
                 || !S_ISDIR(folder->st_mode))
-              throwFileError(FileErrorKind::InvalidArgument, "Archive conflict cannot merge these entries.");
+              throwFileError(
+                  FileErrorKind::InvalidArgument,
+                  "Archive conflict cannot merge these entries."
+              );
             directory(source, target, relative);
             return;
           }
           case engine::ConflictAction::Replace:
             if (isInput || incoming != current || incoming == G_FILE_TYPE_DIRECTORY)
-              throwFileError(FileErrorKind::InvalidArgument, "Archive conflict cannot replace this entry.");
+              throwFileError(
+                  FileErrorKind::InvalidArgument,
+                  "Archive conflict cannot replace this entry."
+              );
             backup = backupTarget(target, *existing);
             break;
           }
@@ -115,8 +132,13 @@ namespace filemanager::archive_backend {
 
         // A complete staged directory uses Files' native no-replace rename and its
         // vacancy-check fallback on filesystems such as NFS.
-        const auto published =
-            fs_compat::moveOrPublishEntryNoReplace(source.c_str(), target.c_str(), true, identity(*staged), true);
+        const auto published = fs_compat::moveOrPublishEntryNoReplace(
+            source.c_str(),
+            target.c_str(),
+            true,
+            identity(*staged),
+            true
+        );
         if (published.destinationCommitted) {
           m_result.mutated = true;
           const auto result = fs_compat::queryEntryIdentity(target.c_str());
@@ -135,7 +157,11 @@ namespace filemanager::archive_backend {
           throwFileError(FileErrorKind::Other, message);
         }
         if (backup
-            && !fs_compat::removeOrReportBackup(*backup, "Could not remove archive replacement backup: ", message))
+            && !fs_compat::removeOrReportBackup(
+                *backup,
+                "Could not remove archive replacement backup: ",
+                message
+            ))
           throwFileError(FileErrorKind::Other, message);
       }
 
@@ -146,33 +172,61 @@ namespace filemanager::archive_backend {
       std::optional<std::tuple<GFileType, GFileType, engine::ConflictAction>> m_batch;
 
       engine::ConflictDecision conflict(
-          const fs::path& source, const fs::path& target, const fs::path& relative, GFileType incoming,
-          GFileType existing, bool isInput, bool hasRemaining
+          const fs::path& source,
+          const fs::path& target,
+          const fs::path& relative,
+          GFileType incoming,
+          GFileType existing,
+          bool isInput,
+          bool hasRemaining
       ) {
-        if (!isInput && m_batch && std::get<0>(*m_batch) == incoming && std::get<1>(*m_batch) == existing)
+        if (!isInput
+            && m_batch
+            && std::get<0>(*m_batch) == incoming
+            && std::get<1>(*m_batch) == existing)
           return {.action = std::get<2>(*m_batch)};
         if (!m_work.callbacks.resolveConflict)
           throwFileError(FileErrorKind::Other, "Archive destination already exists.");
         const std::unique_ptr<GFile, decltype(&g_object_unref)> from(
-            g_file_new_for_path(source.c_str()), g_object_unref
+            g_file_new_for_path(source.c_str()),
+            g_object_unref
         );
-        const std::unique_ptr<GFile, decltype(&g_object_unref)> to(g_file_new_for_path(target.c_str()), g_object_unref);
-        auto metadata = engine::queryConflictMetadata(from.get(), to.get(), incoming, existing, m_work.cancellable);
+        const std::unique_ptr<GFile, decltype(&g_object_unref)> to(
+            g_file_new_for_path(target.c_str()),
+            g_object_unref
+        );
+        auto metadata = engine::queryConflictMetadata(
+            from.get(),
+            to.get(),
+            incoming,
+            existing,
+            m_work.cancellable
+        );
         metadata.sameItem = isInput;
         auto decision = m_work.callbacks.resolveConflict(
-            relative.native(), target.native(), hasRemaining, metadata, m_work.cancellable
+            relative.native(),
+            target.native(),
+            hasRemaining,
+            metadata,
+            m_work.cancellable
         );
         if (decision.applyToAll && !isInput && decision.alternativeName.empty())
           m_batch = {incoming, existing, decision.action};
         return decision;
       }
 
-      fs_compat::ReplacementBackup backupTarget(const fs::path& target, const struct stat& existing) {
+      fs_compat::ReplacementBackup
+      backupTarget(const fs::path& target, const struct stat& existing) {
         std::optional<fs_compat::ReplacementBackup> backup;
         std::string message;
         GError* error = nullptr;
-        const bool ok =
-            fs_compat::allocateReplacementBackup(target.c_str(), identity(existing), backup, message, &error);
+        const bool ok = fs_compat::allocateReplacementBackup(
+            target.c_str(),
+            identity(existing),
+            backup,
+            message,
+            &error
+        );
         const std::unique_ptr<GError, decltype(&g_error_free)> ownedError(error, g_error_free);
         if (!ok) {
           m_result.mutated |= backup.has_value() || !message.empty();
@@ -184,7 +238,10 @@ namespace filemanager::archive_backend {
 
     template <typename Operation>
     Result
-    run(const fs::path& destination, GCancellable* cancellable, const Callbacks& callbacks, Operation operation) {
+    run(const fs::path& destination,
+        GCancellable* cancellable,
+        const Callbacks& callbacks,
+        Operation operation) {
       Result result;
       try {
         const ArchiveLocale locale;
@@ -207,7 +264,8 @@ namespace filemanager::archive_backend {
           result.mutated = true;
           if (!result.message.empty())
             result.message += ' ';
-          result.message += "Could not remove private archive staging at " + stage.path.native() + ".";
+          result.message +=
+              "Could not remove private archive staging at " + stage.path.native() + ".";
         }
       } catch (const Error& error) {
         result.cancelled = error.kind == FileErrorKind::Cancelled;
@@ -240,7 +298,10 @@ namespace filemanager::archive_backend {
   }
 
   Result extractSelected(
-      const Selection& selection, const fs::path& destination, GCancellable* cancellable, const Callbacks& callbacks
+      const Selection& selection,
+      const fs::path& destination,
+      GCancellable* cancellable,
+      const Callbacks& callbacks
   ) {
     return run(destination, cancellable, callbacks, [&](Stage& stage, Work& work, Result& result) {
       if (!selection.catalogue || selection.members.empty())
@@ -248,8 +309,14 @@ namespace filemanager::archive_backend {
       const auto& catalog = *selection.catalogue;
       const auto source = openSource(catalog.source);
       if (!sameRevision(source.revision, catalog.revision))
-        throwFileError(FileErrorKind::Changed, "The archive changed. Reload its contents before extracting.");
-      const std::set<std::string, std::less<>> chosen(selection.members.begin(), selection.members.end());
+        throwFileError(
+            FileErrorKind::Changed,
+            "The archive changed. Reload its contents before extracting."
+        );
+      const std::set<std::string, std::less<>> chosen(
+          selection.members.begin(),
+          selection.members.end()
+      );
       Projection items;
       std::set<std::string, std::less<>> outputs;
       for (const auto& root : chosen) {
@@ -264,12 +331,16 @@ namespace filemanager::archive_backend {
           continue;
         const auto output = leaf(root);
         if (!outputs.insert(output).second)
-          throwFileError(FileErrorKind::InvalidArgument, "Selected archive members have conflicting names.");
+          throwFileError(
+              FileErrorKind::InvalidArgument,
+              "Selected archive members have conflicting names."
+          );
         items.emplace(root, output);
         if (entry->second.kind == EntryKind::Directory) {
           const auto prefix = root + "/";
           for (auto child = catalog.entries.lower_bound(prefix);
-               child != catalog.entries.end() && child->first.starts_with(prefix); ++child) {
+               child != catalog.entries.end() && child->first.starts_with(prefix);
+               ++child) {
             work.check();
             items.emplace(child->first, output + child->first.substr(root.size()));
           }
@@ -288,7 +359,10 @@ namespace filemanager::archive_backend {
   }
 
   Result extract(
-      const fs::path& source, const fs::path& destination, GCancellable* cancellable, const Callbacks& callbacks,
+      const fs::path& source,
+      const fs::path& destination,
+      GCancellable* cancellable,
+      const Callbacks& callbacks,
       Extraction mode
   ) {
     return run(destination, cancellable, callbacks, [&](Stage& stage, Work& work, Result& result) {
@@ -341,40 +415,59 @@ namespace filemanager::archive_backend {
   }
 
   Result compress(
-      std::span<const fs::path> sources, const fs::path& output, Format format, Level level, GCancellable* cancellable,
-      const Callbacks& callbacks, const EncryptionOptions& options
+      std::span<const fs::path> sources,
+      const fs::path& output,
+      Format format,
+      Level level,
+      GCancellable* cancellable,
+      const Callbacks& callbacks,
+      const EncryptionOptions& options
   ) {
-    return run(output.parent_path(), cancellable, callbacks, [&](Stage& stage, Work& work, Result& result) {
-      const auto all = capabilities();
-      const auto cap = std::ranges::find(all, format, &Capability::format);
-      const auto index = static_cast<std::size_t>(level);
-      if (cap == all.end()
-          || !cap->create
-          || index >= cap->levels.size()
-          || (format != Format::Tar && !cap->levels[index]))
-        throwFileError(FileErrorKind::Unsupported, "Archive creation format or compression level is unavailable.");
-      const auto name = output.filename().native();
-      if (!filemanager::validFileName(name) || name.contains('\\'))
-        throwFileError(FileErrorKind::InvalidArgument, "Invalid output archive filename.");
-      const auto named = formatFromName(name);
-      if ((named && named != format) || (format == Format::Gzip && !named))
-        throwFileError(FileErrorKind::InvalidArgument, "Output filename does not match the archive format.");
-      std::vector<struct stat> inputs;
-      for (const auto& source : sources) {
-        const auto parent = openDirectory(source.parent_path());
-        inputs.push_back(statAt(parent.get(), source.filename().native()));
-      }
-      if (options.password.contains('\0')
-          || (!options.password.empty() && format != Format::Zip && format != Format::SevenZip))
-        throwFileError(FileErrorKind::InvalidArgument, "Password protection is unavailable for this archive format.");
-      if (!options.password.empty() && format == Format::SevenZip)
-        writeEncryptedSevenZip(sources, stage, level, options, work);
-      else
-        writeArchive(sources, stage, format, level, work, options);
-      result.totalMeasure = {.bytes = work.bytes, .items = 1};
-      Publication(work, result, inputs).item(stage.path / "output", output, name, false);
-      if (result.skippedEntries.empty())
-        result.completedMeasure = result.totalMeasure;
-    });
+    return run(
+        output.parent_path(),
+        cancellable,
+        callbacks,
+        [&](Stage& stage, Work& work, Result& result) {
+          const auto all = capabilities();
+          const auto cap = std::ranges::find(all, format, &Capability::format);
+          const auto index = static_cast<std::size_t>(level);
+          if (cap == all.end()
+              || !cap->create
+              || index >= cap->levels.size()
+              || (format != Format::Tar && !cap->levels[index]))
+            throwFileError(
+                FileErrorKind::Unsupported,
+                "Archive creation format or compression level is unavailable."
+            );
+          const auto name = output.filename().native();
+          if (!filemanager::validFileName(name) || name.contains('\\'))
+            throwFileError(FileErrorKind::InvalidArgument, "Invalid output archive filename.");
+          const auto named = formatFromName(name);
+          if ((named && named != format) || (format == Format::Gzip && !named))
+            throwFileError(
+                FileErrorKind::InvalidArgument,
+                "Output filename does not match the archive format."
+            );
+          std::vector<struct stat> inputs;
+          for (const auto& source : sources) {
+            const auto parent = openDirectory(source.parent_path());
+            inputs.push_back(statAt(parent.get(), source.filename().native()));
+          }
+          if (options.password.contains('\0')
+              || (!options.password.empty() && format != Format::Zip && format != Format::SevenZip))
+            throwFileError(
+                FileErrorKind::InvalidArgument,
+                "Password protection is unavailable for this archive format."
+            );
+          if (!options.password.empty() && format == Format::SevenZip)
+            writeEncryptedSevenZip(sources, stage, level, options, work);
+          else
+            writeArchive(sources, stage, format, level, work, options);
+          result.totalMeasure = {.bytes = work.bytes, .items = 1};
+          Publication(work, result, inputs).item(stage.path / "output", output, name, false);
+          if (result.skippedEntries.empty())
+            result.completedMeasure = result.totalMeasure;
+        }
+    );
   }
 } // namespace filemanager::archive_backend

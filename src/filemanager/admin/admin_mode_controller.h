@@ -39,9 +39,15 @@ namespace filemanager {
     AdminModeController(AdminModeController&&) = delete;
     AdminModeController& operator=(AdminModeController&&) = delete;
 
-    [[nodiscard]] bool
-    enterAdministratorMode(TabId tabId, std::optional<std::filesystem::path> targetDirectory = std::nullopt);
-    void finishAdministratorMode(TabId tabId, const std::string& statusMessage = {}, bool modeDisabled = false);
+    [[nodiscard]] bool enterAdministratorMode(
+        TabId tabId,
+        std::optional<std::filesystem::path> targetDirectory = std::nullopt
+    );
+    void finishAdministratorMode(
+        TabId tabId,
+        const std::string& statusMessage = {},
+        bool modeDisabled = false
+    );
     void recordUserActivity(BrowserTab& tab);
 
     // Returns true when a failed active session was handled as an Administrator Mode expiry.
@@ -49,7 +55,9 @@ namespace filemanager {
 
     void applySettings(bool enabled);
     void updateInactivityTimeout(std::uint32_t inactivityTimeoutMs);
-    void setUnprivilegedDirectoryAccessibleHook(std::function<std::optional<bool>(const std::filesystem::path&)> hook);
+    void setUnprivilegedDirectoryAccessibleHook(
+        std::function<std::optional<bool>(const std::filesystem::path&)> hook
+    );
 
   private:
     void recoverUnprivilegedLocation(TabId tabId, const std::string& statusMessage);
@@ -58,7 +66,8 @@ namespace filemanager {
     TabManager& m_tabs;
     Callbacks m_callbacks;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
-    std::function<std::optional<bool>(const std::filesystem::path&)> m_unprivilegedDirectoryAccessibleHook;
+    std::function<std::optional<bool>(const std::filesystem::path&)>
+        m_unprivilegedDirectoryAccessibleHook;
   };
 
 } // namespace filemanager

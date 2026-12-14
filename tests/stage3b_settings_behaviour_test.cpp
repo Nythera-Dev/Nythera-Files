@@ -67,10 +67,15 @@ namespace {
     TEST_CHECK(settings.setShowFolderItemCount(false));
     const auto fmt = settings.displayFormat();
 
-    TEST_CHECK(FileEntryRow::columnText(fileEntry, FileColumn::Size, std::nullopt, {}, true, fmt) == "2.0 kB");
+    TEST_CHECK(
+        FileEntryRow::columnText(fileEntry, FileColumn::Size, std::nullopt, {}, true, fmt)
+        == "2.0 kB"
+    );
     const std::optional<std::uint64_t> suppressedCount =
         settings.showFolderItemCount() ? std::optional<std::uint64_t>{42} : std::nullopt;
-    TEST_CHECK(FileEntryRow::columnText(dirEntry, FileColumn::Size, suppressedCount, {}, true, fmt) == "—");
+    TEST_CHECK(
+        FileEntryRow::columnText(dirEntry, FileColumn::Size, suppressedCount, {}, true, fmt) == "—"
+    );
   }
 
   void testDateFormattingConsistencyAndSorting() {
@@ -91,8 +96,10 @@ namespace {
 
     const auto nowSys = std::chrono::system_clock::now();
     const auto nowFile = fs::file_time_type::clock::now();
-    const auto mtimeFile = fs::file_time_type::clock::time_point(nowFile - std::chrono::seconds(90));
-    const auto olderFile = fs::file_time_type::clock::time_point(nowFile - std::chrono::seconds(3600));
+    const auto mtimeFile =
+        fs::file_time_type::clock::time_point(nowFile - std::chrono::seconds(90));
+    const auto olderFile =
+        fs::file_time_type::clock::time_point(nowFile - std::chrono::seconds(3600));
 
     FileEntry newer{
         .name = "newer.txt",
@@ -111,23 +118,37 @@ namespace {
 
     // Consistency between file view columnText and Properties unix timestamp formatter
     for (const auto mode :
-         {DateTimeFormat::Adaptive, DateTimeFormat::Relative, DateTimeFormat::Locale, DateTimeFormat::Iso,
+         {DateTimeFormat::Adaptive,
+          DateTimeFormat::Relative,
+          DateTimeFormat::Locale,
+          DateTimeFormat::Iso,
           DateTimeFormat::Custom}) {
       TEST_CHECK(settings.setDateFormat(mode));
       if (mode == DateTimeFormat::Custom)
         TEST_CHECK(settings.setDateCustomFormat("%Y/%m/%d %H:%M"));
       const auto fmt = settings.displayFormat();
-      const auto viewCreated = FileEntryRow::columnText(newer, FileColumn::Created, std::nullopt, {}, true, fmt);
+      const auto viewCreated =
+          FileEntryRow::columnText(newer, FileColumn::Created, std::nullopt, {}, true, fmt);
       const auto propCreated = nythera::files::formatUnixTimestamp(createdSec, fmt);
       TEST_CHECK(viewCreated == propCreated);
 
       // Sorting always uses actual FileEntry timestamps regardless of display format
-      TEST_CHECK(
-          fileEntryLess(older, newer, FileDialogSortField::Modified, FileDialogSortOrder::Ascending, true, true)
-      );
-      TEST_CHECK(
-          fileEntryLess(newer, older, FileDialogSortField::Modified, FileDialogSortOrder::Descending, true, true)
-      );
+      TEST_CHECK(fileEntryLess(
+          older,
+          newer,
+          FileDialogSortField::Modified,
+          FileDialogSortOrder::Ascending,
+          true,
+          true
+      ));
+      TEST_CHECK(fileEntryLess(
+          newer,
+          older,
+          FileDialogSortField::Modified,
+          FileDialogSortOrder::Descending,
+          true,
+          true
+      ));
     }
 
     // Relative-time display updates purely from timestamp arithmetic without rescanning
@@ -240,7 +261,15 @@ namespace {
       writeFile(file, "x");
       const auto rev = file_operation_engine::revision(file.string());
       OperationHistory::record(
-          stressEntries, FileOperationKind::CreateFile, {}, file.string(), std::nullopt, rev, {}, parentId, {},
+          stressEntries,
+          FileOperationKind::CreateFile,
+          {},
+          file.string(),
+          std::nullopt,
+          rev,
+          {},
+          parentId,
+          {},
           std::vector<std::uint8_t>{'x'}
       );
     }
@@ -291,7 +320,8 @@ namespace {
     const fs::path lockPath = runtimeState.wastebinLockPath();
     TEST_CHECK(!lockPath.empty());
 
-    // 1. Cross-process lock contention: auto-cleanup defers cleanly without calling backend or updating timestamp.
+    // 1. Cross-process lock contention: auto-cleanup defers cleanly without calling backend or
+    // updating timestamp.
     {
       FileOperationManager ops;
       ops.setWastebinLockPath(lockPath);
@@ -310,7 +340,9 @@ namespace {
           .backend =
               {
                   .listTopLevel =
-                      [&](GCancellable*, std::vector<wastebin_operations::ExpiredItem>&, std::string&) {
+                      [&](GCancellable*,
+                          std::vector<wastebin_operations::ExpiredItem>&,
+                          std::string&) {
                         backendCalled = true;
                         return true;
                       },
@@ -343,8 +375,12 @@ namespace {
           .statePath = runtimeState.statePath(),
           .backend = {
               .listTopLevel =
-                  [](GCancellable*, std::vector<wastebin_operations::ExpiredItem>& out, std::string&) {
-                    out.push_back({.uri = "trash:///expired", .deletedAtUnixSec = 1'000'000 - 40 * 86400});
+                  [](GCancellable*,
+                     std::vector<wastebin_operations::ExpiredItem>& out,
+                     std::string&) {
+                    out.push_back(
+                        {.uri = "trash:///expired", .deletedAtUnixSec = 1'000'000 - 40 * 86400}
+                    );
                     return true;
                   },
               .deleteItem =
@@ -362,7 +398,9 @@ namespace {
       pumpMainContextUntil([&] { return completed1; });
       TEST_CHECK(!deferred1);
       TEST_CHECK(deletedCount == 1);
-      TEST_CHECK(runtimeState.loadWastebinLastAutoCleanup(true) == std::optional<std::int64_t>{1'000'000});
+      TEST_CHECK(
+          runtimeState.loadWastebinLastAutoCleanup(true) == std::optional<std::int64_t>{1'000'000}
+      );
 
       // Second instance within 1 hour defers cleanly under the lock.
       FileOperationManager ops2;
@@ -379,7 +417,9 @@ namespace {
           .backend =
               {
                   .listTopLevel =
-                      [&](GCancellable*, std::vector<wastebin_operations::ExpiredItem>&, std::string&) {
+                      [&](GCancellable*,
+                          std::vector<wastebin_operations::ExpiredItem>&,
+                          std::string&) {
                         backend2Called = true;
                         return true;
                       },
@@ -405,7 +445,8 @@ namespace {
           .statePath = runtimeState.statePath(),
           .backend =
               {
-                  .listTopLevel = [](GCancellable*, std::vector<wastebin_operations::ExpiredItem>&,
+                  .listTopLevel = [](GCancellable*,
+                                     std::vector<wastebin_operations::ExpiredItem>&,
                                      std::string&) { return true; },
               },
           .completed = [&](const wastebin_operations::AutoCleanupResult& res, bool deferred) {
@@ -416,7 +457,9 @@ namespace {
       });
       pumpMainContextUntil([&] { return completed3; });
       TEST_CHECK(!deferred3);
-      TEST_CHECK(runtimeState.loadWastebinLastAutoCleanup(true) == std::optional<std::int64_t>{1'003'600});
+      TEST_CHECK(
+          runtimeState.loadWastebinLastAutoCleanup(true) == std::optional<std::int64_t>{1'003'600}
+      );
     }
 
     // 2b. Cross-process preference-change deduplication via policyToken.
@@ -436,7 +479,9 @@ namespace {
           .backend =
               {
                   .listTopLevel =
-                      [&](GCancellable*, std::vector<wastebin_operations::ExpiredItem>&, std::string&) {
+                      [&](GCancellable*,
+                          std::vector<wastebin_operations::ExpiredItem>&,
+                          std::string&) {
                         backend1Called = true;
                         return true;
                       },
@@ -471,7 +516,9 @@ namespace {
           .backend =
               {
                   .listTopLevel =
-                      [&](GCancellable*, std::vector<wastebin_operations::ExpiredItem>&, std::string&) {
+                      [&](GCancellable*,
+                          std::vector<wastebin_operations::ExpiredItem>&,
+                          std::string&) {
                         backend2Called = true;
                         return true;
                       },
@@ -500,7 +547,9 @@ namespace {
           .backend =
               {
                   .listTopLevel =
-                      [&](GCancellable*, std::vector<wastebin_operations::ExpiredItem>&, std::string&) {
+                      [&](GCancellable*,
+                          std::vector<wastebin_operations::ExpiredItem>&,
+                          std::string&) {
                         backend3Called = true;
                         return true;
                       },
@@ -552,13 +601,17 @@ namespace {
           .backend =
               {
                   .listTopLevel =
-                      [&](GCancellable*, std::vector<wastebin_operations::ExpiredItem>&, std::string&) {
+                      [&](GCancellable*,
+                          std::vector<wastebin_operations::ExpiredItem>&,
+                          std::string&) {
                         entered.set_value();
                         releaseFuture.wait();
                         return true;
                       },
               },
-          .completed = [&](const wastebin_operations::AutoCleanupResult&, bool) { cleanupDone = true; },
+          .completed = [&](const wastebin_operations::AutoCleanupResult&, bool) {
+            cleanupDone = true;
+          },
       });
       entered.get_future().wait();
 
@@ -566,7 +619,8 @@ namespace {
       TEST_CHECK(ops.hasActiveWastebinAutoCleanup());
       TEST_CHECK(ops.usesMount("/mnt/external"));
 
-      // Manual EmptyWastebin starts asynchronously and waits off-thread; cancelling while waiting exits cleanly.
+      // Manual EmptyWastebin starts asynchronously and waits off-thread; cancelling while waiting
+      // exits cleanly.
       const auto manualId = ops.emptyWastebin(true);
       TEST_CHECK(manualId != 0);
       ops.cancel(manualId);
@@ -596,11 +650,14 @@ namespace {
           .ignoreCooldown = true,
           .statePath = runtimeState.statePath(),
           .backend = {
-              .listTopLevel = [&](GCancellable* c, std::vector<wastebin_operations::ExpiredItem>&, std::string&) {
+              .listTopLevel = [&](GCancellable* c,
+                                  std::vector<wastebin_operations::ExpiredItem>&,
+                                  std::string&) {
                 entered2.set_value();
                 while (c != nullptr
                        && !g_cancellable_is_cancelled(c)
-                       && releaseFuture2.wait_for(std::chrono::milliseconds(5)) != std::future_status::ready) {
+                       && releaseFuture2.wait_for(std::chrono::milliseconds(5))
+                           != std::future_status::ready) {
                 }
                 return true;
               },
@@ -619,7 +676,10 @@ namespace {
       PathResolutionCache pathCache;
       std::string statusMsg;
       PlacesSidebarController places(
-          settings, runtimeState, ops, pathCache,
+          settings,
+          runtimeState,
+          ops,
+          pathCache,
           {
               .onStatus = [&](std::string msg) { statusMsg = std::move(msg); },
           }
@@ -659,13 +719,19 @@ namespace {
     const nythera::test::ScopedTestEnv env({.prefix = "stage3b-wastebin-policy-token"});
     ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
 
-    const fs::path configDir = fs::path(FileUtils::applicationConfigDir(FileUtils::Application::Files));
+    const fs::path configDir =
+        fs::path(FileUtils::applicationConfigDir(FileUtils::Application::Files));
     const fs::path configPath = configDir / "config.toml";
     const fs::path extraPath = configDir / "extra.toml";
     const fs::path lockPath = env.work() / "runtime" / "wastebin.lock";
 
-    auto runCleanupOnce = [&](FileOperationManager& ops, FilesRuntimeState& state, int maxAgeDays,
-                              std::int64_t nowUnixSec, const std::string& token, bool& outDeferred, int& runCounter) {
+    auto runCleanupOnce = [&](FileOperationManager& ops,
+                              FilesRuntimeState& state,
+                              int maxAgeDays,
+                              std::int64_t nowUnixSec,
+                              const std::string& token,
+                              bool& outDeferred,
+                              int& runCounter) {
       std::promise<bool> done;
       ops.autoCleanupWastebin({
           .maxAgeDays = maxAgeDays,
@@ -677,12 +743,16 @@ namespace {
           .backend =
               {
                   .listTopLevel =
-                      [&](GCancellable*, std::vector<wastebin_operations::ExpiredItem>&, std::string&) {
+                      [&](GCancellable*,
+                          std::vector<wastebin_operations::ExpiredItem>&,
+                          std::string&) {
                         ++runCounter;
                         return true;
                       },
               },
-          .completed = [&](const wastebin_operations::AutoCleanupResult&, bool deferred) { done.set_value(deferred); },
+          .completed = [&](const wastebin_operations::AutoCleanupResult&, bool deferred) {
+            done.set_value(deferred);
+          },
       });
       auto future = done.get_future();
       GMainContext* ctx = g_main_context_default();
@@ -692,7 +762,10 @@ namespace {
     };
 
     // A. Retention change in an included file triggers cleanup once across two instances.
-    writeFile(extraPath, "[files]\nwastebin_auto_cleanup_enabled = true\nwastebin_auto_cleanup_days = 30\n");
+    writeFile(
+        extraPath,
+        "[files]\nwastebin_auto_cleanup_enabled = true\nwastebin_auto_cleanup_days = 30\n"
+    );
     writeFile(configPath, "[include]\nfiles = [\"extra.toml\"]\n");
 
     FileManagerSettings s1(shellConfig);
@@ -715,7 +788,10 @@ namespace {
     TEST_CHECK(!deferred && runs1 == 1);
 
     std::this_thread::sleep_for(std::chrono::milliseconds(15));
-    writeFile(extraPath, "[files]\nwastebin_auto_cleanup_enabled = true\nwastebin_auto_cleanup_days = 7\n");
+    writeFile(
+        extraPath,
+        "[files]\nwastebin_auto_cleanup_enabled = true\nwastebin_auto_cleanup_days = 7\n"
+    );
     TEST_CHECK(s1.reload());
     TEST_CHECK(s2.reload());
     const std::string token7 = c1.computePreferencePolicyToken();
@@ -725,19 +801,35 @@ namespace {
     runCleanupOnce(ops1, state1, s1.wastebinAutoCleanupDays(), 1'000'010, token7, deferred, runs1);
     TEST_CHECK(!deferred && runs1 == 2);
     runCleanupOnce(
-        ops2, state2, s2.wastebinAutoCleanupDays(), 1'000'011, c2.computePreferencePolicyToken(), deferred, runs2
+        ops2,
+        state2,
+        s2.wastebinAutoCleanupDays(),
+        1'000'011,
+        c2.computePreferencePolicyToken(),
+        deferred,
+        runs2
     );
     TEST_CHECK(deferred && runs2 == 0);
 
-    // B. Symlink target edit and symlink swap both update policy token and deduplicate across instances.
+    // B. Symlink target edit and symlink swap both update policy token and deduplicate across
+    // instances.
     const fs::path includedDir = env.work() / "included";
     const fs::path policyA = includedDir / "policy_a.toml";
     const fs::path policyB = includedDir / "policy_b.toml";
     const fs::path policyOff = includedDir / "policy_off.toml";
     const fs::path policyLink = configDir / "policy.toml";
-    writeFile(policyA, "[files]\nwastebin_auto_cleanup_enabled = true\nwastebin_auto_cleanup_days = 30\n");
-    writeFile(policyB, "[files]\nwastebin_auto_cleanup_enabled = true\nwastebin_auto_cleanup_days = 14\n");
-    writeFile(policyOff, "[files]\nwastebin_auto_cleanup_enabled = false\nwastebin_auto_cleanup_days = 30\n");
+    writeFile(
+        policyA,
+        "[files]\nwastebin_auto_cleanup_enabled = true\nwastebin_auto_cleanup_days = 30\n"
+    );
+    writeFile(
+        policyB,
+        "[files]\nwastebin_auto_cleanup_enabled = true\nwastebin_auto_cleanup_days = 14\n"
+    );
+    writeFile(
+        policyOff,
+        "[files]\nwastebin_auto_cleanup_enabled = false\nwastebin_auto_cleanup_days = 30\n"
+    );
     fs::remove(extraPath);
     fs::create_symlink(policyA, policyLink);
     writeFile(configPath, "[include]\nfiles = [\"policy.toml\"]\n");
@@ -746,7 +838,15 @@ namespace {
     TEST_CHECK(s2.reload());
     const std::string tokenSymA = c1.computePreferencePolicyToken();
     TEST_CHECK(tokenSymA == c2.computePreferencePolicyToken());
-    runCleanupOnce(ops1, state1, s1.wastebinAutoCleanupDays(), 1'000'020, tokenSymA, deferred, runs1);
+    runCleanupOnce(
+        ops1,
+        state1,
+        s1.wastebinAutoCleanupDays(),
+        1'000'020,
+        tokenSymA,
+        deferred,
+        runs1
+    );
     TEST_CHECK(!deferred && runs1 == 3);
 
     std::this_thread::sleep_for(std::chrono::milliseconds(15));
@@ -757,20 +857,39 @@ namespace {
     const std::string tokenSymB = c1.computePreferencePolicyToken();
     TEST_CHECK(tokenSymB == c2.computePreferencePolicyToken());
     TEST_CHECK(tokenSymB != tokenSymA);
-    runCleanupOnce(ops1, state1, s1.wastebinAutoCleanupDays(), 1'000'030, tokenSymB, deferred, runs1);
+    runCleanupOnce(
+        ops1,
+        state1,
+        s1.wastebinAutoCleanupDays(),
+        1'000'030,
+        tokenSymB,
+        deferred,
+        runs1
+    );
     TEST_CHECK(!deferred && runs1 == 4);
     runCleanupOnce(
-        ops2, state2, s2.wastebinAutoCleanupDays(), 1'000'031, c2.computePreferencePolicyToken(), deferred, runs2
+        ops2,
+        state2,
+        s2.wastebinAutoCleanupDays(),
+        1'000'031,
+        c2.computePreferencePolicyToken(),
+        deferred,
+        runs2
     );
     TEST_CHECK(deferred && runs2 == 0);
 
     // Modifying the symlinked target file in place also produces a new token.
     std::this_thread::sleep_for(std::chrono::milliseconds(15));
-    writeFile(policyB, "[files]\nwastebin_auto_cleanup_enabled = true\nwastebin_auto_cleanup_days = 14\n# touched\n");
+    writeFile(
+        policyB,
+        "[files]\nwastebin_auto_cleanup_enabled = true\nwastebin_auto_cleanup_days = 14\n# "
+        "touched\n"
+    );
     TEST_CHECK(s1.reload());
     TEST_CHECK(c1.computePreferencePolicyToken() != tokenSymB);
 
-    // C. Disabling and re-enabling (even by swapping back to unmodified policyA) triggers cleanup once.
+    // C. Disabling and re-enabling (even by swapping back to unmodified policyA) triggers cleanup
+    // once.
     std::this_thread::sleep_for(std::chrono::milliseconds(15));
     fs::remove(policyLink);
     fs::create_symlink(policyOff, policyLink);
@@ -785,20 +904,44 @@ namespace {
     TEST_CHECK(s2.reload());
     const std::string tokenReenabled = c1.computePreferencePolicyToken();
     TEST_CHECK(tokenReenabled == c2.computePreferencePolicyToken());
-    runCleanupOnce(ops1, state1, s1.wastebinAutoCleanupDays(), 1'000'040, tokenReenabled, deferred, runs1);
+    runCleanupOnce(
+        ops1,
+        state1,
+        s1.wastebinAutoCleanupDays(),
+        1'000'040,
+        tokenReenabled,
+        deferred,
+        runs1
+    );
     TEST_CHECK(!deferred && runs1 == 5);
     runCleanupOnce(
-        ops2, state2, s2.wastebinAutoCleanupDays(), 1'000'041, c2.computePreferencePolicyToken(), deferred, runs2
+        ops2,
+        state2,
+        s2.wastebinAutoCleanupDays(),
+        1'000'041,
+        c2.computePreferencePolicyToken(),
+        deferred,
+        runs2
     );
     TEST_CHECK(deferred && runs2 == 0);
 
-    // D. Unrelated configuration changes in config.toml do not alter the policy token or trigger cleanup.
+    // D. Unrelated configuration changes in config.toml do not alter the policy token or trigger
+    // cleanup.
     std::this_thread::sleep_for(std::chrono::milliseconds(15));
-    writeFile(configPath, "[include]\nfiles = [\"policy.toml\"]\n\n[files]\nconfirm_move_to_wastebin = true\n");
+    writeFile(
+        configPath,
+        "[include]\nfiles = [\"policy.toml\"]\n\n[files]\nconfirm_move_to_wastebin = true\n"
+    );
     TEST_CHECK(s1.reload());
     TEST_CHECK(c1.computePreferencePolicyToken() == tokenReenabled);
     runCleanupOnce(
-        ops1, state1, s1.wastebinAutoCleanupDays(), 1'000'050, c1.computePreferencePolicyToken(), deferred, runs1
+        ops1,
+        state1,
+        s1.wastebinAutoCleanupDays(),
+        1'000'050,
+        c1.computePreferencePolicyToken(),
+        deferred,
+        runs1
     );
     TEST_CHECK(deferred && runs1 == 5);
   }

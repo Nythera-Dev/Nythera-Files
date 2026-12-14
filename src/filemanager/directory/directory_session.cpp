@@ -28,7 +28,10 @@ namespace filemanager {
 
     constexpr Logger kLog("files-nav");
 
-    FileEntry makeFileEntryFromAdminRecord(const AdminDirEntryRecord& rec, const std::filesystem::path& dirPath) {
+    FileEntry makeFileEntryFromAdminRecord(
+        const AdminDirEntryRecord& rec,
+        const std::filesystem::path& dirPath
+    ) {
       FileEntry entry;
       entry.name = rec.name;
       entry.absPath = dirPath / rec.name;
@@ -86,14 +89,16 @@ namespace filemanager {
   } // namespace
 
   DirectorySession::DirectorySession(std::filesystem::path initialPath, Callbacks callbacks)
-      : m_callbacks(std::move(callbacks)), m_path(
-                                               initialPath == "trash:"         ? std::filesystem::path("trash:/")
-                                                   : initialPath == "recent:"  ? std::filesystem::path("recent:/")
-                                                   : initialPath == "network:" ? std::filesystem::path("network:/")
-                                                                               : std::move(initialPath)
-                                           ),
+      : m_callbacks(std::move(callbacks)),
+        m_path(
+            initialPath == "trash:"         ? std::filesystem::path("trash:/")
+                : initialPath == "recent:"  ? std::filesystem::path("recent:/")
+                : initialPath == "network:" ? std::filesystem::path("network:/")
+                                            : std::move(initialPath)
+        ),
         m_browsingTrash(m_path == "trash:" || m_path.string().starts_with("trash:/")),
-        m_browsingRecent(isRecentTabPath(m_path)), m_browsingNetwork(isNetworkTabPath(m_path)),
+        m_browsingRecent(isRecentTabPath(m_path)),
+        m_browsingNetwork(isNetworkTabPath(m_path)),
         m_browsingSmbServer(!smbServerHost(m_path.native()).empty()) {}
 
   DirectorySession::~DirectorySession() { shutdown(); }
@@ -109,29 +114,37 @@ namespace filemanager {
   }
 
   void DirectorySession::navigate(
-      const std::filesystem::path& requestedPath, bool recordHistory, std::string_view revealName
+      const std::filesystem::path& requestedPath,
+      bool recordHistory,
+      std::string_view revealName
   ) {
     navigateLocation(BrowserLocation{requestedPath}, recordHistory, revealName);
   }
 
   void DirectorySession::navigateLocation(
-      BrowserLocation target, bool recordHistory, std::string_view revealName,
-      std::function<bool()> onUnsupportedArchive, std::span<const std::filesystem::path> revealItems
+      BrowserLocation target,
+      bool recordHistory,
+      std::string_view revealName,
+      std::function<bool()> onUnsupportedArchive,
+      std::span<const std::filesystem::path> revealItems
   ) {
     if (m_active && m_callbacks.onCancelFileGesture)
       m_callbacks.onCancelFileGesture();
     const auto& requestedPath = target.path;
     std::error_code ec;
-    const bool trash =
-        !target.archiveDirectory && (requestedPath == "trash:" || requestedPath.string().starts_with("trash:/"));
+    const bool trash = !target.archiveDirectory
+        && (requestedPath == "trash:" || requestedPath.string().starts_with("trash:/"));
     const bool recent = !target.archiveDirectory && isRecentTabPath(requestedPath);
     const bool network = !target.archiveDirectory && isNetworkTabPath(requestedPath);
-    const bool smbServer = !target.archiveDirectory && !smbServerHost(requestedPath.native()).empty();
-    if ((trash || recent || network || smbServer || target.archiveDirectory) && isPrivilegedBackendActive())
+    const bool smbServer =
+        !target.archiveDirectory && !smbServerHost(requestedPath.native()).empty();
+    if ((trash || recent || network || smbServer || target.archiveDirectory)
+        && isPrivilegedBackendActive())
       return;
-    auto path = smbServer              ? requestedPath
-        : (trash || recent || network) ? requestedPath.lexically_normal()
-                                       : std::filesystem::absolute(requestedPath, ec).lexically_normal();
+    auto path = smbServer ? requestedPath
+        : (trash || recent || network)
+        ? requestedPath.lexically_normal()
+        : std::filesystem::absolute(requestedPath, ec).lexically_normal();
     if (ec)
       path = requestedPath.lexically_normal();
     if (trash && !path.string().starts_with("trash:/"))
@@ -144,7 +157,9 @@ namespace filemanager {
     m_archiveFallback.reset();
     if (target.archiveDirectory && pathChanged && onUnsupportedArchive)
       m_archiveFallback = ArchiveFallback{
-          location(), recordHistory ? m_forwardHistory : std::vector<BrowserLocation>{}, recordHistory,
+          location(),
+          recordHistory ? m_forwardHistory : std::vector<BrowserLocation>{},
+          recordHistory,
           std::move(onUnsupportedArchive)
       };
     if (m_callbacks.onBeforeNavigate)
@@ -187,33 +202,38 @@ namespace filemanager {
     enumerate(m_path);
   }
 
-  std::function<std::optional<std::string>(bool, GCancellable*)> DirectorySession::archivePassword() const {
+  std::function<std::optional<std::string>(bool, GCancellable*)>
+  DirectorySession::archivePassword() const {
     if (!m_archiveCredentials || !m_callbacks.archivePassword)
       return {};
-    return [credentials = m_archiveCredentials, prompt = m_callbacks.archivePassword,
-            source = m_path.native()](bool retry, GCancellable* cancellable) -> std::optional<std::string> {
-      {
-        std::scoped_lock lock(credentials->mutex);
-        if (!retry && !credentials->value.empty())
-          return credentials->value;
-        explicit_bzero(credentials->value.data(), credentials->value.size());
-        credentials->value.clear();
-      }
-      auto answer = prompt(source, retry, cancellable);
-      if (answer) {
-        std::scoped_lock lock(credentials->mutex);
-        explicit_bzero(credentials->value.data(), credentials->value.size());
-        credentials->value = *answer;
-      }
-      return answer;
-    };
+    return
+        [credentials = m_archiveCredentials,
+         prompt = m_callbacks.archivePassword,
+         source =
+             m_path.native()](bool retry, GCancellable* cancellable) -> std::optional<std::string> {
+          {
+            std::scoped_lock lock(credentials->mutex);
+            if (!retry && !credentials->value.empty())
+              return credentials->value;
+            explicit_bzero(credentials->value.data(), credentials->value.size());
+            credentials->value.clear();
+          }
+          auto answer = prompt(source, retry, cancellable);
+          if (answer) {
+            std::scoped_lock lock(credentials->mutex);
+            explicit_bzero(credentials->value.data(), credentials->value.size());
+            credentials->value = *answer;
+          }
+          return answer;
+        };
   }
 
   void DirectorySession::showArchiveEntries() {
     m_entries.clear();
     const auto prefix = m_archiveDirectory->empty() ? std::string{} : *m_archiveDirectory + "/";
     for (auto member = m_archiveCatalogue->entries.lower_bound(prefix);
-         member != m_archiveCatalogue->entries.end() && member->first.starts_with(prefix); ++member) {
+         member != m_archiveCatalogue->entries.end() && member->first.starts_with(prefix);
+         ++member) {
       const auto name = std::string_view(member->first).substr(prefix.size());
       if (name.contains('/') || hideEntry(name))
         continue;
@@ -229,8 +249,12 @@ namespace filemanager {
         entry.mtime = std::filesystem::file_time_type::clock::from_sys(
             std::chrono::sys_seconds(std::chrono::seconds(*meta.modified))
         );
-      g_autofree gchar* type = entry.isDir ? nullptr : g_content_type_guess(entry.name.c_str(), nullptr, 0, nullptr);
-      entry.type = entry.isDir ? "inode/directory" : entry.isSymlink ? "inode/symlink" : type ? type : "";
+      g_autofree gchar* type =
+          entry.isDir ? nullptr : g_content_type_guess(entry.name.c_str(), nullptr, 0, nullptr);
+      entry.type = entry.isDir ? "inode/directory"
+          : entry.isSymlink    ? "inode/symlink"
+          : type               ? type
+                               : "";
       m_entries.push_back(std::move(entry));
     }
     sortFileEntries(m_entries);
@@ -262,7 +286,8 @@ namespace filemanager {
     };
     auto* request = new Request{this, m_alive, m_enumerationGeneration, m_path, archivePassword()};
     g_autoptr(GTask) task = g_task_new(
-        nullptr, m_enumerationCancellable,
+        nullptr,
+        m_enumerationCancellable,
         [](GObject*, GAsyncResult* result, gpointer) {
           const auto& job = *static_cast<const Request*>(g_task_get_task_data(G_TASK(result)));
           g_autoptr(GError) error = nullptr;
@@ -300,22 +325,35 @@ namespace filemanager {
         nullptr
     );
     g_task_set_task_data(task, request, [](gpointer data) { delete static_cast<Request*>(data); });
-    g_task_run_in_thread(task, [](GTask* worker, gpointer, gpointer data, GCancellable* cancellable) {
-      const auto& job = *static_cast<const Request*>(data);
-      try {
-        archive_backend::Callbacks callbacks;
-        if (job.password)
-          callbacks.password = [&](bool retry) { return job.password(retry, cancellable); };
-        auto catalogue = archive_backend::inspect(job.source, cancellable, callbacks);
-        g_task_return_pointer(worker, new std::shared_ptr(std::move(catalogue)), [](gpointer result) {
-          delete static_cast<std::shared_ptr<const archive_backend::Catalogue>*>(result);
-        });
-      } catch (const archive_backend::UnsupportedArchive& error) {
-        g_task_return_new_error(worker, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "%s", error.what());
-      } catch (const std::exception& error) {
-        g_task_return_new_error(worker, G_IO_ERROR, G_IO_ERROR_FAILED, "%s", error.what());
-      }
-    });
+    g_task_run_in_thread(
+        task,
+        [](GTask* worker, gpointer, gpointer data, GCancellable* cancellable) {
+          const auto& job = *static_cast<const Request*>(data);
+          try {
+            archive_backend::Callbacks callbacks;
+            if (job.password)
+              callbacks.password = [&](bool retry) { return job.password(retry, cancellable); };
+            auto catalogue = archive_backend::inspect(job.source, cancellable, callbacks);
+            g_task_return_pointer(
+                worker,
+                new std::shared_ptr(std::move(catalogue)),
+                [](gpointer result) {
+                  delete static_cast<std::shared_ptr<const archive_backend::Catalogue>*>(result);
+                }
+            );
+          } catch (const archive_backend::UnsupportedArchive& error) {
+            g_task_return_new_error(
+                worker,
+                G_IO_ERROR,
+                G_IO_ERROR_NOT_SUPPORTED,
+                "%s",
+                error.what()
+            );
+          } catch (const std::exception& error) {
+            g_task_return_new_error(worker, G_IO_ERROR, G_IO_ERROR_FAILED, "%s", error.what());
+          }
+        }
+    );
 #else
     m_loading = false;
 #endif
@@ -336,7 +374,8 @@ namespace filemanager {
         g_cancellable_cancel(m_folderCountCancellable);
         g_clear_object(&m_folderCountCancellable);
       }
-      if (m_activePrivilegedFolderCountRequestId != kInvalidAdminRequestId && m_privilegedBackend.cancelRequest) {
+      if (m_activePrivilegedFolderCountRequestId != kInvalidAdminRequestId
+          && m_privilegedBackend.cancelRequest) {
         m_privilegedBackend.cancelRequest(
             std::exchange(m_activePrivilegedFolderCountRequestId, kInvalidAdminRequestId)
         );
@@ -345,11 +384,16 @@ namespace filemanager {
       m_runningFolderCountPath.clear();
       m_pendingFolderCounts.clear();
       m_folderCountRunning = false;
-      std::erase_if(m_folderCounts, [](const auto& item) { return !item.second.items.has_value(); });
+      std::erase_if(m_folderCounts, [](const auto& item) {
+        return !item.second.items.has_value();
+      });
     }
   }
 
-  void DirectorySession::setHistory(std::vector<BrowserLocation> back, std::vector<BrowserLocation> forward) {
+  void DirectorySession::setHistory(
+      std::vector<BrowserLocation> back,
+      std::vector<BrowserLocation> forward
+  ) {
     m_backHistory = std::move(back);
     m_forwardHistory = std::move(forward);
   }
@@ -371,7 +415,8 @@ namespace filemanager {
     return std::nullopt;
   }
 
-  std::optional<std::uint64_t> DirectorySession::cachedFolderItemCount(const FileEntry& entry) const {
+  std::optional<std::uint64_t>
+  DirectorySession::cachedFolderItemCount(const FileEntry& entry) const {
     const auto found = m_folderCounts.find(entry.absPath.native());
     return found == m_folderCounts.end() ? std::nullopt : found->second.items;
   }
@@ -384,12 +429,15 @@ namespace filemanager {
     m_pendingFolderCounts.emplace_back(path, id);
   }
 
-  void DirectorySession::updateVisibleSearchFolders(std::unordered_map<std::string, std::size_t> visible) {
+  void DirectorySession::updateVisibleSearchFolders(
+      std::unordered_map<std::string, std::size_t> visible
+  ) {
     if (!m_active || !m_search.active() || m_visibleSearchFolders == visible)
       return;
     for (const auto& [path, index] : m_visibleSearchFolders) {
       if (!visible.contains(path)) {
-        if (auto found = m_folderCounts.find(path); found != m_folderCounts.end() && !found->second.items)
+        if (auto found = m_folderCounts.find(path);
+            found != m_folderCounts.end() && !found->second.items)
           m_folderCounts.erase(found);
         if (m_folderCountCancellable && path == m_runningFolderCountPath)
           g_cancellable_cancel(m_folderCountCancellable);
@@ -420,14 +468,17 @@ namespace filemanager {
         const std::filesystem::path targetPath(path);
         std::weak_ptr<bool> weakAlive = m_alive;
         m_activePrivilegedFolderCountRequestId = m_privilegedBackend.countFolderItems(
-            targetPath, [this, weakAlive, targetPath, id](std::optional<std::uint64_t> count) {
+            targetPath,
+            [this, weakAlive, targetPath, id](std::optional<std::uint64_t> count) {
               const auto locked = weakAlive.lock();
               if (!locked || !*locked)
                 return;
               m_activePrivilegedFolderCountRequestId = kInvalidAdminRequestId;
               if (!m_active) {
                 m_folderCountRunning = false;
-                std::erase_if(m_folderCounts, [](const auto& item) { return !item.second.items.has_value(); });
+                std::erase_if(m_folderCounts, [](const auto& item) {
+                  return !item.second.items.has_value();
+                });
                 return;
               }
               m_folderCountRunning = false;
@@ -468,7 +519,8 @@ namespace filemanager {
       m_folderCountCancellable = g_cancellable_new();
       m_runningFolderCountPath = path;
       GTask* task = g_task_new(
-          directory, m_folderCountCancellable,
+          directory,
+          m_folderCountCancellable,
           [](GObject*, GAsyncResult* result, gpointer) {
             auto* completed = G_TASK(result);
             const auto* request = static_cast<const Request*>(g_task_get_task_data(completed));
@@ -497,9 +549,12 @@ namespace filemanager {
                       && entries[visible->second].absPath == request->path)
                     self->m_callbacks.onEntryChangedAt(visible->second);
                 } else {
-                  const auto row = std::ranges::find(self->m_entries, request->path, &FileEntry::absPath);
+                  const auto row =
+                      std::ranges::find(self->m_entries, request->path, &FileEntry::absPath);
                   if (row != self->m_entries.end())
-                    self->m_callbacks.onEntryChangedAt(static_cast<std::size_t>(row - self->m_entries.begin()));
+                    self->m_callbacks.onEntryChangedAt(
+                        static_cast<std::size_t>(row - self->m_entries.begin())
+                    );
                 }
               }
             }
@@ -510,15 +565,21 @@ namespace filemanager {
       if (m_search.active())
         g_task_set_priority(task, G_PRIORITY_LOW);
       g_task_set_task_data(
-          task, new Request{this, m_alive, std::filesystem::path(std::move(path)), id},
+          task,
+          new Request{this, m_alive, std::filesystem::path(std::move(path)), id},
           [](gpointer data) { delete static_cast<Request*>(data); }
       );
-      g_task_run_in_thread(task, [](GTask* worker, gpointer source, gpointer, GCancellable* cancellable) {
-        const auto count = filemanager::countImmediateFolderItems(G_FILE(source), cancellable);
-        g_task_return_pointer(worker, count ? new std::uint64_t(*count) : nullptr, [](gpointer data) {
-          delete static_cast<std::uint64_t*>(data);
-        });
-      });
+      g_task_run_in_thread(
+          task,
+          [](GTask* worker, gpointer source, gpointer, GCancellable* cancellable) {
+            const auto count = filemanager::countImmediateFolderItems(G_FILE(source), cancellable);
+            g_task_return_pointer(
+                worker,
+                count ? new std::uint64_t(*count) : nullptr,
+                [](gpointer data) { delete static_cast<std::uint64_t*>(data); }
+            );
+          }
+      );
       g_object_unref(task);
       return;
     }
@@ -529,8 +590,11 @@ namespace filemanager {
       g_cancellable_cancel(m_folderCountCancellable);
       g_clear_object(&m_folderCountCancellable);
     }
-    if (m_activePrivilegedFolderCountRequestId != kInvalidAdminRequestId && m_privilegedBackend.cancelRequest) {
-      m_privilegedBackend.cancelRequest(std::exchange(m_activePrivilegedFolderCountRequestId, kInvalidAdminRequestId));
+    if (m_activePrivilegedFolderCountRequestId != kInvalidAdminRequestId
+        && m_privilegedBackend.cancelRequest) {
+      m_privilegedBackend.cancelRequest(
+          std::exchange(m_activePrivilegedFolderCountRequestId, kInvalidAdminRequestId)
+      );
     }
     m_folderCountRunning = false;
     m_visibleSearchFolders.clear();
@@ -545,8 +609,11 @@ namespace filemanager {
       g_cancellable_cancel(m_enumerationCancellable);
       g_clear_object(&m_enumerationCancellable);
     }
-    if (m_activePrivilegedEnumRequestId != kInvalidAdminRequestId && m_privilegedBackend.cancelRequest) {
-      m_privilegedBackend.cancelRequest(std::exchange(m_activePrivilegedEnumRequestId, kInvalidAdminRequestId));
+    if (m_activePrivilegedEnumRequestId != kInvalidAdminRequestId
+        && m_privilegedBackend.cancelRequest) {
+      m_privilegedBackend.cancelRequest(
+          std::exchange(m_activePrivilegedEnumRequestId, kInvalidAdminRequestId)
+      );
     }
   }
 
@@ -582,7 +649,10 @@ namespace filemanager {
   }
 
   void DirectorySession::configureSearchScope(
-      SearchSelection selection, std::optional<CustomSearch> profile, SearchLocations excluded, SearchOptions standard,
+      SearchSelection selection,
+      std::optional<CustomSearch> profile,
+      SearchLocations excluded,
+      SearchOptions standard,
       GlobalSearchPolicy globalPolicy
   ) {
     const bool changed = selection != m_searchSelection
@@ -607,12 +677,19 @@ namespace filemanager {
     g_autoptr(GDateTime) now = g_date_time_new_now_local();
     auto filters = resolveSearchFilters(m_searchFilters, now);
     const auto manual = m_fzfExecutable.empty() ? std::nullopt : manualSearchMode(query);
-    const FzfSearch backend{m_fzfExecutable, manual.value_or(m_selectedSearchMode), manual.has_value()};
+    const FzfSearch backend{
+        m_fzfExecutable,
+        manual.value_or(m_selectedSearchMode),
+        manual.has_value()
+    };
     clearFolderCounts();
     const auto options = searchOptions();
     clearColumnMetadata();
     m_search.edit(
-        m_path, std::move(query), options.showHidden, fileOrder(true),
+        m_path,
+        std::move(query),
+        options.showHidden,
+        fileOrder(true),
         [this](bool complete) {
           if (complete) {
             if (m_callbacks.onEntriesLoaded)
@@ -631,11 +708,21 @@ namespace filemanager {
           return true;
         },
         backend,
-        [current = m_path, selection = m_searchSelection, profile = m_searchProfile,
-         excluded = m_globalSearchExclusions, options, globalPolicy = m_globalSearchPolicy] {
+        [current = m_path,
+         selection = m_searchSelection,
+         profile = m_searchProfile,
+         excluded = m_globalSearchExclusions,
+         options,
+         globalPolicy = m_globalSearchPolicy] {
           return resolveSearchScope(
-              selection, current, g_get_home_dir(), profile ? &*profile : nullptr, excluded, discoverSearchMounts(),
-              options.followSymlinks, globalPolicy
+              selection,
+              current,
+              g_get_home_dir(),
+              profile ? &*profile : nullptr,
+              excluded,
+              discoverSearchMounts(),
+              options.followSymlinks,
+              globalPolicy
           );
         },
         std::move(filters)
@@ -684,7 +771,11 @@ namespace filemanager {
     }
     if (!canSearch() || path != m_path)
       closeSearch();
-    else if (refreshSearch && m_search.active() && m_search.status() != FileSearchSession::Status::Cancelled)
+    else if (
+        refreshSearch
+        && m_search.active()
+        && m_search.status() != FileSearchSession::Status::Cancelled
+    )
       setSearchQuery(m_search.query());
     closeMonitor();
     cancelEnumeration();
@@ -692,7 +783,8 @@ namespace filemanager {
       m_listingAfterAdministratorDisabled = false;
     m_path = path;
     const bool userInitiated = std::exchange(m_nextEnumerateUserInitiated, false);
-    const bool privileged = isPrivilegedBackendActive() && static_cast<bool>(m_privilegedBackend.enumerateDirectory);
+    const bool privileged =
+        isPrivilegedBackendActive() && static_cast<bool>(m_privilegedBackend.enumerateDirectory);
     if (!browsingArchive()
         && !m_browsingTrash
         && !m_browsingRecent
@@ -731,7 +823,8 @@ namespace filemanager {
     }
 
     if (m_browsingSmbServer) {
-      auto finish = [this, alive = std::weak_ptr<bool>(m_alive),
+      auto finish = [this,
+                     alive = std::weak_ptr<bool>(m_alive),
                      generation](std::vector<FileEntry> entries, std::string error) {
         const auto life = alive.lock();
         if (!life || !*life || generation != m_enumerationGeneration)
@@ -814,7 +907,8 @@ namespace filemanager {
       std::weak_ptr<bool> weakAlive = m_alive;
       const std::filesystem::path enumPath = m_path;
       m_activePrivilegedEnumRequestId = m_privilegedBackend.enumerateDirectory(
-          enumPath, userInitiated,
+          enumPath,
+          userInitiated,
           [this, weakAlive, generation, enumPath](const std::vector<AdminDirEntryRecord>& batch) {
             const auto locked = weakAlive.lock();
             if (!locked || !*locked || generation != m_enumerationGeneration || m_path != enumPath)
@@ -825,15 +919,20 @@ namespace filemanager {
               m_loadingEntries.push_back(makeFileEntryFromAdminRecord(rec, enumPath));
             }
           },
-          [this, weakAlive, generation, enumPath](bool ok, bool writable, const std::string& errorDetail) {
+          [this,
+           weakAlive,
+           generation,
+           enumPath](bool ok, bool writable, const std::string& errorDetail) {
             const auto locked = weakAlive.lock();
             if (!locked || !*locked || generation != m_enumerationGeneration || m_path != enumPath)
               return;
-            const auto listingId = std::exchange(m_activePrivilegedEnumRequestId, kInvalidAdminRequestId);
+            const auto listingId =
+                std::exchange(m_activePrivilegedEnumRequestId, kInvalidAdminRequestId);
             if (!ok) {
               m_loading = false;
               m_loadingEntries.clear();
-              const std::string detail = errorDetail.empty() ? "Unable to open this folder" : errorDetail;
+              const std::string detail =
+                  errorDetail.empty() ? "Unable to open this folder" : errorDetail;
               kLog.warn("Failed to enumerate '{}' (privileged): {}", enumPath.string(), detail);
               if (m_callbacks.onEnumerateFailed)
                 m_callbacks.onEnumerateFailed(detail);
@@ -847,7 +946,11 @@ namespace filemanager {
             m_loading = false;
             m_entries = std::move(m_loadingEntries);
             sortFileEntries(m_entries);
-            kLog.debug("Enumerated '{}' ({} entries, privileged)", enumPath.string(), m_entries.size());
+            kLog.debug(
+                "Enumerated '{}' ({} entries, privileged)",
+                enumPath.string(),
+                m_entries.size()
+            );
             const bool chooseFirst = m_chooseFirstAfterLoad;
             m_chooseFirstAfterLoad = false;
             if (m_callbacks.onEnumerateCompletedStatus)
@@ -871,7 +974,9 @@ namespace filemanager {
       m_loading = false;
       m_loadingEntries.clear();
       if (m_callbacks.onEnumerateFailed)
-        m_callbacks.onEnumerateFailed("Production Wastebin enumeration is disabled in test isolation mode.");
+        m_callbacks.onEnumerateFailed(
+            "Production Wastebin enumeration is disabled in test isolation mode."
+        );
       applyPendingMonitorChanges();
       return;
     }
@@ -886,16 +991,22 @@ namespace filemanager {
     GFile* file = browsingFile();
     g_file_enumerate_children_async(
         file,
-        "standard::name,standard::display-name,standard::type,standard::size,standard::content-type,standard::is-"
+        "standard::name,standard::display-name,standard::type,standard::size,standard::content-"
+        "type,standard::is-"
         "symlink,"
         "time::modified,time::created,time::access,trash::orig-path,unix::device,unix::inode",
-        G_FILE_QUERY_INFO_NONE, G_PRIORITY_DEFAULT, m_enumerationCancellable,
+        G_FILE_QUERY_INFO_NONE,
+        G_PRIORITY_DEFAULT,
+        m_enumerationCancellable,
         [](GObject* source, GAsyncResult* result, gpointer data) {
           std::unique_ptr<EnumerateRequest> request(static_cast<EnumerateRequest*>(data));
           GError* error = nullptr;
-          GFileEnumerator* enumerator = g_file_enumerate_children_finish(G_FILE(source), result, &error);
+          GFileEnumerator* enumerator =
+              g_file_enumerate_children_finish(G_FILE(source), result, &error);
           const auto locked = request->alive.lock();
-          if (!locked || !*locked || request->generation != request->session->m_enumerationGeneration) {
+          if (!locked
+              || !*locked
+              || request->generation != request->session->m_enumerationGeneration) {
             if (enumerator != nullptr)
               g_object_unref(enumerator);
             g_clear_error(&error);
@@ -906,7 +1017,8 @@ namespace filemanager {
           if (enumerator == nullptr) {
             self->m_loading = false;
             self->m_loadingEntries.clear();
-            const bool cancelled = g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) != FALSE;
+            const bool cancelled =
+                g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) != FALSE;
             const std::string detail = self->unprivilegedEnumerationError(error);
             if (!cancelled)
               kLog.warn("Failed to enumerate '{}': {}", self->m_path.string(), detail);
@@ -926,8 +1038,8 @@ namespace filemanager {
   }
 
   std::string DirectorySession::unprivilegedEnumerationError(const GError* error) {
-    m_administratorAccessDenied =
-        m_listingAfterAdministratorDisabled && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED);
+    m_administratorAccessDenied = m_listingAfterAdministratorDisabled
+        && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED);
     if (m_administratorAccessDenied)
       return std::string(kAdministratorAccessDeniedMessage);
     return error ? error->message : "Unable to open this folder";
@@ -941,11 +1053,15 @@ namespace filemanager {
       std::uint64_t generation;
     };
     g_file_enumerator_next_files_async(
-        enumerator, 128, G_PRIORITY_DEFAULT, m_enumerationCancellable,
+        enumerator,
+        128,
+        G_PRIORITY_DEFAULT,
+        m_enumerationCancellable,
         [](GObject* source, GAsyncResult* result, gpointer data) {
           std::unique_ptr<FetchNextRequest> state(static_cast<FetchNextRequest*>(data));
           GError* error = nullptr;
-          GList* infos = g_file_enumerator_next_files_finish(G_FILE_ENUMERATOR(source), result, &error);
+          GList* infos =
+              g_file_enumerator_next_files_finish(G_FILE_ENUMERATOR(source), result, &error);
           const auto locked = state->alive.lock();
           if (!locked || !*locked || state->generation != state->session->m_enumerationGeneration) {
             g_list_free_full(infos, g_object_unref);
@@ -959,7 +1075,8 @@ namespace filemanager {
           if (error != nullptr) {
             self->m_loading = false;
             self->m_loadingEntries.clear();
-            const bool cancelled = g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) != FALSE;
+            const bool cancelled =
+                g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) != FALSE;
             const std::string detail = self->unprivilegedEnumerationError(error);
             if (!cancelled)
               kLog.warn("Failed to enumerate '{}': {}", self->m_path.string(), detail);
@@ -982,7 +1099,8 @@ namespace filemanager {
               char* uri = g_file_get_uri(child);
               if (uri != nullptr)
                 self->m_trashUris[entry.absPath.string()] = uri;
-              const char* original = g_file_info_get_attribute_byte_string(info, G_FILE_ATTRIBUTE_TRASH_ORIG_PATH);
+              const char* original =
+                  g_file_info_get_attribute_byte_string(info, G_FILE_ATTRIBUTE_TRASH_ORIG_PATH);
               if (original != nullptr)
                 self->m_trashOriginalPaths[entry.absPath.string()] = original;
               const char* displayName = g_file_info_get_display_name(info);
@@ -1032,17 +1150,24 @@ namespace filemanager {
       std::uint64_t generation;
     };
     g_autoptr(GTask) task = g_task_new(
-        nullptr, m_enumerationCancellable,
+        nullptr,
+        m_enumerationCancellable,
         +[](GObject*, GAsyncResult* result, gpointer data) {
           const std::unique_ptr<Request> request(static_cast<Request*>(data));
-          std::unique_ptr<Entries> entries(static_cast<Entries*>(g_task_propagate_pointer(G_TASK(result), nullptr)));
+          std::unique_ptr<Entries> entries(
+              static_cast<Entries*>(g_task_propagate_pointer(G_TASK(result), nullptr))
+          );
           const auto life = request->alive.lock();
           auto* session = request->session;
-          if (!entries || !life || !*life || request->generation != session->m_enumerationGeneration)
+          if (!entries
+              || !life
+              || !*life
+              || request->generation != session->m_enumerationGeneration)
             return;
           session->m_smbTrashRoots.clear();
           for (const auto& item : *entries) {
-            const auto id = wastebin_operations::smbTrashItemId(g_file_info_get_name(item.info.get()));
+            const auto id =
+                wastebin_operations::smbTrashItemId(g_file_info_get_name(item.info.get()));
             if (!id.empty()) {
               // GVfs includes the native mount path in its top-level Trash
               // keys. The unique leaf identifies the same payload over NFS.
@@ -1054,15 +1179,15 @@ namespace filemanager {
                 return true;
               });
             }
-            g_autofree char* key = g_compute_checksum_for_string(G_CHECKSUM_SHA256, item.uri.c_str(), -1);
+            g_autofree char* key =
+                g_compute_checksum_for_string(G_CHECKSUM_SHA256, item.uri.c_str(), -1);
             const auto path = session->m_path / (std::string("smb-wastebin-") + key);
             auto entry = makeFileEntry(item.info.get(), path);
             entry.name = std::filesystem::path(item.originalPath).filename().string();
             session->m_trashUris[path.native()] = item.uri;
             session->m_trashOriginalPaths[path.native()] = item.originalPath;
-            session->m_smbTrashRoots[path.filename().native()] = {
-                .uri = item.uri, .label = entry.name, .itemId = id, .isDirectory = entry.isDir
-            };
+            session->m_smbTrashRoots[path.filename().native()] =
+                {.uri = item.uri, .label = entry.name, .itemId = id, .isDirectory = entry.isDir};
             session->m_loadingEntries.push_back(std::move(entry));
           }
           session->finishEnumeration();
@@ -1070,10 +1195,13 @@ namespace filemanager {
         new Request{this, m_alive, generation}
     );
     g_task_run_in_thread(
-        task, +[](GTask* worker, gpointer, gpointer, GCancellable* cancellable) {
+        task,
+        +[](GTask* worker, gpointer, gpointer, GCancellable* cancellable) {
           auto entries = wastebin_operations::listSmbTrashEntries(cancellable);
           g_task_return_pointer(
-              worker, new Entries(std::move(entries)), +[](gpointer data) { delete static_cast<Entries*>(data); }
+              worker,
+              new Entries(std::move(entries)),
+              +[](gpointer data) { delete static_cast<Entries*>(data); }
           );
         }
     );
@@ -1107,7 +1235,8 @@ namespace filemanager {
     return found == m_columnMetadata.end() ? nullptr : &found->second;
   }
 
-  void DirectorySession::setColumnMetadata(const std::filesystem::path& path, MetadataValues values) {
+  void
+  DirectorySession::setColumnMetadata(const std::filesystem::path& path, MetadataValues values) {
     m_columnMetadata.insert_or_assign(path, std::move(values));
   }
 
@@ -1119,7 +1248,8 @@ namespace filemanager {
 
   void DirectorySession::cancelMetadataSort() { ++m_metadataSortSerial; }
 
-  void DirectorySession::sortMetadata(std::function<bool()> canApply, std::function<void()> applied) {
+  void
+  DirectorySession::sortMetadata(std::function<bool()> canApply, std::function<void()> applied) {
     struct Work {
       DirectorySession* session;
       std::weak_ptr<bool> alive;
@@ -1134,7 +1264,8 @@ namespace filemanager {
     };
     const bool searching = m_search.active();
     g_autoptr(GTask) task = g_task_new(
-        nullptr, nullptr,
+        nullptr,
+        nullptr,
         [](GObject*, GAsyncResult* result, gpointer) {
           auto* finished = G_TASK(result);
           auto& work = *static_cast<Work*>(g_task_get_task_data(finished));
@@ -1158,8 +1289,16 @@ namespace filemanager {
     g_task_set_task_data(
         task,
         new Work{
-            this, m_alive, ++m_metadataSortSerial, m_metadataRevision, fileOrder(searching), searching, entries(),
-            m_columnMetadata, std::move(canApply), std::move(applied)
+            this,
+            m_alive,
+            ++m_metadataSortSerial,
+            m_metadataRevision,
+            fileOrder(searching),
+            searching,
+            entries(),
+            m_columnMetadata,
+            std::move(canApply),
+            std::move(applied)
         },
         [](gpointer data) { delete static_cast<Work*>(data); }
     );
@@ -1172,7 +1311,13 @@ namespace filemanager {
       const auto order = work.order;
       std::ranges::stable_sort(work.entries, [&](const FileEntry& lhs, const FileEntry& rhs) {
         return fileEntryLess(
-            lhs, rhs, order.field, order.direction, order.foldersFirst, order.hiddenLast, lookup(lhs.absPath),
+            lhs,
+            rhs,
+            order.field,
+            order.direction,
+            order.foldersFirst,
+            order.hiddenLast,
+            lookup(lhs.absPath),
             lookup(rhs.absPath)
         );
       });
@@ -1184,7 +1329,14 @@ namespace filemanager {
     const auto order = fileOrder();
     // Missing values use the existing deterministic fallback until the asynchronous sort can run.
     std::ranges::stable_sort(entries, [order](const FileEntry& lhs, const FileEntry& rhs) {
-      return fileEntryLess(lhs, rhs, order.field, order.direction, order.foldersFirst, order.hiddenLast);
+      return fileEntryLess(
+          lhs,
+          rhs,
+          order.field,
+          order.direction,
+          order.foldersFirst,
+          order.hiddenLast
+      );
     });
   }
 
@@ -1194,8 +1346,11 @@ namespace filemanager {
       g_cancellable_cancel(m_directoryWritableCancellable);
       g_clear_object(&m_directoryWritableCancellable);
     }
-    if (m_activePrivilegedWritableRequestId != kInvalidAdminRequestId && m_privilegedBackend.cancelRequest) {
-      m_privilegedBackend.cancelRequest(std::exchange(m_activePrivilegedWritableRequestId, kInvalidAdminRequestId));
+    if (m_activePrivilegedWritableRequestId != kInvalidAdminRequestId
+        && m_privilegedBackend.cancelRequest) {
+      m_privilegedBackend.cancelRequest(
+          std::exchange(m_activePrivilegedWritableRequestId, kInvalidAdminRequestId)
+      );
     }
     m_directoryWritablePath.clear();
     m_directoryWritable.reset();
@@ -1222,7 +1377,10 @@ namespace filemanager {
       m_activePrivilegedWritableRequestId =
           m_privilegedBackend.queryWritable(path, [this, alive, generation, path](bool writable) {
             const auto locked = alive.lock();
-            if (!locked || !*locked || m_directoryWritableGeneration != generation || m_path != path)
+            if (!locked
+                || !*locked
+                || m_directoryWritableGeneration != generation
+                || m_path != path)
               return;
             m_activePrivilegedWritableRequestId = kInvalidAdminRequestId;
             m_directoryWritable = writable;
@@ -1257,29 +1415,42 @@ namespace filemanager {
           // The SMB backend can omit access::can-write. Query the mounted
           // filesystem through the local VFS for the effective access check.
           request->queriedLocalMount = true;
-          g_autoptr(GFile) local = g_vfs_get_file_for_path(g_vfs_get_local(), request->path.c_str());
+          g_autoptr(GFile) local =
+              g_vfs_get_file_for_path(g_vfs_get_local(), request->path.c_str());
           g_file_query_info_async(
-              local, G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE, G_FILE_QUERY_INFO_NONE, G_PRIORITY_DEFAULT,
-              session->m_directoryWritableCancellable, complete, request.release()
+              local,
+              G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE,
+              G_FILE_QUERY_INFO_NONE,
+              G_PRIORITY_DEFAULT,
+              session->m_directoryWritableCancellable,
+              complete,
+              request.release()
           );
           return;
         }
-        session->m_directoryWritable =
-            info != nullptr && g_file_info_get_attribute_boolean(info, G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE);
+        session->m_directoryWritable = info != nullptr
+            && g_file_info_get_attribute_boolean(info, G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE);
       }
     };
     m_directoryWritableCancellable = g_cancellable_new();
     g_autoptr(GFile) file = g_file_new_for_path(path.c_str());
     g_file_query_info_async(
-        file, G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE, G_FILE_QUERY_INFO_NONE, G_PRIORITY_DEFAULT,
-        m_directoryWritableCancellable, WritableRequest::complete, new WritableRequest{this, alive, generation, path}
+        file,
+        G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE,
+        G_FILE_QUERY_INFO_NONE,
+        G_PRIORITY_DEFAULT,
+        m_directoryWritableCancellable,
+        WritableRequest::complete,
+        new WritableRequest{this, alive, generation, path}
     );
   }
 
   bool DirectorySession::currentDirectoryWritable() const {
     if (m_browsingTrash || browsingArchive())
       return false;
-    return m_directoryWritable.has_value() && m_directoryWritablePath == m_path && *m_directoryWritable;
+    return m_directoryWritable.has_value()
+        && m_directoryWritablePath == m_path
+        && *m_directoryWritable;
   }
 
   GFile* DirectorySession::browsingFile() const {
@@ -1323,8 +1494,12 @@ namespace filemanager {
     g_object_unref(file);
     if (m_monitor != nullptr) {
       g_signal_connect(
-          m_monitor, "changed",
-          G_CALLBACK(+[](GFileMonitor* monitor, GFile* changedFile, GFile* otherFile, GFileMonitorEvent event,
+          m_monitor,
+          "changed",
+          G_CALLBACK(+[](GFileMonitor* monitor,
+                         GFile* changedFile,
+                         GFile* otherFile,
+                         GFileMonitorEvent event,
                          gpointer data) {
             auto* self = static_cast<DirectorySession*>(data);
             if (monitor == self->m_monitor)
@@ -1336,7 +1511,8 @@ namespace filemanager {
     g_clear_error(&error);
   }
 
-  void DirectorySession::handleMonitorEvent(GFile* file, GFile* otherFile, GFileMonitorEvent event) {
+  void
+  DirectorySession::handleMonitorEvent(GFile* file, GFile* otherFile, GFileMonitorEvent event) {
     if (file == nullptr)
       return;
     char* rawPath = g_file_get_path(file);
@@ -1348,13 +1524,15 @@ namespace filemanager {
     PendingMonitorChange change{
         .event = event,
         .path = std::filesystem::path(rawPath).lexically_normal(),
-        .otherPath =
-            rawOtherPath == nullptr ? std::filesystem::path{} : std::filesystem::path(rawOtherPath).lexically_normal(),
+        .otherPath = rawOtherPath == nullptr
+            ? std::filesystem::path{}
+            : std::filesystem::path(rawOtherPath).lexically_normal(),
     };
     g_free(rawPath);
     g_free(rawOtherPath);
     if (!m_active) {
-      if (change.event == G_FILE_MONITOR_EVENT_PRE_UNMOUNT || change.event == G_FILE_MONITOR_EVENT_UNMOUNTED) {
+      if (change.event == G_FILE_MONITOR_EVENT_PRE_UNMOUNT
+          || change.event == G_FILE_MONITOR_EVENT_UNMOUNTED) {
         if (m_callbacks.onStatus)
           m_callbacks.onStatus("This folder is no longer available");
         if (m_callbacks.onBackgroundMonitorDirty)
@@ -1408,7 +1586,8 @@ namespace filemanager {
     m_pendingMonitorChanges.clear();
     for (const auto& change : changes) {
       GFile* file = g_file_new_for_path(change.path.c_str());
-      GFile* otherFile = change.otherPath.empty() ? nullptr : g_file_new_for_path(change.otherPath.c_str());
+      GFile* otherFile =
+          change.otherPath.empty() ? nullptr : g_file_new_for_path(change.otherPath.c_str());
       handleMonitorEvent(file, otherFile, change.event);
       g_object_unref(file);
       if (otherFile != nullptr)
@@ -1416,8 +1595,10 @@ namespace filemanager {
     }
   }
 
-  void
-  DirectorySession::queryMonitoredFile(const std::filesystem::path& path, const std::filesystem::path& replacedPath) {
+  void DirectorySession::queryMonitoredFile(
+      const std::filesystem::path& path,
+      const std::filesystem::path& replacedPath
+  ) {
     clearColumnMetadata();
     ++m_pendingMonitorQueries;
     if (m_enumerationCancellable == nullptr)
@@ -1425,9 +1606,12 @@ namespace filemanager {
     GFile* file = g_file_new_for_path(path.c_str());
     g_file_query_info_async(
         file,
-        "standard::name,standard::type,standard::size,standard::content-type,standard::is-symlink,time::modified,"
+        "standard::name,standard::type,standard::size,standard::content-type,standard::is-symlink,"
+        "time::modified,"
         "time::created,time::access,unix::device,unix::inode",
-        G_FILE_QUERY_INFO_NONE, G_PRIORITY_DEFAULT, m_enumerationCancellable,
+        G_FILE_QUERY_INFO_NONE,
+        G_PRIORITY_DEFAULT,
+        m_enumerationCancellable,
         [](GObject* source, GAsyncResult* result, gpointer data) {
           std::unique_ptr<MonitoredFileQuery> query(static_cast<MonitoredFileQuery*>(data));
           GError* error = nullptr;
@@ -1445,7 +1629,8 @@ namespace filemanager {
             if (self->m_callbacks.onMonitorQueryCompleted)
               self->m_callbacks.onMonitorQueryCompleted();
           }
-          if (query->generation != self->m_enumerationGeneration || query->path.parent_path() != self->m_path) {
+          if (query->generation != self->m_enumerationGeneration
+              || query->path.parent_path() != self->m_path) {
             if (info != nullptr)
               g_object_unref(info);
             g_clear_error(&error);
@@ -1453,14 +1638,18 @@ namespace filemanager {
           }
           if (info == nullptr) {
             g_clear_error(&error);
-            self->removeMonitoredFile(query->replacedPath.empty() ? query->path : query->replacedPath);
+            self->removeMonitoredFile(
+                query->replacedPath.empty() ? query->path : query->replacedPath
+            );
             return;
           }
           g_clear_error(&error);
           const char* name = g_file_info_get_name(info);
           if (name == nullptr || self->hideEntry(name)) {
             g_object_unref(info);
-            self->removeMonitoredFile(query->replacedPath.empty() ? query->path : query->replacedPath);
+            self->removeMonitoredFile(
+                query->replacedPath.empty() ? query->path : query->replacedPath
+            );
             return;
           }
 
@@ -1470,7 +1659,9 @@ namespace filemanager {
           const auto replacedEntry = query->replacedPath.empty()
               ? self->m_entries.end()
               : std::ranges::find(self->m_entries, query->replacedPath, &FileEntry::absPath);
-          if (query->replacedPath.empty() && oldEntry != self->m_entries.end() && sameEntry(*oldEntry, entry))
+          if (query->replacedPath.empty()
+              && oldEntry != self->m_entries.end()
+              && sameEntry(*oldEntry, entry))
             return;
           self->m_folderCounts.erase(query->path.string());
           if (!query->replacedPath.empty()) {

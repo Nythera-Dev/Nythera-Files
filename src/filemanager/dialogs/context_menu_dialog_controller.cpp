@@ -17,13 +17,18 @@
 namespace filemanager {
   namespace {
     struct Editor : std::enable_shared_from_this<Editor> {
-      Editor(ModalDialogHost& dialog, context_menus::Layout initialLayout, std::vector<CustomAction> actions)
+      Editor(
+          ModalDialogHost& dialog,
+          context_menus::Layout initialLayout,
+          std::vector<CustomAction> actions
+      )
           : host(dialog), layout(std::move(initialLayout)), customActions(std::move(actions)) {}
 
       void rebuild();
       void scheduleRebuild(bool scrollToBottom = false);
       void move(std::size_t from, std::size_t to);
-      std::optional<std::size_t> dropIndex(const Button& handle, float x, float y, bool scrollAtEdge);
+      std::optional<std::size_t>
+      dropIndex(const Button& handle, float x, float y, bool scrollAtEdge);
       void markDestination(std::optional<std::size_t> index);
 
       ModalDialogHost& host;
@@ -40,7 +45,8 @@ namespace filemanager {
     void Editor::scheduleRebuild(bool scrollToBottom) {
       rebuilding = true;
       DeferredCall::callLater([weak = weak_from_this(), scrollToBottom] {
-        if (const auto editor = weak.lock(); editor && editor->scroll && !editor->host.closeQueued()) {
+        if (const auto editor = weak.lock();
+            editor && editor->scroll && !editor->host.closeQueued()) {
           editor->rebuild();
           if (scrollToBottom)
             editor->scroll->requestScrollToBottom();
@@ -58,7 +64,8 @@ namespace filemanager {
       scheduleRebuild();
     }
 
-    std::optional<std::size_t> Editor::dropIndex(const Button& handle, float x, float y, bool scrollAtEdge) {
+    std::optional<std::size_t>
+    Editor::dropIndex(const Button& handle, float x, float y, bool scrollAtEdge) {
       float sceneX = 0.F;
       float sceneY = 0.F;
       Node::mapToScene(handle.inputArea(), x, y, sceneX, sceneY);
@@ -89,7 +96,8 @@ namespace filemanager {
         float gripX = 0.F;
         float gripY = 0.F;
         Node::mapToScene(grip, 0.F, 0.F, gripX, gripY);
-        if (gripY + grip->height() <= sceneY - viewportY || gripY >= sceneY - viewportY + viewport->height())
+        if (gripY + grip->height() <= sceneY - viewportY
+            || gripY >= sceneY - viewportY + viewport->height())
           continue;
         const float delta = std::abs(sceneY - (gripY + grip->height() * 0.5F));
         if (delta < distance) {
@@ -151,10 +159,14 @@ namespace filemanager {
         grip->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRAB);
         grip->inputArea()->setOnCancel([this] { markDestination(std::nullopt); });
         auto row = ui::row(
-            {.align = FlexAlign::Center, .gap = Style::spaceXs}, std::move(grip),
+            {.align = FlexAlign::Center, .gap = Style::spaceXs},
+            std::move(grip),
             ui::label({
-                .text = separator ? "Separator" : context_menus::actionLabel(entry.action, customActions),
-                .color = colorSpecFromRole(separator ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface),
+                .text = separator ? "Separator"
+                                  : context_menus::actionLabel(entry.action, customActions),
+                .color = colorSpecFromRole(
+                    separator ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface
+                ),
                 .maxLines = 1,
                 .flexGrow = 1.F,
             })
@@ -209,11 +221,16 @@ namespace filemanager {
     }
   } // namespace
 
-  ContextMenuDialogController::ContextMenuDialogController(ModalDialogHost& host, FileManagerSettings& settings)
+  ContextMenuDialogController::ContextMenuDialogController(
+      ModalDialogHost& host,
+      FileManagerSettings& settings
+  )
       : m_host(host), m_settings(settings) {}
 
   void ContextMenuDialogController::edit(
-      ToplevelSurface* parent, context_menus::Menu menu, IntegrationDialogController::Save save
+      ToplevelSurface* parent,
+      context_menus::Menu menu,
+      IntegrationDialogController::Save save
   ) {
     if (m_host.isOpen())
       return;
@@ -225,7 +242,9 @@ namespace filemanager {
     m_host.showDialog(
         std::string(context_menus::info(menu).label) + " Context Menu",
         "Drag rows to reorder them. Turn actions off to hide them.",
-        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Save", 1, DialogChoiceStyle::Primary}}, {}, parent,
+        {{"Cancel", 0, DialogChoiceStyle::Cancel}, {"Save", 1, DialogChoiceStyle::Primary}},
+        {},
+        parent,
         ModalDialogHost::CustomContent{
             .buildFields =
                 [editor, defaults](Flex& root, float) {
@@ -268,16 +287,20 @@ namespace filemanager {
                   editor->rebuild();
                 },
             .interceptResponse =
-                [this, editor, menu, original, baseline, defaults, save = std::move(save)](int response) {
+                [this, editor, menu, original, baseline, defaults, save = std::move(save)](
+                    int response
+                ) {
                   if (response != 1 || (editor->layout == baseline && !editor->restored))
                     return false;
                   if (m_settings.contextMenuLayout(menu) != original) {
                     editor->error->setText(
-                        "This menu changed while you were editing. Reopen it to edit the current layout."
+                        "This menu changed while you were editing. Reopen it to edit the current "
+                        "layout."
                     );
                   } else if (save([&](FileManagerSettings& settings) {
-                               return editor->layout == defaults ? settings.resetContextMenuLayout(menu)
-                                                                 : settings.saveContextMenuLayout(menu, editor->layout);
+                               return editor->layout == defaults
+                                   ? settings.resetContextMenuLayout(menu)
+                                   : settings.saveContextMenuLayout(menu, editor->layout);
                              })) {
                     return false;
                   } else {

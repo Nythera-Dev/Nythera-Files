@@ -150,7 +150,10 @@ namespace filemanager::context_menus {
     switch (menu) {
     case Menu::File:
     case Menu::Folder:
-      groupFileMenuEntries(entries, menu == Menu::File ? FileMenuContext::File : FileMenuContext::Folder);
+      groupFileMenuEntries(
+          entries,
+          menu == Menu::File ? FileMenuContext::File : FileMenuContext::Folder
+      );
       entries.insert(entries.begin() + 1, {.id = kOpenContainingFolder});
       break;
     case Menu::Empty:
@@ -203,7 +206,8 @@ namespace filemanager::context_menus {
   std::string actionLabel(std::string_view key, std::span<const CustomAction> customActions) {
     if (key.starts_with(customPrefix)) {
       const auto id = key.substr(customPrefix.size());
-      if (const auto found = std::ranges::find(customActions, id, &CustomAction::id); found != customActions.end())
+      if (const auto found = std::ranges::find(customActions, id, &CustomAction::id);
+          found != customActions.end())
         return found->name + (found->enabled ? "" : " (disabled)");
       return "Unavailable custom action";
     }
@@ -212,7 +216,8 @@ namespace filemanager::context_menus {
   }
 
   void apply(
-      std::vector<ContextMenuControlEntry>& entries, const Layout& layout,
+      std::vector<ContextMenuControlEntry>& entries,
+      const Layout& layout,
       const std::function<std::string_view(int)>& customId
   ) {
     if (layout.empty())

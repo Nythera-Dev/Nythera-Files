@@ -17,9 +17,13 @@ namespace {
     g_variant_builder_add(&props, "{sv}", "RefuseManualStop", g_variant_new_boolean(false));
     g_variant_builder_add(&props, "{sv}", "ActiveState", g_variant_new_string("active"));
     const char* dependencies[] = {"important.service", nullptr};
-    for (const auto* key : {"RequiredBy", "RequisiteOf", "BoundBy", "ConsistsOf", "PropagatesStopTo"})
+    for (const auto* key :
+         {"RequiredBy", "RequisiteOf", "BoundBy", "ConsistsOf", "PropagatesStopTo"})
       g_variant_builder_add(
-          &props, "{sv}", key, g_variant_new_strv(dependent ? dependencies : nullptr, dependent ? -1 : 0)
+          &props,
+          "{sv}",
+          key,
+          g_variant_new_strv(dependent ? dependencies : nullptr, dependent ? -1 : 0)
       );
     g_variant_builder_add(&props, "{sv}", "Where", g_variant_new_string("/mnt/fixture"));
     g_variant_builder_add(&props, "{sv}", "What", g_variant_new_string("server:/share"));
@@ -31,7 +35,8 @@ namespace {
 
   struct Service {
     std::atomic<int> operations = 0;
-    std::atomic<bool> deny = false, busy = false, dismissed = false, failJob = false, disconnectJob = false;
+    std::atomic<bool> deny = false, busy = false, dismissed = false, failJob = false,
+                      disconnectJob = false;
     std::atomic<bool> releaseOk = true;
     bool setupOk = false;
     GMainContext* context = nullptr;
@@ -48,9 +53,12 @@ namespace {
         auto* bus = g_dbus_connection_new_for_address_sync(
             address,
             GDBusConnectionFlags(
-                G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT | G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION
+                G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT
+                | G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION
             ),
-            nullptr, nullptr, &error
+            nullptr,
+            nullptr,
+            &error
         );
         if (bus == nullptr || error != nullptr) {
           g_clear_error(&error);
@@ -88,8 +96,14 @@ namespace {
           return;
         }
         static const GDBusInterfaceVTable vtable = {
-            +[](GDBusConnection* bus, const char*, const char*, const char*, const char* method, GVariant*,
-                GDBusMethodInvocation* invocation, gpointer data) {
+            +[](GDBusConnection* bus,
+                const char*,
+                const char*,
+                const char*,
+                const char* method,
+                GVariant*,
+                GDBusMethodInvocation* invocation,
+                gpointer data) {
               auto& self = *static_cast<Service*>(data);
               if (std::string_view(method) == "GetManagedObjects") {
                 GVariantBuilder objects, interfaces, fs, block, points;
@@ -100,28 +114,63 @@ namespace {
                 g_variant_builder_init(&points, G_VARIANT_TYPE("aay"));
                 g_variant_builder_add_value(&points, g_variant_new_bytestring("/mnt/disk"));
                 g_variant_builder_add(&fs, "{sv}", "MountPoints", g_variant_builder_end(&points));
-                g_variant_builder_add(&block, "{sv}", "Device", g_variant_new_bytestring("/dev/mock"));
+                g_variant_builder_add(
+                    &block,
+                    "{sv}",
+                    "Device",
+                    g_variant_new_bytestring("/dev/mock")
+                );
                 g_variant_builder_add(&block, "{sv}", "IdType", g_variant_new_string("ext4"));
                 g_variant_builder_add(
-                    &interfaces, "{s@a{sv}}", "org.freedesktop.UDisks2.Filesystem", g_variant_builder_end(&fs)
+                    &interfaces,
+                    "{s@a{sv}}",
+                    "org.freedesktop.UDisks2.Filesystem",
+                    g_variant_builder_end(&fs)
                 );
                 g_variant_builder_add(
-                    &interfaces, "{s@a{sv}}", "org.freedesktop.UDisks2.Block", g_variant_builder_end(&block)
+                    &interfaces,
+                    "{s@a{sv}}",
+                    "org.freedesktop.UDisks2.Block",
+                    g_variant_builder_end(&block)
                 );
-                g_variant_builder_add(&objects, "{o@a{sa{sv}}}", "/mock/block", g_variant_builder_end(&interfaces));
-                g_dbus_method_invocation_return_value(invocation, g_variant_new("(a{oa{sa{sv}}})", &objects));
+                g_variant_builder_add(
+                    &objects,
+                    "{o@a{sa{sv}}}",
+                    "/mock/block",
+                    g_variant_builder_end(&interfaces)
+                );
+                g_dbus_method_invocation_return_value(
+                    invocation,
+                    g_variant_new("(a{oa{sa{sv}}})", &objects)
+                );
               } else if (std::string_view(method) == "ListUnits") {
                 GVariantBuilder rows;
                 g_variant_builder_init(&rows, G_VARIANT_TYPE("a(ssssssouso)"));
                 g_variant_builder_add(
-                    &rows, "(ssssssouso)", "mnt-fixture.mount", "fixture", "loaded", "active", "mounted", "",
-                    "/mock/unit", 0U, "", "/"
+                    &rows,
+                    "(ssssssouso)",
+                    "mnt-fixture.mount",
+                    "fixture",
+                    "loaded",
+                    "active",
+                    "mounted",
+                    "",
+                    "/mock/unit",
+                    0U,
+                    "",
+                    "/"
                 );
-                g_dbus_method_invocation_return_value(invocation, g_variant_new("(a(ssssssouso))", &rows));
+                g_dbus_method_invocation_return_value(
+                    invocation,
+                    g_variant_new("(a(ssssssouso))", &rows)
+                );
               } else if (std::string_view(method) == "GetAll") {
                 auto* props = unitProperties();
                 g_dbus_method_invocation_return_value(invocation, g_variant_new("(@a{sv})", props));
-              } else if (std::string_view(method) == "Subscribe" || std::string_view(method) == "Unsubscribe") {
+              } else if (
+                  std::string_view(method) == "Subscribe"
+                  || std::string_view(method) == "Unsubscribe"
+              ) {
                 g_dbus_method_invocation_return_value(invocation, nullptr);
               } else {
                 ++self.operations;
@@ -135,11 +184,22 @@ namespace {
                   );
                 } else if (std::string_view(method) == "StopUnit") {
                   if (self.disconnectJob) {
-                    g_dbus_method_invocation_return_value(invocation, g_variant_new("(o)", "/mock/job"));
+                    g_dbus_method_invocation_return_value(
+                        invocation,
+                        g_variant_new("(o)", "/mock/job")
+                    );
                     auto* released = g_dbus_connection_call_sync(
-                        bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReleaseName",
-                        g_variant_new("(s)", "org.freedesktop.systemd1"), nullptr, G_DBUS_CALL_FLAGS_NONE, 1000,
-                        nullptr, nullptr
+                        bus,
+                        "org.freedesktop.DBus",
+                        "/org/freedesktop/DBus",
+                        "org.freedesktop.DBus",
+                        "ReleaseName",
+                        g_variant_new("(s)", "org.freedesktop.systemd1"),
+                        nullptr,
+                        G_DBUS_CALL_FLAGS_NONE,
+                        1000,
+                        nullptr,
+                        nullptr
                     );
                     if (released == nullptr)
                       self.releaseOk.store(false, std::memory_order_release);
@@ -149,11 +209,24 @@ namespace {
                   }
                   // Deliberately emit before the method reply to exercise the job race.
                   g_dbus_connection_emit_signal(
-                      bus, nullptr, "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "JobRemoved",
-                      g_variant_new("(uoss)", 1U, "/mock/job", "mnt-fixture.mount", self.failJob ? "failed" : "done"),
+                      bus,
+                      nullptr,
+                      "/org/freedesktop/systemd1",
+                      "org.freedesktop.systemd1.Manager",
+                      "JobRemoved",
+                      g_variant_new(
+                          "(uoss)",
+                          1U,
+                          "/mock/job",
+                          "mnt-fixture.mount",
+                          self.failJob ? "failed" : "done"
+                      ),
                       nullptr
                   );
-                  g_dbus_method_invocation_return_value(invocation, g_variant_new("(o)", "/mock/job"));
+                  g_dbus_method_invocation_return_value(
+                      invocation,
+                      g_variant_new("(o)", "/mock/job")
+                  );
                 } else
                   g_dbus_method_invocation_return_value(invocation, nullptr);
               }
@@ -165,10 +238,11 @@ namespace {
         bool regOk = true;
         for (auto** iface = info->interfaces; *iface; ++iface) {
           const std::string_view name((*iface)->name);
-          const char* path = name == "org.freedesktop.DBus.ObjectManager" ? "/org/freedesktop/UDisks2"
-              : name == "org.freedesktop.DBus.Properties"                 ? "/mock/unit"
-              : name == "org.freedesktop.UDisks2.Filesystem"              ? "/mock/block"
-                                                                          : "/org/freedesktop/systemd1";
+          const char* path = name == "org.freedesktop.DBus.ObjectManager"
+              ? "/org/freedesktop/UDisks2"
+              : name == "org.freedesktop.DBus.Properties"    ? "/mock/unit"
+              : name == "org.freedesktop.UDisks2.Filesystem" ? "/mock/block"
+                                                             : "/org/freedesktop/systemd1";
           if (!g_dbus_connection_register_object(bus, path, *iface, &vtable, this, nullptr, &error)
               || error != nullptr) {
             g_clear_error(&error);
@@ -180,8 +254,17 @@ namespace {
           if (!regOk)
             break;
           auto* reply = g_dbus_connection_call_sync(
-              bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
-              g_variant_new("(su)", name, 0U), nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, &error
+              bus,
+              "org.freedesktop.DBus",
+              "/org/freedesktop/DBus",
+              "org.freedesktop.DBus",
+              "RequestName",
+              g_variant_new("(su)", name, 0U),
+              nullptr,
+              G_DBUS_CALL_FLAGS_NONE,
+              1000,
+              nullptr,
+              &error
           );
           if (reply == nullptr || error != nullptr) {
             g_clear_error(&error);
@@ -234,7 +317,16 @@ int main() {
     nythera::test::ScopedTestEnv env({.prefix = "nythera-mount-backends"});
     // Pure fixtures never inspect or change a real device.
     for (const auto* path :
-         {"/", "/home", "/boot", "/boot/efi", "/efi", "/var", "/usr/local", "/run", "/root", "relative"})
+         {"/",
+          "/home",
+          "/boot",
+          "/boot/efi",
+          "/efi",
+          "/var",
+          "/usr/local",
+          "/run",
+          "/root",
+          "relative"})
       TEST_CHECK(protectedMount(path));
     TEST_CHECK(!protectedMount("/mnt/data") && !protectedMount("/run/media/user/disk"));
     TEST_CHECK(!protectedMount("/home/user/cloud"));
@@ -282,7 +374,10 @@ int main() {
     btrfs.systemCritical = true; // A relocated system path takes precedence over all backends.
     applyMountSafety(place, {btrfs}, {exact});
     TEST_CHECK(!place.canUnmount);
-    std::vector<Place> duplicates{{.identity = "same", .path = disk.path}, {.identity = "same", .path = disk.path}};
+    std::vector<Place> duplicates{
+        {.identity = "same", .path = disk.path},
+        {.identity = "same", .path = disk.path}
+    };
     orderPlaces(duplicates, {});
     TEST_CHECK(duplicates.size() == 1);
     for (const auto& flags : {std::pair{false, false}, {true, false}, {false, true}}) {
@@ -313,12 +408,14 @@ int main() {
       while (!discovered)
         g_main_context_iteration(nullptr, true);
       TEST_CHECK(discoveredCount == 2);
-      const auto run = [&](const ManagedMount& mount, const std::vector<MountRecord>& records,
+      const auto run = [&](const ManagedMount& mount,
+                           const std::vector<MountRecord>& records,
                            GCancellable* cancel = nullptr) {
         bool done = false;
         std::string result;
         operateManagedMount(
-            mount, cancel,
+            mount,
+            cancel,
             [&](std::string message) {
               result = std::move(message);
               done = true;
@@ -368,7 +465,8 @@ int main() {
     unavailable = false;
     std::string unavailableMessage;
     operateManagedMount(
-        udisks, nullptr,
+        udisks,
+        nullptr,
         [&](std::string message) {
           unavailableMessage = std::move(message);
           unavailable = true;
@@ -378,7 +476,10 @@ int main() {
     while (!unavailable)
       g_main_context_iteration(nullptr, true);
     TEST_CHECK(unavailableMessage.contains("unavailable"));
-    auto* error = g_dbus_error_new_for_dbus_error("org.freedesktop.DBus.Error.ServiceUnknown", "private diagnostic");
+    auto* error = g_dbus_error_new_for_dbus_error(
+        "org.freedesktop.DBus.Error.ServiceUnknown",
+        "private diagnostic"
+    );
     TEST_CHECK(mountBackendError(error) == "The mount service is unavailable.");
     g_error_free(error);
   });

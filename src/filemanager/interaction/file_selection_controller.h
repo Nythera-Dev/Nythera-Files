@@ -54,7 +54,8 @@ namespace filemanager {
     void restoreSelection(bool chooseFirst = false);
 
     void handleGridSelectionChanged(std::optional<std::size_t> index);
-    void handleRubberBandSelection(const std::vector<std::size_t>& hits, bool finished, bool cancelled);
+    void
+    handleRubberBandSelection(const std::vector<std::size_t>& hits, bool finished, bool cancelled);
     bool tryBeginRubberBand(float x, float y);
     bool handleActiveRubberBandPointer(const PointerEvent& event, float x, float y);
     void cancelRubberBand();
@@ -65,7 +66,11 @@ namespace filemanager {
     void activatePointerItem(std::size_t index);
     void selectSingleForContextMenu(std::size_t index);
     void clearSelectionForEmptyMenu();
-    void applyPasteSelection(TabId tabId, std::unordered_set<std::string> paths, const std::filesystem::path& primary);
+    void applyPasteSelection(
+        TabId tabId,
+        std::unordered_set<std::string> paths,
+        const std::filesystem::path& primary
+    );
 
     bool navigateByKeyboard(std::uint32_t sym, std::uint32_t mods);
     bool handleSpaceSelection(std::uint32_t mods);
@@ -77,7 +82,9 @@ namespace filemanager {
     [[nodiscard]] bool focusVisible() const noexcept { return m_focusVisible; }
     [[nodiscard]] bool isRestoringSelection() const noexcept { return m_restoringSelection; }
     [[nodiscard]] std::vector<std::string> selectedOperationPaths() const;
-    void recordPointerClickTime(std::uint32_t clickTime) noexcept { m_pointerClickTime = clickTime; }
+    void recordPointerClickTime(std::uint32_t clickTime) noexcept {
+      m_pointerClickTime = clickTime;
+    }
     void clearLastPointerIndex() noexcept { m_lastPointerIndex.reset(); }
 
   private:

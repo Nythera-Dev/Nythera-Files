@@ -13,14 +13,16 @@
 #include <algorithm>
 
 void filemanager::TransferReportController::handleTransferReportAction(
-    const FileOperationManager::Operation& operation, std::string_view action
+    const FileOperationManager::Operation& operation,
+    std::string_view action
 ) {
   const auto id = operation.id;
   if (action == "open-destination") {
     if (operation.adminOrigin) {
       const auto& origin = *operation.adminOrigin;
-      if (auto* tab = m_tabs.findTab(origin.tabId);
-          tab && tab->hasActiveAdminSession() && tab->adminSession.sessionGeneration() == origin.sessionGeneration) {
+      if (auto* tab = m_tabs.findTab(origin.tabId); tab
+          && tab->hasActiveAdminSession()
+          && tab->adminSession.sessionGeneration() == origin.sessionGeneration) {
         m_tabs.activateTab(tab->id);
         m_navigation.navigate(operation.destination);
         return;
@@ -35,7 +37,8 @@ void filemanager::TransferReportController::handleTransferReportAction(
         : std::nullopt;
     if (m_operations.retryFailed(id, std::move(admin)) == 0)
       m_callbacks.status(
-          "Retry is unavailable. Administrator transfers require an active session in the original tab."
+          "Retry is unavailable. Administrator transfers require an active session in the original "
+          "tab."
       );
     return;
   }
@@ -58,7 +61,8 @@ void filemanager::TransferReportController::handleTransferReportAction(
       report += "Expected  " + entry.expected + "\n";
     if (!entry.actual.empty())
       report += "Actual  " + entry.actual + "\n";
-    if (!entry.detail.empty() && entry.detail != filemanager::verificationOutcomeText(entry.outcome))
+    if (!entry.detail.empty()
+        && entry.detail != filemanager::verificationOutcomeText(entry.outcome))
       report += filemanager::sanitizeFilenameForDisplay(entry.detail) + "\n";
     report += '\n';
   }
@@ -68,7 +72,9 @@ void filemanager::TransferReportController::handleTransferReportAction(
             auto scroll = ui::scrollView({.scrollbarVisible = true, .flexGrow = 1.0F});
             scroll->content()->addChild(
                 ui::label(
-                    {.text = report, .fontSize = Style::fontSizeCaption, .maxWidth = width - Style::spaceLg * 2.0F}
+                    {.text = report,
+                     .fontSize = Style::fontSizeCaption,
+                     .maxWidth = width - Style::spaceLg * 2.0F}
                 )
             );
             root.addChild(std::move(scroll));
@@ -83,7 +89,9 @@ void filemanager::TransferReportController::handleTransferReportAction(
     choices.push_back({"Retry failed", 2});
   choices.back().style = filemanager::DialogChoiceStyle::Primary;
   m_modalDialog.showDialog(
-      operation.resultTitle, {}, std::move(choices),
+      operation.resultTitle,
+      {},
+      std::move(choices),
       [this, id](int choice) {
         if (choice != 1 && choice != 2)
           return;
@@ -92,6 +100,7 @@ void filemanager::TransferReportController::handleTransferReportAction(
         if (found != operations.end())
           handleTransferReportAction(*found, choice == 1 ? "open-destination" : "retry-failed");
       },
-      nullptr, std::move(content)
+      nullptr,
+      std::move(content)
   );
 }

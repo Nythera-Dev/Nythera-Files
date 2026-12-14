@@ -49,7 +49,10 @@ namespace filemanager {
     };
 
     FileListHeaderController(
-        FileManagerSettings& settings, WaylandConnection& wayland, InputDispatcher& dispatcher, Callbacks callbacks
+        FileManagerSettings& settings,
+        WaylandConnection& wayland,
+        InputDispatcher& dispatcher,
+        Callbacks callbacks
     );
 
     void loadInitialState();
@@ -96,7 +99,9 @@ namespace filemanager {
     [[nodiscard]] FileDialogSortField sortField() const noexcept { return m_sortField; }
     [[nodiscard]] FileDialogSortOrder sortOrder() const noexcept { return m_sortOrder; }
     [[nodiscard]] const ViewColumns& listColumns() const noexcept { return m_listColumns; }
-    [[nodiscard]] const std::vector<ViewColumn>& visibleColumns() const noexcept { return m_visibleColumns; }
+    [[nodiscard]] const std::vector<ViewColumn>& visibleColumns() const noexcept {
+      return m_visibleColumns;
+    }
     [[nodiscard]] bool searchView() const noexcept { return m_searchView; }
     [[nodiscard]] std::string_view columnLabel(ViewColumn column) const;
     [[nodiscard]] FileDialogSortField columnSortField(ViewColumn column) const;

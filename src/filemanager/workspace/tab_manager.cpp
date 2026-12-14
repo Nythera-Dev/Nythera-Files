@@ -8,11 +8,18 @@
 
 namespace filemanager {
 
-  TabManager::TabManager(const std::filesystem::path& initialPath, TabViewState initialViewState, Callbacks callbacks)
+  TabManager::TabManager(
+      const std::filesystem::path& initialPath,
+      TabViewState initialViewState,
+      Callbacks callbacks
+  )
       : m_callbacks(std::move(callbacks)) {
     const TabId initialId = m_nextTabId++;
-    auto tab =
-        createPane(initialId, initialPath.empty() ? std::filesystem::current_path() : initialPath, initialViewState);
+    auto tab = createPane(
+        initialId,
+        initialPath.empty() ? std::filesystem::current_path() : initialPath,
+        initialViewState
+    );
     tab->active = true;
     tab->session.setActive(true);
     m_activeTabId = initialId;
@@ -29,11 +36,17 @@ namespace filemanager {
   TabManager::~TabManager() { shutdownAll(); }
 
   std::unique_ptr<BrowserTab> TabManager::createPane(
-      TabId id, const std::filesystem::path& path, const TabViewState& viewState,
-      std::vector<BrowserLocation> backHistory, std::vector<BrowserLocation> forwardHistory
+      TabId id,
+      const std::filesystem::path& path,
+      const TabViewState& viewState,
+      std::vector<BrowserLocation> backHistory,
+      std::vector<BrowserLocation> forwardHistory
   ) {
     auto tab = std::make_unique<BrowserTab>(
-        id, path.empty() ? std::filesystem::current_path() : path, viewState, makeSessionCallbacks(id),
+        id,
+        path.empty() ? std::filesystem::current_path() : path,
+        viewState,
+        makeSessionCallbacks(id),
         [this](TabId changedId) {
           if (changedId == m_activeTabId && m_callbacks.onActiveStatusInfoChanged) {
             if (auto* active = findTab(changedId))
@@ -53,7 +66,8 @@ namespace filemanager {
     const auto* activeLogical = activeLogicalTab();
     for (const auto& tab : m_tabs) {
       const bool isFocused = tab->id == m_activeTabId;
-      const bool isVisible = activeLogical != nullptr && splitContainsPane(activeLogical->root.get(), tab->id);
+      const bool isVisible =
+          activeLogical != nullptr && splitContainsPane(activeLogical->root.get(), tab->id);
       tab->active = isFocused;
       tab->session.setActive(isVisible);
     }
@@ -63,7 +77,8 @@ namespace filemanager {
     std::vector<TabId> paneIds;
     collectSplitPanes(logicalTab.root.get(), paneIds);
     for (const TabId paneId : paneIds) {
-      const auto it = std::ranges::find_if(m_tabs, [paneId](const auto& t) { return t->id == paneId; });
+      const auto it =
+          std::ranges::find_if(m_tabs, [paneId](const auto& t) { return t->id == paneId; });
       if (it != m_tabs.end()) {
         auto doomed = std::move(*it);
         m_tabs.erase(it);
@@ -73,8 +88,13 @@ namespace filemanager {
   }
 
   TabId TabManager::openTab(
-      BrowserLocation location, const TabViewState& viewState, bool activate, std::optional<std::size_t> insertIndex,
-      bool startNavigation, std::vector<BrowserLocation> backHistory, std::vector<BrowserLocation> forwardHistory
+      BrowserLocation location,
+      const TabViewState& viewState,
+      bool activate,
+      std::optional<std::size_t> insertIndex,
+      bool startNavigation,
+      std::vector<BrowserLocation> backHistory,
+      std::vector<BrowserLocation> forwardHistory
   ) {
     const TabId id = m_nextTabId++;
     auto& targetPath = location.path;
@@ -87,15 +107,18 @@ namespace filemanager {
     else if (!targetPath.empty())
       targetPath = normalizeTabPath(targetPath);
 
-    auto tab = createPane(id, targetPath, viewState, std::move(backHistory), std::move(forwardHistory));
+    auto tab =
+        createPane(id, targetPath, viewState, std::move(backHistory), std::move(forwardHistory));
     BrowserTab* tabPtr = tab.get();
 
-    const std::size_t targetIndex = insertIndex ? std::min(*insertIndex, m_logicalTabs.size()) : m_logicalTabs.size();
+    const std::size_t targetIndex =
+        insertIndex ? std::min(*insertIndex, m_logicalTabs.size()) : m_logicalTabs.size();
     auto paneInsertIt = m_tabs.end();
     if (targetIndex < m_logicalTabs.size()) {
       const TabId anchorPaneId = firstSplitPane(m_logicalTabs[targetIndex].root.get());
-      const auto foundAnchor =
-          std::ranges::find_if(m_tabs, [anchorPaneId](const auto& t) { return t->id == anchorPaneId; });
+      const auto foundAnchor = std::ranges::find_if(m_tabs, [anchorPaneId](const auto& t) {
+        return t->id == anchorPaneId;
+      });
       if (foundAnchor != m_tabs.end())
         paneInsertIt = foundAnchor;
     }
@@ -147,7 +170,12 @@ namespace filemanager {
       if (source == nullptr)
         return kInvalidTabId;
       return openTab(
-          source->session.location(), source->viewState, true, *sourceIndex + 1, true, source->session.backHistory(),
+          source->session.location(),
+          source->viewState,
+          true,
+          *sourceIndex + 1,
+          true,
+          source->session.backHistory(),
           source->session.forwardHistory()
       );
     }
@@ -162,7 +190,10 @@ namespace filemanager {
       const TabId newPaneId = m_nextTabId++;
       idMap.emplace(oldPaneId, newPaneId);
       auto pane = createPane(
-          newPaneId, source->session.location().path, source->viewState, source->session.backHistory(),
+          newPaneId,
+          source->session.location().path,
+          source->viewState,
+          source->session.backHistory(),
           source->session.forwardHistory()
       );
       created.emplace_back(pane.get(), source->session.location());
@@ -181,7 +212,8 @@ namespace filemanager {
 
     BrowserTab* outgoing = findTab(m_activeTabId);
     BrowserTab* incoming = findTab(newActivePaneId);
-    const TabViewState previousViewState = outgoing != nullptr ? outgoing->viewState : TabViewState{};
+    const TabViewState previousViewState =
+        outgoing != nullptr ? outgoing->viewState : TabViewState{};
     if (outgoing != nullptr && incoming != nullptr && m_callbacks.onBeforeTabSwitch)
       m_callbacks.onBeforeTabSwitch(*outgoing, *incoming);
 
@@ -212,7 +244,8 @@ namespace filemanager {
     if (targetLogical == nullptr)
       return false;
 
-    const TabId targetPaneId = (tabId != targetLogical->id && splitContainsPane(targetLogical->root.get(), tabId))
+    const TabId targetPaneId =
+        (tabId != targetLogical->id && splitContainsPane(targetLogical->root.get(), tabId))
         ? tabId
         : targetLogical->activePaneId;
     targetLogical->activePaneId = targetPaneId;
@@ -271,7 +304,8 @@ namespace filemanager {
       LogicalTab& replacementLogical = m_logicalTabs[replacementIdx];
       BrowserTab* closingPane = findTab(m_activeTabId);
       BrowserTab* replacement = findTab(replacementLogical.activePaneId);
-      const TabViewState previousViewState = closingPane != nullptr ? closingPane->viewState : TabViewState{};
+      const TabViewState previousViewState =
+          closingPane != nullptr ? closingPane->viewState : TabViewState{};
       if (closingPane != nullptr && replacement != nullptr && m_callbacks.onBeforeTabSwitch)
         m_callbacks.onBeforeTabSwitch(*closingPane, *replacement);
 
@@ -343,7 +377,10 @@ namespace filemanager {
     std::vector<LogicalTab> doomed;
     for (std::size_t i = *pivotIdx + 1; i < m_logicalTabs.size(); ++i)
       doomed.push_back(std::move(m_logicalTabs[i]));
-    m_logicalTabs.erase(m_logicalTabs.begin() + static_cast<std::ptrdiff_t>(*pivotIdx + 1), m_logicalTabs.end());
+    m_logicalTabs.erase(
+        m_logicalTabs.begin() + static_cast<std::ptrdiff_t>(*pivotIdx + 1),
+        m_logicalTabs.end()
+    );
     for (const auto& logical : doomed)
       erasePanesForLogicalTab(logical);
     updateVisibleSessionsActiveState();
@@ -364,7 +401,12 @@ namespace filemanager {
     if (snapshot.panes.size() == 1) {
       auto& only = snapshot.panes.front();
       return openTab(
-          std::move(only.path), only.viewState, true, snapshot.index, true, std::move(only.backHistory),
+          std::move(only.path),
+          only.viewState,
+          true,
+          snapshot.index,
+          true,
+          std::move(only.backHistory),
           std::move(only.forwardHistory)
       );
     }
@@ -376,7 +418,10 @@ namespace filemanager {
       const TabId newPaneId = m_nextTabId++;
       idMap.emplace(paneSnap.originalPaneId, newPaneId);
       auto pane = createPane(
-          newPaneId, paneSnap.path.path, paneSnap.viewState, std::move(paneSnap.backHistory),
+          newPaneId,
+          paneSnap.path.path,
+          paneSnap.viewState,
+          std::move(paneSnap.backHistory),
           std::move(paneSnap.forwardHistory)
       );
       created.emplace_back(pane.get(), std::move(paneSnap.path));
@@ -393,7 +438,8 @@ namespace filemanager {
 
     BrowserTab* outgoing = findTab(m_activeTabId);
     BrowserTab* incoming = findTab(newActivePaneId);
-    const TabViewState previousViewState = outgoing != nullptr ? outgoing->viewState : TabViewState{};
+    const TabViewState previousViewState =
+        outgoing != nullptr ? outgoing->viewState : TabViewState{};
     if (outgoing != nullptr && incoming != nullptr && m_callbacks.onBeforeTabSwitch)
       m_callbacks.onBeforeTabSwitch(*outgoing, *incoming);
 
@@ -451,7 +497,11 @@ namespace filemanager {
     std::vector<std::unique_ptr<BrowserTab>> reordered;
     reordered.reserve(m_tabs.size());
     for (const TabId paneId : orderedPaneIds) {
-      if (const auto it = std::ranges::find(m_tabs, paneId, [](const auto& p) { return p ? p->id : kInvalidTabId; });
+      if (const auto it = std::ranges::find(
+              m_tabs,
+              paneId,
+              [](const auto& p) { return p ? p->id : kInvalidTabId; }
+          );
           it != m_tabs.end()) {
         reordered.push_back(std::move(*it));
       }
@@ -468,12 +518,17 @@ namespace filemanager {
   }
 
   TabId TabManager::splitPane(
-      TabId targetPaneId, SplitDirection direction, std::optional<BrowserLocation> location,
-      std::optional<TabViewState> initialViewState, bool startNavigation
+      TabId targetPaneId,
+      SplitDirection direction,
+      std::optional<BrowserLocation> location,
+      std::optional<TabViewState> initialViewState,
+      bool startNavigation
   ) {
     LogicalTab* logical = findLogicalTab(targetPaneId);
     BrowserTab* source = findTab(targetPaneId);
-    if (logical == nullptr || source == nullptr || splitPaneCount(logical->root.get()) >= kMaxPanesPerTab)
+    if (logical == nullptr
+        || source == nullptr
+        || splitPaneCount(logical->root.get()) >= kMaxPanesPerTab)
       return kInvalidTabId;
 
     const TabId newPaneId = m_nextTabId++;
@@ -499,7 +554,8 @@ namespace filemanager {
     const bool inActiveLogical = (logical->id == activeLogicalTabId());
     if (inActiveLogical) {
       BrowserTab* outgoing = findTab(m_activeTabId);
-      const TabViewState previousViewState = outgoing != nullptr ? outgoing->viewState : source->viewState;
+      const TabViewState previousViewState =
+          outgoing != nullptr ? outgoing->viewState : source->viewState;
       if (outgoing != nullptr && outgoing != panePtr && m_callbacks.onBeforeTabSwitch)
         m_callbacks.onBeforeTabSwitch(*outgoing, *panePtr);
       logical->activePaneId = newPaneId;
@@ -520,10 +576,14 @@ namespace filemanager {
     return newPaneId;
   }
 
-  TabId TabManager::splitPane(TabId targetPaneId, SplitOrientation orientation, bool startNavigation) {
+  TabId
+  TabManager::splitPane(TabId targetPaneId, SplitOrientation orientation, bool startNavigation) {
     return splitPane(
-        targetPaneId, orientation == SplitOrientation::Horizontal ? SplitDirection::Right : SplitDirection::Down,
-        std::nullopt, std::nullopt, startNavigation
+        targetPaneId,
+        orientation == SplitOrientation::Horizontal ? SplitDirection::Right : SplitDirection::Down,
+        std::nullopt,
+        std::nullopt,
+        startNavigation
     );
   }
 
@@ -534,10 +594,15 @@ namespace filemanager {
       return false;
     if (!splitContainsPane(targetLogical->root.get(), targetPaneId))
       return false;
-    return splitPaneCount(targetLogical->root.get()) + splitPaneCount(sourceLogical->root.get()) <= kMaxPanesPerTab;
+    return splitPaneCount(targetLogical->root.get()) + splitPaneCount(sourceLogical->root.get())
+        <= kMaxPanesPerTab;
   }
 
-  bool TabManager::moveTabToSplit(TabId sourceTabOrPaneId, TabId targetPaneId, SplitDirection direction) {
+  bool TabManager::moveTabToSplit(
+      TabId sourceTabOrPaneId,
+      TabId targetPaneId,
+      SplitDirection direction
+  ) {
     if (!canMoveTabToSplit(sourceTabOrPaneId, targetPaneId))
       return false;
     LogicalTab* sourceLogical = findLogicalTab(sourceTabOrPaneId);
@@ -561,8 +626,12 @@ namespace filemanager {
     if (inActiveLogical) {
       BrowserTab* outgoing = findTab(m_activeTabId);
       BrowserTab* incoming = findTab(movedFocusPaneId);
-      const TabViewState previousViewState = outgoing != nullptr ? outgoing->viewState : TabViewState{};
-      if (outgoing != nullptr && incoming != nullptr && outgoing != incoming && m_callbacks.onBeforeTabSwitch)
+      const TabViewState previousViewState =
+          outgoing != nullptr ? outgoing->viewState : TabViewState{};
+      if (outgoing != nullptr
+          && incoming != nullptr
+          && outgoing != incoming
+          && m_callbacks.onBeforeTabSwitch)
         m_callbacks.onBeforeTabSwitch(*outgoing, *incoming);
       targetLogical->activePaneId = movedFocusPaneId;
       m_activeTabId = movedFocusPaneId;
@@ -633,7 +702,8 @@ namespace filemanager {
     const bool closingActive = (paneId == m_activeTabId);
     BrowserTab* closingPane = findTab(paneId);
     BrowserTab* replacement = findTab(fallbackPaneId);
-    const TabViewState previousViewState = closingPane != nullptr ? closingPane->viewState : TabViewState{};
+    const TabViewState previousViewState =
+        closingPane != nullptr ? closingPane->viewState : TabViewState{};
 
     if (logical->activePaneId == paneId)
       logical->activePaneId = fallbackPaneId;
@@ -644,7 +714,8 @@ namespace filemanager {
       m_activeTabId = fallbackPaneId;
     }
 
-    const auto it = std::ranges::find_if(m_tabs, [paneId](const auto& t) { return t->id == paneId; });
+    const auto it =
+        std::ranges::find_if(m_tabs, [paneId](const auto& t) { return t->id == paneId; });
     if (it != m_tabs.end()) {
       auto doomed = std::move(*it);
       m_tabs.erase(it);
@@ -697,22 +768,26 @@ namespace filemanager {
     std::weak_ptr<bool> weakAlive = tab.alive;
     if (m_adminTransportLauncherForTesting)
       tab.adminSession.setTransportLauncher(m_adminTransportLauncherForTesting);
-    tab.adminSession.setStateChangedCallback([this, tabId, weakAlive](const AdminSessionStatus& status) {
-      const auto locked = weakAlive.lock();
-      if (!locked || !*locked || status.tabId != tabId)
-        return;
-      auto* current = findTab(tabId);
-      if (current == nullptr)
-        return;
-      if (m_callbacks.onTabMetadataChanged)
-        m_callbacks.onTabMetadataChanged(tabId);
-      if (m_callbacks.onTabAdminSessionChanged)
-        m_callbacks.onTabAdminSessionChanged(*current, status);
-    });
+    tab.adminSession.setStateChangedCallback(
+        [this, tabId, weakAlive](const AdminSessionStatus& status) {
+          const auto locked = weakAlive.lock();
+          if (!locked || !*locked || status.tabId != tabId)
+            return;
+          auto* current = findTab(tabId);
+          if (current == nullptr)
+            return;
+          if (m_callbacks.onTabMetadataChanged)
+            m_callbacks.onTabMetadataChanged(tabId);
+          if (m_callbacks.onTabAdminSessionChanged)
+            m_callbacks.onTabAdminSessionChanged(*current, status);
+        }
+    );
   }
 
-  void
-  TabManager::handleMountRemoved(const std::filesystem::path& mountPath, const std::filesystem::path& fallbackPath) {
+  void TabManager::handleMountRemoved(
+      const std::filesystem::path& mountPath,
+      const std::filesystem::path& fallbackPath
+  ) {
     const auto normalizedMount = normalizeTabPath(mountPath);
     if (normalizedMount.empty())
       return;
@@ -722,7 +797,8 @@ namespace filemanager {
         continue;
       const auto current = normalizeTabPath(tab->session.path());
       const auto rel = current.lexically_relative(normalizedMount);
-      if (current == normalizedMount || (!rel.empty() && *rel.begin() != ".." && !rel.is_absolute()))
+      if (current == normalizedMount
+          || (!rel.empty() && *rel.begin() != ".." && !rel.is_absolute()))
         affected.push_back(tab->id);
     }
     for (const TabId tabId : affected) {
@@ -866,8 +942,14 @@ namespace filemanager {
               return FileDialogSortOrder::Ascending;
             },
         .isSizeColumnVisible =
-            [this, tabId] { return m_callbacks.isSizeColumnVisible ? m_callbacks.isSizeColumnVisible(tabId) : false; },
-        .isRenaming = [this, tabId] { return m_callbacks.isRenaming ? m_callbacks.isRenaming(tabId) : false; },
+            [this, tabId] {
+              return m_callbacks.isSizeColumnVisible ? m_callbacks.isSizeColumnVisible(tabId)
+                                                     : false;
+            },
+        .isRenaming =
+            [this, tabId] {
+              return m_callbacks.isRenaming ? m_callbacks.isRenaming(tabId) : false;
+            },
         .onDeferRefreshDuringRename =
             [this, tabId] {
               if (m_callbacks.onDeferRefreshDuringRename)
@@ -984,7 +1066,8 @@ namespace filemanager {
                 m_callbacks.onTabMetadataChanged(tabId);
             },
         .onEntryMonitoredRenamed =
-            [this, tabId](const std::filesystem::path& oldPath, const std::filesystem::path& newPath) {
+            [this,
+             tabId](const std::filesystem::path& oldPath, const std::filesystem::path& newPath) {
               auto* tab = findTab(tabId);
               if (tab == nullptr)
                 return;
@@ -1060,7 +1143,9 @@ namespace filemanager {
               if (tab == nullptr)
                 return;
               const bool emptyFolder = empty && !tab->session.browsingNetwork();
-              std::string msg = tab->operationResultAfterRefresh.value_or(emptyFolder ? "This folder is empty" : "");
+              std::string msg = tab->operationResultAfterRefresh.value_or(
+                  emptyFolder ? "This folder is empty" : ""
+              );
               tab->operationResultAfterRefresh.reset();
               tab->lastStatusMessage = msg;
               if (tabId == m_activeTabId && m_callbacks.onActiveStatus)

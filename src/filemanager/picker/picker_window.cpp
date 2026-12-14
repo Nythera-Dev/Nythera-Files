@@ -43,10 +43,17 @@ namespace filemanager::picker {
     class ForeignParent final : public WaylandExtension {
     public:
       explicit ForeignParent(WaylandConnection&) {}
-      void onGlobal(wl_registry* registry, std::uint32_t name, std::string_view interface, std::uint32_t) override {
+      void onGlobal(
+          wl_registry* registry,
+          std::uint32_t name,
+          std::string_view interface,
+          std::uint32_t
+      ) override {
         if (!m_importer && interface == zxdg_importer_v2_interface.name) {
           m_name = name;
-          m_importer = static_cast<zxdg_importer_v2*>(wl_registry_bind(registry, name, &zxdg_importer_v2_interface, 1));
+          m_importer = static_cast<zxdg_importer_v2*>(
+              wl_registry_bind(registry, name, &zxdg_importer_v2_interface, 1)
+          );
         }
       }
       void onGlobalRemove(std::uint32_t name) override {
@@ -74,7 +81,10 @@ namespace filemanager::picker {
     }
 
     std::unique_ptr<Button> makeToolbarButton(
-        std::string_view text, std::string_view glyph, std::string_view tooltip, std::function<void()> action,
+        std::string_view text,
+        std::string_view glyph,
+        std::string_view tooltip,
+        std::function<void()> action,
         Button** out = nullptr
     ) {
       auto button = chrome::makeGhostToolbarButton(text, std::move(action), out);
@@ -90,7 +100,8 @@ namespace filemanager::picker {
       view.setMode(static_cast<BrowseViewMode>(preferences.view));
       view.showHidden = preferences.hidden;
       view.sortField = preferences.sortField;
-      view.sortOrder = preferences.descending ? FileDialogSortOrder::Descending : FileDialogSortOrder::Ascending;
+      view.sortOrder =
+          preferences.descending ? FileDialogSortOrder::Descending : FileDialogSortOrder::Ascending;
       view.viewScale = view.gridScale = static_cast<float>(preferences.zoom) / 100.F;
       return view;
     }
@@ -110,18 +121,30 @@ namespace filemanager::picker {
     render.setTextBaseDirection(i18n::Service::instance().rtl());
     TooltipManager::instance().initialize(wayland, &config, &render);
     appearance.applyThemeAndAppearance();
-    theme.setResolvedCallback([this](const auto& palette, std::string_view) { appearance.applyFilesPalette(palette); });
+    theme.setResolvedCallback([this](const auto& palette, std::string_view) {
+      appearance.applyFilesPalette(palette);
+    });
   }
 
   PickerEnvironment::~PickerEnvironment() { TooltipManager::instance().shutdown(); }
-  PickerWindow::PickerWindow(PickerEnvironment& env, FileChooserRequest request, std::shared_ptr<FileChooserCall> call)
-      : m_env(env), m_request(std::move(request)), m_call(std::move(call)),
+  PickerWindow::PickerWindow(
+      PickerEnvironment& env,
+      FileChooserRequest request,
+      std::shared_ptr<FileChooserCall> call
+  )
+      : m_env(env),
+        m_request(std::move(request)),
+        m_call(std::move(call)),
         m_preferences(env.settings.pickerPreferences()),
         m_tab(1, fs::path(g_get_home_dir()), initialView(m_preferences), directoryCallbacks(), {}),
-        m_surface(env.wayland), m_dropdown(env.wayland, env.render), m_addressBarPopup(env.wayland, env.render),
+        m_surface(env.wayland),
+        m_dropdown(env.wayland, env.render),
+        m_addressBarPopup(env.wayland, env.render),
         m_addressBarMenu(addressBarMenuCallbacks()),
         m_listHeader(
-            env.settings, env.wayland, m_input,
+            env.settings,
+            env.wayland,
+            m_input,
             FileListHeaderController::Callbacks{
                 .onViewStateChanged =
                     [this] {
@@ -151,12 +174,16 @@ namespace filemanager::picker {
                 .openHeaderMenu = {},
             }
         ),
-        m_preview(env.thumbnails, [this] { redraw(); }), m_previewDialog(
-                                                             env.wayland, env.render, env.settings, env.state,
-                                                             {.defaultParent = [this] { return &m_surface; },
-                                                              .isMainWindowOpen = [this] { return !m_closed; },
-                                                              .mainSurface = [this] { return &m_surface; }}
-                                                         ),
+        m_preview(env.thumbnails, [this] { redraw(); }),
+        m_previewDialog(
+            env.wayland,
+            env.render,
+            env.settings,
+            env.state,
+            {.defaultParent = [this] { return &m_surface; },
+             .isMainWindowOpen = [this] { return !m_closed; },
+             .mainSurface = [this] { return &m_surface; }}
+        ),
         m_quickLook(env.thumbnails, [this] { m_previewDialog.requestLayout(); }) {
     if (m_request.currentFilter) {
       auto i = std::ranges::find(m_request.filters, *m_request.currentFilter);
@@ -168,12 +195,15 @@ namespace filemanager::picker {
       m_filters.emplace_back(filter.patterns);
     if (!m_request.currentFilter && m_request.mode == FileChooserMode::Save)
       m_activeFilter = matchingChooserFilter(m_request.currentName, m_filters, 0).value_or(0);
-    m_acceptLabel = m_request.acceptLabel.empty() ? (isOpen() ? (folderOnly() ? "Select" : "Open") : "Save")
-                                                  : m_request.acceptLabel;
+    m_acceptLabel = m_request.acceptLabel.empty()
+        ? (isOpen() ? (folderOnly() ? "Select" : "Open") : "Save")
+        : m_request.acceptLabel;
 
     m_surface.setRenderContext(&env.render);
     m_surface.setAnimationManager(&m_animations);
-    m_surface.setConfigureCallback([this](std::uint32_t, std::uint32_t) { m_surface.requestLayout(); });
+    m_surface.setConfigureCallback([this](std::uint32_t, std::uint32_t) {
+      m_surface.requestLayout();
+    });
     m_surface.setClosedCallback([this] { stop(); });
     m_surface.setPrepareFrameCallback([this](bool update, bool layout) {
       if (update || layout)
@@ -186,7 +216,8 @@ namespace filemanager::picker {
              .height = 620,
              .minWidth = 640,
              .minHeight = 440,
-             .title = m_request.title.empty() ? m_acceptLabel + " — Nythera Files" : m_request.title,
+             .title =
+                 m_request.title.empty() ? m_acceptLabel + " — Nythera Files" : m_request.title,
              .appId = "dev.nythera.FileManager.Picker"}
         ))
       throw std::runtime_error("Could not create the file picker window.");
@@ -207,12 +238,14 @@ namespace filemanager::picker {
 
     m_parent = env.wayland.extension<ForeignParent>().import(m_request.parentWindow);
     if (m_parent) {
-      static const zxdg_imported_v2_listener listener{.destroyed = [](void* data, zxdg_imported_v2* imported) {
-        auto& window = *static_cast<PickerWindow*>(data);
-        zxdg_imported_v2_destroy(imported);
-        window.m_parent = nullptr;
-        window.m_modal.reset();
-      }};
+      static const zxdg_imported_v2_listener listener{
+          .destroyed = [](void* data, zxdg_imported_v2* imported) {
+            auto& window = *static_cast<PickerWindow*>(data);
+            zxdg_imported_v2_destroy(imported);
+            window.m_parent = nullptr;
+            window.m_modal.reset();
+          }
+      };
       zxdg_imported_v2_add_listener(m_parent, &listener, this);
       zxdg_imported_v2_set_parent_of(m_parent, surface());
       if (m_request.modal) {
@@ -260,12 +293,14 @@ namespace filemanager::picker {
       return;
     }
     m_modalReply = std::move(ready);
-    static const wl_callback_listener listener{.done = [](void* data, wl_callback* callback, std::uint32_t) {
-      auto& window = *static_cast<PickerWindow*>(data);
-      wl_callback_destroy(callback);
-      window.m_sync = nullptr;
-      std::exchange(window.m_modalReply, {})(true);
-    }};
+    static const wl_callback_listener listener{
+        .done = [](void* data, wl_callback* callback, std::uint32_t) {
+          auto& window = *static_cast<PickerWindow*>(data);
+          wl_callback_destroy(callback);
+          window.m_sync = nullptr;
+          std::exchange(window.m_modalReply, {})(true);
+        }
+    };
     wl_callback_add_listener(m_sync, &listener, this);
   }
 
@@ -281,13 +316,16 @@ namespace filemanager::picker {
           if (m_closed || m_crumbsDirty)
             return std::nullopt;
           return Context{
-              m_tab.id, m_tab.session.location(), m_addressBarInputSerial,
+              m_tab.id,
+              m_tab.session.location(),
+              m_addressBarInputSerial,
               !m_dropdown.isSelectDropdownOpen() && !m_previewDialog.isOpen()
           };
         },
-        .listChildren = [this](
-                            const auto& parent, auto complete
-                        ) { return m_tab.session.listChildDirectories(parent, std::move(complete)); },
+        .listChildren =
+            [this](const auto& parent, auto complete) {
+              return m_tab.session.listChildDirectories(parent, std::move(complete));
+            },
         .showPopup =
             [this](auto rows, const Node& trigger, auto serial, bool keyboard, auto activate) {
               m_input.pointerLeave();
@@ -296,8 +334,12 @@ namespace filemanager::picker {
               m_addressBarPopup.setOnActivate([activate = std::move(activate)](const auto& entry) {
                 activate(entry.id);
               });
-              auto request =
-                  addressBarMenuRequest(std::move(rows), trigger, serial, static_cast<float>(m_surface.width()));
+              auto request = addressBarMenuRequest(
+                  std::move(rows),
+                  trigger,
+                  serial,
+                  static_cast<float>(m_surface.width())
+              );
               request.parent = {
                   .xdgSurface = m_surface.xdgSurface(),
                   .output = m_env.wayland.outputForSurface(surface()),
@@ -347,7 +389,9 @@ namespace filemanager::picker {
     m_appBar = appBar.get();
     chrome::styleAppBar(*appBar);
 
-    m_windowMoveArea = static_cast<InputArea*>(appBar->addChild(makeWindowMoveArea(m_input, m_surface, m_env.wayland)));
+    m_windowMoveArea = static_cast<InputArea*>(
+        appBar->addChild(makeWindowMoveArea(m_input, m_surface, m_env.wayland))
+    );
     appBar->addChild(chrome::buildBrandMark());
 
     auto divider = std::make_unique<Box>();
@@ -374,7 +418,11 @@ namespace filemanager::picker {
 
   void PickerWindow::addWindowResizeAreas(Flex& root) {
     chrome::addWindowResizeAreas(
-        root, m_windowResizeAreas, m_input, [this] { return m_surface.xdgToplevel(); }, m_env.wayland
+        root,
+        m_windowResizeAreas,
+        m_input,
+        [this] { return m_surface.xdgToplevel(); },
+        m_env.wayland
     );
   }
 
@@ -397,7 +445,10 @@ namespace filemanager::picker {
         detachedPanelBackgroundOpacityForTransparencyMode(m_env.settings.transparencyMode())
     ));
     m_root->setSurfaceBackground();
-    m_root->setBorder(colorSpecFromRole(ColorRole::OutlineVariant, chrome::kWindowBorderOpacity), Style::borderWidth);
+    m_root->setBorder(
+        colorSpecFromRole(ColorRole::OutlineVariant, chrome::kWindowBorderOpacity),
+        Style::borderWidth
+    );
     m_root->setRadius(Style::scaledRadiusLg(1.0F));
 
     // Full-height left Places sidebar matching Nythera Files.
@@ -437,10 +488,16 @@ namespace filemanager::picker {
     auto navigation = std::make_unique<Flex>();
     navigation->setAlign(FlexAlign::Center);
     navigation->setGap(2.0F);
-    navigation->addChild(makeToolbarButton("‹", "", "Back", [this] { revisit(false); }, &m_backButton));
-    navigation->addChild(makeToolbarButton("›", "", "Forward", [this] { revisit(true); }, &m_forwardButton));
+    navigation->addChild(
+        makeToolbarButton("‹", "", "Back", [this] { revisit(false); }, &m_backButton)
+    );
+    navigation->addChild(
+        makeToolbarButton("›", "", "Forward", [this] { revisit(true); }, &m_forwardButton)
+    );
     navigation->addChild(makeToolbarButton(
-        "↑", "", "Parent folder",
+        "↑",
+        "",
+        "Parent folder",
         [this] {
           const auto parent = m_tab.session.path().parent_path();
           if (parent.is_absolute())
@@ -454,7 +511,10 @@ namespace filemanager::picker {
     auto addressBar = std::make_unique<AddressBar>(AddressBar::Actions{
         .navigate = [this](const BrowserLocation& target) { navigate(target.path); },
         .edit = [this] { setLocationEditMode(true); },
-        .openMenu = [this](auto parent, auto serial) { m_addressBarMenu.open(*m_addressBar, parent, serial); },
+        .openMenu =
+            [this](auto parent, auto serial) {
+              m_addressBarMenu.open(*m_addressBar, parent, serial);
+            },
     });
     m_addressBar = addressBar.get();
     auto& editor = addressBar->editor();
@@ -471,12 +531,18 @@ namespace filemanager::picker {
     syncAddressBarPreferences(*addressBar, m_addressBarMenu, m_env.settings, m_editingLocation);
     navigation->addChild(std::move(addressBar));
 
-    navigation->addChild(chrome::buildSegmentedViewSelector(m_viewButtons, [this](BrowseViewMode mode) {
-      setView(mode);
-    }));
+    navigation->addChild(
+        chrome::buildSegmentedViewSelector(m_viewButtons, [this](BrowseViewMode mode) {
+          setView(mode);
+        })
+    );
 
     auto newFolderBtn = makeToolbarButton(
-        "", "folder-plus", "New Folder (Ctrl+Shift+N)", [this] { toggleNewFolderBar(); }, &m_newFolderButton
+        "",
+        "folder-plus",
+        "New Folder (Ctrl+Shift+N)",
+        [this] { toggleNewFolderBar(); },
+        &m_newFolderButton
     );
     chrome::useSubtleSelection(*newFolderBtn);
     newFolderBtn->setMinWidth(chrome::kToolbarHeight);
@@ -484,15 +550,26 @@ namespace filemanager::picker {
     newFolderBtn->setMaxWidth(chrome::kToolbarHeight);
     navigation->addChild(std::move(newFolderBtn));
 
-    auto searchBtn = makeToolbarButton("", "search", "Search (Ctrl+F)", [this] { toggleSearchBar(); }, &m_searchButton);
+    auto searchBtn = makeToolbarButton(
+        "",
+        "search",
+        "Search (Ctrl+F)",
+        [this] { toggleSearchBar(); },
+        &m_searchButton
+    );
     chrome::useSubtleSelection(*searchBtn);
     searchBtn->useForegroundHover();
     searchBtn->setMinWidth(chrome::kToolbarHeight);
     searchBtn->setMaxWidth(chrome::kToolbarHeight);
     navigation->addChild(std::move(searchBtn));
 
-    auto previewBtn =
-        makeToolbarButton("", "layout-sidebar-right", "Preview pane", [this] { togglePreview(); }, &m_previewButton);
+    auto previewBtn = makeToolbarButton(
+        "",
+        "layout-sidebar-right",
+        "Preview pane",
+        [this] { togglePreview(); },
+        &m_previewButton
+    );
     chrome::useSubtleSelection(*previewBtn);
     previewBtn->useForegroundHover();
     previewBtn->setSelected(m_preferences.preview);
@@ -508,9 +585,12 @@ namespace filemanager::picker {
     searchBar->setAlign(FlexAlign::Center);
     searchBar->setGap(Style::spaceSm);
     searchBar->setPadding(4.0F, Style::spaceSm);
-    searchBar->setFill(colorSpecFromRole(ColorRole::SurfaceContainerLow, chrome::kLocationBarOpacity));
+    searchBar->setFill(
+        colorSpecFromRole(ColorRole::SurfaceContainerLow, chrome::kLocationBarOpacity)
+    );
     searchBar->setBorder(
-        colorSpecFromRole(ColorRole::OutlineVariant, chrome::kHeaderDividerOpacity), Style::borderWidth
+        colorSpecFromRole(ColorRole::OutlineVariant, chrome::kHeaderDividerOpacity),
+        Style::borderWidth
     );
     searchBar->setRadius(Style::scaledRadiusSm(1.0F));
     searchBar->addChild(
@@ -521,7 +601,8 @@ namespace filemanager::picker {
              .onChange = [this](const std::string& query) { search(query); }}
         )
     );
-    auto closeSearchBtn = makeToolbarButton("", "x", "Close search", [this] { toggleSearchBar(false); });
+    auto closeSearchBtn =
+        makeToolbarButton("", "x", "Close search", [this] { toggleSearchBar(false); });
     closeSearchBtn->setMinWidth(Style::controlHeightSm);
     closeSearchBtn->useForegroundHover();
     closeSearchBtn->setMaxWidth(Style::controlHeightSm);
@@ -536,9 +617,12 @@ namespace filemanager::picker {
     newFolderBar->setAlign(FlexAlign::Center);
     newFolderBar->setGap(Style::spaceSm);
     newFolderBar->setPadding(4.0F, Style::spaceSm);
-    newFolderBar->setFill(colorSpecFromRole(ColorRole::SurfaceContainerLow, chrome::kLocationBarOpacity));
+    newFolderBar->setFill(
+        colorSpecFromRole(ColorRole::SurfaceContainerLow, chrome::kLocationBarOpacity)
+    );
     newFolderBar->setBorder(
-        colorSpecFromRole(ColorRole::OutlineVariant, chrome::kHeaderDividerOpacity), Style::borderWidth
+        colorSpecFromRole(ColorRole::OutlineVariant, chrome::kHeaderDividerOpacity),
+        Style::borderWidth
     );
     newFolderBar->setRadius(Style::scaledRadiusSm(1.0F));
     newFolderBar->addChild(
@@ -556,7 +640,8 @@ namespace filemanager::picker {
     createFolderBtn->setControlHeight(Style::controlHeightSm);
     createFolderBtn->useForegroundHover();
     newFolderBar->addChild(std::move(createFolderBtn));
-    auto closeFolderBtn = makeToolbarButton("", "x", "Cancel", [this] { toggleNewFolderBar(false); });
+    auto closeFolderBtn =
+        makeToolbarButton("", "x", "Cancel", [this] { toggleNewFolderBar(false); });
     closeFolderBtn->setMinWidth(Style::controlHeightSm);
     closeFolderBtn->useForegroundHover();
     closeFolderBtn->setMaxWidth(Style::controlHeightSm);
@@ -598,7 +683,8 @@ namespace filemanager::picker {
           m_tab.selectSingle(path);
           selectionChanged();
         },
-        [this] { m_surface.requestLayout(); }, [this](const FileEntry& item) { return filterEntry(item); }
+        [this] { m_surface.requestLayout(); },
+        [this](const FileEntry& item) { return filterEntry(item); }
     );
     auto grid = std::make_unique<VirtualGridView>();
     m_grid = grid.get();
@@ -671,7 +757,9 @@ namespace filemanager::picker {
               {.options = std::move(names),
                .selectedIndex = m_activeFilter,
                .width = 180.F,
-               .onSelectionChanged = [this](std::size_t index, std::string_view) { setFilter(index); }}
+               .onSelectionChanged = [this](std::size_t index, std::string_view) {
+                 setFilter(index);
+               }}
           )
       );
       if (!folderOnly()) {
@@ -692,14 +780,23 @@ namespace filemanager::picker {
     }
     for (const auto& choice : m_request.choices) {
       const auto index = m_choices.size();
-      auto field = ui::row({.align = FlexAlign::Center, .gap = Style::spaceXs}, ui::label({.text = choice.label}));
+      auto field = ui::row(
+          {.align = FlexAlign::Center, .gap = Style::spaceXs},
+          ui::label({.text = choice.label})
+      );
       if (choice.options.empty()) {
         m_choices.emplace_back(choice.id, choice.initial == "true" ? "true" : "false");
-        field->addChild(makeStandardToggle({.checked = choice.initial == "true", .onChange = [this, index](bool value) {
-                                              m_choices[index].second = value ? "true" : "false";
-                                            }}));
+        field->addChild(makeStandardToggle(
+            {.checked = choice.initial == "true", .onChange = [this, index](bool value) {
+               m_choices[index].second = value ? "true" : "false";
+             }}
+        ));
       } else {
-        auto found = std::ranges::find(choice.options, choice.initial, &std::pair<std::string, std::string>::first);
+        auto found = std::ranges::find(
+            choice.options,
+            choice.initial,
+            &std::pair<std::string, std::string>::first
+        );
         if (found == choice.options.end())
           found = choice.options.begin();
         m_choices.emplace_back(choice.id, found->first);
@@ -768,7 +865,8 @@ namespace filemanager::picker {
     return !folderOnly()
         && (m_showAllFiles
             || m_filters.empty()
-            || m_filters[m_activeFilter].matches(item.name, item.type.empty() ? nullptr : item.type.c_str()));
+            || m_filters[m_activeFilter]
+                   .matches(item.name, item.type.empty() ? nullptr : item.type.c_str()));
   }
 
   void PickerWindow::refreshEntries() {
@@ -801,14 +899,22 @@ namespace filemanager::picker {
       );
     if (m_env.settings.recentActivityEnabled() && m_env.settings.showRecentSidebar() && isOpen()) {
       places.insert(
-          places.begin(), Place{.label = "Recent", .identity = "personal:recent", .path = "recent:/", .personal = true}
+          places.begin(),
+          Place{
+              .label = "Recent",
+              .identity = "personal:recent",
+              .path = "recent:/",
+              .personal = true
+          }
       );
     }
     orderPlaces(places, m_env.settings.loadPlaceOrder());
     const auto hidden = m_env.settings.loadHiddenMounts();
 
     const std::array<std::pair<const char*, const char*>, 3> groups{
-        {{"Personal", "personal_expanded"}, {"Devices", "devices_expanded"}, {"Network", "network_expanded"}}
+        {{"Personal", "personal_expanded"},
+         {"Devices", "devices_expanded"},
+         {"Network", "network_expanded"}}
     };
     for (const auto& [nameRaw, keyRaw] : groups) {
       const std::string name(nameRaw);
@@ -844,7 +950,9 @@ namespace filemanager::picker {
       Flex* groupPtr = group.get();
       auto headingPtr = std::make_shared<Button*>(nullptr);
       auto heading = makeToolbarButton(
-          name, expanded ? "chevron-down" : "chevron-right", "",
+          name,
+          expanded ? "chevron-down" : "chevron-right",
+          "",
           [this, key, groupPtr, headingPtr] {
             const bool expand = !m_env.state.placesSectionExpanded(key);
             static_cast<void>(m_env.state.setPlacesSectionExpanded(key, expand));
@@ -862,7 +970,9 @@ namespace filemanager::picker {
 
       for (const auto* place : groupPlaces) {
         auto row = makeToolbarButton(
-            place->label, "", place->identity == "personal:recent" ? "Recent files" : place->path.string(),
+            place->label,
+            "",
+            place->identity == "personal:recent" ? "Recent files" : place->path.string(),
             [this, path = place->path] { navigate(path); }
         );
         row->setContentAlign(ButtonContentAlign::Start);
@@ -870,7 +980,9 @@ namespace filemanager::picker {
         chrome::useSubtleSelection(*row);
         if (place->identity == "personal:recent") {
           auto icon = std::make_unique<FileIcon>();
-          icon->setThemedIconNames({"document-open-recent", "document-open-recent-symbolic", "clock"});
+          icon->setThemedIconNames(
+              {"document-open-recent", "document-open-recent-symbolic", "clock"}
+          );
           icon->setGlyphSize(chrome::kRecentIconSize);
           row->setLeadingIcon(std::move(icon), chrome::kRecentIconSize);
         } else if (!place->iconNames.empty()) {
@@ -911,7 +1023,9 @@ namespace filemanager::picker {
     if (m_forwardButton)
       m_forwardButton->setEnabled(!m_tab.session.forwardHistory().empty());
     if (m_upButton)
-      m_upButton->setEnabled(m_tab.session.path().parent_path().is_absolute() && m_tab.session.path() != "/");
+      m_upButton->setEnabled(
+          m_tab.session.path().parent_path().is_absolute() && m_tab.session.path() != "/"
+      );
   }
 
   void PickerWindow::setLocationEditMode(bool editing) {
@@ -932,7 +1046,12 @@ namespace filemanager::picker {
     if (m_closed)
       return;
     const bool wasShowingPath = m_addressBar->showingPath();
-    if (syncAddressBarPreferences(*m_addressBar, m_addressBarMenu, m_env.settings, m_editingLocation)) {
+    if (syncAddressBarPreferences(
+            *m_addressBar,
+            m_addressBarMenu,
+            m_env.settings,
+            m_editingLocation
+        )) {
       if (!wasShowingPath && m_addressBar->showingPath())
         m_addressBar->editor().setValue(sanitizeFilenameForDisplay(m_tab.session.path().string()));
       m_surface.requestLayout();
@@ -1006,7 +1125,8 @@ namespace filemanager::picker {
     m_renderer = &renderer;
     UiPhaseScope phase(UiPhase::Layout);
     static_cast<void>(m_env.thumbnails.uploadPending(renderer.textureManager()));
-    m_dropdown.setParent(m_surface.xdgSurface(), surface(), m_env.wayland.outputForSurface(surface()));
+    m_dropdown
+        .setParent(m_surface.xdgSurface(), surface(), m_env.wayland.outputForSurface(surface()));
     if (m_placesDirty)
       updatePlaces();
     if (m_crumbsDirty)
@@ -1025,7 +1145,10 @@ namespace filemanager::picker {
       }
       const float previewSpace = showPreview ? m_previewNode->minWidth() + 6.F : 0.F;
       m_columns->synchronize(
-          renderer, m_tab, std::max(1.F, width - kSidebarWidth - previewSpace - 30.F), std::max(1.F, height - 210.F)
+          renderer,
+          m_tab,
+          std::max(1.F, width - kSidebarWidth - previewSpace - 30.F),
+          std::max(1.F, height - 210.F)
       );
       m_root->setSize(width, height);
       m_root->layout(renderer);
@@ -1039,14 +1162,22 @@ namespace filemanager::picker {
       if (showPreview) {
         const auto* file = previewEntry();
         const int pixels = std::clamp(
-            static_cast<int>(
-                std::ceil(std::max(m_previewNode->width(), m_previewNode->height()) * renderer.renderScale() / 64.0F)
-            ) * 64,
-            128, 2048
+            static_cast<int>(std::ceil(
+                std::max(m_previewNode->width(), m_previewNode->height())
+                * renderer.renderScale()
+                / 64.0F
+            )) * 64,
+            128,
+            2048
         );
         m_preview.select(
-            file, file ? file->absPath.string() : std::string{}, false, PreviewMode::Full,
-            m_env.settings.thumbnailPolicy(), pixels, m_env.settings.displayFormat()
+            file,
+            file ? file->absPath.string() : std::string{},
+            false,
+            PreviewMode::Full,
+            m_env.settings.thumbnailPolicy(),
+            pixels,
+            m_env.settings.displayFormat()
         );
         m_preview.render(renderer, *m_previewNode);
       }
@@ -1069,8 +1200,13 @@ namespace filemanager::picker {
     const auto layout = [this](Renderer& renderer) {
       const auto* selected = previewEntry();
       m_quickLook.select(
-          selected, selected ? selected->absPath.string() : std::string{}, false, PreviewMode::Full,
-          m_env.settings.thumbnailPolicy(), 1024, m_env.settings.displayFormat()
+          selected,
+          selected ? selected->absPath.string() : std::string{},
+          false,
+          PreviewMode::Full,
+          m_env.settings.thumbnailPolicy(),
+          1024,
+          m_env.settings.displayFormat()
       );
       static_cast<void>(m_env.thumbnails.uploadPending(renderer.textureManager()));
       if (selected)
@@ -1078,7 +1214,11 @@ namespace filemanager::picker {
       m_quickLook.render(renderer, *m_quickLookContent);
     };
     m_previewDialog.showDialog(
-        sanitizeFilenameForDisplay(file->name), "", {{"Close", 0}}, {}, &m_surface,
+        sanitizeFilenameForDisplay(file->name),
+        "",
+        {{"Close", 0}},
+        {},
+        &m_surface,
         ModalDialogHost::CustomContent{
             .buildFields =
                 [this](Flex& root, float) {
@@ -1100,10 +1240,12 @@ namespace filemanager::picker {
                   if (!previous && !KeySymbol::isDown(event.sym) && !KeySymbol::isRight(event.sym))
                     return false;
                   if (!m_visible.empty()) {
-                    const auto index = static_cast<std::ptrdiff_t>(m_grid->selectedIndex().value_or(0));
+                    const auto index =
+                        static_cast<std::ptrdiff_t>(m_grid->selectedIndex().value_or(0));
                     const auto last = static_cast<std::ptrdiff_t>(m_visible.size() - 1);
                     m_grid->setSelectedIndex(
-                        static_cast<std::size_t>(std::clamp(index + (previous ? -1 : 1), 0L, last)), true
+                        static_cast<std::size_t>(std::clamp(index + (previous ? -1 : 1), 0L, last)),
+                        true
                     );
                     m_previewDialog.requestLayout();
                   }
@@ -1211,7 +1353,11 @@ namespace filemanager::picker {
     m_lastClickPath.reset();
     m_confirm.reset();
     if (m_name) {
-      auto name = applyChooserFilterExtension(m_nativeName.value_or(m_name->value()), m_filters[index], m_filters);
+      auto name = applyChooserFilterExtension(
+          m_nativeName.value_or(m_name->value()),
+          m_filters[index],
+          m_filters
+      );
       m_name->setValue(sanitizeFilenameForDisplay(name));
       m_nativeName = std::move(name);
     }
@@ -1241,9 +1387,8 @@ namespace filemanager::picker {
   void PickerWindow::bindTile(Node& tile, std::size_t index, bool selected, bool hovered) {
     const auto& item = entry(index);
     if (gridMode()) {
-      static_cast<FileEntryTile&>(tile).bind(
-          *m_renderer, item, index, tile.width(), tile.height(), selected, hovered, false
-      );
+      static_cast<FileEntryTile&>(tile)
+          .bind(*m_renderer, item, index, tile.width(), tile.height(), selected, hovered, false);
     } else {
       auto& row = static_cast<FileEntryRow&>(tile);
       if (m_listHeader.columnMode()) {
@@ -1253,15 +1398,21 @@ namespace filemanager::picker {
       }
       const auto displayFormat = m_env.settings.displayFormat();
       row.setDisplayFormat(displayFormat);
-      row.setColumns(
-          fileRowCells(m_tab.session, item, m_listHeader.visibleColumns(), m_listHeader.listColumns(), displayFormat)
-      );
+      row.setColumns(fileRowCells(
+          m_tab.session,
+          item,
+          m_listHeader.visibleColumns(),
+          m_listHeader.listColumns(),
+          displayFormat
+      ));
       row.setColumnSidePadding(m_listHeader.sidePadding());
       const auto folderItems =
           m_env.settings.showFolderItemCount() ? m_tab.session.folderItemCount(item) : std::nullopt;
       row.bind(*m_renderer, item, index, tile.width(), selected, hovered, false, folderItems);
       row.setColumnViewport(
-          *m_renderer, std::max(tile.width(), m_listHeader.contentWidth()), m_listHeader.scrollOffset()
+          *m_renderer,
+          std::max(tile.width(), m_listHeader.contentWidth()),
+          m_listHeader.scrollOffset()
       );
     }
   }
@@ -1343,7 +1494,8 @@ namespace filemanager::picker {
   fs::path PickerWindow::destination() const {
     const auto paths = selected();
     if ((!isOpen() || folderOnly()) && m_tab.viewState.columnMode && paths.size() == 1) {
-      const auto item = std::ranges::find(m_tab.session.entries(), paths.front(), &FileEntry::absPath);
+      const auto item =
+          std::ranges::find(m_tab.session.entries(), paths.front(), &FileEntry::absPath);
       if (item != m_tab.session.entries().end() && item->isDir)
         return item->absPath;
     }
@@ -1398,7 +1550,8 @@ namespace filemanager::picker {
     m_busy = true;
     m_accept->setEnabled(false);
     auto* task = g_task_new(
-        nullptr, nullptr,
+        nullptr,
+        nullptr,
         [](GObject*, GAsyncResult* result, gpointer) {
           const auto& job = *static_cast<Job*>(g_task_get_task_data(G_TASK(result)));
           --job.environment->workers;
@@ -1421,7 +1574,8 @@ namespace filemanager::picker {
             window.m_confirm = job.result;
             window.showError(
                 std::format(
-                    "Replace {} existing {}?", job.result.existing.size(),
+                    "Replace {} existing {}?",
+                    job.result.existing.size(),
                     job.result.existing.size() == 1 ? "file" : "files"
                 )
             );
@@ -1499,7 +1653,9 @@ namespace filemanager::picker {
     ++m_env.workers;
     m_newFolder->setEnabled(false);
     g_file_make_directory_async(
-        file, G_PRIORITY_DEFAULT, nullptr,
+        file,
+        G_PRIORITY_DEFAULT,
+        nullptr,
         [](GObject* source, GAsyncResult* result, gpointer data) {
           const std::unique_ptr<Context> context(static_cast<Context*>(data));
           --context->environment->workers;
@@ -1528,7 +1684,8 @@ namespace filemanager::picker {
       m_previewDialog.handlePointer(event);
       return true;
     }
-    if (m_addressBarPopup.isOpen() && (m_addressBarPopup.ownsSurface(event.surface) || event.surface == surface())) {
+    if (m_addressBarPopup.isOpen()
+        && (m_addressBarPopup.ownsSurface(event.surface) || event.surface == surface())) {
       if (m_addressBarPopup.onPointerEvent(event))
         return true;
       if (event.type == PointerEvent::Type::Button && event.pressed) {
@@ -1568,7 +1725,14 @@ namespace filemanager::picker {
       break;
     case PointerEvent::Type::Axis:
       m_input.pointerAxis(
-          x, y, event.axis, event.axisSource, event.axisValue, event.axisDiscrete, event.axisValue120, event.axisLines,
+          x,
+          y,
+          event.axis,
+          event.axisSource,
+          event.axisValue,
+          event.axisDiscrete,
+          event.axisValue120,
+          event.axisLines,
           event.axisGestureSerial
       );
       break;
@@ -1608,7 +1772,8 @@ namespace filemanager::picker {
         refreshEntries();
         return;
       }
-      if (event.modifiers == (KeyMod::Ctrl | KeyMod::Shift) && (event.sym == XKB_KEY_n || event.sym == XKB_KEY_N)) {
+      if (event.modifiers == (KeyMod::Ctrl | KeyMod::Shift)
+          && (event.sym == XKB_KEY_n || event.sym == XKB_KEY_N)) {
         toggleNewFolderBar(true);
         return;
       }
@@ -1616,7 +1781,9 @@ namespace filemanager::picker {
         if (m_confirm) {
           m_confirm.reset();
           showError({});
-        } else if (m_editingLocation && m_env.settings.addressBarMode() != AddressBarMode::FullPath) {
+        } else if (
+            m_editingLocation && m_env.settings.addressBarMode() != AddressBarMode::FullPath
+        ) {
           setLocationEditMode(false);
         } else if (m_searchBar && m_searchBar->visible()) {
           toggleSearchBar(false);
@@ -1638,8 +1805,11 @@ namespace filemanager::picker {
       if (m_input.focusedArea() == m_grid->focusArea()) {
         const auto old = m_grid->selectedIndex();
         const auto index = static_cast<std::ptrdiff_t>(old.value_or(0));
-        const auto stride = static_cast<std::ptrdiff_t>(std::max<std::size_t>(1, m_grid->layoutColumnCount()));
-        if (multiple() && event.modifiers == KeyMod::Ctrl && (event.sym == XKB_KEY_a || event.sym == XKB_KEY_A)) {
+        const auto stride =
+            static_cast<std::ptrdiff_t>(std::max<std::size_t>(1, m_grid->layoutColumnCount()));
+        if (multiple()
+            && event.modifiers == KeyMod::Ctrl
+            && (event.sym == XKB_KEY_a || event.sym == XKB_KEY_A)) {
           std::unordered_set<std::string> paths;
           for (const auto offset : m_visible) {
             const auto& item = m_tab.session.entries()[offset];
@@ -1666,7 +1836,9 @@ namespace filemanager::picker {
         if (delta && !m_visible.empty()) {
           m_grid->setSelectedIndex(
               static_cast<std::size_t>(std::clamp(
-                  old ? index + delta : 0, std::ptrdiff_t{0}, static_cast<std::ptrdiff_t>(m_visible.size() - 1)
+                  old ? index + delta : 0,
+                  std::ptrdiff_t{0},
+                  static_cast<std::ptrdiff_t>(m_visible.size() - 1)
               )),
               true
           );

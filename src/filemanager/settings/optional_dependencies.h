@@ -16,7 +16,8 @@ namespace filemanager {
     Avahi,
     Count
   };
-  using OptionalDependencyStatus = std::array<bool, static_cast<std::size_t>(OptionalDependency::Count)>;
+  using OptionalDependencyStatus =
+      std::array<bool, static_cast<std::size_t>(OptionalDependency::Count)>;
 
   [[nodiscard]] bool hasOptionalDependency(OptionalDependency dependency);
   [[nodiscard]] OptionalDependencyStatus findOptionalDependencies();

@@ -60,7 +60,13 @@ void main() {
         const Mat3 transform = context.transform * Mat3::translation(segment.x, segment.y);
         glUseProgram(m_program.id());
         glUniform2f(m_surface, context.surfaceWidth, context.surfaceHeight);
-        glUniform4f(m_shape, segment.width, segment.height, segment.depth, segment.notched ? 1.0F : 0.0F);
+        glUniform4f(
+            m_shape,
+            segment.width,
+            segment.height,
+            segment.depth,
+            segment.notched ? 1.0F : 0.0F
+        );
         glUniformMatrix3fv(m_transform, 1, GL_FALSE, transform.m.data());
         glUniform4f(m_color, color.r, color.g, color.b, color.a * context.opacity);
         glUniform1f(m_aa, 1.0F / std::max(context.pixelScaleX, 0.01F));

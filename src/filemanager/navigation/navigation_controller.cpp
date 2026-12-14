@@ -24,8 +24,10 @@
 namespace filemanager {
   namespace {
     void jumpHistory(
-        filemanager::BrowserLocation current, std::vector<filemanager::BrowserLocation>& source,
-        std::vector<filemanager::BrowserLocation>& destination, std::size_t steps,
+        filemanager::BrowserLocation current,
+        std::vector<filemanager::BrowserLocation>& source,
+        std::vector<filemanager::BrowserLocation>& destination,
+        std::size_t steps,
         const std::function<void(filemanager::BrowserLocation)>& navigate
     ) {
       if (steps == 0 || steps > source.size())
@@ -41,24 +43,42 @@ namespace filemanager {
   } // namespace
 
   NavigationController::NavigationController(
-      TabManager& tabs, WorkspaceController& workspace, FileManagerSettings& settings, FileMenuController& menus,
-      WaylandConnection& wayland, InputDispatcher& dispatcher, NativeDataTransfer& transfer, std::uint32_t& inputSerial,
-      std::weak_ptr<bool> alive, Callbacks callbacks
+      TabManager& tabs,
+      WorkspaceController& workspace,
+      FileManagerSettings& settings,
+      FileMenuController& menus,
+      WaylandConnection& wayland,
+      InputDispatcher& dispatcher,
+      NativeDataTransfer& transfer,
+      std::uint32_t& inputSerial,
+      std::weak_ptr<bool> alive,
+      Callbacks callbacks
   )
-      : m_tabs(tabs), m_workspace(workspace), m_settings(settings), m_menus(menus), m_wayland(wayland),
-        m_dispatcher(dispatcher), m_transfer(transfer), m_lastInputSerial(inputSerial), m_alive(std::move(alive)),
+      : m_tabs(tabs),
+        m_workspace(workspace),
+        m_settings(settings),
+        m_menus(menus),
+        m_wayland(wayland),
+        m_dispatcher(dispatcher),
+        m_transfer(transfer),
+        m_lastInputSerial(inputSerial),
+        m_alive(std::move(alive)),
         m_callbacks(std::move(callbacks)) {}
 
-  void
-  NavigationController::navigate(const std::filesystem::path& path, bool recordHistory, std::string_view revealName) {
+  void NavigationController::navigate(
+      const std::filesystem::path& path,
+      bool recordHistory,
+      std::string_view revealName
+  ) {
     auto& tab = activeTab();
     if (tab.hasActiveAdminSession()
         && (filemanager::isTrashTabPath(path)
             || filemanager::isNetworkTabPath(path)
             || !filemanager::smbServerHost(path.native()).empty())) {
       m_callbacks.status(
-          filemanager::isTrashTabPath(path) ? "Wastebin is unavailable in Administrator Mode"
-                                            : "Network browsing is unavailable in Administrator Mode"
+          filemanager::isTrashTabPath(path)
+              ? "Wastebin is unavailable in Administrator Mode"
+              : "Network browsing is unavailable in Administrator Mode"
       );
       return;
     }
@@ -72,7 +92,10 @@ namespace filemanager {
     }
     activeSession().navigateTrash();
   }
-  void NavigationController::navigateLocation(filemanager::BrowserLocation location, bool recordHistory) {
+  void NavigationController::navigateLocation(
+      filemanager::BrowserLocation location,
+      bool recordHistory
+  ) {
     if (!location.archiveDirectory) {
       navigate(location.path, recordHistory);
       return;
@@ -92,7 +115,10 @@ namespace filemanager {
     if (session.browsingSmbServer()) {
       navigate("network:/");
     } else if (session.browsingArchive() && !session.archiveDirectory()->empty()) {
-      navigateLocation({session.path(), std::filesystem::path(*session.archiveDirectory()).parent_path().native()});
+      navigateLocation(
+          {session.path(),
+           std::filesystem::path(*session.archiveDirectory()).parent_path().native()}
+      );
     } else if (
         !(session.browsingTrash() && session.path() == std::filesystem::path("trash:/"))
         && session.path().has_parent_path()
@@ -104,25 +130,35 @@ namespace filemanager {
 
   void NavigationController::jumpBackHistory(std::size_t steps) {
     auto& session = activeSession();
-    jumpHistory(session.location(), session.backHistory(), session.forwardHistory(), steps, [this](auto location) {
-      navigateLocation(std::move(location), false);
-    });
+    jumpHistory(
+        session.location(),
+        session.backHistory(),
+        session.forwardHistory(),
+        steps,
+        [this](auto location) { navigateLocation(std::move(location), false); }
+    );
   }
 
   void NavigationController::jumpForwardHistory(std::size_t steps) {
     auto& session = activeSession();
-    jumpHistory(session.location(), session.forwardHistory(), session.backHistory(), steps, [this](auto location) {
-      navigateLocation(std::move(location), false);
-    });
+    jumpHistory(
+        session.location(),
+        session.forwardHistory(),
+        session.backHistory(),
+        steps,
+        [this](auto location) { navigateLocation(std::move(location), false); }
+    );
   }
 
   void NavigationController::openHistoryMenu(bool forward, float x, float y) {
-    const auto& history = forward ? activeSession().forwardHistory() : activeSession().backHistory();
+    const auto& history =
+        forward ? activeSession().forwardHistory() : activeSession().backHistory();
     std::vector<ContextMenuControlEntry> entries;
     for (std::size_t i = 1; i <= history.size(); ++i) {
       const auto& location = history[history.size() - i];
-      const auto label = location.archiveDirectory ? location.path.string() + " / " + *location.archiveDirectory
-                                                   : location.path.string();
+      const auto label = location.archiveDirectory
+          ? location.path.string() + " / " + *location.archiveDirectory
+          : location.path.string();
       entries.push_back({.id = static_cast<int>(i), .label = label});
     }
     if (!entries.empty()) {
@@ -163,7 +199,10 @@ namespace filemanager {
       entries.push_back({.id = static_cast<int>(i), .label = result.suggestions[i]});
     m_showingLocationSuggestions = true;
     m_menus.showPlacesMenu(
-        std::move(entries), x, y + m_locationInput->height(), true,
+        std::move(entries),
+        x,
+        y + m_locationInput->height(),
+        true,
         [this, suggestions = std::move(result.suggestions)](int id) {
           m_showingLocationSuggestions = false;
           setLocationEditMode(true);
@@ -173,14 +212,17 @@ namespace filemanager {
     return true;
   }
   bool NavigationController::openExternalPaths(
-      bool reveal, const std::vector<std::filesystem::path>& paths, bool& reuseInitialTab,
+      bool reveal,
+      const std::vector<std::filesystem::path>& paths,
+      bool& reuseInitialTab,
       std::optional<std::size_t> index
   ) {
     using std::filesystem::path;
     std::vector<std::pair<path, std::vector<path>>> locations;
     for (const auto& item : paths) {
       const auto parent = reveal && item.has_relative_path() ? item.parent_path() : item;
-      auto location = std::ranges::find_if(locations, [&](const auto& group) { return group.first == parent; });
+      auto location =
+          std::ranges::find_if(locations, [&](const auto& group) { return group.first == parent; });
       if (location == locations.end()) {
         if (!isExistingDirectory(parent))
           continue;
@@ -211,23 +253,34 @@ namespace filemanager {
     return true;
   }
 
-  filemanager::AddressBarMenuController::Callbacks NavigationController::makeAddressBarMenuCallbacks() {
+  filemanager::AddressBarMenuController::Callbacks
+  NavigationController::makeAddressBarMenuCallbacks() {
     using Context = filemanager::AddressBarMenuController::Context;
     return {
         .currentContext = [this] -> std::optional<Context> {
           if (!m_callbacks.windowOpen() || !m_callbacks.surface())
             return std::nullopt;
           return Context{
-              activeTab().id, activeSession().location(), m_lastInputSerial,
+              activeTab().id,
+              activeSession().location(),
+              m_lastInputSerial,
               !m_menus.hasOpenPopup() && !m_callbacks.modalOpen()
           };
         },
-        .listChildren = [this](
-                            const auto& parent, auto complete
-                        ) { return activeSession().listChildDirectories(parent, std::move(complete)); },
-        .showPopup = [this](
-                         auto rows, const auto& trigger, auto serial, bool keyboard, auto activate
-                     ) { m_menus.openAddressBarMenu(std::move(rows), trigger, serial, keyboard, std::move(activate)); },
+        .listChildren =
+            [this](const auto& parent, auto complete) {
+              return activeSession().listChildDirectories(parent, std::move(complete));
+            },
+        .showPopup =
+            [this](auto rows, const auto& trigger, auto serial, bool keyboard, auto activate) {
+              m_menus.openAddressBarMenu(
+                  std::move(rows),
+                  trigger,
+                  serial,
+                  keyboard,
+                  std::move(activate)
+              );
+            },
         .closePopup = [this] { m_menus.closeAddressBarMenu(); },
         .navigate =
             [this](const auto& child, bool smbShare) {
@@ -304,7 +357,8 @@ namespace filemanager {
     m_editingLocation = editing;
     if (!editing)
       closeLocationAutocomplete();
-    const bool showPath = editing || m_settings.addressBarMode() == filemanager::AddressBarMode::FullPath;
+    const bool showPath =
+        editing || m_settings.addressBarMode() == filemanager::AddressBarMode::FullPath;
     m_wayland.stopKeyRepeat();
     m_callbacks.clearTypeahead();
     if (m_addressBar != nullptr)
@@ -318,7 +372,8 @@ namespace filemanager {
     } else if (
         (m_workspace.activeGrid() != nullptr)
         && (!preserveOutsideClickFocus
-            || m_dispatcher.focusedArea() == (m_locationInput ? m_locationInput->inputArea() : nullptr))
+            || m_dispatcher.focusedArea()
+                == (m_locationInput ? m_locationInput->inputArea() : nullptr))
     )
       m_dispatcher.setFocus(m_workspace.activeGrid()->focusArea());
 
@@ -335,7 +390,11 @@ namespace filemanager {
       const auto locked = alive.lock();
       if (locked
           && *locked
-          && filemanager::locationEditCancelIsCurrent(m_editingLocation, m_locationEditGeneration, generation))
+          && filemanager::locationEditCancelIsCurrent(
+              m_editingLocation,
+              m_locationEditGeneration,
+              generation
+          ))
         setLocationEditMode(false, true);
     });
   }
@@ -392,13 +451,16 @@ namespace filemanager {
          .enabled = hasClipboardText && !m_locationInput->readOnly(),
          .actionIconNames = {"edit-paste-symbolic", "edit-paste"},
          .actionGlyph = "U+EA6F"},
-        {.id = kLocationSelectAll, .label = "Select All", .enabled = !m_locationInput->value().empty()},
+        {.id = kLocationSelectAll,
+         .label = "Select All",
+         .enabled = !m_locationInput->value().empty()},
     };
     m_menus.openColumnHeaderMenu(std::move(entries), x, y, highlightOnOpen);
   }
 
   void NavigationController::openNetworkDestination(
-      const net::discovery::FilesystemDestination& dest, std::function<bool()> stillSelected
+      const net::discovery::FilesystemDestination& dest,
+      std::function<bool()> stillSelected
   ) {
     if (!filemanager::smbServerHost(dest.uri).empty()) {
       navigate(dest.uri);
@@ -410,9 +472,14 @@ namespace filemanager {
     const auto generation = activeSession().navigationGeneration();
     m_callbacks.openDestination(
         dest,
-        [this, alive = m_alive, request, origin, generation,
-         stillSelected =
-             std::move(stillSelected)](std::optional<std::filesystem::path> localPath, const std::string& error) {
+        [this,
+         alive = m_alive,
+         request,
+         origin,
+         generation,
+         stillSelected = std::move(
+             stillSelected
+         )](std::optional<std::filesystem::path> localPath, const std::string& error) {
           const auto locked = alive.lock();
           if (!locked
               || !*locked
@@ -450,7 +517,9 @@ namespace filemanager {
     m_locationInput->setPlaceholder("Enter a folder path");
     // This standalone file-manager process does not share the shell's global Input clipboard.
     // Route text copies through the same Wayland clipboard writer used by its other copy actions.
-    m_locationInput->setOnCopyText([this](std::string text) { m_callbacks.copyText(std::move(text)); });
+    m_locationInput->setOnCopyText([this](std::string text) {
+      m_callbacks.copyText(std::move(text));
+    });
     const bool fullPath = m_settings.addressBarMode() == filemanager::AddressBarMode::FullPath;
     m_addressBar->showPath(fullPath);
     m_locationInput->setOnFocusGain([this] { m_editingLocation = true; });
@@ -470,7 +539,11 @@ namespace filemanager {
       float inputY = 0.0F;
       Node::absolutePosition(m_locationInput, inputX, inputY);
       if (filemanager::pointerOutsideRect(
-              static_cast<float>(event.sx), static_cast<float>(event.sy), inputX, inputY, m_locationInput->width(),
+              static_cast<float>(event.sx),
+              static_cast<float>(event.sy),
+              inputX,
+              inputY,
+              m_locationInput->width(),
               m_locationInput->height()
           ))
         deferCancelLocationEdit();
@@ -483,7 +556,10 @@ namespace filemanager {
     return false;
   }
   void NavigationController::handleEditorKey(
-      const KeyboardEvent& event, std::uint32_t mods, KeyChord chord, bool locationShortcut
+      const KeyboardEvent& event,
+      std::uint32_t mods,
+      KeyChord chord,
+      bool locationShortcut
   ) {
 
     if (mods == 0U && KeySymbol::isTab(event.sym) && acceptLocationAutocompleteTab())
@@ -494,10 +570,16 @@ namespace filemanager {
     } else if (mods == 0U && KeySymbol::isEnter(event.sym)) {
       if (!event.repeat)
         submitLocationInput(m_locationInput->value());
-    } else if (chord == KeyChord{XKB_KEY_v, KeyMod::Ctrl} || (mods == KeyMod::Shift && event.sym == XKB_KEY_Insert)) {
+    } else if (
+        chord == KeyChord{XKB_KEY_v, KeyMod::Ctrl}
+        || (mods == KeyMod::Shift && event.sym == XKB_KEY_Insert)
+    ) {
       if (!event.repeat)
         pasteLocationFromClipboard();
-    } else if ((mods == 0U && event.sym == XKB_KEY_Menu) || (mods == KeyMod::Shift && event.sym == XKB_KEY_F10)) {
+    } else if (
+        (mods == 0U && event.sym == XKB_KEY_Menu)
+        || (mods == KeyMod::Shift && event.sym == XKB_KEY_F10)
+    ) {
       if (!event.repeat) {
         m_wayland.stopKeyRepeat();
         float x = 0.0F;
@@ -506,12 +588,21 @@ namespace filemanager {
         openLocationContextMenu(x + 12.0F, y + m_locationInput->height(), true);
       }
     } else {
-      m_dispatcher.keyEvent(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit, event.repeat);
+      m_dispatcher.keyEvent(
+          event.sym,
+          event.utf32,
+          event.modifiers,
+          event.pressed,
+          event.preedit,
+          event.repeat
+      );
     }
   }
 
   bool NavigationController::editorFocused() const {
-    return m_locationInput && m_editingLocation && m_dispatcher.focusedArea() == m_locationInput->inputArea();
+    return m_locationInput
+        && m_editingLocation
+        && m_dispatcher.focusedArea() == m_locationInput->inputArea();
   }
   void NavigationController::detachUi() {
     ++m_locationEditGeneration;
@@ -556,8 +647,10 @@ namespace filemanager {
     }
     const bool activate = action == MiddleClickFolderAction::ForegroundTab;
     if (target.archiveDirectory) {
-      const auto insertIndex = m_callbacks.newTabInsertIndex ? m_callbacks.newTabInsertIndex() : std::nullopt;
-      (void)m_tabs.openTab(std::move(target), m_settings.loadDirectoryView(), activate, insertIndex);
+      const auto insertIndex =
+          m_callbacks.newTabInsertIndex ? m_callbacks.newTabInsertIndex() : std::nullopt;
+      (void)
+          m_tabs.openTab(std::move(target), m_settings.loadDirectoryView(), activate, insertIndex);
     } else if (m_callbacks.openFolderInNewTab) {
       (void)m_callbacks.openFolderInNewTab(target.path, activate);
     }

@@ -40,8 +40,12 @@ int main() {
               "1a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7"
           },
           std::pair{Algorithm::Sha1, "a9993e364706816aba3e25717850c26c9cd0d89d"},
-          std::pair{Algorithm::Blake3, "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85"},
-          std::pair{Algorithm::Xxh3_128, "06b05ab6733a618578af5f94892f3950"}, std::pair{Algorithm::Md5, md5}}) {
+          std::pair{
+              Algorithm::Blake3,
+              "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85"
+          },
+          std::pair{Algorithm::Xxh3_128, "06b05ab6733a618578af5f94892f3950"},
+          std::pair{Algorithm::Md5, md5}}) {
       nythera::util::checksum::Hasher incremental(algorithm);
       incremental.update("a");
       incremental.update("bc");
@@ -51,7 +55,9 @@ int main() {
       TEST_CHECK(calculate(file, algorithm, nullptr, result, &error));
       TEST_CHECK(error == nullptr && result.hash == expected && result.bytes == 3);
       TEST_CHECK(compare(result.hash, expected) == Comparison::Match);
-      TEST_CHECK(compare(result.hash, std::string(result.hash.size(), '0')) == Comparison::Mismatch);
+      TEST_CHECK(
+          compare(result.hash, std::string(result.hash.size(), '0')) == Comparison::Mismatch
+      );
     }
     TEST_CHECK(compare(md5, " 900150983CD24FB0D6963F7D28E17F72\r\n") == Comparison::Match);
     TEST_CHECK(!fromHash(std::string(32, 'a')));
@@ -97,9 +103,12 @@ int main() {
 
     const auto named = std::string(md5) + "  file with spaces.txt\n";
     for (const auto& malformed :
-         {std::string("bad file with spaces.txt"), "\\" + std::string(md5) + "  invalid\\x",
-          std::string(md5) + "  ../file with spaces.txt", std::string(md5) + "  /file with spaces.txt",
-          named + std::string(32, '0') + "  file with spaces.txt\n", std::string(md5) + "\n" + named,
+         {std::string("bad file with spaces.txt"),
+          "\\" + std::string(md5) + "  invalid\\x",
+          std::string(md5) + "  ../file with spaces.txt",
+          std::string(md5) + "  /file with spaces.txt",
+          named + std::string(32, '0') + "  file with spaces.txt\n",
+          std::string(md5) + "\n" + named,
           std::string(4 * 1024 * 1024 + 1, 'a')}) {
       write(manifest, malformed);
       TEST_CHECK(!load(file));
@@ -113,37 +122,73 @@ int main() {
     const auto manifests = dir / "manifests";
     TEST_CHECK(std::filesystem::create_directory(manifests));
     const auto newManifest = manifests / "checksums.md5";
-    TEST_CHECK(saveManifest(newManifest, special, Algorithm::Md5, md5, ManifestWrite::Create, nullptr, &error));
-    TEST_CHECK(loadExpected(newManifest, special, Algorithm::Md5, nullptr, expected, &error) && expected == md5);
+    TEST_CHECK(saveManifest(
+        newManifest,
+        special,
+        Algorithm::Md5,
+        md5,
+        ManifestWrite::Create,
+        nullptr,
+        &error
+    ));
+    TEST_CHECK(
+        loadExpected(newManifest, special, Algorithm::Md5, nullptr, expected, &error)
+        && expected == md5
+    );
     const auto original = read(newManifest);
-    TEST_CHECK(!saveManifest(newManifest, file, Algorithm::Md5, md5, ManifestWrite::Create, nullptr, &error));
+    TEST_CHECK(!saveManifest(
+        newManifest,
+        file,
+        Algorithm::Md5,
+        md5,
+        ManifestWrite::Create,
+        nullptr,
+        &error
+    ));
     expectError(G_IO_ERROR_EXISTS);
     TEST_CHECK(read(newManifest) == original);
 
     const auto sums = manifests / "MD5SUMS";
-    const std::string otherEntries = "# Keep this comment\r\n" + std::string(md5) + " *file with spaces.txt\r\n";
+    const std::string otherEntries =
+        "# Keep this comment\r\n" + std::string(md5) + " *file with spaces.txt\r\n";
     const auto relativeEntry = std::string(md5) + "  ../file with spaces.txt";
     const auto duplicate = std::string(md5) + "  .././file with spaces.txt";
     write(sums, otherEntries + relativeEntry + "\r\n" + duplicate + "\r\n");
     const std::string changed(32, '0');
-    TEST_CHECK(saveManifest(sums, file, Algorithm::Md5, changed, ManifestWrite::Update, nullptr, &error));
+    TEST_CHECK(
+        saveManifest(sums, file, Algorithm::Md5, changed, ManifestWrite::Update, nullptr, &error)
+    );
     TEST_CHECK(read(sums) == otherEntries + changed + "  ../file with spaces.txt\r\n");
-    TEST_CHECK(loadExpected(sums, file, Algorithm::Md5, nullptr, expected, &error) && expected == changed);
+    TEST_CHECK(
+        loadExpected(sums, file, Algorithm::Md5, nullptr, expected, &error) && expected == changed
+    );
 
     const auto incompatible = manifests / "SHA256SUMS";
     const std::string foreign = std::string(sha256) + "  file with spaces.txt\n";
     write(incompatible, foreign);
-    TEST_CHECK(!saveManifest(incompatible, file, Algorithm::Blake3, sha256, ManifestWrite::Update, nullptr, &error));
+    TEST_CHECK(!saveManifest(
+        incompatible,
+        file,
+        Algorithm::Blake3,
+        sha256,
+        ManifestWrite::Update,
+        nullptr,
+        &error
+    ));
     expectError(G_IO_ERROR_INVALID_DATA);
     TEST_CHECK(read(incompatible) == foreign);
 
     const std::string malformed = otherEntries + "unexpected trailing line\n";
     write(sums, malformed);
-    TEST_CHECK(!saveManifest(sums, file, Algorithm::Md5, md5, ManifestWrite::Update, nullptr, &error));
+    TEST_CHECK(
+        !saveManifest(sums, file, Algorithm::Md5, md5, ManifestWrite::Update, nullptr, &error)
+    );
     expectError(G_IO_ERROR_INVALID_DATA);
     TEST_CHECK(read(sums) == malformed);
 
-    TEST_CHECK(!saveManifest(file, file, Algorithm::Md5, md5, ManifestWrite::Sidecar, nullptr, &error));
+    TEST_CHECK(
+        !saveManifest(file, file, Algorithm::Md5, md5, ManifestWrite::Sidecar, nullptr, &error)
+    );
     expectError(G_IO_ERROR_INVALID_DATA);
     TEST_CHECK(read(file) == "abc");
 
@@ -175,11 +220,13 @@ int main() {
     expectError(G_IO_ERROR_FAILED);
 
     GCancellable* cancel = g_cancellable_new();
-    TEST_CHECK(!calculate(file, Algorithm::Sha256, cancel, result, &error, [&](auto done, auto total) {
-      TEST_CHECK(total == 3);
-      if (done > 0)
-        g_cancellable_cancel(cancel);
-    }));
+    TEST_CHECK(
+        !calculate(file, Algorithm::Sha256, cancel, result, &error, [&](auto done, auto total) {
+          TEST_CHECK(total == 3);
+          if (done > 0)
+            g_cancellable_cancel(cancel);
+        })
+    );
     expectError(G_IO_ERROR_CANCELLED);
     TEST_CHECK(!calculate(file, Algorithm::Sha256, cancel, result, &error));
     expectError(G_IO_ERROR_CANCELLED);

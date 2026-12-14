@@ -5,7 +5,9 @@
 
 int main() {
   assert(filemanager::propertyFilesystemTypeDescription("nfs4") == "NFSv4");
-  assert(filemanager::propertyFilesystemTypeDescription("nfs", "rw,vers=4.2,addr=10.0.0.2") == "NFSv4");
+  assert(
+      filemanager::propertyFilesystemTypeDescription("nfs", "rw,vers=4.2,addr=10.0.0.2") == "NFSv4"
+  );
   assert(filemanager::propertyFilesystemTypeDescription("nfs", "rw,nfsvers=4") == "NFSv4");
   assert(filemanager::propertyFilesystemTypeDescription("nfs", "rw,vers=3") == "NFS");
   assert(filemanager::propertyFilesystemTypeDescription("nfs", "rw,vers=4.foo") == "NFS");
@@ -47,7 +49,9 @@ int main() {
   g_file_info_set_file_type(info, G_FILE_TYPE_REGULAR);
   assert(filemanager::propertyTypeDescription(info) == "File");
   g_object_unref(info);
-  assert(filemanager::propertyFilenameSuffix("gamecontrollerdb.txt-backup", false) == ".txt-backup");
+  assert(
+      filemanager::propertyFilenameSuffix("gamecontrollerdb.txt-backup", false) == ".txt-backup"
+  );
   assert(filemanager::propertyFilenameSuffix("folder.test", true).empty());
   assert(filemanager::propertyFilenameSuffix("README", false).empty());
   assert(filemanager::propertyMountTarget("/", "/"));

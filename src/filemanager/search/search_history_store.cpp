@@ -29,7 +29,9 @@ namespace filemanager {
   }
 
   std::int64_t SearchHistoryStore::currentEpochSeconds() {
-    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
+    return std::chrono::duration_cast<std::chrono::seconds>(
+               std::chrono::system_clock::now().time_since_epoch()
+    )
         .count();
   }
 
@@ -110,8 +112,9 @@ namespace filemanager {
   }
 
   bool SearchHistoryStore::update(const std::function<bool(SearchHistoryStore&)>& mutate) {
-    const RuntimeFileLock lock =
-        m_lockPath == m_storagePath ? RuntimeFileLock(m_storagePath) : RuntimeFileLock::acquireLockFile(m_lockPath);
+    const RuntimeFileLock lock = m_lockPath == m_storagePath
+        ? RuntimeFileLock(m_storagePath)
+        : RuntimeFileLock::acquireLockFile(m_lockPath);
     if (!lock)
       return false;
     if (!load()) {
@@ -125,7 +128,9 @@ namespace filemanager {
   void SearchHistoryStore::prune(std::int64_t nowSec) {
     if (const auto window = retentionWindowSeconds()) {
       const std::int64_t cutoff = nowSec - *window;
-      std::erase_if(m_entries, [cutoff](const SearchHistoryEntry& entry) { return entry.lastUsedSec < cutoff; });
+      std::erase_if(m_entries, [cutoff](const SearchHistoryEntry& entry) {
+        return entry.lastUsedSec < cutoff;
+      });
     }
     std::ranges::stable_sort(m_entries, [](const auto& a, const auto& b) {
       if (a.lastUsedSec != b.lastUsedSec)
@@ -150,11 +155,13 @@ namespace filemanager {
     return true;
   }
 
-  std::vector<std::string> SearchHistoryStore::recentQueries(std::size_t limit, std::int64_t nowSec) const {
+  std::vector<std::string>
+  SearchHistoryStore::recentQueries(std::size_t limit, std::int64_t nowSec) const {
     if (limit == 0)
       return {};
     const auto window = retentionWindowSeconds();
-    const std::int64_t cutoff = window ? (nowSec - *window) : std::numeric_limits<std::int64_t>::min();
+    const std::int64_t cutoff =
+        window ? (nowSec - *window) : std::numeric_limits<std::int64_t>::min();
     std::vector<SearchHistoryEntry> filtered;
     filtered.reserve(m_entries.size());
     for (const auto& entry : m_entries) {

@@ -8,7 +8,8 @@
 class FileManagerTestAccess {
 public:
   static auto& tabs(FileManager& manager) { return manager.m_tabs; }
-  static bool open(FileManager& manager, bool reveal, const std::vector<std::filesystem::path>& paths) {
+  static bool
+  open(FileManager& manager, bool reveal, const std::vector<std::filesystem::path>& paths) {
     return manager.m_session.openExternalPaths(reveal, paths);
   }
 };
@@ -32,11 +33,20 @@ namespace {
       bool success = false;
     } reply;
     g_dbus_connection_call(
-        bus, kName, "/org/freedesktop/FileManager1", kName, method, g_variant_new("(^ass)", uris, "fixture-token"),
-        nullptr, G_DBUS_CALL_FLAGS_NO_AUTO_START, 3000, nullptr,
+        bus,
+        kName,
+        "/org/freedesktop/FileManager1",
+        kName,
+        method,
+        g_variant_new("(^ass)", uris, "fixture-token"),
+        nullptr,
+        G_DBUS_CALL_FLAGS_NO_AUTO_START,
+        3000,
+        nullptr,
         [](GObject* source, GAsyncResult* result, gpointer data) {
           auto& response = *static_cast<Reply*>(data);
-          g_autoptr(GVariant) value = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, nullptr);
+          g_autoptr(GVariant) value =
+              g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, nullptr);
           response.success = value != nullptr;
           response.done = true;
         },
@@ -68,7 +78,9 @@ int main() {
     TEST_CHECK(std::ofstream(second).put('2'));
     TEST_CHECK(std::ofstream(firstDir / ".unrelated").put('3'));
 
-    FileManager manager(FileManager::StartupOptions{.explicitPath = env.work(), .fileManagerActivation = true});
+    FileManager manager(
+        FileManager::StartupOptions{.explicitPath = env.work(), .fileManagerActivation = true}
+    );
     auto& tabs = FileManagerTestAccess::tabs(manager);
     const auto initial = tabs.activeTabId();
     tabs.activeTab().session.setShowHidden(true);
@@ -82,8 +94,17 @@ int main() {
     }));
     waitFor([&] {
       g_autoptr(GVariant) result = g_dbus_connection_call_sync(
-          bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner",
-          g_variant_new("(s)", kName), G_VARIANT_TYPE("(b)"), G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr
+          bus,
+          "org.freedesktop.DBus",
+          "/org/freedesktop/DBus",
+          "org.freedesktop.DBus",
+          "NameHasOwner",
+          g_variant_new("(s)", kName),
+          G_VARIANT_TYPE("(b)"),
+          G_DBUS_CALL_FLAGS_NONE,
+          1000,
+          nullptr,
+          nullptr
       );
       gboolean owned = FALSE;
       if (result)
@@ -99,11 +120,19 @@ int main() {
     TEST_CHECK(receivedToken == "fixture-token");
     TEST_CHECK(tabs.activeTabId() == initial && tabs.tabs().size() == 2);
     TEST_CHECK(tabs.activeTab().session.path() == firstDir);
-    waitFor([&] { return !tabs.tabs()[0]->session.loading() && !tabs.tabs()[1]->session.loading(); });
-    TEST_CHECK(tabs.activeTab().selectedPaths().size() == 2 && tabs.activeTab().selectedPath() == first);
-    TEST_CHECK(tabs.activeTab().isPathSelected(second.native()) && !tabs.activeTab().session.showHidden());
+    waitFor([&] {
+      return !tabs.tabs()[0]->session.loading() && !tabs.tabs()[1]->session.loading();
+    });
+    TEST_CHECK(
+        tabs.activeTab().selectedPaths().size() == 2 && tabs.activeTab().selectedPath() == first
+    );
+    TEST_CHECK(
+        tabs.activeTab().isPathSelected(second.native()) && !tabs.activeTab().session.showHidden()
+    );
     TEST_CHECK(tabs.activeTab().session.entries().size() == 2);
-    TEST_CHECK(tabs.tabs()[1]->session.path() == secondDir && tabs.tabs()[1]->selectedPath() == third);
+    TEST_CHECK(
+        tabs.tabs()[1]->session.path() == secondDir && tabs.tabs()[1]->selectedPath() == third
+    );
 
     const char* folderUris[]{thirdUri, nullptr};
     TEST_CHECK(request(bus, "ShowFolders", folderUris));

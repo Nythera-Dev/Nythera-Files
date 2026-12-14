@@ -41,7 +41,10 @@ namespace filemanager {
     }
 
     void appendErrorNote(
-        Flex& parent, const std::string& message, std::function<void()> dismiss, const PropertiesTabCallbacks& callbacks
+        Flex& parent,
+        const std::string& message,
+        std::function<void()> dismiss,
+        const PropertiesTabCallbacks& callbacks
     ) {
       if (message.empty())
         return;
@@ -59,7 +62,8 @@ namespace filemanager {
       button->setVariant(ButtonVariant::Ghost);
       button->useForegroundHover();
       button->setControlHeight(Style::controlHeightSm);
-      button->setOnClick([dismiss = std::move(dismiss), onDirty = callbacks.markDirtyAndRequestLayout] {
+      button->setOnClick([dismiss = std::move(dismiss),
+                          onDirty = callbacks.markDirtyAndRequestLayout] {
         dismiss();
         if (onDirty)
           onDirty();
@@ -69,7 +73,10 @@ namespace filemanager {
     }
 
     std::unique_ptr<Input> makeReadOnlyValue(
-        const std::string& value, bool expanded, bool prominent, PropertiesTabWidgets& widgets,
+        const std::string& value,
+        bool expanded,
+        bool prominent,
+        PropertiesTabWidgets& widgets,
         const PropertiesTabCallbacks& callbacks
     ) {
       auto field = std::make_unique<Input>();
@@ -91,7 +98,10 @@ namespace filemanager {
     }
 
     void addPathCopyButton(
-        Flex& row, InputArea* valueArea, const std::string& name, const std::string& value,
+        Flex& row,
+        InputArea* valueArea,
+        const std::string& name,
+        const std::string& value,
         const PropertiesTabCallbacks& callbacks
     ) {
       if (!callbacks.copyText || value.size() <= 48)
@@ -107,7 +117,9 @@ namespace filemanager {
       copy->setOpacity(0.0F);
       copy->setTabStop(false);
       auto* copyAction = copy.get();
-      valueArea->setOnEnter([copyAction](const InputArea::PointerData&) { copyAction->setOpacity(1.0F); });
+      valueArea->setOnEnter([copyAction](const InputArea::PointerData&) {
+        copyAction->setOpacity(1.0F);
+      });
       valueArea->setOnLeave([copyAction] { copyAction->setOpacity(0.0F); });
       copy->setOnEnter([copyAction] { copyAction->setOpacity(1.0F); });
       copy->setOnLeave([copyAction] { copyAction->setOpacity(0.0F); });
@@ -117,7 +129,9 @@ namespace filemanager {
   } // namespace
 
   std::unique_ptr<Input> PropertiesTabBuilder::makeNameEditor(
-      PropertiesModel& model, const PropertiesTabState& state, PropertiesTabWidgets& widgets,
+      PropertiesModel& model,
+      const PropertiesTabState& state,
+      PropertiesTabWidgets& widgets,
       const PropertiesTabCallbacks& callbacks
   ) {
     auto editor = std::make_unique<Input>();
@@ -129,7 +143,10 @@ namespace filemanager {
     editor->setControlHeight(Style::controlHeightSm);
     editor->setMinLayoutWidth(0.0F);
     editor->setEnabled(
-        !state.applying && !state.refreshing && model.m_itemAvailable && model.m_path != model.m_path.root_path()
+        !state.applying
+        && !state.refreshing
+        && model.m_itemAvailable
+        && model.m_path != model.m_path.root_path()
     );
     editor->setOnChange([&model, &widgets, callbacks](const std::string& draft) {
       model.m_nameDraft = draft;
@@ -145,7 +162,8 @@ namespace filemanager {
       if (callbacks.confirmRename)
         callbacks.confirmRename();
     });
-    editor->setOnKeyEvent([applying = state.applying, callbacks](std::uint32_t symbol, std::uint32_t) {
+    editor->setOnKeyEvent([applying = state.applying,
+                           callbacks](std::uint32_t symbol, std::uint32_t) {
       if (symbol != XKB_KEY_Escape || applying)
         return false;
       if (callbacks.cancelNameEdit)
@@ -153,11 +171,15 @@ namespace filemanager {
       return true;
     });
     widgets.nameInput = editor.get();
-    widgets.readOnlyInputs.emplace(editor->inputArea(), editor.get()); // Copy also preserves the editable filename.
+    widgets.readOnlyInputs.emplace(
+        editor->inputArea(),
+        editor.get()
+    ); // Copy also preserves the editable filename.
     return editor;
   }
 
-  std::unique_ptr<Label> PropertiesTabBuilder::makePropertyLabel(const std::string& text, bool subdued) {
+  std::unique_ptr<Label>
+  PropertiesTabBuilder::makePropertyLabel(const std::string& text, bool subdued) {
     auto result = std::make_unique<Label>();
     result->setText(text);
     result->setFontSize(Style::fontSizeBody * 0.92F);
@@ -167,11 +189,16 @@ namespace filemanager {
   }
 
   void PropertiesTabBuilder::buildGeneralTab(
-      Flex& body, PropertiesModel& model, const PropertiesTabState& state, PropertiesTabWidgets& widgets,
+      Flex& body,
+      PropertiesModel& model,
+      const PropertiesTabState& state,
+      PropertiesTabWidgets& widgets,
       const PropertiesTabCallbacks& callbacks
   ) {
     const auto lastSection =
-        std::ranges::find_if(std::views::reverse(model.m_general), [](const auto& s) { return !s.rows.empty(); });
+        std::ranges::find_if(std::views::reverse(model.m_general), [](const auto& s) {
+          return !s.rows.empty();
+        });
     if (lastSection == model.m_general.rend()) {
       body.addChild(makePropertyLabel("No metadata available for this item.", true));
       return;
@@ -180,7 +207,8 @@ namespace filemanager {
       if (sectionData.rows.empty())
         continue;
       const bool generalIdentity = sectionData.id == PropertySectionId::Identity;
-      const bool generalSelection = model.m_multipleSelection && sectionData.id == PropertySectionId::Selection;
+      const bool generalSelection =
+          model.m_multipleSelection && sectionData.id == PropertySectionId::Selection;
       if (generalIdentity || generalSelection) {
         auto identity = std::make_unique<Flex>();
         identity->setDirection(FlexDirection::Horizontal);
@@ -211,11 +239,13 @@ namespace filemanager {
         thumbnail->setParticipatesInLayout(false);
         widgets.headerThumbnail = static_cast<Image*>(artwork->addChild(std::move(thumbnail)));
         identity->addChild(std::move(artwork));
-        const auto name = std::ranges::find(sectionData.rows, PropertyRowId::Name, &PropertyRow::id);
+        const auto name =
+            std::ranges::find(sectionData.rows, PropertyRowId::Name, &PropertyRow::id);
         const bool editable = generalIdentity
             && name != sectionData.rows.end()
             && !model.m_volumeOnly
-            && propertyNamePresentation(model.m_path == model.m_path.root_path(), name->value).editable;
+            && propertyNamePresentation(model.m_path == model.m_path.root_path(), name->value)
+                   .editable;
         if (editable && state.editingName) {
           auto editor = makeNameEditor(model, state, widgets, callbacks);
           editor->setFlexGrow(1.0F);
@@ -226,7 +256,8 @@ namespace filemanager {
           nameRow->setAlign(FlexAlign::Center);
           nameRow->setGap(6.0F);
           nameRow->setFlexGrow(1.0F);
-          const auto displayText = generalSelection ? model.m_displayName : sanitizeFilenameForDisplay(name->value);
+          const auto displayText =
+              generalSelection ? model.m_displayName : sanitizeFilenameForDisplay(name->value);
           auto displayName = makePropertyLabel(displayText);
           displayName->setFontSize(Style::fontSizeTitle);
           displayName->setFontWeight(FontWeight::SemiBold);
@@ -254,11 +285,17 @@ namespace filemanager {
         }
         body.addChild(std::move(identity));
         if (editable)
-          appendErrorNote(body, model.m_renameError, [&model] { model.m_renameError.clear(); }, callbacks);
+          appendErrorNote(
+              body,
+              model.m_renameError,
+              [&model] { model.m_renameError.clear(); },
+              callbacks
+          );
       }
       const bool sizeSection = sectionData.id == PropertySectionId::SizeAndStorage;
-      const auto sectionTitle =
-          sizeSection && !model.m_mountTarget && !model.m_multipleSelection ? "Size" : sectionData.title;
+      const auto sectionTitle = sizeSection && !model.m_mountTarget && !model.m_multipleSelection
+          ? "Size"
+          : sectionData.title;
       auto group = makePropertySection(sectionTitle);
       if (&sectionData == &*lastSection)
         group->setPadding(3.0F, 2.0F, 0.0F, 2.0F);
@@ -281,7 +318,9 @@ namespace filemanager {
         refresh->useForegroundHover();
         refresh->setControlHeight(26.0F);
         refresh->setPadding(5.0F);
-        refresh->setTooltip(model.m_multipleSelection ? "Refresh selection size" : "Refresh folder size");
+        refresh->setTooltip(
+            model.m_multipleSelection ? "Refresh selection size" : "Refresh folder size"
+        );
         refresh->setEnabled(!state.folderScanning);
         refresh->setOnClick([callbacks] {
           if (callbacks.onRefreshSize)
@@ -297,7 +336,8 @@ namespace filemanager {
         stop->setControlHeight(26.0F);
         stop->setPadding(5.0F);
         stop->setTooltip(
-            model.m_multipleSelection ? "Stop selection size calculation" : "Stop folder size calculation"
+            model.m_multipleSelection ? "Stop selection size calculation"
+                                      : "Stop folder size calculation"
         );
         stop->setEnabled(state.folderScanning);
         stop->setOnClick([callbacks] {
@@ -324,7 +364,9 @@ namespace filemanager {
           disclosure->setAlign(FlexAlign::Center);
           disclosure->setGap(8.0F);
           auto details = std::make_unique<Button>();
-          details->setText(std::string(model.m_folderDetailsExpanded ? "▾ " : "▸ ") + "Scan details");
+          details->setText(
+              std::string(model.m_folderDetailsExpanded ? "▾ " : "▸ ") + "Scan details"
+          );
           details->setVariant(ButtonVariant::Ghost);
           details->useForegroundHover();
           // Use the metadata label's typography, retaining the existing
@@ -341,7 +383,8 @@ namespace filemanager {
               + "</span>Scan details"
           );
           auto typography = Button::defaultPalette(ButtonVariant::Ghost);
-          for (auto* buttonState : {&typography.normal, &typography.hover, &typography.pressed, &typography.disabled})
+          for (auto* buttonState :
+               {&typography.normal, &typography.hover, &typography.pressed, &typography.disabled})
             buttonState->label = colorSpecFromRole(ColorRole::OnSurfaceVariant);
           if (typography.selected)
             typography.selected->label = colorSpecFromRole(ColorRole::OnSurfaceVariant);
@@ -405,13 +448,18 @@ namespace filemanager {
                 || rowId == PropertyRowId::TotalSize);
         auto val = makeReadOnlyValue(
             application && model.m_pendingApplication
-                ? std::string(g_app_info_get_display_name(model.m_pendingApplication.get())) + " (pending)"
+                ? std::string(g_app_info_get_display_name(model.m_pendingApplication.get()))
+                    + " (pending)"
                 : value,
-            false, prominentSize, widgets, callbacks
+            false,
+            prominentSize,
+            widgets,
+            callbacks
         );
         auto* valueArea = val->inputArea();
         row->addChild(std::move(val));
-        if ((rowId == PropertyRowId::FolderSize || rowId == PropertyRowId::TotalSize) && state.folderScanning) {
+        if ((rowId == PropertyRowId::FolderSize || rowId == PropertyRowId::TotalSize)
+            && state.folderScanning) {
           auto spinner = std::make_unique<Spinner>();
           spinner->setSpinnerSize(12.0F);
           spinner->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
@@ -424,7 +472,10 @@ namespace filemanager {
           change->useEmbeddedAction("apps");
           change->setControlHeight(Style::controlHeightSm);
           change->setEnabled(
-              !state.applying && !state.refreshing && !state.choicesLoading && !model.m_applications.empty()
+              !state.applying
+              && !state.refreshing
+              && !state.choicesLoading
+              && !model.m_applications.empty()
           );
           auto* action = change.get();
           change->setOnClick([callbacks, action] {
@@ -433,15 +484,25 @@ namespace filemanager {
           });
           row->addChild(std::move(change));
         }
-        if (rowId == PropertyRowId::Location || rowId == PropertyRowId::FullPath || rowId == PropertyRowId::LinkTarget)
+        if (rowId == PropertyRowId::Location
+            || rowId == PropertyRowId::FullPath
+            || rowId == PropertyRowId::LinkTarget)
           addPathCopyButton(*row, valueArea, name, value, callbacks);
         rows->addChild(std::move(row));
         if (application)
-          appendErrorNote(*rows, model.m_applicationError, [&model] { model.m_applicationError.clear(); }, callbacks);
+          appendErrorNote(
+              *rows,
+              model.m_applicationError,
+              [&model] { model.m_applicationError.clear(); },
+              callbacks
+          );
       }
       group->addChild(std::move(rows));
       if (generalIdentity && !model.m_mime.empty()) {
-        auto scope = makePropertyLabel("Default application changes apply to all " + model.m_mime + " items.", true);
+        auto scope = makePropertyLabel(
+            "Default application changes apply to all " + model.m_mime + " items.",
+            true
+        );
         scope->setMaxLines(2);
         group->addChild(std::move(scope));
       }
@@ -457,7 +518,10 @@ namespace filemanager {
   }
 
   void PropertiesTabBuilder::buildPermissionsTab(
-      Flex& body, PropertiesModel& model, const PropertiesTabState& state, PropertiesTabWidgets& widgets,
+      Flex& body,
+      PropertiesModel& model,
+      const PropertiesTabState& state,
+      PropertiesTabWidgets& widgets,
       const PropertiesTabCallbacks& callbacks
   ) {
     if (model.m_permissions.empty()) {
@@ -497,9 +561,13 @@ namespace filemanager {
           auto selected = static_cast<std::size_t>(-1);
           for (std::size_t i = 0; i < choices.size(); ++i) {
             options.push_back(
-                choices[i].name + (groupChoice ? " (GID " : " (UID ") + std::to_string(choices[i].id) + ")"
+                choices[i].name
+                + (groupChoice ? " (GID " : " (UID ")
+                + std::to_string(choices[i].id)
+                + ")"
             );
-            if ((!pending.empty() && choices[i].name == pending) || (pending.empty() && choices[i].id == current))
+            if ((!pending.empty() && choices[i].name == pending)
+                || (pending.empty() && choices[i].id == current))
               selected = i;
           }
           select->setOptions(std::move(options));
@@ -516,7 +584,11 @@ namespace filemanager {
               && !state.choicesLoading
               && !choices.empty()
           );
-          select->setOnSelectionChanged([&model, applying = state.applying, choices, groupChoice, current,
+          select->setOnSelectionChanged([&model,
+                                         applying = state.applying,
+                                         choices,
+                                         groupChoice,
+                                         current,
                                          callbacks](std::size_t index, std::string_view) {
             if (applying || index >= choices.size())
               return;
@@ -543,7 +615,12 @@ namespace filemanager {
           rows->addChild(std::move(note));
         }
         if (!model.m_modeAvailable || model.m_multipleSelection)
-          appendErrorNote(*rows, model.m_permissionError, [&model] { model.m_permissionError.clear(); }, callbacks);
+          appendErrorNote(
+              *rows,
+              model.m_permissionError,
+              [&model] { model.m_permissionError.clear(); },
+              callbacks
+          );
       }
       group->addChild(std::move(rows));
       body.addChild(std::move(group));
@@ -552,7 +629,8 @@ namespace filemanager {
       auto access = makePropertySection("Access permissions");
       const char* names[] = {"Owner", "Group", "Others"};
       const char* headings[] = {
-          "Read", "Write",
+          "Read",
+          "Write",
           model.m_multipleSelection ? "Execute / Traverse"
               : model.m_directory   ? "Traverse"
                                     : "Execute"
@@ -613,7 +691,12 @@ namespace filemanager {
         if (rowIndex != 2)
           access->addChild(std::make_unique<Separator>());
       }
-      appendErrorNote(*access, model.m_permissionError, [&model] { model.m_permissionError.clear(); }, callbacks);
+      appendErrorNote(
+          *access,
+          model.m_permissionError,
+          [&model] { model.m_permissionError.clear(); },
+          callbacks
+      );
       body.addChild(std::move(access));
     }
     if (model.m_directory && model.m_permissionEditable) {
@@ -645,13 +728,19 @@ namespace filemanager {
   }
 
   void PropertiesTabBuilder::buildDetailsTab(
-      Flex& body, PropertiesModel& model, PropertiesTabWidgets& widgets, const PropertiesTabCallbacks& callbacks
+      Flex& body,
+      PropertiesModel& model,
+      PropertiesTabWidgets& widgets,
+      const PropertiesTabCallbacks& callbacks
   ) {
     buildPropertySections(body, model.m_details, model, widgets, callbacks);
   }
 
   void PropertiesTabBuilder::buildMetadataTab(
-      Flex& body, PropertiesModel& model, const PropertiesTabState& state, PropertiesTabWidgets& widgets,
+      Flex& body,
+      PropertiesModel& model,
+      const PropertiesTabState& state,
+      PropertiesTabWidgets& widgets,
       const PropertiesTabCallbacks& callbacks
   ) {
     if (!model.m_metadataEntry) {
@@ -672,11 +761,13 @@ namespace filemanager {
         if (column < first || column > last)
           continue;
         const auto role = *metadataRole(column);
-        const auto value = columnMetadataValue(*model.m_metadataEntry, role, &*state.extendedMetadata);
+        const auto value =
+            columnMetadataValue(*model.m_metadataEntry, role, &*state.extendedMetadata);
         auto text = formatColumnMetadata(value, role, state.settings.displayFormat());
         if (!text.empty())
           group.rows.push_back(
-              {PropertyRowId::CustomMetadata, std::string(kViewColumnLabels[viewColumnIndex(column)]),
+              {PropertyRowId::CustomMetadata,
+               std::string(kViewColumnLabels[viewColumnIndex(column)]),
                sanitizeFilenameForDisplay(text)}
           );
       }
@@ -690,7 +781,10 @@ namespace filemanager {
   }
 
   void PropertiesTabBuilder::buildPropertySections(
-      Flex& body, const std::vector<PropertySection>& sections, PropertiesModel& model, PropertiesTabWidgets& widgets,
+      Flex& body,
+      const std::vector<PropertySection>& sections,
+      PropertiesModel& model,
+      PropertiesTabWidgets& widgets,
       const PropertiesTabCallbacks& callbacks
   ) {
     if (sections.empty()) {
@@ -733,7 +827,9 @@ namespace filemanager {
           });
           row->addChild(std::move(expand));
         }
-        if (rowId == PropertyRowId::Location || rowId == PropertyRowId::FullPath || rowId == PropertyRowId::LinkTarget)
+        if (rowId == PropertyRowId::Location
+            || rowId == PropertyRowId::FullPath
+            || rowId == PropertyRowId::LinkTarget)
           addPathCopyButton(*row, valueArea, name, value, callbacks);
         rows->addChild(std::move(row));
       }

@@ -25,16 +25,34 @@ namespace filemanager {
 int main() {
   return nythera::test::runTest([] {
     nythera::test::ScopedTestEnv env({.prefix = "nythera-places-test"});
-    TEST_CHECK(filemanager::internalKioFuseMount("/run/user/1000/kio-fuse-YFChrh", "fuse.kio-fuse", "kio-fuse"));
-    TEST_CHECK(filemanager::internalKioFuseMount("/run/user/1000/kio-fuse-YFChrh", "fuse", "kio-fuse"));
     TEST_CHECK(
-        !filemanager::internalKioFuseMount("/run/user/1000/kio-fuse-YFChrh", "fuse.rclone", "remote:CapsuleCorp")
+        filemanager::internalKioFuseMount(
+            "/run/user/1000/kio-fuse-YFChrh",
+            "fuse.kio-fuse",
+            "kio-fuse"
+        )
     );
-    TEST_CHECK(!filemanager::internalKioFuseMount("/run/user/1000/kio-fuse-YFChrh", "fuse", "remote:CapsuleCorp"));
-    TEST_CHECK(!filemanager::internalKioFuseMount("/mnt/kio-fuse-YFChrh", "fuse.kio-fuse", "kio-fuse"));
     TEST_CHECK(
-        !filemanager::internalKioFuseMount("/run/user/1000/rclone-CapsuleCorp", "fuse.rclone", "remote:CapsuleCorp")
+        filemanager::internalKioFuseMount("/run/user/1000/kio-fuse-YFChrh", "fuse", "kio-fuse")
     );
+    TEST_CHECK(!filemanager::internalKioFuseMount(
+        "/run/user/1000/kio-fuse-YFChrh",
+        "fuse.rclone",
+        "remote:CapsuleCorp"
+    ));
+    TEST_CHECK(!filemanager::internalKioFuseMount(
+        "/run/user/1000/kio-fuse-YFChrh",
+        "fuse",
+        "remote:CapsuleCorp"
+    ));
+    TEST_CHECK(
+        !filemanager::internalKioFuseMount("/mnt/kio-fuse-YFChrh", "fuse.kio-fuse", "kio-fuse")
+    );
+    TEST_CHECK(!filemanager::internalKioFuseMount(
+        "/run/user/1000/rclone-CapsuleCorp",
+        "fuse.rclone",
+        "remote:CapsuleCorp"
+    ));
     TEST_CHECK(!filemanager::internalKioFuseMount("/run/user/name/kio-fuse-YFChrh"));
     {
       filemanager::Place device{
@@ -104,7 +122,9 @@ int main() {
       const char* type = g_unix_mount_entry_get_fs_type(entry);
       if (mountPath != nullptr
           && filemanager::internalKioFuseMount(
-              mountPath, type == nullptr ? std::string_view{} : type, source == nullptr ? std::string_view{} : source
+              mountPath,
+              type == nullptr ? std::string_view{} : type,
+              source == nullptr ? std::string_view{} : source
           ))
         liveKioMounts.emplace_back(mountPath);
     }
@@ -123,7 +143,8 @@ int main() {
     });
     TEST_CHECK(pictures != places.end());
     TEST_CHECK(!pictures->iconNames.empty() && pictures->iconNames.back() == "folder");
-    const auto homePlace = std::ranges::find_if(places, [](const auto& place) { return place.label == "Home"; });
+    const auto homePlace =
+        std::ranges::find_if(places, [](const auto& place) { return place.label == "Home"; });
     TEST_CHECK(homePlace != places.end() && homePlace->iconNames.front() == "user-home");
     // Documents and Pictures point to the same target and must appear only once.
     TEST_CHECK(
@@ -145,32 +166,57 @@ int main() {
         if (filemanager::placeGroup(place) == group)
           labels.emplace_back(place.mounted, place.label);
       TEST_CHECK(std::ranges::is_sorted(labels, [](const auto& a, const auto& b) {
-        return a.first != b.first ? a.first : g_utf8_collate(a.second.c_str(), b.second.c_str()) < 0;
+        return a.first != b.first ? a.first
+                                  : g_utf8_collate(a.second.c_str(), b.second.c_str()) < 0;
       }));
     }
     bool rejected = false;
     filemanager::PlacesModel::operate(
-        {}, filemanager::PlaceOperation::Mount, nullptr, nullptr,
+        {},
+        filemanager::PlaceOperation::Mount,
+        nullptr,
+        nullptr,
         [&](const std::string& message) { rejected = !message.empty(); }
     );
     TEST_CHECK(rejected);
     using filemanager::UnixUnmountBackend;
-    const auto backend = [](std::string_view path, std::string_view type, std::string_view options,
-                            std::string_view configured = "", bool fuse = true, bool umount = true) {
+    const auto backend = [](std::string_view path,
+                            std::string_view type,
+                            std::string_view options,
+                            std::string_view configured = "",
+                            bool fuse = true,
+                            bool umount = true) {
       return filemanager::unixUnmountBackend(path, type, options, configured, 1000, fuse, umount);
     };
-    TEST_CHECK(backend("/mnt/remote", "fuse.rclone", "rw,user_id=1000,group_id=1000") == UnixUnmountBackend::Fuse);
-    TEST_CHECK(backend("/mnt/remote", "fuse.rclone", "rw,user_id=1001") == UnixUnmountBackend::None);
-    TEST_CHECK(backend("/mnt/remote", "fuse.rclone", "rw,user_id=10000") == UnixUnmountBackend::None);
-    TEST_CHECK(backend("/mnt/remote", "fuse.rclone", "rw,user_id=1000", "", false) == UnixUnmountBackend::None);
-    TEST_CHECK(backend("/mnt/share", "nfs4", "rw", "rw,users,_netdev") == UnixUnmountBackend::UserMount);
+    TEST_CHECK(
+        backend("/mnt/remote", "fuse.rclone", "rw,user_id=1000,group_id=1000")
+        == UnixUnmountBackend::Fuse
+    );
+    TEST_CHECK(
+        backend("/mnt/remote", "fuse.rclone", "rw,user_id=1001") == UnixUnmountBackend::None
+    );
+    TEST_CHECK(
+        backend("/mnt/remote", "fuse.rclone", "rw,user_id=10000") == UnixUnmountBackend::None
+    );
+    TEST_CHECK(
+        backend("/mnt/remote", "fuse.rclone", "rw,user_id=1000", "", false)
+        == UnixUnmountBackend::None
+    );
+    TEST_CHECK(
+        backend("/mnt/share", "nfs4", "rw", "rw,users,_netdev") == UnixUnmountBackend::UserMount
+    );
     TEST_CHECK(backend("/mnt/disk", "ext4", "rw", "user,noauto") == UnixUnmountBackend::UserMount);
     TEST_CHECK(backend("/mnt/share", "nfs4", "rw", "rw,_netdev") == UnixUnmountBackend::None);
     TEST_CHECK(backend("/mnt/share", "nfs4", "rw", "x-users") == UnixUnmountBackend::None);
-    TEST_CHECK(backend("/mnt/share", "nfs4", "rw", "users", true, false) == UnixUnmountBackend::None);
-    for (const auto* const path : {"/", "/home", "/boot", "/var/lib/data", "/run/service", "relative"})
+    TEST_CHECK(
+        backend("/mnt/share", "nfs4", "rw", "users", true, false) == UnixUnmountBackend::None
+    );
+    for (const auto* const path :
+         {"/", "/home", "/boot", "/var/lib/data", "/run/service", "relative"})
       TEST_CHECK(backend(path, "ext4", "rw", "users") == UnixUnmountBackend::None);
-    TEST_CHECK(backend("/run/media/user/disk", "ext4", "rw", "users") == UnixUnmountBackend::UserMount);
+    TEST_CHECK(
+        backend("/run/media/user/disk", "ext4", "rw", "users") == UnixUnmountBackend::UserMount
+    );
     // Production dispatch keeps unusual mount paths in one inert argument.
     const std::string unusualPath = "/mnt/a share;$(false)";
     TEST_CHECK(
@@ -181,16 +227,24 @@ int main() {
         (filemanager::PlacesModelTestAccess::arguments(UnixUnmountBackend::UserMount, unusualPath)
          == std::vector<std::string>{"/usr/bin/umount", "--", unusualPath})
     );
-    TEST_CHECK(filemanager::PlacesModelTestAccess::arguments(UnixUnmountBackend::None, unusualPath).empty());
+    TEST_CHECK(
+        filemanager::PlacesModelTestAccess::arguments(UnixUnmountBackend::None, unusualPath).empty()
+    );
     // Controlled helpers only: no real mount, unmount or eject invocation.
     for (const auto& [fixture, expected] : std::vector<std::pair<const char*, const char*>>{
              {"exit 0", ""},
-             {"printf 'Permission denied' >&2; exit 1", "Permission to unmount this filesystem was denied."},
-             {"printf 'target is busy' >&2; exit 1", "This device is busy. Close open files and try again."}
+             {"printf 'Permission denied' >&2; exit 1",
+              "Permission to unmount this filesystem was denied."},
+             {"printf 'target is busy' >&2; exit 1",
+              "This device is busy. Close open files and try again."}
          }) {
       auto* process = g_subprocess_new(
-          GSubprocessFlags(G_SUBPROCESS_FLAGS_STDOUT_SILENCE | G_SUBPROCESS_FLAGS_STDERR_PIPE), nullptr, "/bin/sh",
-          "-c", fixture, nullptr
+          GSubprocessFlags(G_SUBPROCESS_FLAGS_STDOUT_SILENCE | G_SUBPROCESS_FLAGS_STDERR_PIPE),
+          nullptr,
+          "/bin/sh",
+          "-c",
+          fixture,
+          nullptr
       );
       TEST_CHECK(process != nullptr);
       bool done = false;
@@ -206,12 +260,19 @@ int main() {
       TEST_CHECK(actualMessage == expected);
     }
     // Forged or stale snapshots must be rejected before any helper is launched.
-    filemanager::Place stale{.label = "Gone", .identity = "nonexistent-fixture", .path = "/mnt/missing"};
+    filemanager::Place stale{
+        .label = "Gone",
+        .identity = "nonexistent-fixture",
+        .path = "/mnt/missing"
+    };
     stale.canUnmount = true;
     stale.unixBackend = UnixUnmountBackend::UserMount;
     rejected = false;
     filemanager::PlacesModel::operate(
-        stale, filemanager::PlaceOperation::Unmount, nullptr, nullptr,
+        stale,
+        filemanager::PlaceOperation::Unmount,
+        nullptr,
+        nullptr,
         [&](const std::string& message) { rejected = message.contains("changed"); }
     );
     TEST_CHECK(rejected);
@@ -219,7 +280,10 @@ int main() {
     g_cancellable_cancel(cancelled);
     rejected = false;
     filemanager::PlacesModel::operate(
-        stale, filemanager::PlaceOperation::Unmount, nullptr, cancelled,
+        stale,
+        filemanager::PlaceOperation::Unmount,
+        nullptr,
+        cancelled,
         [&](const std::string& message) { rejected = message.contains("cancelled"); }
     );
     TEST_CHECK(rejected);
@@ -240,7 +304,9 @@ int main() {
     }
     g_reload_user_special_dirs_cache();
     const auto refreshed = model.discover();
-    const auto symlink = std::ranges::find_if(refreshed, [](const auto& place) { return place.label == "Pictures"; });
+    const auto symlink = std::ranges::find_if(refreshed, [](const auto& place) {
+      return place.label == "Pictures";
+    });
     TEST_CHECK(symlink != refreshed.end() && symlink->path == root / "Pictures");
     // One Personal collection permits bookmarks between built-ins. Device and
     // Network ranks survive temporary removal; new resources remain alphabetic.
@@ -255,7 +321,9 @@ int main() {
         {.label = "Duplicate", .identity = "alpha"}
     };
     filemanager::orderPlaces(entries, {});
-    TEST_CHECK(entries.size() == 7 && entries[3].identity == "alpha" && entries[5].identity == "net-a");
+    TEST_CHECK(
+        entries.size() == 7 && entries[3].identity == "alpha" && entries[5].identity == "net-a"
+    );
     auto order = filemanager::reorderedPlaces(entries, {}, "pinned", "downloads");
     filemanager::orderPlaces(entries, order);
     TEST_CHECK(entries[1].identity == "pinned" && entries[2].identity == "downloads");
@@ -270,7 +338,10 @@ int main() {
         {.identity = "sftp", .network = true},
         {.identity = "personal", .personal = true, .mountUri = "smb://kangylabs.local/Broly"},
     };
-    TEST_CHECK(filemanager::placeGroup(protocols[0]) == "Network" && filemanager::placeSection(protocols[0]) == "SMB");
+    TEST_CHECK(
+        filemanager::placeGroup(protocols[0]) == "Network"
+        && filemanager::placeSection(protocols[0]) == "SMB"
+    );
     TEST_CHECK(filemanager::placeSection(protocols[1]) == "NFS");
     TEST_CHECK(filemanager::placeSection(protocols[2]) == "SMB");
     TEST_CHECK(filemanager::placeSection(protocols[3]) == "Network");
@@ -282,7 +353,11 @@ int main() {
     entries.push_back({.label = "Beta", .identity = "beta"});
     entries.push_back({.label = "Able", .identity = "able"});
     filemanager::orderPlaces(entries, order);
-    TEST_CHECK(entries[3].identity == "alpha" && entries[4].identity == "able" && entries[5].identity == "beta");
+    TEST_CHECK(
+        entries[3].identity == "alpha"
+        && entries[4].identity == "able"
+        && entries[5].identity == "beta"
+    );
     entries.push_back({.label = "Renamed device", .identity = "zulu"});
     filemanager::orderPlaces(entries, order);
     TEST_CHECK(entries[3].identity == "zulu" && entries[4].identity == "alpha");
@@ -297,15 +372,18 @@ int main() {
         {.label = "Pinned", .identity = "saved:fixture", .personal = true},
         {.label = "Device", .identity = "device"},
     };
-    const auto recentOrder = filemanager::reorderedPlaces(personalWithRecent, {}, "personal:recent", "end:Personal");
+    const auto recentOrder =
+        filemanager::reorderedPlaces(personalWithRecent, {}, "personal:recent", "end:Personal");
     filemanager::orderPlaces(personalWithRecent, recentOrder);
     TEST_CHECK(personalWithRecent[2].identity == "personal:recent");
     TEST_CHECK(
-        filemanager::reorderedPlaces(personalWithRecent, recentOrder, "personal:recent", "device") == recentOrder
+        filemanager::reorderedPlaces(personalWithRecent, recentOrder, "personal:recent", "device")
+        == recentOrder
     );
     auto recent = personalWithRecent[2];
     personalWithRecent.erase(personalWithRecent.begin() + 2);
-    const auto whileHidden = filemanager::reorderedPlaces(personalWithRecent, recentOrder, "saved:fixture", "home");
+    const auto whileHidden =
+        filemanager::reorderedPlaces(personalWithRecent, recentOrder, "saved:fixture", "home");
     personalWithRecent.insert(personalWithRecent.begin(), std::move(recent));
     filemanager::orderPlaces(personalWithRecent, whileHidden);
     TEST_CHECK(personalWithRecent[0].identity == "saved:fixture");
@@ -320,19 +398,28 @@ int main() {
       // Throwing inside a completion callback must still release the guard.
       bool threw = false;
       try {
-        modelA.operateDevice({}, filemanager::PlaceOperation::Mount, nullptr, nullptr, [](const std::string&) {
-          throw std::runtime_error("simulated callback error");
-        });
+        modelA.operateDevice(
+            {},
+            filemanager::PlaceOperation::Mount,
+            nullptr,
+            nullptr,
+            [](const std::string&) { throw std::runtime_error("simulated callback error"); }
+        );
       } catch (const std::runtime_error&) {
         threw = true;
       }
       TEST_CHECK(threw);
 
-      // Subsequent operation on modelA must NOT be permanently stuck with "Wait for the current device operation".
+      // Subsequent operation on modelA must NOT be permanently stuck with "Wait for the current
+      // device operation".
       std::string afterThrow;
-      modelA.operateDevice({}, filemanager::PlaceOperation::Mount, nullptr, nullptr, [&](std::string message) {
-        afterThrow = std::move(message);
-      });
+      modelA.operateDevice(
+          {},
+          filemanager::PlaceOperation::Mount,
+          nullptr,
+          nullptr,
+          [&](std::string message) { afterThrow = std::move(message); }
+      );
       TEST_CHECK(!afterThrow.contains("Wait for the current device operation"));
       TEST_CHECK(afterThrow.contains("no longer supports"));
 
@@ -340,15 +427,23 @@ int main() {
       // without blocking independent modelB.
       filemanager::PlacesModelTestAccess::setOperationActive(modelA, true);
       std::string overlapMsg;
-      modelA.operateDevice({}, filemanager::PlaceOperation::Mount, nullptr, nullptr, [&](std::string msg) {
-        overlapMsg = std::move(msg);
-      });
+      modelA.operateDevice(
+          {},
+          filemanager::PlaceOperation::Mount,
+          nullptr,
+          nullptr,
+          [&](std::string msg) { overlapMsg = std::move(msg); }
+      );
       TEST_CHECK(overlapMsg == "Wait for the current device operation to finish.");
 
       std::string independentMsg;
-      modelB.operateDevice({}, filemanager::PlaceOperation::Mount, nullptr, nullptr, [&](std::string msg) {
-        independentMsg = std::move(msg);
-      });
+      modelB.operateDevice(
+          {},
+          filemanager::PlaceOperation::Mount,
+          nullptr,
+          nullptr,
+          [&](std::string msg) { independentMsg = std::move(msg); }
+      );
       TEST_CHECK(independentMsg != "Wait for the current device operation to finish.");
       TEST_CHECK(independentMsg.contains("no longer supports"));
       filemanager::PlacesModelTestAccess::setOperationActive(modelA, false);

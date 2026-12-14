@@ -17,14 +17,20 @@
 
 namespace filemanager {
   ConflictDialogController::ConflictDialogController(
-      ModalDialogHost& host, const ModalDialogHost::Callbacks& callbacks, std::weak_ptr<bool> alive
+      ModalDialogHost& host,
+      const ModalDialogHost::Callbacks& callbacks,
+      std::weak_ptr<bool> alive
   )
       : m_host(host), m_callbacks(callbacks), m_alive(std::move(alive)) {}
 
-  FileOperationManager::ConflictResolver ConflictDialogController::makeResolver(ConflictPathAccess pathAccess) {
+  FileOperationManager::ConflictResolver
+  ConflictDialogController::makeResolver(ConflictPathAccess pathAccess) {
     return [this, pathAccess, alive = m_alive, conflictMutex = m_conflictMutex](
-               const std::string& source, const std::string& destination, bool hasRemaining,
-               const file_operation_engine::ConflictMetadata& metadata, GCancellable* cancellable
+               const std::string& source,
+               const std::string& destination,
+               bool hasRemaining,
+               const file_operation_engine::ConflictMetadata& metadata,
+               GCancellable* cancellable
            ) {
       if (const auto initialAlive = alive.lock();
           !initialAlive || !*initialAlive || g_cancellable_is_cancelled(cancellable))
@@ -43,8 +49,9 @@ namespace filemanager {
         if (!item.inspected)
           return std::string{};
         const bool directory = item.type == G_FILE_TYPE_DIRECTORY;
-        g_autofree gchar* typeName =
-            item.contentType.empty() ? nullptr : g_content_type_get_description(item.contentType.c_str());
+        g_autofree gchar* typeName = item.contentType.empty()
+            ? nullptr
+            : g_content_type_get_description(item.contentType.c_str());
         std::string details = directory ? "Folder" : typeName == nullptr ? "File" : typeName;
         if (!directory && item.size) {
           g_autofree gchar* size = g_format_size(static_cast<guint64>(*item.size));
@@ -69,18 +76,20 @@ namespace filemanager {
       const bool differentTypes = incoming.type == G_FILE_TYPE_UNKNOWN
           || existing.type == G_FILE_TYPE_UNKNOWN
           || incoming.type != existing.type;
-      const bool directoryConflict = incoming.type == G_FILE_TYPE_DIRECTORY && existing.type == G_FILE_TYPE_DIRECTORY;
+      const bool directoryConflict =
+          incoming.type == G_FILE_TYPE_DIRECTORY && existing.type == G_FILE_TYPE_DIRECTORY;
       std::string comparisonSummary;
       if (differentTypes)
         comparisonSummary = "The item types differ";
       else if (!directoryConflict) {
         if (incoming.size && existing.size && *incoming.size != *existing.size)
-          comparisonSummary = *incoming.size > *existing.size ? "Incoming file is larger" : "Incoming file is smaller";
+          comparisonSummary = *incoming.size > *existing.size ? "Incoming file is larger"
+                                                              : "Incoming file is smaller";
         if (incoming.modified && existing.modified && *incoming.modified != *existing.modified) {
           if (!comparisonSummary.empty())
             comparisonSummary += " · ";
-          comparisonSummary +=
-              *incoming.modified > *existing.modified ? "Incoming item is newer" : "Incoming item is older";
+          comparisonSummary += *incoming.modified > *existing.modified ? "Incoming item is newer"
+                                                                       : "Incoming item is older";
         }
       }
       const ConflictDialogKind kind = metadata.sameItem       ? ConflictDialogKind::SelfConflict
@@ -117,9 +126,13 @@ namespace filemanager {
       };
       g_idle_add(
           [](gpointer data) -> gboolean {
-            std::unique_ptr<ConflictDialogRequest> request(static_cast<ConflictDialogRequest*>(data));
+            std::unique_ptr<ConflictDialogRequest> request(
+                static_cast<ConflictDialogRequest*>(data)
+            );
             const auto idleAlive = request->alive.lock();
-            if (!idleAlive || !*idleAlive || g_cancellable_is_cancelled(request->cancellable.get())) {
+            if (!idleAlive
+                || !*idleAlive
+                || g_cancellable_is_cancelled(request->cancellable.get())) {
               try {
                 request->promise->set_value({4, {}});
               } catch (...) {
@@ -128,7 +141,8 @@ namespace filemanager {
             }
             auto* self = request->self;
             if (self->m_conflictDialogHook) {
-              auto respond = [responseAlive = request->alive, promise = request->promise](int choice, std::string alt) {
+              auto respond = [responseAlive = request->alive,
+                              promise = request->promise](int choice, std::string alt) {
                 const auto dialogAlive = responseAlive.lock();
                 if (!dialogAlive || !*dialogAlive) {
                   try {
@@ -142,7 +156,11 @@ namespace filemanager {
                 } catch (...) {
                 }
               };
-              if (self->m_conflictDialogHook(request->data, request->hasRemaining, std::move(respond)))
+              if (self->m_conflictDialogHook(
+                      request->data,
+                      request->hasRemaining,
+                      std::move(respond)
+                  ))
                 return G_SOURCE_REMOVE;
             }
             const bool mainWindowOpen =
@@ -155,10 +173,15 @@ namespace filemanager {
             self->m_conflictRequest = request->promise;
             ToplevelSurface* parent = mainWindowOpen
                 ? (self->m_callbacks.mainSurface ? self->m_callbacks.mainSurface() : nullptr)
-                : (self->m_callbacks.progressSurface ? self->m_callbacks.progressSurface() : nullptr);
+                : (self->m_callbacks.progressSurface ? self->m_callbacks.progressSurface()
+                                                     : nullptr);
             self->present(
-                std::move(request->data), request->hasRemaining, parent,
-                [self, responseAlive = request->alive, promise = request->promise](int choice, std::string name) {
+                std::move(request->data),
+                request->hasRemaining,
+                parent,
+                [self,
+                 responseAlive = request->alive,
+                 promise = request->promise](int choice, std::string name) {
                   const auto dialogAlive = responseAlive.lock();
                   if (!dialogAlive || !*dialogAlive)
                     choice = 4;
@@ -175,9 +198,14 @@ namespace filemanager {
             return G_SOURCE_REMOVE;
           },
           new ConflictDialogRequest{
-              this, alive, promise, std::move(conflictData),
-              cancellable ? std::shared_ptr<GCancellable>{G_CANCELLABLE(g_object_ref(cancellable)), g_object_unref}
-                          : nullptr,
+              this,
+              alive,
+              promise,
+              std::move(conflictData),
+              cancellable
+                  ? std::shared_ptr<
+                        GCancellable>{G_CANCELLABLE(g_object_ref(cancellable)), g_object_unref}
+                  : nullptr,
               hasRemaining
           }
       );
@@ -192,8 +220,9 @@ namespace filemanager {
           g_idle_add(
               [](gpointer data) -> gboolean {
                 std::unique_ptr<CloseRequest> request(static_cast<CloseRequest*>(data));
-                if (const auto closeAlive = request->alive.lock();
-                    closeAlive && *closeAlive && request->self->m_conflictRequest == request->conflict)
+                if (const auto closeAlive = request->alive.lock(); closeAlive
+                    && *closeAlive
+                    && request->self->m_conflictRequest == request->conflict)
                   request->self->m_host.closeDialog(-1);
                 return G_SOURCE_REMOVE;
               },
@@ -208,7 +237,11 @@ namespace filemanager {
       case 1:
         return FileOperationManager::ConflictDecision{Action::Replace, choice >= 11, {}};
       case 2:
-        return FileOperationManager::ConflictDecision{Action::Rename, choice >= 12, alternativeName};
+        return FileOperationManager::ConflictDecision{
+            Action::Rename,
+            choice >= 12,
+            alternativeName
+        };
       case 3:
         return FileOperationManager::ConflictDecision{Action::Skip, choice >= 13, {}};
       case 5:
@@ -232,13 +265,17 @@ namespace filemanager {
       } catch (...) {
       }
       const bool wasPending = std::exchange(m_backgroundConflictPending, false);
-      if (const auto alive = m_alive.lock(); wasPending && alive && *alive && m_callbacks.syncProgressWindow)
+      if (const auto alive = m_alive.lock();
+          wasPending && alive && *alive && m_callbacks.syncProgressWindow)
         m_callbacks.syncProgressWindow();
     }
   }
 
   void ConflictDialogController::present(
-      ConflictDialogData data, bool hasRemaining, ToplevelSurface* parent, Response response
+      ConflictDialogData data,
+      bool hasRemaining,
+      ToplevelSurface* parent,
+      Response response
   ) {
     if (m_host.isOpen()) {
       response(-1, {});
@@ -266,14 +303,18 @@ namespace filemanager {
             : incompatible ? "Items have different types"
             : folders      ? "Folder already exists"
                            : "File already exists",
-        {}, std::move(choices),
+        {},
+        std::move(choices),
         [this, response = std::move(response)](int choice) {
           const bool apply = m_applyToAllChecked && choice >= 1 && (choice <= 3 || choice == 5);
           response(choice + (apply ? 10 : 0), std::move(m_alternativeName));
         },
         parent,
         ModalDialogHost::CustomContent{
-            .buildFields = [this, hasRemaining](Flex& root, float width) { buildFields(root, width, hasRemaining); },
+            .buildFields =
+                [this, hasRemaining](Flex& root, float width) {
+                  buildFields(root, width, hasRemaining);
+                },
             .interceptResponse = [this](int choice) { return interceptResponse(choice); },
             .onBeforeClose =
                 [this] {
@@ -323,51 +364,53 @@ namespace filemanager {
     explanation->setText("Choose what to do with the incoming item.");
     explanation->setMaxWidth(dialogWidth - 48.0F);
     root.addChild(std::move(explanation));
-    const auto addComparisonCard = [this, &root,
-                                    dialogWidth](const ConflictItemInfo& item, std::string_view sectionTitle) {
-      auto card = std::make_unique<Flex>();
-      m_host.registerCard(card.get());
-      card->setDirection(FlexDirection::Vertical);
-      card->setAlign(FlexAlign::Stretch);
-      card->setGap(4.0F);
-      card->setPadding(10.0F, 12.0F);
-      card->setFill(colorSpecFromRole(ColorRole::SurfaceContainer));
-      card->setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
-      card->setRadius(Style::scaledRadiusSm(1.0F));
-      auto headingLabel = std::make_unique<Label>();
-      headingLabel->setText(sectionTitle);
-      headingLabel->setFontWeight(FontWeight::SemiBold);
-      headingLabel->setColor(colorSpecFromRole(ColorRole::Primary));
-      card->addChild(std::move(headingLabel));
-      auto itemRow = std::make_unique<Flex>();
-      itemRow->setDirection(FlexDirection::Horizontal);
-      itemRow->setAlign(FlexAlign::Center);
-      itemRow->setGap(10.0F);
-      auto icon = std::make_unique<FileIcon>();
-      icon->setAllowFilesystemQueries(m_data->pathAccess == ConflictPathAccess::Local && item.path.is_absolute());
-      // Pass the exact unmodified filesystem path and directory flag to FileIcon.
-      icon->setFile(item.path, item.isDirectory);
-      icon->setGlyphSize(28.0F);
-      itemRow->addChild(std::move(icon));
-      const std::string displayName = sanitizeFilenameForDisplay(item.name);
-      const std::string displayPath = sanitizeFilenameForDisplay(item.path.string());
-      auto details = std::make_unique<Label>();
-      details->setText(displayName + "\n" + item.metadata);
-      details->setMaxWidth(dialogWidth - 110.0F);
-      details->setMaxLines(3);
-      details->setEllipsize(TextEllipsize::End);
-      details->setFlexGrow(1.0F);
-      details->setTooltip(item.metadata);
-      itemRow->addChild(std::move(details));
-      card->addChild(std::move(itemRow));
-      auto path = std::make_unique<Label>();
-      path->setText(displayPath);
-      path->setMaxWidth(dialogWidth - 56.0F);
-      path->setMaxLines(2);
-      path->setTooltip(displayPath);
-      card->addChild(std::move(path));
-      root.addChild(std::move(card));
-    };
+    const auto addComparisonCard =
+        [this, &root, dialogWidth](const ConflictItemInfo& item, std::string_view sectionTitle) {
+          auto card = std::make_unique<Flex>();
+          m_host.registerCard(card.get());
+          card->setDirection(FlexDirection::Vertical);
+          card->setAlign(FlexAlign::Stretch);
+          card->setGap(4.0F);
+          card->setPadding(10.0F, 12.0F);
+          card->setFill(colorSpecFromRole(ColorRole::SurfaceContainer));
+          card->setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
+          card->setRadius(Style::scaledRadiusSm(1.0F));
+          auto headingLabel = std::make_unique<Label>();
+          headingLabel->setText(sectionTitle);
+          headingLabel->setFontWeight(FontWeight::SemiBold);
+          headingLabel->setColor(colorSpecFromRole(ColorRole::Primary));
+          card->addChild(std::move(headingLabel));
+          auto itemRow = std::make_unique<Flex>();
+          itemRow->setDirection(FlexDirection::Horizontal);
+          itemRow->setAlign(FlexAlign::Center);
+          itemRow->setGap(10.0F);
+          auto icon = std::make_unique<FileIcon>();
+          icon->setAllowFilesystemQueries(
+              m_data->pathAccess == ConflictPathAccess::Local && item.path.is_absolute()
+          );
+          // Pass the exact unmodified filesystem path and directory flag to FileIcon.
+          icon->setFile(item.path, item.isDirectory);
+          icon->setGlyphSize(28.0F);
+          itemRow->addChild(std::move(icon));
+          const std::string displayName = sanitizeFilenameForDisplay(item.name);
+          const std::string displayPath = sanitizeFilenameForDisplay(item.path.string());
+          auto details = std::make_unique<Label>();
+          details->setText(displayName + "\n" + item.metadata);
+          details->setMaxWidth(dialogWidth - 110.0F);
+          details->setMaxLines(3);
+          details->setEllipsize(TextEllipsize::End);
+          details->setFlexGrow(1.0F);
+          details->setTooltip(item.metadata);
+          itemRow->addChild(std::move(details));
+          card->addChild(std::move(itemRow));
+          auto path = std::make_unique<Label>();
+          path->setText(displayPath);
+          path->setMaxWidth(dialogWidth - 56.0F);
+          path->setMaxLines(2);
+          path->setTooltip(displayPath);
+          card->addChild(std::move(path));
+          root.addChild(std::move(card));
+        };
     addComparisonCard(m_data->incoming, "INCOMING ITEM");
     addComparisonCard(m_data->existing, "EXISTING DESTINATION");
     if (!m_data->comparisonSummary.empty()) {
@@ -415,11 +458,18 @@ namespace filemanager {
     };
     m_alternativeNameInput->setOnChange([clearNameError](const std::string&) { clearNameError(); });
     const bool directory = m_data->incoming.isDirectory;
-    const auto stem = directory ? incomingName : std::filesystem::path(incomingName).stem().string();
-    const auto extension = directory ? std::string{} : std::filesystem::path(incomingName).extension().string();
+    const auto stem =
+        directory ? incomingName : std::filesystem::path(incomingName).stem().string();
+    const auto extension =
+        directory ? std::string{} : std::filesystem::path(incomingName).extension().string();
     const bool checkDestination = m_data->pathAccess == ConflictPathAccess::Local;
-    suggest->setOnClick([this, parentPath = destinationPath.parent_path(), stem, extension, checkDestination,
-                         clearNameError, nextSuffix = 1U] mutable {
+    suggest->setOnClick([this,
+                         parentPath = destinationPath.parent_path(),
+                         stem,
+                         extension,
+                         checkDestination,
+                         clearNameError,
+                         nextSuffix = 1U] mutable {
       for (unsigned suffix = checkDestination ? 1U : nextSuffix; suffix < 10000; ++suffix) {
         auto candidate = stem;
         candidate.append(" (copy");

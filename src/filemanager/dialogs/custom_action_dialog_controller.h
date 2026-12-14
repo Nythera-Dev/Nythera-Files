@@ -9,7 +9,11 @@ namespace filemanager {
   class CustomActionDialogController {
   public:
     CustomActionDialogController(ModalDialogHost& host, FileManagerSettings& settings);
-    void edit(ToplevelSurface* parent, std::optional<std::string> id, IntegrationDialogController::Save save);
+    void edit(
+        ToplevelSurface* parent,
+        std::optional<std::string> id,
+        IntegrationDialogController::Save save
+    );
     void remove(ToplevelSurface* parent, std::string id, IntegrationDialogController::Save save);
 
   private:

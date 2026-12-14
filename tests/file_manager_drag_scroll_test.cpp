@@ -43,19 +43,39 @@ namespace {
   class StubTextures final : public TextureManager {
   public:
     TextureHandle loadFromFile(const std::string&, int, bool) override { return {}; }
-    TextureHandle loadFromEncodedBytes(const std::uint8_t*, std::size_t, bool) override { return {}; }
-    TextureHandle loadFromRgba(const std::uint8_t*, int, int, bool) override { return {}; }
-    TextureHandle loadFromRaw(const std::uint8_t*, std::size_t, int, int, int, PixmapFormat, bool) override {
+    TextureHandle loadFromEncodedBytes(const std::uint8_t*, std::size_t, bool) override {
       return {};
     }
-    TextureHandle loadFromPixels(const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
+    TextureHandle loadFromRgba(const std::uint8_t*, int, int, bool) override { return {}; }
+    TextureHandle
+    loadFromRaw(const std::uint8_t*, std::size_t, int, int, int, PixmapFormat, bool) override {
+      return {};
+    }
+    TextureHandle
+    loadFromPixels(const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
       return {};
     }
     TextureHandle createEmpty(int, int, TextureDataFormat, TextureFilter) override { return {}; }
-    bool replace(TextureHandle&, const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
+    bool replace(
+        TextureHandle&,
+        const std::uint8_t*,
+        int,
+        int,
+        TextureDataFormat,
+        TextureFilter,
+        bool
+    ) override {
       return false;
     }
-    bool updateSubImage(TextureHandle&, const std::uint8_t*, int, int, int, int, TextureDataFormat) override {
+    bool updateSubImage(
+        TextureHandle&,
+        const std::uint8_t*,
+        int,
+        int,
+        int,
+        int,
+        TextureDataFormat
+    ) override {
       return false;
     }
     void unload(TextureHandle& handle) override { handle = {}; }
@@ -67,25 +87,43 @@ namespace {
   class StubRenderer final : public Renderer {
   public:
     TextMetrics measureText(
-        std::string_view text, float fontSize, const TextFont&, float maxWidth, int, TextAlign, TextEllipsize, bool
+        std::string_view text,
+        float fontSize,
+        const TextFont&,
+        float maxWidth,
+        int,
+        TextAlign,
+        TextEllipsize,
+        bool
     ) override {
       const float natural = static_cast<float>(text.size()) * fontSize * 0.5F;
       return {.width = maxWidth > 0.0F ? std::min(natural, maxWidth) : natural, .bottom = fontSize};
     }
-    TextMetrics measureFont(float size, const TextFont&) override { return {.width = size, .bottom = size}; }
+    TextMetrics measureFont(float size, const TextFont&) override {
+      return {.width = size, .bottom = size};
+    }
     void measureTextCursorStops(
-        std::string_view, float, const std::vector<std::size_t>& byteOffsets, std::vector<float>& outStops,
+        std::string_view,
+        float,
+        const std::vector<std::size_t>& byteOffsets,
+        std::vector<float>& outStops,
         const TextFont&
     ) override {
       outStops.assign(byteOffsets.size(), 0.0F);
     }
     void measureTextCursorStopsWrapped(
-        std::string_view, float, const std::vector<std::size_t>& byteOffsets, float,
-        std::vector<TextCursorStop>& outStops, const TextFont&
+        std::string_view,
+        float,
+        const std::vector<std::size_t>& byteOffsets,
+        float,
+        std::vector<TextCursorStop>& outStops,
+        const TextFont&
     ) override {
       outStops.assign(byteOffsets.size(), TextCursorStop{});
     }
-    TextMetrics measureGlyph(char32_t, float size) override { return {.width = size, .bottom = size}; }
+    TextMetrics measureGlyph(char32_t, float size) override {
+      return {.width = size, .bottom = size};
+    }
     TextureManager& textureManager() override { return m_textures; }
     float renderScale() const noexcept override { return 1.0F; }
 
@@ -106,7 +144,9 @@ namespace {
 
   template <typename Predicate>
   void pumpUntil(
-      Predicate&& predicate, int timeoutMs = 5000, std::source_location caller = std::source_location::current()
+      Predicate&& predicate,
+      int timeoutMs = 5000,
+      std::source_location caller = std::source_location::current()
   ) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
     while (!predicate() && std::chrono::steady_clock::now() < deadline) {
@@ -191,7 +231,8 @@ namespace {
         state->helperWriteFd = h2c[1];
         state->helperThread = std::thread([state] {
           (void)runAdminHelperSession(
-              state->helperReadFd, state->helperWriteFd,
+              state->helperReadFd,
+              state->helperWriteFd,
               AdminHelperSessionConfig{.helperPid = 5000, .invokingUid = 1000}
           );
           state->closeHelperWrite();
@@ -227,7 +268,9 @@ class FileManagerTestAccess {
     std::vector<std::filesystem::path> placeDirs;
 
     void attach(
-        FileManager& manager, const std::filesystem::path& rootDir, std::size_t entryCount = 20,
+        FileManager& manager,
+        const std::filesystem::path& rootDir,
+        std::size_t entryCount = 20,
         std::optional<std::size_t> dropFolderIndex = std::nullopt
     ) {
       while (!root.children().empty())
@@ -238,7 +281,8 @@ class FileManagerTestAccess {
       session.m_entries.clear();
       for (std::size_t i = 0; i < entryCount; ++i) {
         const bool isFolder = (i == 6 || i == 7 || i == 12 || i == dropFolderIndex);
-        const std::string name = isFolder ? "folder-" + std::to_string(i) : "file-" + std::to_string(i) + ".txt";
+        const std::string name =
+            isFolder ? "folder-" + std::to_string(i) : "file-" + std::to_string(i) + ".txt";
         const auto entryPath = rootDir / name;
         if (isFolder)
           std::filesystem::create_directories(entryPath);
@@ -287,7 +331,10 @@ class FileManagerTestAccess {
         auto* btnPtr = static_cast<Button*>(placesScroll->content()->addChild(std::move(btn)));
         placeRowButtons.push_back(btnPtr);
         manager.m_places.m_placeRows.push_back(
-            {btnPtr, {.label = "Place " + std::to_string(i), .identity = "saved:p" + std::to_string(i), .path = dir}}
+            {btnPtr,
+             {.label = "Place " + std::to_string(i),
+              .identity = "saved:p" + std::to_string(i),
+              .path = dir}}
         );
       }
       sidebarNode->addChild(std::move(places));
@@ -340,17 +387,21 @@ class FileManagerTestAccess {
 public:
   static void waitReady(FileManager& manager, const std::filesystem::path& dir) {
     manager.m_navigation.navigate(dir, false);
-    pumpUntil([&] { return !manager.activeSession().loading() && manager.activeTab().capabilities().canAcceptDrop; });
+    pumpUntil([&] {
+      return !manager.activeSession().loading() && manager.activeTab().capabilities().canAcceptDrop;
+    });
     manager.activeSession().closeMonitor();
   }
 
-  static void runFileViewEdgeAutoscroll(FileManager& manager, const std::filesystem::path& rootDir) {
+  static void
+  runFileViewEdgeAutoscroll(FileManager& manager, const std::filesystem::path& rootDir) {
     DragScene scene;
     scene.attach(manager, rootDir);
     const auto cleanup = nythera::test::makeScopeExit([&] { scene.detach(manager); });
 
     auto* wlSurface = manager.m_window.m_surface->wlSurface();
-    constexpr auto kCopyMove = WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY | WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
+    constexpr auto kCopyMove =
+        WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY | WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
 
     // 1. Top edge at scrollOffset == 0 must NOT start the autoscroll timer.
     manager.m_transfers.updateProtocolDrag(wlSurface, 260.0F, 10.0F, kCopyMove);
@@ -358,7 +409,8 @@ public:
     TEST_CHECK(!manager.m_transfers.isDragScrollActive());
     TEST_CHECK(!manager.m_transfers.applyDragScroll());
 
-    // 2. Bottom edge starts repeating timer, clamps delta to 18px/frame, and advances scroll offset.
+    // 2. Bottom edge starts repeating timer, clamps delta to 18px/frame, and advances scroll
+    // offset.
     manager.m_transfers.updateProtocolDrag(wlSurface, 260.0F, 110.0F, kCopyMove);
     TEST_CHECK(manager.m_transfers.isDragScrollActive());
     tickDragScrollTimer(4);
@@ -369,15 +421,17 @@ public:
     TEST_CHECK(std::abs(scene.grid->scrollView().scrollOffset() - 18.0F) < 0.001F);
     TEST_CHECK(manager.m_transfers.refreshDropTargetAfterScroll());
 
-    // 3. Scroll down under a stationary pointer until folder-6 (y=180..210) and folder-7 (y=210..240) pass under y=105.
-    // Pointer at y=105 with scrollOffset=90 hits content y=195 -> index 6 (folder-6).
+    // 3. Scroll down under a stationary pointer until folder-6 (y=180..210) and folder-7
+    // (y=210..240) pass under y=105. Pointer at y=105 with scrollOffset=90 hits content y=195 ->
+    // index 6 (folder-6).
     scene.grid->scrollView().setScrollOffset(90.0F);
     scene.root.layout(scene.renderer);
     TEST_CHECK(manager.m_transfers.refreshDropTargetAfterScroll());
     TEST_CHECK(manager.dropDestination(260.0F, 105.0F, true) == rootDir / "folder-6");
     TEST_CHECK(scene.grid->indexAtSurface(260.0F, 105.0F) == 6);
 
-    // Tick and apply one autoscroll step past y=210 (offset 90 + 18 = 108 -> content y=213 -> index 7 folder-7).
+    // Tick and apply one autoscroll step past y=210 (offset 90 + 18 = 108 -> content y=213 -> index
+    // 7 folder-7).
     manager.m_transfers.updateProtocolDrag(wlSurface, 260.0F, 105.0F, kCopyMove);
     TEST_CHECK(manager.m_transfers.isDragScrollActive());
     tickDragScrollTimer(3);
@@ -425,15 +479,18 @@ public:
     TEST_CHECK(!manager.m_transfers.refreshDropTargetAfterScroll());
   }
 
-  static void runPlacesSidebarAndSwitching(FileManager& manager, const std::filesystem::path& rootDir) {
+  static void
+  runPlacesSidebarAndSwitching(FileManager& manager, const std::filesystem::path& rootDir) {
     DragScene scene;
     scene.attach(manager, rootDir);
     const auto cleanup = nythera::test::makeScopeExit([&] { scene.detach(manager); });
 
     auto* wlSurface = manager.m_window.m_surface->wlSurface();
-    constexpr auto kCopyMove = WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY | WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
+    constexpr auto kCopyMove =
+        WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY | WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
 
-    // 1. Places sidebar bottom edge autoscroll activates and updates drop destination as rows scroll in.
+    // 1. Places sidebar bottom edge autoscroll activates and updates drop destination as rows
+    // scroll in.
     manager.m_transfers.updateProtocolDrag(wlSurface, 90.0F, 105.0F, kCopyMove);
     TEST_CHECK(manager.m_transfers.isDragScrollActive());
     TEST_CHECK(manager.m_transfers.m_dragScrollInPlaces);
@@ -445,7 +502,8 @@ public:
     scene.root.layout(scene.renderer);
     TEST_CHECK(scene.placesScroll->scrollOffset() > 0.0F);
     TEST_CHECK(manager.m_transfers.refreshDropTargetAfterScroll());
-    // Scroll further so place-7 (y=210..240) lands under y=105 (scrollOffset = 120 -> content y = 225 -> index 7).
+    // Scroll further so place-7 (y=210..240) lands under y=105 (scrollOffset = 120 -> content y =
+    // 225 -> index 7).
     scene.placesScroll->setScrollOffset(120.0F);
     scene.root.layout(scene.renderer);
     TEST_CHECK(manager.m_transfers.refreshDropTargetAfterScroll());
@@ -468,13 +526,15 @@ public:
     TEST_CHECK(!manager.m_transfers.m_dragScrollInPlaces);
     tickDragScrollTimer(2);
     TEST_CHECK(manager.m_transfers.m_dragScrollDelta > 0.0F);
-    // Move to Places center zone (not near edge -> speed 0) resets delta and switches m_dragScrollInPlaces.
+    // Move to Places center zone (not near edge -> speed 0) resets delta and switches
+    // m_dragScrollInPlaces.
     manager.m_transfers.updateProtocolDrag(wlSurface, 90.0F, 60.0F, kCopyMove);
     TEST_CHECK(manager.m_transfers.m_dragScrollInPlaces);
     TEST_CHECK(manager.m_transfers.m_dragScrollDelta == 0.0F);
     TEST_CHECK(!manager.m_transfers.isDragScrollActive());
 
-    // Accumulate grid bottom edge delta, then switch immediately to Places top edge -> resets delta cleanly.
+    // Accumulate grid bottom edge delta, then switch immediately to Places top edge -> resets delta
+    // cleanly.
     manager.m_transfers.updateProtocolDrag(wlSurface, 260.0F, 110.0F, kCopyMove);
     tickDragScrollTimer(2);
     TEST_CHECK(manager.m_transfers.m_dragScrollDelta > 0.0F);
@@ -492,11 +552,13 @@ public:
     scene.root.layout(scene.renderer);
   }
 
-  static void runWheelScrollingDuringDrag(FileManager& manager, const std::filesystem::path& rootDir) {
+  static void
+  runWheelScrollingDuringDrag(FileManager& manager, const std::filesystem::path& rootDir) {
     constexpr int wheelNotches = 3;
     constexpr float pointerY = 65.0F;
     constexpr float expectedOffset = wheelNotches * Style::scrollWheelStep;
-    constexpr auto expectedDropIndex = static_cast<std::size_t>((pointerY + expectedOffset) / kGridRowHeight);
+    constexpr auto expectedDropIndex =
+        static_cast<std::size_t>((pointerY + expectedOffset) / kGridRowHeight);
     DragScene scene;
     scene.attach(manager, rootDir, 20, expectedDropIndex);
     const auto cleanup = nythera::test::makeScopeExit([&] { scene.detach(manager); });
@@ -505,7 +567,8 @@ public:
     const float initialScale = manager.m_workspace.activeListHeader().viewScale();
 
     // 1. External protocol drag + Ctrl+wheel over file grid scrolls instead of zooming.
-    constexpr auto kCopyMove = WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY | WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
+    constexpr auto kCopyMove =
+        WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY | WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
     manager.m_transfers.updateProtocolDrag(wlSurface, 260.0F, 60.0F, kCopyMove);
     TEST_CHECK(manager.m_transfers.isProtocolDragInside());
     const float gridBefore = scene.grid->scrollView().scrollOffset();
@@ -523,9 +586,12 @@ public:
     });
     scene.root.layout(scene.renderer);
     TEST_CHECK(scene.grid->scrollView().scrollOffset() > gridBefore);
-    TEST_CHECK(std::abs(manager.m_workspace.activeListHeader().viewScale() - initialScale) < 0.0001F);
+    TEST_CHECK(
+        std::abs(manager.m_workspace.activeListHeader().viewScale() - initialScale) < 0.0001F
+    );
 
-    // External protocol drag moving to Places sidebar immediately re-targets wheel events to Places.
+    // External protocol drag moving to Places sidebar immediately re-targets wheel events to
+    // Places.
     manager.m_transfers.updateProtocolDrag(wlSurface, 90.0F, 60.0F, kCopyMove);
     const float placesBefore = scene.placesScroll->scrollOffset();
     manager.m_input.handlePointer({
@@ -544,17 +610,22 @@ public:
     manager.m_input.m_keyboardModifiers = 0;
     manager.cancelFileGesture();
 
-    // 2. Local fallback internal drag: press on item 0, drag past threshold, Ctrl+wheel scrolls & updates dropIndex.
+    // 2. Local fallback internal drag: press on item 0, drag past threshold, Ctrl+wheel scrolls &
+    // updates dropIndex.
     scene.grid->scrollView().setScrollOffset(0.0F);
     scene.root.layout(scene.renderer);
     auto& tab = manager.activeTab();
     tab.m_selectedPaths = {(rootDir / "file-0.txt").string()};
     tab.m_selectedPath = rootDir / "file-0.txt";
     manager.m_transfers.m_dropValidationHook = [](const std::vector<std::string>& sources,
-                                                  const std::filesystem::path& dest, const auto& done) {
+                                                  const std::filesystem::path& dest,
+                                                  const auto& done) {
       done(
           FileTransferController::DropValidation{
-              .sources = sources, .rawDestination = dest, .target = dest, .copyByDefault = false
+              .sources = sources,
+              .rawDestination = dest,
+              .target = dest,
+              .copyByDefault = false
           }
       );
       return true;
@@ -596,7 +667,9 @@ public:
       });
       scene.root.layout(scene.renderer);
     }
-    TEST_CHECK(std::abs(manager.m_workspace.activeListHeader().viewScale() - initialScale) < 0.0001F);
+    TEST_CHECK(
+        std::abs(manager.m_workspace.activeListHeader().viewScale() - initialScale) < 0.0001F
+    );
     TEST_CHECK(std::abs(scene.grid->scrollView().scrollOffset() - expectedOffset) < 0.0001F);
     TEST_CHECK(manager.m_transfers.dropIndex() == expectedDropIndex);
     manager.m_input.m_keyboardModifiers = 0;
@@ -635,7 +708,8 @@ public:
     const auto cleanup = nythera::test::makeScopeExit([&] { scene.detach(manager); });
 
     auto* wlSurface = manager.m_window.m_surface->wlSurface();
-    constexpr auto kCopyMove = WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY | WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
+    constexpr auto kCopyMove =
+        WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY | WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
 
     auto armScrollTimer = [&] {
       manager.m_transfers.updateProtocolDrag(wlSurface, 260.0F, 110.0F, kCopyMove);
@@ -677,7 +751,9 @@ public:
     armScrollTimer();
     manager.m_navigation.navigate(subDir, false);
     assertCleaned();
-    pumpUntil([&] { return !manager.activeSession().loading() && manager.activeTab().capabilities().canAcceptDrop; });
+    pumpUntil([&] {
+      return !manager.activeSession().loading() && manager.activeTab().capabilities().canAcceptDrop;
+    });
     manager.activeSession().closeMonitor();
     scene.grid->setAdapter(nullptr);
     scene.detach(manager);
@@ -689,7 +765,9 @@ public:
     armScrollTimer();
     TEST_CHECK(manager.m_tabs.activateTab(secondTab));
     assertCleaned();
-    pumpUntil([&] { return !manager.activeSession().loading() && manager.activeTab().capabilities().canAcceptDrop; });
+    pumpUntil([&] {
+      return !manager.activeSession().loading() && manager.activeTab().capabilities().canAcceptDrop;
+    });
     manager.activeSession().closeMonitor();
     TEST_CHECK(manager.m_tabs.closeTab(secondTab));
     waitReady(manager, rootDir);
@@ -699,7 +777,8 @@ public:
     waitReady(transient, rootDir);
     DragScene transientScene;
     transientScene.attach(transient, rootDir);
-    const auto transientCleanup = nythera::test::makeScopeExit([&] { transientScene.detach(transient); });
+    const auto transientCleanup =
+        nythera::test::makeScopeExit([&] { transientScene.detach(transient); });
     auto* transientSurface = transient.m_window.m_surface->wlSurface();
     transient.m_transfers.updateProtocolDrag(transientSurface, 260.0F, 110.0F, kCopyMove);
     TEST_CHECK(transient.m_transfers.isDragScrollActive());
@@ -718,13 +797,15 @@ public:
     TEST_CHECK(!transient.m_transfers.m_refreshDropAfterLayout);
   }
 
-  static void runRestrictionsAndAdminMode(FileManager& manager, const std::filesystem::path& rootDir) {
+  static void
+  runRestrictionsAndAdminMode(FileManager& manager, const std::filesystem::path& rootDir) {
     DragScene scene;
     scene.attach(manager, rootDir);
     const auto cleanup = nythera::test::makeScopeExit([&] { scene.detach(manager); });
 
     auto* wlSurface = manager.m_window.m_surface->wlSurface();
-    constexpr auto kCopyMove = WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY | WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
+    constexpr auto kCopyMove =
+        WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY | WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
     auto& tab = manager.activeTab();
     auto& session = tab.session;
 
@@ -753,7 +834,8 @@ public:
     TEST_CHECK(!manager.m_transfers.isDragScrollActive());
     tab.administratorBrowsing = false;
 
-    // 5. Active writable Administrator Mode allows drag autoscroll & wheel scroll while preserving Admin routing.
+    // 5. Active writable Administrator Mode allows drag autoscroll & wheel scroll while preserving
+    // Admin routing.
     scene.detach(manager);
     InProcessHelperFixture helper;
     manager.m_tabs.setAdminTransportLauncherForTesting(helper.makeLauncher());
@@ -778,7 +860,10 @@ public:
     const auto adminSrc = rootDir / "file-0.txt";
     std::optional<FileTransferController::DropValidation> validated;
     manager.m_transfers.validateDropAsync(
-        tab.id, {adminSrc.string()}, adminTarget, tab.session.navigationGeneration(),
+        tab.id,
+        {adminSrc.string()},
+        adminTarget,
+        tab.session.navigationGeneration(),
         manager.m_transfers.m_dragSessionGeneration,
         [&](FileTransferController::DropValidation result) { validated = std::move(result); }
     );

@@ -18,8 +18,12 @@ namespace filemanager {
     };
 
     constexpr PaletteGroup kPaletteGroups[]{
-        {"primary", "Primary"}, {"secondary", "Secondary"}, {"tertiary", "Tertiary"},
-        {"error", "Error"},     {"surface", "Surfaces"},    {"", "Interaction and effects"},
+        {"primary", "Primary"},
+        {"secondary", "Secondary"},
+        {"tertiary", "Tertiary"},
+        {"error", "Error"},
+        {"surface", "Surfaces"},
+        {"", "Interaction and effects"},
     };
 
     const PaletteGroup& paletteGroup(std::string_view token) {
@@ -39,8 +43,14 @@ namespace filemanager {
       const auto role = entry.role;
       const auto overrideColor = ctx.settings.themeColorOverride(role);
       paletteColourPreference(
-          group, ctx, std::move(label), {}, {"theme", "colors", std::string(entry.token)},
-          overrideColor ? std::optional(fixedColorSpec(*overrideColor)) : std::nullopt, colorSpecFromRole(role), {},
+          group,
+          ctx,
+          std::move(label),
+          {},
+          {"theme", "colors", std::string(entry.token)},
+          overrideColor ? std::optional(fixedColorSpec(*overrideColor)) : std::nullopt,
+          colorSpecFromRole(role),
+          {},
           [role](FileManagerSettings& settings, ColorSpec spec) {
             return settings.setThemeColorOverride(role, resolveColorSpec(spec));
           },
@@ -49,8 +59,13 @@ namespace filemanager {
     }
 
     void catalogPreference(
-        Flex& card, const SettingsPageContext& ctx, std::string title, const PreferencePath& key,
-        std::vector<std::string> options, const std::optional<std::string>& overrideValue, StringOverride set
+        Flex& card,
+        const SettingsPageContext& ctx,
+        std::string title,
+        const PreferencePath& key,
+        std::vector<std::string> options,
+        const std::optional<std::string>& overrideValue,
+        StringOverride set
     ) {
       options.insert(options.begin(), "Inherit / default");
       auto selected = options.begin();
@@ -63,14 +78,21 @@ namespace filemanager {
       }
       const auto index = static_cast<std::size_t>(selected - options.begin());
       preferenceRow(
-          card, ctx, std::move(title), {}, key,
+          card,
+          ctx,
+          std::move(title),
+          {},
+          key,
           ui::select({
               .options = std::move(options),
               .selectedIndex = index,
               .width = 195.F * ctx.scale,
-              .onSelectionChanged = [mutate = ctx.mutate, set](std::size_t i, std::string_view value) {
+              .onSelectionChanged = [mutate = ctx.mutate,
+                                     set](std::size_t i, std::string_view value) {
                 auto next = i == 0 ? std::nullopt : std::optional(std::string(value));
-                mutate([set, next = std::move(next)](FileManagerSettings& settings) { return (settings.*set)(next); });
+                mutate([set, next = std::move(next)](FileManagerSettings& settings) {
+                  return (settings.*set)(next);
+                });
               },
           })
       );
@@ -80,8 +102,13 @@ namespace filemanager {
   void buildAppearanceSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
     auto& theme = *addPreferenceCard(parent, "Theme", "palette", ctx);
     togglePreference(
-        theme, ctx, "Inherit Nythera Shell appearance", "Files overrides apply on top.", {"theme", "inherit_shell"},
-        ctx.settings.inheritShellTheme(), &FileManagerSettings::setInheritShellTheme
+        theme,
+        ctx,
+        "Inherit Nythera Shell appearance",
+        "Files overrides apply on top.",
+        {"theme", "inherit_shell"},
+        ctx.settings.inheritShellTheme(),
+        &FileManagerSettings::setInheritShellTheme
     );
     const auto currentFile = ctx.settings.themeFile();
     auto themeActions = std::make_unique<Flex>();
@@ -90,13 +117,18 @@ namespace filemanager {
         ui::button({
             .text = "Import…",
             .onClick = [choose = ctx.chooseFile, mutate = ctx.mutate, status = ctx.showStatus] {
-              choose({.extensions = {"json"}, .title = "Import Files theme"}, [mutate, status](const auto& path) {
-                if (!nythera::theme::parseUiPaletteFile(path)) {
-                  status("The selected file is not a supported Nythera palette", true);
-                  return;
-                }
-                mutate([path](FileManagerSettings& settings) { return settings.setThemeFile(path); });
-              });
+              choose(
+                  {.extensions = {"json"}, .title = "Import Files theme"},
+                  [mutate, status](const auto& path) {
+                    if (!nythera::theme::parseUiPaletteFile(path)) {
+                      status("The selected file is not a supported Nythera palette", true);
+                      return;
+                    }
+                    mutate([path](FileManagerSettings& settings) {
+                      return settings.setThemeFile(path);
+                    });
+                  }
+              );
             },
         })
     );
@@ -112,23 +144,39 @@ namespace filemanager {
                   [save, status](const auto& path) {
                     std::string error;
                     const bool ok = save && save(path, error);
-                    status(ok ? "Theme exported" : error.empty() ? "Could not export the theme" : error, !ok);
+                    status(
+                        ok ? "Theme exported"
+                            : error.empty() ? "Could not export the theme"
+                                            : error,
+                        !ok
+                    );
                   }
               );
             },
         })
     );
     preferenceRow(
-        theme, ctx, "Custom theme file",
+        theme,
+        ctx,
+        "Custom theme file",
         currentFile.empty() ? "Use a Nythera palette JSON file." : currentFile.filename().string(),
-        {"theme", "theme_file"}, std::move(themeActions)
+        {"theme", "theme_file"},
+        std::move(themeActions)
     );
     using Transparency = std::optional<PanelTransparencyMode>;
     choicePreference(
-        theme, ctx, "Transparency", {}, {"theme", "transparency_mode"}, {"Inherit / default", "Solid", "Soft", "Glass"},
-        {Transparency{}, Transparency(PanelTransparencyMode::Solid), Transparency(PanelTransparencyMode::Soft),
+        theme,
+        ctx,
+        "Transparency",
+        {},
+        {"theme", "transparency_mode"},
+        {"Inherit / default", "Solid", "Soft", "Glass"},
+        {Transparency{},
+         Transparency(PanelTransparencyMode::Solid),
+         Transparency(PanelTransparencyMode::Soft),
          Transparency(PanelTransparencyMode::Glass)},
-        ctx.settings.transparencyModeOverride(), &FileManagerSettings::setTransparencyMode
+        ctx.settings.transparencyModeOverride(),
+        &FileManagerSettings::setTransparencyMode
     );
 
     auto& colors = *addPreferenceCard(parent, "Colour overrides", "color-swatch", ctx);
@@ -141,7 +189,9 @@ namespace filemanager {
                   .text = "Reset all colours",
                   .enabled = hasColourOverrides,
                   .onClick = [mutate = ctx.mutate] {
-                    mutate([](FileManagerSettings& settings) { return settings.clearAllThemeColorOverrides(); });
+                    mutate([](FileManagerSettings& settings) {
+                      return settings.clearAllThemeColorOverrides();
+                    });
                   },
               })
           )
@@ -149,16 +199,19 @@ namespace filemanager {
 
     bool firstVisibleGroup = true;
     for (const auto& group : kPaletteGroups) {
-      if (ctx.modifiedOnly && !std::ranges::any_of(kColorRoleTokens, [&](const ColorRoleToken& entry) {
-            return &paletteGroup(entry.token) == &group
-                && ctx.settings.hasPreferenceKey({"theme", "colors", std::string(entry.token)});
-          }))
+      if (ctx.modifiedOnly
+          && !std::ranges::any_of(kColorRoleTokens, [&](const ColorRoleToken& entry) {
+               return &paletteGroup(entry.token) == &group
+                   && ctx.settings.hasPreferenceKey({"theme", "colors", std::string(entry.token)});
+             }))
         continue;
       // Moving the divider below the heading relocates its old height and card gap.
       // Keep that space above later groups, plus one extra standard gap.
-      const float topInset =
-          firstVisibleGroup ? 0.F : (2.F * Style::spaceSm + 2.F * Style::spaceXs + Style::borderWidth) * ctx.scale;
-      const std::string groupKey = (ctx.categoryId.empty() ? std::string("appearance") : std::string(ctx.categoryId))
+      const float topInset = firstVisibleGroup
+          ? 0.F
+          : (2.F * Style::spaceSm + 2.F * Style::spaceXs + Style::borderWidth) * ctx.scale;
+      const std::string groupKey =
+          (ctx.categoryId.empty() ? std::string("appearance") : std::string(ctx.categoryId))
           + ":Colour overrides:"
           + std::string(group.title);
       const bool groupExpanded = addCollapsibleHeader(
@@ -174,10 +227,15 @@ namespace filemanager {
       );
       firstVisibleGroup = false;
       Flex* groupBody = nullptr;
-      colors.addChild(ui::column({.out = &groupBody, .align = FlexAlign::Stretch, .gap = Style::spaceSm * ctx.scale}));
+      colors.addChild(
+          ui::column(
+              {.out = &groupBody, .align = FlexAlign::Stretch, .gap = Style::spaceSm * ctx.scale}
+          )
+      );
       for (const auto& entry : kColorRoleTokens) {
         if (&paletteGroup(entry.token) == &group
-            && (!ctx.modifiedOnly || ctx.settings.hasPreferenceKey({"theme", "colors", std::string(entry.token)})))
+            && (!ctx.modifiedOnly
+                || ctx.settings.hasPreferenceKey({"theme", "colors", std::string(entry.token)})))
           addColourRole(*groupBody, ctx, entry);
       }
       groupBody->setVisible(groupExpanded);
@@ -186,38 +244,74 @@ namespace filemanager {
 
     auto& interface = *addPreferenceCard(parent, "Interface", "layout", ctx);
     catalogPreference(
-        interface, ctx, "Font family", {"files", "font_family"}, nythera::text::discoverFontFamilies(),
-        ctx.settings.fontFamilyOverride(), &FileManagerSettings::setFontFamilyOverride
+        interface,
+        ctx,
+        "Font family",
+        {"files", "font_family"},
+        nythera::text::discoverFontFamilies(),
+        ctx.settings.fontFamilyOverride(),
+        &FileManagerSettings::setFontFamilyOverride
     );
     catalogPreference(
-        interface, ctx, "Icon theme", {"files", "icon_theme"}, IconResolver::availableThemes(),
-        ctx.settings.iconThemeOverride(), &FileManagerSettings::setIconThemeOverride
+        interface,
+        ctx,
+        "Icon theme",
+        {"files", "icon_theme"},
+        IconResolver::availableThemes(),
+        ctx.settings.iconThemeOverride(),
+        &FileManagerSettings::setIconThemeOverride
     );
     choicePreference(
-        interface, ctx, "Branding", {}, {"files", "branding_mode"}, {"Full wordmark", "Compact (N)", "Off"},
-        {BrandingMode::Full, BrandingMode::Compact, BrandingMode::Off}, ctx.settings.brandingMode(),
+        interface,
+        ctx,
+        "Branding",
+        {},
+        {"files", "branding_mode"},
+        {"Full wordmark", "Compact (N)", "Off"},
+        {BrandingMode::Full, BrandingMode::Compact, BrandingMode::Off},
+        ctx.settings.brandingMode(),
         &FileManagerSettings::setBrandingMode
     );
     togglePreference(
-        interface, ctx, "Show menu bar", {}, {"files", "show_menu_bar"}, ctx.settings.showApplicationMenuBar(),
+        interface,
+        ctx,
+        "Show menu bar",
+        {},
+        {"files", "show_menu_bar"},
+        ctx.settings.showApplicationMenuBar(),
         &FileManagerSettings::setShowApplicationMenuBar
     );
     choicePreference(
-        interface, ctx, "Window decorations", "Auto adapts to the desktop environment.",
-        {"files", "window_decorations"}, {"Auto", "On", "Off"},
+        interface,
+        ctx,
+        "Window decorations",
+        "Auto adapts to the desktop environment.",
+        {"files", "window_decorations"},
+        {"Auto", "On", "Off"},
         {WindowDecorationsMode::Auto, WindowDecorationsMode::On, WindowDecorationsMode::Off},
-        ctx.settings.windowDecorationsMode(), &FileManagerSettings::setWindowDecorationsMode
+        ctx.settings.windowDecorationsMode(),
+        &FileManagerSettings::setWindowDecorationsMode
     );
 
     auto& effects = *addPreferenceCard(parent, "Effects", "sparkles", ctx);
     using Override = std::optional<bool>;
     choicePreference(
-        effects, ctx, "Animations", {}, {"files", "animations_enabled"}, {"Inherit / default", "On", "Off"},
-        {Override{}, Override(true), Override(false)}, ctx.settings.animationsEnabledOverride(),
+        effects,
+        ctx,
+        "Animations",
+        {},
+        {"files", "animations_enabled"},
+        {"Inherit / default", "On", "Off"},
+        {Override{}, Override(true), Override(false)},
+        ctx.settings.animationsEnabledOverride(),
         &FileManagerSettings::setAnimationsEnabledOverride
     );
     preferenceRow(
-        effects, ctx, "Animation speed", "0.25–4×. Press Enter to save.", {"files", "animation_speed"},
+        effects,
+        ctx,
+        "Animation speed",
+        "0.25–4×. Press Enter to save.",
+        {"files", "animation_speed"},
         ui::input({
             .value = ctx.settings.animationSpeedOverride()
                 ? std::format("{:.2f}", *ctx.settings.animationSpeedOverride())
@@ -226,23 +320,37 @@ namespace filemanager {
             .width = 155.F,
             .onSubmit = [mutate = ctx.mutate, status = ctx.showStatus](const std::string& text) {
               if (text.empty()) {
-                mutate([](FileManagerSettings& settings) { return settings.setAnimationSpeedOverride({}); });
+                mutate([](FileManagerSettings& settings) {
+                  return settings.setAnimationSpeedOverride({});
+                });
                 return;
               }
               float value = 0.F;
-              const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-              if (error != std::errc{} || end != text.data() + text.size() || value < .25F || value > 4.F) {
+              const auto [end, error] =
+                  std::from_chars(text.data(), text.data() + text.size(), value);
+              if (error != std::errc{}
+                  || end != text.data() + text.size()
+                  || value < .25F
+                  || value > 4.F) {
                 status("Enter a speed from 0.25 to 4", true);
                 return;
               }
-              mutate([value](FileManagerSettings& settings) { return settings.setAnimationSpeedOverride(value); });
+              mutate([value](FileManagerSettings& settings) {
+                return settings.setAnimationSpeedOverride(value);
+              });
             },
         })
     );
     choicePreference(
-        effects, ctx, "Nythera Haze", "Applies Nebula Haze to the main Files window.", {"files", "haze_enabled"},
-        {"Inherit / default", "On", "Off"}, {Override{}, Override(true), Override(false)},
-        ctx.settings.hazeEnabledOverride(), &FileManagerSettings::setHazeEnabledOverride
+        effects,
+        ctx,
+        "Nythera Haze",
+        "Applies Nebula Haze to the main Files window.",
+        {"files", "haze_enabled"},
+        {"Inherit / default", "On", "Off"},
+        {Override{}, Override(true), Override(false)},
+        ctx.settings.hazeEnabledOverride(),
+        &FileManagerSettings::setHazeEnabledOverride
     );
   }
 } // namespace filemanager

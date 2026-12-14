@@ -53,7 +53,11 @@ namespace {
   using engine::FileTransferPauseState;
   using engine::TransferMeasure;
 
-  void postProgressIdle(FileOperationManager* owner, std::weak_ptr<bool> alive, std::array<std::uint64_t, 6> values) {
+  void postProgressIdle(
+      FileOperationManager* owner,
+      std::weak_ptr<bool> alive,
+      std::array<std::uint64_t, 6> values
+  ) {
     struct ProgressReport {
       FileOperationManager* owner;
       std::weak_ptr<bool> alive;
@@ -73,7 +77,9 @@ namespace {
     );
   }
 
-  std::string basename(const std::string& path) { return std::filesystem::path(path).filename().string(); }
+  std::string basename(const std::string& path) {
+    return std::filesystem::path(path).filename().string();
+  }
 
   std::string quotedBasename(const std::string& path) {
     const std::string name = basename(path);
@@ -97,7 +103,8 @@ namespace {
     const auto count = hasFiles ? operation.processedFiles : operation.completedEntries.size();
     if (count == 0)
       return {};
-    const auto* const unit = hasFiles ? (count == 1 ? " file " : " files ") : (count == 1 ? " item " : " items ");
+    const auto* const unit =
+        hasFiles ? (count == 1 ? " file " : " files ") : (count == 1 ? " item " : " items ");
     return std::to_string(count) + unit + transferVerb(operation.kind);
   }
 
@@ -111,7 +118,10 @@ namespace {
     case Kind::Move:
       break;
     case FileOperationManager::Kind::Rename:
-      return "Renamed " + quotedBasename(operation.source) + " to " + quotedBasename(operation.destination);
+      return "Renamed "
+          + quotedBasename(operation.source)
+          + " to "
+          + quotedBasename(operation.destination);
     case FileOperationManager::Kind::CreateFolder:
       return "Created folder " + quotedBasename(operation.destination);
     case FileOperationManager::Kind::CreateFile:
@@ -120,9 +130,12 @@ namespace {
       return "Created symlink " + quotedBasename(operation.destination);
     case Kind::Undo:
     case Kind::Redo:
-      return std::string(operationName(kind)) + " completed for " + quotedBasename(operation.destination);
+      return std::string(operationName(kind))
+          + " completed for "
+          + quotedBasename(operation.destination);
     case FileOperationManager::Kind::Trash:
-      return count == 1 ? "Moved " + quotedBasename(operation.source) + " to Trash" : "Moved " + quantity + " to Trash";
+      return count == 1 ? "Moved " + quotedBasename(operation.source) + " to Trash"
+                        : "Moved " + quantity + " to Trash";
     case FileOperationManager::Kind::TrashToHome:
       return count == 1 ? "Moved " + quotedBasename(operation.source) + " to Home Wastebin"
                         : "Moved " + quantity + " to Home Wastebin";
@@ -135,7 +148,8 @@ namespace {
     case FileOperationManager::Kind::Properties:
       return operation.status;
     case FileOperationManager::Kind::Delete:
-      return count == 1 ? "Permanently deleted " + quotedBasename(operation.source) : "Permanently deleted " + quantity;
+      return count == 1 ? "Permanently deleted " + quotedBasename(operation.source)
+                        : "Permanently deleted " + quantity;
     case Kind::Compress:
     case Kind::Extract:
       break;
@@ -143,7 +157,8 @@ namespace {
     return "File operation completed";
   }
 
-  std::string failedDescription(const FileOperationManager::Operation& operation, std::string detail) {
+  std::string
+  failedDescription(const FileOperationManager::Operation& operation, std::string detail) {
     if (detail.contains("Cannot copy a directory into itself"))
       return "Cannot copy " + quotedBasename(operation.source) + " into itself";
     const auto replacePath = [&detail](const std::string& path) {
@@ -226,7 +241,8 @@ struct FileOperationManager::Task {
   std::optional<ArchiveOptions> archiveOptions;
   std::optional<AutoCleanupOptions> autoCleanupOptions;
   std::filesystem::path wastebinLockPath;
-  std::function<std::optional<std::string>(const std::string&, bool, GCancellable*)> archivePassword;
+  std::function<std::optional<std::string>(const std::string&, bool, GCancellable*)>
+      archivePassword;
   TransferMeasure archiveProgress;
   std::shared_ptr<nythera::files::WorkScheduler> scheduler;
   nythera::files::WorkPriority priority = nythera::files::WorkPriority::Interactive;
@@ -236,9 +252,12 @@ struct FileOperationManager::Task {
 };
 
 FileOperationManager::FileOperationManager(
-    Changed changed, WastebinBackend wastebinBackend, std::shared_ptr<nythera::files::WorkScheduler> scheduler
+    Changed changed,
+    WastebinBackend wastebinBackend,
+    std::shared_ptr<nythera::files::WorkScheduler> scheduler
 )
-    : m_workerDrain(std::make_shared<WorkerDrain>()), m_changed(std::move(changed)),
+    : m_workerDrain(std::make_shared<WorkerDrain>()),
+      m_changed(std::move(changed)),
       m_wastebinBackend(std::move(wastebinBackend)),
       m_scheduler(scheduler ? std::move(scheduler) : filemanager::applicationWorkScheduler()) {
   m_jobReporter = std::make_unique<filemanager::JobViewReporter>(
@@ -256,7 +275,8 @@ FileOperationManager::FileOperationManager(
             m_changed(operation);
         }
       },
-      [this](std::uint64_t id) { cancel(id); }, [this](std::uint64_t id) { pause(id); },
+      [this](std::uint64_t id) { cancel(id); },
+      [this](std::uint64_t id) { pause(id); },
       [this](std::uint64_t id) { resume(id); },
       [this](std::uint64_t id, std::string_view action) {
         if (const auto* operation = find(id); operation && m_transferReportAction)
@@ -394,10 +414,12 @@ bool FileOperationManager::updateTransferMetrics(Operation& operation) {
   const auto found = m_transferRates.find(operation.id);
   if (found == m_transferRates.end())
     return false;
-  found->second.observe(std::chrono::steady_clock::now(), operation.processedBytes, operation.paused);
+  found->second
+      .observe(std::chrono::steady_clock::now(), operation.processedBytes, operation.paused);
   const auto display = found->second.displaySpeed();
   const auto eta = found->second.etaSpeed();
-  const bool changed = display != operation.displaySpeedBytesPerSecond || eta != operation.etaBytesPerSecond;
+  const bool changed =
+      display != operation.displaySpeedBytesPerSecond || eta != operation.etaBytesPerSecond;
   operation.displaySpeedBytesPerSecond = display;
   operation.etaBytesPerSecond = eta;
   if (operation.totalBytes > 0) {
@@ -421,7 +443,11 @@ bool FileOperationManager::updateTransferMetrics(Operation& operation) {
 }
 
 void FileOperationManager::updateProgress(
-    std::uint64_t id, std::uint64_t bytes, std::uint64_t totalBytes, std::uint64_t files, std::uint64_t totalFiles,
+    std::uint64_t id,
+    std::uint64_t bytes,
+    std::uint64_t totalBytes,
+    std::uint64_t files,
+    std::uint64_t totalFiles,
     std::uint64_t speed
 ) {
   if (auto* op = find(id); op && !op->finished) {
@@ -431,12 +457,17 @@ void FileOperationManager::updateProgress(
     op->totalFiles = totalFiles;
     op->speedBytesPerSecond = speed;
     if (totalBytes > 0)
-      op->fraction = std::clamp(static_cast<double>(bytes) / static_cast<double>(totalBytes), 0.0, 1.0);
+      op->fraction =
+          std::clamp(static_cast<double>(bytes) / static_cast<double>(totalBytes), 0.0, 1.0);
     else if (totalFiles > 0)
-      op->fraction = std::clamp(static_cast<double>(files) / static_cast<double>(totalFiles), 0.0, 1.0);
+      op->fraction =
+          std::clamp(static_cast<double>(files) / static_cast<double>(totalFiles), 0.0, 1.0);
     if (isArchive(op->kind)) {
       g_autofree gchar* processed = g_format_size(bytes);
-      op->status = std::to_string(files) + (files == 1 ? " entry · " : " entries · ") + processed + " processed";
+      op->status = std::to_string(files)
+          + (files == 1 ? " entry · " : " entries · ")
+          + processed
+          + " processed";
     } else if (totalBytes > 0) {
       updateTransferMetrics(*op);
     } else
@@ -480,7 +511,8 @@ void FileOperationManager::cancel(std::uint64_t id) {
       m_queuedTasks.erase(queued);
     }
   }
-  if (const auto control = m_adminControls.find(id); control != m_adminControls.end() && control->second.cancel)
+  if (const auto control = m_adminControls.find(id);
+      control != m_adminControls.end() && control->second.cancel)
     (void)control->second.cancel();
   auto it = std::ranges::find(m_cancellables, id, &std::pair<std::uint64_t, GCancellable*>::first);
   if (it != m_cancellables.end())
@@ -518,7 +550,8 @@ void FileOperationManager::pause(std::uint64_t id) {
     if (!alreadyDispatched)
       return;
   }
-  if (const auto control = m_adminControls.find(id); control != m_adminControls.end() && control->second.setPaused)
+  if (const auto control = m_adminControls.find(id);
+      control != m_adminControls.end() && control->second.setPaused)
     (void)control->second.setPaused(true);
   if (const auto state = m_pauseStates.find(id); state != m_pauseStates.end())
     state->second->pause();
@@ -533,7 +566,8 @@ void FileOperationManager::resume(std::uint64_t id) {
     }
     return;
   }
-  if (const auto control = m_adminControls.find(id); control != m_adminControls.end() && control->second.setPaused) {
+  if (const auto control = m_adminControls.find(id);
+      control != m_adminControls.end() && control->second.setPaused) {
     if (const auto slotIt = m_adminLeaseSlots.find(id); slotIt != m_adminLeaseSlots.end()) {
       if (const auto existing = m_adminResumeWaits.find(id); existing != m_adminResumeWaits.end()) {
         if (!existing->second.dispatched || !existing->second.dispatched->load())
@@ -562,8 +596,11 @@ void FileOperationManager::resume(std::uint64_t id) {
       auto dispatched = std::make_shared<std::atomic_bool>(false);
       auto setPaused = control->second.setPaused;
       const auto token = slot->scheduler->acquireAsync(
-          slot->priority, slot->drives,
-          [slot, setPaused = std::move(setPaused), cancelled, dispatched](nythera::files::WorkScheduler::Lease lease) {
+          slot->priority,
+          slot->drives,
+          [slot, setPaused = std::move(setPaused), cancelled, dispatched](
+              nythera::files::WorkScheduler::Lease lease
+          ) {
             {
               std::scoped_lock lock(slot->mutex);
               if (!cancelled->load() && !slot->finished) {
@@ -585,7 +622,10 @@ void FileOperationManager::resume(std::uint64_t id) {
           }
       );
       if (token != 0 && !dispatched->load())
-        m_adminResumeWaits.emplace(id, AdminResumeWait{token, std::move(cancelled), std::move(dispatched)});
+        m_adminResumeWaits.emplace(
+            id,
+            AdminResumeWait{token, std::move(cancelled), std::move(dispatched)}
+        );
       return;
     }
     (void)control->second.setPaused(false);
@@ -610,44 +650,109 @@ bool FileOperationManager::administratorOperationActive(filemanager::TabId tabId
 }
 
 std::uint64_t FileOperationManager::copy(
-    std::vector<std::string> sources, std::string destination, std::optional<AdminOperationContext> admin
+    std::vector<std::string> sources,
+    std::string destination,
+    std::optional<AdminOperationContext> admin
 ) {
-  return start(Kind::Copy, std::move(sources), std::move(destination), {}, 0, {}, {}, {}, false, std::move(admin));
+  return start(
+      Kind::Copy,
+      std::move(sources),
+      std::move(destination),
+      {},
+      0,
+      {},
+      {},
+      {},
+      false,
+      std::move(admin)
+  );
 }
 std::uint64_t FileOperationManager::duplicate(
-    std::vector<std::string> sources, std::string destination, std::optional<AdminOperationContext> admin
+    std::vector<std::string> sources,
+    std::string destination,
+    std::optional<AdminOperationContext> admin
 ) {
-  return start(Kind::Duplicate, std::move(sources), std::move(destination), {}, 0, {}, {}, {}, false, std::move(admin));
+  return start(
+      Kind::Duplicate,
+      std::move(sources),
+      std::move(destination),
+      {},
+      0,
+      {},
+      {},
+      {},
+      false,
+      std::move(admin)
+  );
 }
 std::uint64_t FileOperationManager::move(
-    std::vector<std::string> sources, std::string destination, std::optional<AdminOperationContext> admin
+    std::vector<std::string> sources,
+    std::string destination,
+    std::optional<AdminOperationContext> admin
 ) {
-  return start(Kind::Move, std::move(sources), std::move(destination), {}, 0, {}, {}, {}, false, std::move(admin));
+  return start(
+      Kind::Move,
+      std::move(sources),
+      std::move(destination),
+      {},
+      0,
+      {},
+      {},
+      {},
+      false,
+      std::move(admin)
+  );
 }
 std::uint64_t FileOperationManager::compress(
-    std::vector<std::string> sources, std::string output, filemanager::archive_backend::Format format,
-    filemanager::archive_backend::Level level, filemanager::archive_backend::EncryptionOptions options
+    std::vector<std::string> sources,
+    std::string output,
+    filemanager::archive_backend::Format format,
+    filemanager::archive_backend::Level level,
+    filemanager::archive_backend::EncryptionOptions options
 ) {
   if (sources.empty() || !std::ranges::all_of(sources, archivePath) || !archivePath(output))
     return 0;
   return start(
-      Kind::Compress, std::move(sources), std::move(output), {}, 0, {}, {}, {}, false, std::nullopt,
+      Kind::Compress,
+      std::move(sources),
+      std::move(output),
+      {},
+      0,
+      {},
+      {},
+      {},
+      false,
+      std::nullopt,
       ArchiveOptions{format, level, std::move(options)}
   );
 }
 std::uint64_t FileOperationManager::extract(
-    std::string source, std::string destination, filemanager::archive_backend::Extraction mode
+    std::string source,
+    std::string destination,
+    filemanager::archive_backend::Extraction mode
 ) {
   if (!archivePath(source) || !archivePath(destination))
     return 0;
   return start(
-      Kind::Extract, {std::move(source)}, std::move(destination), {}, 0, {}, {}, {}, false, std::nullopt,
+      Kind::Extract,
+      {std::move(source)},
+      std::move(destination),
+      {},
+      0,
+      {},
+      {},
+      {},
+      false,
+      std::nullopt,
       ArchiveOptions{.extraction = mode}
   );
 }
 std::uint64_t FileOperationManager::extractSelected(
-    filemanager::archive_backend::Selection selection, std::string destination, ArchivePassword password,
-    std::function<void(const Operation&)> completion, ArchiveExtractionTarget target
+    filemanager::archive_backend::Selection selection,
+    std::string destination,
+    ArchivePassword password,
+    std::function<void(const Operation&)> completion,
+    ArchiveExtractionTarget target
 ) {
   if (!selection.catalogue || selection.members.empty() || !archivePath(destination))
     return 0;
@@ -655,7 +760,16 @@ std::uint64_t FileOperationManager::extractSelected(
   if (!archivePath(source))
     return 0;
   return start(
-      Kind::Extract, {std::move(source)}, std::move(destination), {}, 0, {}, {}, {}, false, std::nullopt,
+      Kind::Extract,
+      {std::move(source)},
+      std::move(destination),
+      {},
+      0,
+      {},
+      {},
+      {},
+      false,
+      std::nullopt,
       ArchiveOptions{
           .selection = std::move(selection),
           .password = std::move(password),
@@ -668,41 +782,106 @@ std::uint64_t FileOperationManager::rename(std::string source, std::string desti
   return start(Kind::Rename, {std::move(source)}, std::move(destination));
 }
 std::uint64_t FileOperationManager::renameChecked(
-    std::string source, std::string destination, std::uint64_t device, std::uint64_t inode,
-    std::function<void(bool, const std::string&)> completed, std::optional<AdminOperationContext> admin
+    std::string source,
+    std::string destination,
+    std::uint64_t device,
+    std::uint64_t inode,
+    std::function<void(bool, const std::string&)> completed,
+    std::optional<AdminOperationContext> admin
 ) {
   return start(
-      Kind::Rename, {std::move(source)}, std::move(destination), {}, 0, {}, std::pair{device, inode},
-      std::move(completed), false, std::move(admin)
+      Kind::Rename,
+      {std::move(source)},
+      std::move(destination),
+      {},
+      0,
+      {},
+      std::pair{device, inode},
+      std::move(completed),
+      false,
+      std::move(admin)
   );
 }
 
-std::uint64_t
-FileOperationManager::createFolder(std::string destination, const std::optional<AdminOperationContext>& admin) {
-  return start(Kind::CreateFolder, {}, std::move(destination), {}, 0, {}, {}, {}, admin.has_value(), admin);
+std::uint64_t FileOperationManager::createFolder(
+    std::string destination,
+    const std::optional<AdminOperationContext>& admin
+) {
+  return start(
+      Kind::CreateFolder,
+      {},
+      std::move(destination),
+      {},
+      0,
+      {},
+      {},
+      {},
+      admin.has_value(),
+      admin
+  );
 }
-std::uint64_t
-FileOperationManager::createFile(std::string destination, const std::optional<AdminOperationContext>& admin) {
-  return start(Kind::CreateFile, {}, std::move(destination), {}, 0, {}, {}, {}, admin.has_value(), admin);
+std::uint64_t FileOperationManager::createFile(
+    std::string destination,
+    const std::optional<AdminOperationContext>& admin
+) {
+  return start(
+      Kind::CreateFile,
+      {},
+      std::move(destination),
+      {},
+      0,
+      {},
+      {},
+      {},
+      admin.has_value(),
+      admin
+  );
 }
 
 std::uint64_t FileOperationManager::createFileFromTemplate(
-    std::string templateSource, std::string destination, const std::optional<AdminOperationContext>& admin
+    std::string templateSource,
+    std::string destination,
+    const std::optional<AdminOperationContext>& admin
 ) {
   return start(
-      Kind::CreateFile, {std::move(templateSource)}, std::move(destination), {}, 0, {}, {}, {}, admin.has_value(), admin
+      Kind::CreateFile,
+      {std::move(templateSource)},
+      std::move(destination),
+      {},
+      0,
+      {},
+      {},
+      {},
+      admin.has_value(),
+      admin
   );
 }
 std::uint64_t FileOperationManager::createSymlink(
-    std::string target, std::string destination, bool keepBoth, std::optional<AdminOperationContext> admin
+    std::string target,
+    std::string destination,
+    bool keepBoth,
+    std::optional<AdminOperationContext> admin
 ) {
   return start(
-      Kind::CreateSymlink, {std::move(target)}, std::move(destination), {}, 0, {}, {}, {}, keepBoth, std::move(admin)
+      Kind::CreateSymlink,
+      {std::move(target)},
+      std::move(destination),
+      {},
+      0,
+      {},
+      {},
+      {},
+      keepBoth,
+      std::move(admin)
   );
 }
 
-bool FileOperationManager::canUndo() const noexcept { return !active() && m_history.canReplay(true); }
-bool FileOperationManager::canRedo() const noexcept { return !active() && m_history.canReplay(false); }
+bool FileOperationManager::canUndo() const noexcept {
+  return !active() && m_history.canReplay(true);
+}
+bool FileOperationManager::canRedo() const noexcept {
+  return !active() && m_history.canReplay(false);
+}
 
 std::string FileOperationManager::undoLabel() const { return m_history.label(true); }
 std::string FileOperationManager::redoLabel() const { return m_history.label(false); }
@@ -723,7 +902,10 @@ std::uint64_t FileOperationManager::trash(std::vector<std::string> sources) {
 std::uint64_t FileOperationManager::trashToHomeWastebin(std::vector<std::string> sources) {
   return start(Kind::TrashToHome, std::move(sources), {});
 }
-std::uint64_t FileOperationManager::restore(std::vector<std::string> trashUris, std::string destinationDirectory) {
+std::uint64_t FileOperationManager::restore(
+    std::vector<std::string> trashUris,
+    std::string destinationDirectory
+) {
   return start(Kind::Restore, std::move(trashUris), std::move(destinationDirectory));
 }
 std::uint64_t FileOperationManager::emptyWastebin(bool confirmed) {
@@ -737,21 +919,38 @@ std::uint64_t FileOperationManager::removeWastebinItems(std::vector<std::string>
 std::uint64_t FileOperationManager::autoCleanupWastebin(AutoCleanupOptions options) {
   if (hasActiveWastebinAutoCleanup())
     return 0;
-  return start(Kind::WastebinAutoCleanup, {}, {}, {}, 0, {}, {}, {}, false, std::nullopt, {}, std::move(options));
+  return start(
+      Kind::WastebinAutoCleanup,
+      {},
+      {},
+      {},
+      0,
+      {},
+      {},
+      {},
+      false,
+      std::nullopt,
+      {},
+      std::move(options)
+  );
 }
 bool FileOperationManager::hasActiveWastebinAutoCleanup() const noexcept {
   return std::ranges::any_of(m_operations, [](const Operation& op) {
     return !op.finished && op.kind == Kind::WastebinAutoCleanup;
   });
 }
-std::uint64_t
-FileOperationManager::removePermanently(std::vector<std::string> sources, std::optional<AdminOperationContext> admin) {
+std::uint64_t FileOperationManager::removePermanently(
+    std::vector<std::string> sources,
+    std::optional<AdminOperationContext> admin
+) {
   return start(Kind::Delete, std::move(sources), {}, {}, 0, {}, {}, {}, false, std::move(admin));
 }
 
 std::uint64_t FileOperationManager::modifyProperties(
-    filemanager::PropertyRequest request, std::uint32_t uid,
-    std::function<void(const filemanager::PropertyResult&)> completed, std::optional<AdminOperationContext> admin
+    filemanager::PropertyRequest request,
+    std::uint32_t uid,
+    std::function<void(const filemanager::PropertyResult&)> completed,
+    std::optional<AdminOperationContext> admin
 ) {
   const auto identity = std::pair{request.device, request.inode};
   for (const auto& [id, target] : m_metadataTargets) {
@@ -760,14 +959,25 @@ std::uint64_t FileOperationManager::modifyProperties(
       return 0;
   }
   const auto path = request.path.string();
-  const auto id =
-      start(Kind::Properties, {path}, {}, request, uid, std::move(completed), {}, {}, false, std::move(admin));
+  const auto id = start(
+      Kind::Properties,
+      {path},
+      {},
+      request,
+      uid,
+      std::move(completed),
+      {},
+      {},
+      false,
+      std::move(admin)
+  );
   if (id)
     m_metadataTargets[id] = identity;
   return id;
 }
 
-std::uint64_t FileOperationManager::retryFailed(std::uint64_t id, std::optional<AdminOperationContext> admin) {
+std::uint64_t
+FileOperationManager::retryFailed(std::uint64_t id, std::optional<AdminOperationContext> admin) {
   const auto* original = find(id);
   if (!original
       || !original->finished
@@ -781,8 +991,20 @@ std::uint64_t FileOperationManager::retryFailed(std::uint64_t id, std::optional<
     targets.push_back(failed.destination);
   }
   return start(
-      original->kind, std::move(sources), original->destination, {}, 0, {}, {}, {}, false, std::move(admin), {}, {},
-      std::move(targets), original->verificationAlgorithm
+      original->kind,
+      std::move(sources),
+      original->destination,
+      {},
+      0,
+      {},
+      {},
+      {},
+      false,
+      std::move(admin),
+      {},
+      {},
+      std::move(targets),
+      original->verificationAlgorithm
   );
 }
 
@@ -796,7 +1018,12 @@ void FileOperationManager::updateCurrentItem(std::uint64_t id, std::string item)
     m_changed(*operation);
 }
 
-void FileOperationManager::updateVerification(std::uint64_t id, bool active, std::uint64_t bytes, std::uint64_t total) {
+void FileOperationManager::updateVerification(
+    std::uint64_t id,
+    bool active,
+    std::uint64_t bytes,
+    std::uint64_t total
+) {
   auto* operation = find(id);
   if (!operation || operation->finished)
     return;
@@ -809,13 +1036,19 @@ void FileOperationManager::updateVerification(std::uint64_t id, bool active, std
 }
 
 std::uint64_t FileOperationManager::start(
-    Kind kind, std::vector<std::string> sources, std::string destination,
-    std::optional<filemanager::PropertyRequest> metadata, std::uint32_t uid,
+    Kind kind,
+    std::vector<std::string> sources,
+    std::string destination,
+    std::optional<filemanager::PropertyRequest> metadata,
+    std::uint32_t uid,
     std::function<void(const filemanager::PropertyResult&)> completedCallback,
     std::optional<std::pair<std::uint64_t, std::uint64_t>> renameIdentity,
-    std::function<void(bool, const std::string&)> renameCompleted, bool keepBoth,
-    std::optional<AdminOperationContext> admin, std::optional<ArchiveOptions> archiveOptions,
-    std::optional<AutoCleanupOptions> autoCleanupOptions, std::vector<std::string> retryTargets,
+    std::function<void(bool, const std::string&)> renameCompleted,
+    bool keepBoth,
+    std::optional<AdminOperationContext> admin,
+    std::optional<ArchiveOptions> archiveOptions,
+    std::optional<AutoCleanupOptions> autoCleanupOptions,
+    std::vector<std::string> retryTargets,
     std::optional<nythera::util::checksum::Algorithm> retryAlgorithm
 ) {
 #ifndef NYTHERA_FILES_ARCHIVES
@@ -839,13 +1072,16 @@ std::uint64_t FileOperationManager::start(
       .kind = kind,
       .source = sources.empty() ? std::string{} : sources.front(),
       .destination = destination,
-      .currentItem = isTransfer(kind) && !sources.empty() ? std::filesystem::path(sources.front()).filename().string()
-                                                          : std::string{},
+      .currentItem = isTransfer(kind) && !sources.empty()
+          ? std::filesystem::path(sources.front()).filename().string()
+          : std::string{},
       .status = "Queued",
-      .verificationAlgorithm =
-          isTransfer(kind) ? (retryTargets.empty() ? m_verificationAlgorithm : retryAlgorithm) : std::nullopt,
+      .verificationAlgorithm = isTransfer(kind)
+          ? (retryTargets.empty() ? m_verificationAlgorithm : retryAlgorithm)
+          : std::nullopt,
       .requestedItemCount = std::max<std::size_t>(1, sources.size()),
-      .temporaryArchiveExport = archiveOptions && archiveOptions->target == ArchiveExtractionTarget::TemporaryExport
+      .temporaryArchiveExport =
+          archiveOptions && archiveOptions->target == ArchiveExtractionTarget::TemporaryExport
   };
   if (kind == Kind::Properties)
     operation.status = "Preparing property changes / authorisation…";
@@ -882,7 +1118,8 @@ std::uint64_t FileOperationManager::start(
       || kind == Kind::EmptyWastebin
       || kind == Kind::TrashToHome
       || kind == Kind::WastebinAutoCleanup)
-    activePaths.emplace_back(); // Paths that the GUI cannot resolve require conservative mount protection.
+    activePaths
+        .emplace_back(); // Paths that the GUI cannot resolve require conservative mount protection.
   if (reportsProgress(kind)) {
     struct RevealRequest {
       FileOperationManager* self;
@@ -890,7 +1127,8 @@ std::uint64_t FileOperationManager::start(
       std::uint64_t operationId;
     };
     const auto timer = g_timeout_add_full(
-        G_PRIORITY_DEFAULT, 450,
+        G_PRIORITY_DEFAULT,
+        450,
         [](gpointer data) -> gboolean {
           auto* request = static_cast<RevealRequest*>(data);
           const auto locked = request->alive.lock();
@@ -909,7 +1147,8 @@ std::uint64_t FileOperationManager::start(
           }
           return G_SOURCE_REMOVE;
         },
-        new RevealRequest{this, m_alive, id}, [](gpointer data) { delete static_cast<RevealRequest*>(data); }
+        new RevealRequest{this, m_alive, id},
+        [](gpointer data) { delete static_cast<RevealRequest*>(data); }
     );
     m_jobRevealTimers.emplace(id, timer);
   }
@@ -946,7 +1185,8 @@ std::uint64_t FileOperationManager::start(
     };
     if (!m_rateTimer)
       m_rateTimer = g_timeout_add_full(
-          G_PRIORITY_DEFAULT, 100,
+          G_PRIORITY_DEFAULT,
+          100,
           [](gpointer value) -> gboolean {
             auto* state = static_cast<RateTimerData*>(value);
             const auto locked = state->alive.lock();
@@ -971,7 +1211,8 @@ std::uint64_t FileOperationManager::start(
               self->m_rateTimer = 0;
             return active ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
           },
-          new RateTimerData{this, m_alive}, [](gpointer value) { delete static_cast<RateTimerData*>(value); }
+          new RateTimerData{this, m_alive},
+          [](gpointer value) { delete static_cast<RateTimerData*>(value); }
       );
   }
   m_cancellables.emplace_back(id, G_CANCELLABLE(g_object_ref(cancellable)));
@@ -1002,7 +1243,8 @@ std::uint64_t FileOperationManager::start(
                           .verificationAlgorithm = taskData->verificationAlgorithm, .retryTargets = taskData->retryTargets};
     filemanager::AdminSessionClient::OperationComplete onAdminComplete;
     if (scheduleTransfer) {
-      onAdminComplete = [this, weakAlive = std::weak_ptr<bool>(m_alive),
+      onAdminComplete = [this,
+                         weakAlive = std::weak_ptr<bool>(m_alive),
                          id](const filemanager::AdminServerFrame& frame) {
         const auto locked = weakAlive.lock();
         if (!locked || !*locked)
@@ -1011,26 +1253,36 @@ std::uint64_t FileOperationManager::start(
       };
     }
     auto transport = admin->session.runOperation(
-        request, operation.adminOrigin->sessionGeneration, cancellable, std::move(onAdminComplete), scheduleTransfer
+        request,
+        operation.adminOrigin->sessionGeneration,
+        cancellable,
+        std::move(onAdminComplete),
+        scheduleTransfer
     );
     taskData->waitForAdminFrames = std::move(transport.waitForFrames);
     taskData->startAdminOperation = std::move(transport.start);
     taskData->pauseAdminOperation = transport.setPaused;
     taskData->replyToAdminConflict = [reply = std::move(transport.sendConflictReply),
-                                      cancel = transport.cancel](auto conflict, const auto& decision) {
+                                      cancel =
+                                          transport.cancel](auto conflict, const auto& decision) {
       if (reply(conflict, decision))
         return true;
       (void)cancel();
       return false;
     };
-    adminDeferredReady = scheduleTransfer && transport.requestId != filemanager::kInvalidAdminRequestId;
+    adminDeferredReady =
+        scheduleTransfer && transport.requestId != filemanager::kInvalidAdminRequestId;
     m_adminControls.emplace(id, std::move(transport));
   }
   if (scheduleTransfer && (!admin || adminDeferredReady)) {
     taskData->scheduler = m_scheduler;
     taskData->priority = filemanager::operationPriority(kind);
-    taskData->drives =
-        filemanager::resolveOperationDrives(kind, taskData->sources, taskData->destination, m_storageDriveResolver);
+    taskData->drives = filemanager::resolveOperationDrives(
+        kind,
+        taskData->sources,
+        taskData->destination,
+        m_storageDriveResolver
+    );
     if (admin) {
       auto slot = std::make_shared<LeaseSlot>();
       slot->scheduler = m_scheduler;
@@ -1042,7 +1294,8 @@ std::uint64_t FileOperationManager::start(
     std::shared_ptr<GTask> scheduledTask(G_TASK(g_object_ref(task)), g_object_unref);
     auto launched = std::make_shared<std::atomic_bool>(false);
     const auto token = m_scheduler->acquireAsync(
-        taskData->priority, taskData->drives,
+        taskData->priority,
+        taskData->drives,
         [scheduledTask, taskData, launched](nythera::files::WorkScheduler::Lease lease) {
           if (launched->exchange(true))
             return;
@@ -1075,7 +1328,8 @@ std::uint64_t FileOperationManager::start(
 }
 
 void FileOperationManager::completeQueuedAdminFromSession(
-    std::uint64_t id, const filemanager::AdminServerFrame& frame
+    std::uint64_t id,
+    const filemanager::AdminServerFrame& frame
 ) {
   const auto queued = m_queuedTasks.find(id);
   if (queued == m_queuedTasks.end())
@@ -1110,10 +1364,20 @@ void FileOperationManager::completeQueuedAdminFromSession(
 }
 
 void FileOperationManager::registerJob(const Operation& operation) {
-  m_jobReporter->registerJob(operation, canSuspend(operation.kind), m_transferRates.contains(operation.id));
+  m_jobReporter
+      ->registerJob(operation, canSuspend(operation.kind), m_transferRates.contains(operation.id));
 }
-void FileOperationManager::publishJob(const Operation& operation, bool metricsOnly, bool suspensionAcknowledgement) {
-  m_jobReporter->publishJob(operation, m_transferRates.contains(operation.id), metricsOnly, suspensionAcknowledgement);
+void FileOperationManager::publishJob(
+    const Operation& operation,
+    bool metricsOnly,
+    bool suspensionAcknowledgement
+) {
+  m_jobReporter->publishJob(
+      operation,
+      m_transferRates.contains(operation.id),
+      metricsOnly,
+      suspensionAcknowledgement
+  );
 }
 void FileOperationManager::finishJob(const Operation& operation) {
   if (const auto timer = m_jobRevealTimers.find(operation.id); timer != m_jobRevealTimers.end()) {
@@ -1123,13 +1387,21 @@ void FileOperationManager::finishJob(const Operation& operation) {
   m_jobReporter->finishJob(operation);
 }
 
-void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCancellable* cancellable) {
+void FileOperationManager::worker(
+    GTask* task,
+    gpointer,
+    gpointer taskData,
+    GCancellable* cancellable
+) {
   auto* data = static_cast<Task*>(taskData);
   if (data != nullptr) {
     Logger("files-operations")
         .debug(
-            "Starting {} (id={}, administrator={}, items={})", operationName(data->kind), data->id,
-            static_cast<bool>(data->waitForAdminFrames), data->sources.size()
+            "Starting {} (id={}, administrator={}, items={})",
+            operationName(data->kind),
+            data->id,
+            static_cast<bool>(data->waitForAdminFrames),
+            data->sources.size()
         );
   }
   struct DrainGuard {
@@ -1162,8 +1434,11 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
   auto* result = new Result{};
   if (data->kind == Kind::Properties && data->metadata && !data->waitForAdminFrames) {
     auto last = std::chrono::steady_clock::now();
-    result->metadata =
-        filemanager::runPropertyRequest(*data->metadata, data->uid, cancellable, [&](const auto& progress) {
+    result->metadata = filemanager::runPropertyRequest(
+        *data->metadata,
+        data->uid,
+        cancellable,
+        [&](const auto& progress) {
           const auto now = std::chrono::steady_clock::now();
           if (now - last < std::chrono::milliseconds(100))
             return;
@@ -1181,10 +1456,12 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
                 if (!alive || !*alive)
                   return G_SOURCE_REMOVE;
                 report->owner->update(
-                    report->id, 0.0,
-                    report->progress.inspected
-                        ? "Checking authorisation: " + std::to_string(report->progress.inspected) + " entries inspected"
-                        : std::to_string(report->progress.succeeded)
+                    report->id,
+                    0.0,
+                    report->progress.inspected ? "Checking authorisation: "
+                            + std::to_string(report->progress.inspected)
+                            + " entries inspected"
+                                               : std::to_string(report->progress.succeeded)
                             + " succeeded, "
                             + std::to_string(report->progress.failed)
                             + " failed, "
@@ -1195,7 +1472,8 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
               },
               new Report{data->owner, data->id, progress, data->alive}
           );
-        });
+        }
+    );
     result->ok = result->metadata.ok();
     result->cancelled = result->metadata.cancelled;
     result->mutated = result->metadata.succeeded > 0 || result->metadata.ownershipEffects;
@@ -1207,12 +1485,17 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
   auto fail = [&](const char* fallback) {
     result->ok = false;
     result->message = error == nullptr ? fallback : error->message;
-    result->cancelled = error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
+    result->cancelled =
+        error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
     g_clear_error(&error);
   };
   if (data->replayEntry) {
-    result->ok =
-        filemanager::OperationHistory::replay(*data->replayEntry, data->kind == Kind::Undo, cancellable, &error);
+    result->ok = filemanager::OperationHistory::replay(
+        *data->replayEntry,
+        data->kind == Kind::Undo,
+        cancellable,
+        &error
+    );
     if (!result->ok) {
       result->historyBlocked = g_error_matches(error, G_IO_ERROR, G_IO_ERROR_WRONG_ETAG);
       fail("Could not replay this operation.");
@@ -1222,11 +1505,17 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
   }
 
   engine::TransferCallbacks transferCallbacks;
-  transferCallbacks.report = [data](auto bytes, auto totalBytes, auto items, auto totalItems, auto speed) {
-    postProgressIdle(data->owner, data->alive, {data->id, bytes, totalBytes, items, totalItems, speed});
-  };
+  transferCallbacks.report =
+      [data](auto bytes, auto totalBytes, auto items, auto totalItems, auto speed) {
+        postProgressIdle(
+            data->owner,
+            data->alive,
+            {data->id, bytes, totalBytes, items, totalItems, speed}
+        );
+      };
   transferCallbacks.currentItem = [data](std::string item) {
-    using Update = std::tuple<FileOperationManager*, std::uint64_t, std::weak_ptr<bool>, std::string>;
+    using Update =
+        std::tuple<FileOperationManager*, std::uint64_t, std::weak_ptr<bool>, std::string>;
     g_idle_add_full(
         G_PRIORITY_DEFAULT_IDLE,
         [](gpointer value) -> gboolean {
@@ -1240,8 +1529,13 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
     );
   };
   transferCallbacks.verificationProgress = [data](bool active, auto bytes, auto total) {
-    using Update =
-        std::tuple<FileOperationManager*, std::uint64_t, std::weak_ptr<bool>, bool, std::uint64_t, std::uint64_t>;
+    using Update = std::tuple<
+        FileOperationManager*,
+        std::uint64_t,
+        std::weak_ptr<bool>,
+        bool,
+        std::uint64_t,
+        std::uint64_t>;
     g_idle_add_full(
         G_PRIORITY_DEFAULT_IDLE,
         [](gpointer value) -> gboolean {
@@ -1256,7 +1550,10 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
   };
   if (data->boundary)
     transferCallbacks.boundary = [data](std::uint64_t bytes) { data->boundary(data->id, bytes); };
-  transferCallbacks.acknowledgePause = [data, cancellable, owner = data->owner, id = data->id,
+  transferCallbacks.acknowledgePause = [data,
+                                        cancellable,
+                                        owner = data->owner,
+                                        id = data->id,
                                         alive = std::weak_ptr<bool>(data->alive)](bool paused) {
     if (paused) {
       data->lease.release();
@@ -1320,10 +1617,14 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
                   hasLease = data->leaseSlot->lease.active();
                   finished = data->leaseSlot->finished;
                 }
-                if (!hasLease && !finished && data->scheduler && !g_cancellable_is_cancelled(cancellable)) {
-                  auto lease = data->scheduler->acquireBlocking(data->priority, data->drives, [cancellable] {
-                    return g_cancellable_is_cancelled(cancellable) != FALSE;
-                  });
+                if (!hasLease
+                    && !finished
+                    && data->scheduler
+                    && !g_cancellable_is_cancelled(cancellable)) {
+                  auto lease =
+                      data->scheduler->acquireBlocking(data->priority, data->drives, [cancellable] {
+                        return g_cancellable_is_cancelled(cancellable) != FALSE;
+                      });
                   {
                     std::scoped_lock lock(data->leaseSlot->mutex);
                     if (!data->leaseSlot->finished)
@@ -1331,7 +1632,8 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
                   }
                 }
               }
-              using Ack = std::tuple<FileOperationManager*, std::uint64_t, std::weak_ptr<bool>, bool>;
+              using Ack =
+                  std::tuple<FileOperationManager*, std::uint64_t, std::weak_ptr<bool>, bool>;
               g_idle_add(
                   [](gpointer value) -> gboolean {
                     std::unique_ptr<Ack> item(static_cast<Ack*>(value));
@@ -1398,13 +1700,26 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
         .transfer = std::move(transferCallbacks),
         .resolveConflict = std::move(data->conflictResolver),
         .recordChange = [data, result](
-                            const auto& source, const auto& destination, const auto& sourceRevision,
-                            const auto& resultRevision, auto sourceParent, auto destinationParent, auto linkTarget,
+                            const auto& source,
+                            const auto& destination,
+                            const auto& sourceRevision,
+                            const auto& resultRevision,
+                            auto sourceParent,
+                            auto destinationParent,
+                            auto linkTarget,
                             auto content
                         ) {
           filemanager::OperationHistory::record(
-              result->history, data->kind, source, destination, sourceRevision, resultRevision, sourceParent,
-              destinationParent, std::move(linkTarget), std::move(content)
+              result->history,
+              data->kind,
+              source,
+              destination,
+              sourceRevision,
+              resultRevision,
+              sourceParent,
+              destinationParent,
+              std::move(linkTarget),
+              std::move(content)
           );
         },
     };
@@ -1442,8 +1757,15 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
   }
 
   auto wastebin = filemanager::wastebin_operations::executeLocked(
-      data->kind, data->sources, data->destination, data->wastebinLockPath, data->wastebinBackend,
-      data->conflictResolver, transferCallbacks, cancellable, data->pause.get()
+      data->kind,
+      data->sources,
+      data->destination,
+      data->wastebinLockPath,
+      data->wastebinBackend,
+      data->conflictResolver,
+      transferCallbacks,
+      cancellable,
+      data->pause.get()
   );
   data->totalMeasure = wastebin.totalMeasure;
   data->completedMeasure = wastebin.completedMeasure;
@@ -1458,13 +1780,17 @@ void FileOperationManager::worker(GTask* task, gpointer, gpointer taskData, GCan
 void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpointer userData) {
   auto* self = static_cast<FileOperationManager*>(userData);
   GError* error = nullptr;
-  std::unique_ptr<Result> result(static_cast<Result*>(g_task_propagate_pointer(G_TASK(asyncResult), &error)));
+  std::unique_ptr<Result> result(
+      static_cast<Result*>(g_task_propagate_pointer(G_TASK(asyncResult), &error))
+  );
   auto* data = static_cast<Task*>(g_task_get_task_data(G_TASK(asyncResult)));
   const auto alive = data != nullptr ? data->alive : std::shared_ptr<bool>{};
   if (data != nullptr && alive && *alive) {
     self->m_queuedTasks.erase(data->id);
-    if (const auto wait = self->m_adminResumeWaits.find(data->id); wait != self->m_adminResumeWaits.end()) {
-      if (const auto slot = self->m_adminLeaseSlots.find(data->id); slot != self->m_adminLeaseSlots.end()) {
+    if (const auto wait = self->m_adminResumeWaits.find(data->id);
+        wait != self->m_adminResumeWaits.end()) {
+      if (const auto slot = self->m_adminLeaseSlots.find(data->id);
+          slot != self->m_adminLeaseSlots.end()) {
         std::scoped_lock lock(slot->second->mutex);
         if (wait->second.cancelled)
           wait->second.cancelled->store(true);
@@ -1486,13 +1812,17 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
       self->m_transferRates.erase(data->id);
       self->m_activePaths.erase(data->id);
       operation->succeeded = result && result->ok;
-      operation->cancelled =
-          result ? result->cancelled : error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
+      operation->cancelled = result
+          ? result->cancelled
+          : error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
       operation->outcomeUncertain = result && result->outcomeUncertain;
       operation->mutated = result && (result->mutated || (isReplay(data->kind) && result->ok));
       if (isReplay(data->kind)) {
         self->m_history.finishReplay(
-            data->kind == Kind::Undo, operation->succeeded, result && result->historyBlocked, *data->replayEntry
+            data->kind == Kind::Undo,
+            operation->succeeded,
+            result && result->historyBlocked,
+            *data->replayEntry
         );
       } else if (data->kind != Kind::WastebinAutoCleanup && result && result->mutated) {
         self->noteExternalMutation();
@@ -1505,71 +1835,115 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
         if (self->m_history.enabled() && !operation->adminOrigin)
           self->m_history.append(std::move(result->history));
       }
-      if (data->kind == Kind::CreateSymlink || data->kind == Kind::Compress || operation->adminOrigin)
+      if (data->kind == Kind::CreateSymlink
+          || data->kind == Kind::Compress
+          || operation->adminOrigin)
         operation->destination = data->destination;
       if (result) {
         operation->movedSources = std::move(result->movedSources);
         operation->trashFallback = std::move(result->trashFallback);
       }
-      if (result && (isTransfer(data->kind) || isArchive(data->kind) || data->kind == Kind::CreateSymlink))
+      if (result
+          && (isTransfer(data->kind) || isArchive(data->kind) || data->kind == Kind::CreateSymlink))
         operation->completedEntries = std::move(result->completedEntries);
-      if (usesTransferControls(data->kind) || (operation->adminOrigin && data->kind == Kind::Delete)) {
+      if (usesTransferControls(data->kind)
+          || (operation->adminOrigin && data->kind == Kind::Delete)) {
         operation->processedBytes = data->completedMeasure.bytes;
         operation->totalBytes = data->totalMeasure.bytes;
         operation->processedFiles = data->completedMeasure.items;
         operation->totalFiles = data->totalMeasure.items;
         if (operation->totalBytes > 0)
           operation->fraction = std::clamp(
-              static_cast<double>(operation->processedBytes) / static_cast<double>(operation->totalBytes), 0.0, 1.0
+              static_cast<double>(operation->processedBytes)
+                  / static_cast<double>(operation->totalBytes),
+              0.0,
+              1.0
           );
       }
       operation->fraction = operation->succeeded ? 1.0 : operation->fraction;
       const std::string verb = operationName(data->kind);
       constexpr Logger log("files-operations");
-      const double durationMs =
-          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - operation->startedAt).count();
+      const double durationMs = std::chrono::duration<double, std::milli>(
+                                    std::chrono::steady_clock::now() - operation->startedAt
+      )
+                                    .count();
       if (operation->succeeded) {
         log.debug(
-            "{} completed (id={}, administrator={}, duration={:.1f}ms, files={}/{}, bytes={}/{})", verb, operation->id,
-            operation->adminOrigin.has_value(), durationMs, operation->processedFiles, operation->totalFiles,
-            operation->processedBytes, operation->totalBytes
+            "{} completed (id={}, administrator={}, duration={:.1f}ms, files={}/{}, bytes={}/{})",
+            verb,
+            operation->id,
+            operation->adminOrigin.has_value(),
+            durationMs,
+            operation->processedFiles,
+            operation->totalFiles,
+            operation->processedBytes,
+            operation->totalBytes
         );
       } else if (operation->cancelled) {
         log.debug(
-            "{} cancelled (id={}, administrator={}, duration={:.1f}ms)", verb, operation->id,
-            operation->adminOrigin.has_value(), durationMs
+            "{} cancelled (id={}, administrator={}, duration={:.1f}ms)",
+            verb,
+            operation->id,
+            operation->adminOrigin.has_value(),
+            durationMs
         );
       } else {
         const std::string detail = result && !result->message.empty() ? result->message
             : error != nullptr && error->message != nullptr           ? error->message
                                                                       : "unknown error";
-        const bool verificationFailed = result && std::ranges::any_of(result->verification, [](const auto& v) {
-                                          return v.outcome != filemanager::VerificationOutcome::Verified
-                                              && v.outcome != filemanager::VerificationOutcome::Cancelled;
-                                        });
+        const bool verificationFailed =
+            result && std::ranges::any_of(result->verification, [](const auto& v) {
+              return v.outcome != filemanager::VerificationOutcome::Verified
+                  && v.outcome != filemanager::VerificationOutcome::Cancelled;
+            });
         if (operation->outcomeUncertain || verificationFailed) {
           log.error(
-              "{} failed (id={}, administrator={}, outcomeUncertain={}, verificationFailed={}, duration={:.1f}ms, "
+              "{} failed (id={}, administrator={}, outcomeUncertain={}, verificationFailed={}, "
+              "duration={:.1f}ms, "
               "destination='{}'): {}",
-              verb, operation->id, operation->adminOrigin.has_value(), operation->outcomeUncertain, verificationFailed,
-              durationMs, operation->destination, detail
+              verb,
+              operation->id,
+              operation->adminOrigin.has_value(),
+              operation->outcomeUncertain,
+              verificationFailed,
+              durationMs,
+              operation->destination,
+              detail
           );
         } else {
           log.warn(
-              "{} failed (id={}, administrator={}, duration={:.1f}ms, destination='{}'): {}", verb, operation->id,
-              operation->adminOrigin.has_value(), durationMs, operation->destination, detail
+              "{} failed (id={}, administrator={}, duration={:.1f}ms, destination='{}'): {}",
+              verb,
+              operation->id,
+              operation->adminOrigin.has_value(),
+              durationMs,
+              operation->destination,
+              detail
           );
         }
         if (result) {
-          for (std::size_t i = 0; i < std::min<std::size_t>(result->failedTransfers.size(), 8); ++i) {
+          for (std::size_t i = 0; i < std::min<std::size_t>(result->failedTransfers.size(), 8);
+               ++i) {
             const auto& failed = result->failedTransfers[i];
-            log.warn("{} item failed (id={}): '{}' -> '{}'", verb, operation->id, failed.source, failed.destination);
+            log.warn(
+                "{} item failed (id={}): '{}' -> '{}'",
+                verb,
+                operation->id,
+                failed.source,
+                failed.destination
+            );
           }
           for (std::size_t i = 0; i < std::min<std::size_t>(result->verification.size(), 8); ++i) {
             const auto& v = result->verification[i];
             if (v.outcome != filemanager::VerificationOutcome::Verified
                 && v.outcome != filemanager::VerificationOutcome::Cancelled) {
-              log.error("{} verification failed (id={}): '{}' ({})", verb, operation->id, v.destination, v.detail);
+              log.error(
+                  "{} verification failed (id={}): '{}' ({})",
+                  verb,
+                  operation->id,
+                  v.destination,
+                  v.detail
+              );
             }
           }
         }
@@ -1589,7 +1963,8 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
         const std::string location = transferPreposition(data->kind) + destination;
         if (operation->succeeded) {
           if (hasSkips)
-            operation->resultTitle = verb + (published.empty() ? " skipped" : " completed with skips");
+            operation->resultTitle =
+                verb + (published.empty() ? " skipped" : " completed with skips");
           operation->resultDescription = !published.empty() ? published + location
               : hasSkips ? "No items " + std::string(transferVerb(data->kind)) + location
                          : "Transfer to " + destination + " completed";
@@ -1608,13 +1983,15 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
         if ((operation->succeeded || operation->cancelled) && !result->customDescription.empty())
           operation->resultDescription += " · " + result->customDescription;
         if (result->skippedTransferEntries != 0)
-          operation->resultDescription += " · " + std::to_string(result->skippedTransferEntries) + " skipped";
+          operation->resultDescription +=
+              " · " + std::to_string(result->skippedTransferEntries) + " skipped";
         else if (result->adminSkipSelected && result->customDescription.empty())
           operation->resultDescription += " · Items skipped";
       } else if (result && !result->customDescription.empty()) {
         operation->resultDescription = result->customDescription;
         if (isTransfer(data->kind))
-          operation->resultDescription += " · Destination: " + displayDestination(operation->destination);
+          operation->resultDescription +=
+              " · Destination: " + displayDestination(operation->destination);
       } else if (operation->succeeded)
         operation->resultDescription = completedDescription(*operation);
       else if (operation->cancelled)
@@ -1640,17 +2017,21 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
             operation->resultTitle = verb + " completed with skips";
           operation->resultDescription = data->kind == Kind::Compress && committed > 0
               ? "Created archive " + quotedBasename(operation->destination)
-              : std::to_string(committed) + (committed == 1 ? " entry published" : " entries published");
+              : std::to_string(committed)
+                  + (committed == 1 ? " entry published" : " entries published");
         } else {
           if (committed > 0) {
             operation->resultTitle += " after partial publication";
-            operation->resultDescription +=
-                " · " + std::to_string(committed) + (committed == 1 ? " entry published" : " entries published");
+            operation->resultDescription += " · "
+                + std::to_string(committed)
+                + (committed == 1 ? " entry published" : " entries published");
           }
         }
         if (operation->skippedEntries > 0)
-          operation->resultDescription += " · " + std::to_string(operation->skippedEntries) + " skipped";
-        operation->resultDescription = filemanager::sanitizeFilenameForDisplay(operation->resultDescription);
+          operation->resultDescription +=
+              " · " + std::to_string(operation->skippedEntries) + " skipped";
+        operation->resultDescription =
+            filemanager::sanitizeFilenameForDisplay(operation->resultDescription);
       }
       if (data->kind == Kind::Properties) {
         self->m_metadataTargets.erase(data->id);
@@ -1661,7 +2042,8 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
         operation->verification = std::move(result->verification);
         operation->failedTransfers = std::move(result->failedTransfers);
         const auto verified = std::ranges::count(
-            operation->verification, filemanager::VerificationOutcome::Verified,
+            operation->verification,
+            filemanager::VerificationOutcome::Verified,
             &filemanager::VerificationResult::outcome
         );
         const auto total = operation->verification.size();
@@ -1671,29 +2053,37 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
         });
         const std::string transferSummary = operation->resultDescription;
         if (!operation->cancelled) {
-          operation->resultTitle = operation->succeeded ? "Transfer complete" : "Transfer completed with errors";
+          operation->resultTitle =
+              operation->succeeded ? "Transfer complete" : "Transfer completed with errors";
           if (operation->succeeded) {
-            const std::string verificationLine =
-                "Checksums verified (" + std::to_string(verified) + "/" + std::to_string(total) + ")";
+            const std::string verificationLine = "Checksums verified ("
+                + std::to_string(verified)
+                + "/"
+                + std::to_string(total)
+                + ")";
             operation->resultDescription = transferSummary + "\n" + verificationLine;
             operation->status = transferSummary + " · " + verificationLine;
           } else {
             std::string verificationLine;
-            const auto mismatch = std::ranges::any_of(operation->verification, [](const auto& entry) {
-              return entry.outcome == filemanager::VerificationOutcome::ChecksumMismatch;
-            });
+            const auto mismatch =
+                std::ranges::any_of(operation->verification, [](const auto& entry) {
+                  return entry.outcome == filemanager::VerificationOutcome::ChecksumMismatch;
+                });
             if (mismatch && !transferSummary.contains("Checksum mismatch"))
               verificationLine = "Checksum mismatch · ";
-            verificationLine += std::to_string(verified) + "/" + std::to_string(total) + " verified";
+            verificationLine +=
+                std::to_string(verified) + "/" + std::to_string(total) + " verified";
             if (failed)
               verificationLine += ", " + std::to_string(failed) + " verification failures";
             operation->resultDescription = transferSummary + "\n" + verificationLine;
             operation->status = transferSummary + " · " + verificationLine;
           }
         } else {
-          operation->resultDescription += " · " + std::to_string(verified) + "/" + std::to_string(total) + " verified";
+          operation->resultDescription +=
+              " · " + std::to_string(verified) + "/" + std::to_string(total) + " verified";
           if (failed)
-            operation->resultDescription += ", " + std::to_string(failed) + " verification failures";
+            operation->resultDescription +=
+                ", " + std::to_string(failed) + " verification failures";
           operation->status = operation->resultDescription;
         }
       } else {
@@ -1702,12 +2092,18 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
       if (operation->undoUnavailable)
         operation->status += " · Undo unavailable for this operation";
       if (data->kind != Kind::WastebinAutoCleanup) {
-        if (!operation->succeeded && !operation->cancelled && !self->m_jobReporter->hasJob(operation->id))
+        if (!operation->succeeded
+            && !operation->cancelled
+            && !self->m_jobReporter->hasJob(operation->id))
           self->registerJob(*operation);
         self->publishJob(*operation, false, clearArchiveSuspension);
         self->finishJob(*operation);
       }
-      auto it = std::ranges::find(self->m_cancellables, data->id, &std::pair<std::uint64_t, GCancellable*>::first);
+      auto it = std::ranges::find(
+          self->m_cancellables,
+          data->id,
+          &std::pair<std::uint64_t, GCancellable*>::first
+      );
       if (it != self->m_cancellables.end()) {
         g_object_unref(it->second);
         self->m_cancellables.erase(it);
@@ -1737,9 +2133,12 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
           return;
         }
       }
-      if (data->kind == Kind::WastebinAutoCleanup && data->autoCleanupOptions && data->autoCleanupOptions->completed) {
-        const filemanager::wastebin_operations::AutoCleanupResult cleanupResult =
-            result ? result->autoCleanupResult : filemanager::wastebin_operations::AutoCleanupResult{};
+      if (data->kind == Kind::WastebinAutoCleanup
+          && data->autoCleanupOptions
+          && data->autoCleanupOptions->completed) {
+        const filemanager::wastebin_operations::AutoCleanupResult cleanupResult = result
+            ? result->autoCleanupResult
+            : filemanager::wastebin_operations::AutoCleanupResult{};
         data->autoCleanupOptions->completed(cleanupResult, result && result->autoCleanupDeferred);
         if (!*alive) {
           g_clear_error(&error);
@@ -1747,11 +2146,16 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
         }
       }
       if (data->kind != Kind::WastebinAutoCleanup) {
-        if (auto* currentOperation = self->find(operationId); currentOperation != nullptr && self->m_changed)
+        if (auto* currentOperation = self->find(operationId);
+            currentOperation != nullptr && self->m_changed)
           self->m_changed(*currentOperation);
       }
     } else {
-      auto it = std::ranges::find(self->m_cancellables, data->id, &std::pair<std::uint64_t, GCancellable*>::first);
+      auto it = std::ranges::find(
+          self->m_cancellables,
+          data->id,
+          &std::pair<std::uint64_t, GCancellable*>::first
+      );
       if (it != self->m_cancellables.end()) {
         g_object_unref(it->second);
         self->m_cancellables.erase(it);

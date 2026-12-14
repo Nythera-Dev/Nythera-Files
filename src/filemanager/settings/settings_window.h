@@ -49,19 +49,27 @@ namespace filemanager {
       std::function<void(std::string, Color, std::function<void(Color)>)> onPickColor;
       std::function<bool()> onClearRecentHistory;
       std::function<bool()> onClearSearchHistory;
-      std::function<void(ToplevelSurface*, external_tools::Tool, IntegrationDialogController::Save)> editCustomTool;
+      std::function<void(ToplevelSurface*, external_tools::Tool, IntegrationDialogController::Save)>
+          editCustomTool;
       std::function<void(ToplevelSurface*, IntegrationDialogController::Save)> manageAssociations;
-      std::function<void(ToplevelSurface*, std::optional<std::string>, IntegrationDialogController::Save)>
+      std::function<
+          void(ToplevelSurface*, std::optional<std::string>, IntegrationDialogController::Save)>
           editCustomAction;
-      std::function<void(ToplevelSurface*, std::string, IntegrationDialogController::Save)> removeCustomAction;
-      std::function<void(ToplevelSurface*, context_menus::Menu, IntegrationDialogController::Save)> editContextMenu;
+      std::function<void(ToplevelSurface*, std::string, IntegrationDialogController::Save)>
+          removeCustomAction;
+      std::function<void(ToplevelSurface*, context_menus::Menu, IntegrationDialogController::Save)>
+          editContextMenu;
       std::function<bool(const std::filesystem::path&)> openDirectory;
       std::function<std::string()> openTemplatesDirectory;
     };
 
     SettingsWindow(
-        WaylandConnection& wayland, RenderContext& renderContext, ConfigService& shellConfig,
-        FileManagerSettings& settings, FilesRuntimeState& runtimeState, Callbacks callbacks,
+        WaylandConnection& wayland,
+        RenderContext& renderContext,
+        ConfigService& shellConfig,
+        FileManagerSettings& settings,
+        FilesRuntimeState& runtimeState,
+        Callbacks callbacks,
         std::optional<FolderViewTarget> folder = std::nullopt
     );
     ~SettingsWindow();
@@ -70,7 +78,9 @@ namespace filemanager {
     void showOptionalDependencies();
     void close();
 
-    [[nodiscard]] bool isOpen() const noexcept { return m_surface != nullptr && m_surface->isRunning(); }
+    [[nodiscard]] bool isOpen() const noexcept {
+      return m_surface != nullptr && m_surface->isRunning();
+    }
     [[nodiscard]] wl_surface* wlSurface() const noexcept;
     [[nodiscard]] bool ownsSurface(wl_surface* surface) const noexcept;
     [[nodiscard]] ToplevelSurface* surface() const noexcept { return m_surface.get(); }

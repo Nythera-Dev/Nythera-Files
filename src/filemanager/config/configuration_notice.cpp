@@ -28,18 +28,35 @@ namespace filemanager {
     constexpr auto kNotificationPath = "/org/freedesktop/Notifications";
 
     void postDesktopNotification(
-        GDBusConnection* bus, const nythera::config::ConfigurationNotice& notice, const char* body
+        GDBusConnection* bus,
+        const nythera::config::ConfigurationNotice& notice,
+        const char* body
     ) {
       g_dbus_connection_call(
-          bus, kNotificationService, kNotificationPath, kNotificationService, "Notify",
+          bus,
+          kNotificationService,
+          kNotificationPath,
+          kNotificationService,
+          "Notify",
           g_variant_new(
-              "(susss@as@a{sv}i)", "Nythera Files", 0U, notice.desktopIcon.c_str(), notice.title.c_str(), body,
-              g_variant_new_strv(nullptr, 0), g_variant_new_array(G_VARIANT_TYPE("{sv}"), nullptr, 0), -1
+              "(susss@as@a{sv}i)",
+              "Nythera Files",
+              0U,
+              notice.desktopIcon.c_str(),
+              notice.title.c_str(),
+              body,
+              g_variant_new_strv(nullptr, 0),
+              g_variant_new_array(G_VARIANT_TYPE("{sv}"), nullptr, 0),
+              -1
           ),
-          G_VARIANT_TYPE("(u)"), G_DBUS_CALL_FLAGS_NONE, 2000, nullptr,
+          G_VARIANT_TYPE("(u)"),
+          G_DBUS_CALL_FLAGS_NONE,
+          2000,
+          nullptr,
           +[](GObject* source, GAsyncResult* reply, gpointer) {
             GError* error = nullptr;
-            if (auto* response = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), reply, &error)) {
+            if (auto* response =
+                    g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), reply, &error)) {
               g_variant_unref(response);
             } else {
               kLog.warn("Cannot show the desktop notification: {}", error->message);
@@ -52,7 +69,8 @@ namespace filemanager {
 
     void sendDesktopNotification(nythera::config::ConfigurationNotice notification) {
       g_bus_get(
-          G_BUS_TYPE_SESSION, nullptr,
+          G_BUS_TYPE_SESSION,
+          nullptr,
           +[](GObject*, GAsyncResult* result, gpointer data) {
             std::unique_ptr<nythera::config::ConfigurationNotice> notice(
                 static_cast<nythera::config::ConfigurationNotice*>(data)
@@ -70,8 +88,16 @@ namespace filemanager {
               return;
             }
             g_dbus_connection_call(
-                bus, kNotificationService, kNotificationPath, kNotificationService, "GetCapabilities", nullptr,
-                G_VARIANT_TYPE("(as)"), G_DBUS_CALL_FLAGS_NONE, 2000, nullptr,
+                bus,
+                kNotificationService,
+                kNotificationPath,
+                kNotificationService,
+                "GetCapabilities",
+                nullptr,
+                G_VARIANT_TYPE("(as)"),
+                G_DBUS_CALL_FLAGS_NONE,
+                2000,
+                nullptr,
                 +[](GObject* source, GAsyncResult* reply, gpointer payload) {
                   const std::unique_ptr<nythera::config::ConfigurationNotice> pending(
                       static_cast<nythera::config::ConfigurationNotice*>(payload)
@@ -83,12 +109,19 @@ namespace filemanager {
                     const gchar** capabilities = nullptr;
                     g_variant_get(response, "(^a&s)", &capabilities);
                     if (g_strv_contains(capabilities, "body-markup")) {
-                      escaped = g_markup_escape_text(pending->body.data(), static_cast<gssize>(pending->body.size()));
+                      escaped = g_markup_escape_text(
+                          pending->body.data(),
+                          static_cast<gssize>(pending->body.size())
+                      );
                     }
                     g_free(capabilities);
                     g_variant_unref(response);
                   }
-                  postDesktopNotification(connection, *pending, escaped ? escaped : pending->body.c_str());
+                  postDesktopNotification(
+                      connection,
+                      *pending,
+                      escaped ? escaped : pending->body.c_str()
+                  );
                   g_free(escaped);
                 },
                 notice.release()
@@ -99,7 +132,8 @@ namespace filemanager {
       );
     }
 
-    void sendOsd(GSocketConnection* connection, const nythera::config::ConfigurationNotice& notice) {
+    void
+    sendOsd(GSocketConnection* connection, const nythera::config::ConfigurationNotice& notice) {
       std::string value = notice.title;
       if (!notice.body.empty()) {
         value += '\n' + notice.body;
@@ -109,10 +143,18 @@ namespace filemanager {
           {"value", value},
           {"hide_delay_ms", notice.osdHideDelayMs},
       };
-      const auto command = "osd-show " + payload.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+      const auto command =
+          "osd-show " + payload.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
       GError* error = nullptr;
       auto* output = g_io_stream_get_output_stream(G_IO_STREAM(connection));
-      if (!g_output_stream_write_all(output, command.data(), command.size(), nullptr, nullptr, &error)) {
+      if (!g_output_stream_write_all(
+              output,
+              command.data(),
+              command.size(),
+              nullptr,
+              nullptr,
+              &error
+          )) {
         kLog.warn("Cannot send the configuration notice to Nythera Shell: {}", error->message);
         g_clear_error(&error);
       }
@@ -125,13 +167,16 @@ namespace filemanager {
       g_socket_client_set_timeout(client, 1);
       auto* address = g_unix_socket_address_new(shellSocketPath().c_str());
       g_socket_client_connect_async(
-          client, G_SOCKET_CONNECTABLE(address), nullptr,
+          client,
+          G_SOCKET_CONNECTABLE(address),
+          nullptr,
           +[](GObject* source, GAsyncResult* result, gpointer data) {
             const std::unique_ptr<nythera::config::ConfigurationNotice> notice(
                 static_cast<nythera::config::ConfigurationNotice*>(data)
             );
             GError* error = nullptr;
-            auto* connection = g_socket_client_connect_finish(G_SOCKET_CLIENT(source), result, &error);
+            auto* connection =
+                g_socket_client_connect_finish(G_SOCKET_CLIENT(source), result, &error);
             if (connection != nullptr) {
               sendOsd(connection, *notice);
               g_object_unref(connection);
@@ -196,7 +241,11 @@ namespace filemanager {
       auto* raw = state.release();
       auto* input = g_io_stream_get_input_stream(G_IO_STREAM(raw->connection));
       g_input_stream_read_async(
-          input, raw->buffer, sizeof(raw->buffer), G_PRIORITY_DEFAULT, raw->cancellable,
+          input,
+          raw->buffer,
+          sizeof(raw->buffer),
+          G_PRIORITY_DEFAULT,
+          raw->cancellable,
           +[](GObject* source, GAsyncResult* result, gpointer data) {
             std::unique_ptr<StatusProbeState> pending(static_cast<StatusProbeState*>(data));
             GError* error = nullptr;
@@ -215,7 +264,8 @@ namespace filemanager {
             }
 
             std::string_view reply(pending->reply);
-            while (!reply.empty() && (reply.back() == '\n' || reply.back() == '\r' || reply.back() == ' ')) {
+            while (!reply.empty()
+                   && (reply.back() == '\n' || reply.back() == '\r' || reply.back() == ' ')) {
               reply.remove_suffix(1);
             }
             if (reply == "monitored") {
@@ -233,13 +283,16 @@ namespace filemanager {
       g_socket_client_set_timeout(client, 1);
       auto* address = g_unix_socket_address_new(shellSocketPath().c_str());
       g_socket_client_connect_async(
-          client, G_SOCKET_CONNECTABLE(address), nullptr,
+          client,
+          G_SOCKET_CONNECTABLE(address),
+          nullptr,
           +[](GObject* source, GAsyncResult* result, gpointer data) {
             std::unique_ptr<nythera::config::ConfigurationNotice> notice(
                 static_cast<nythera::config::ConfigurationNotice*>(data)
             );
             GError* error = nullptr;
-            auto* connection = g_socket_client_connect_finish(G_SOCKET_CLIENT(source), result, &error);
+            auto* connection =
+                g_socket_client_connect_finish(G_SOCKET_CLIENT(source), result, &error);
             if (connection == nullptr) {
               if (g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND)
                   || g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CONNECTION_REFUSED)) {
@@ -258,19 +311,36 @@ namespace filemanager {
             auto* raw = state.release();
             auto* output = g_io_stream_get_output_stream(G_IO_STREAM(raw->connection));
             g_output_stream_write_all_async(
-                output, kMonitorStatusQuery.data(), kMonitorStatusQuery.size(), G_PRIORITY_DEFAULT, raw->cancellable,
+                output,
+                kMonitorStatusQuery.data(),
+                kMonitorStatusQuery.size(),
+                G_PRIORITY_DEFAULT,
+                raw->cancellable,
                 +[](GObject* stream, GAsyncResult* writeResult, gpointer payload) {
-                  std::unique_ptr<StatusProbeState> pending(static_cast<StatusProbeState*>(payload));
+                  std::unique_ptr<StatusProbeState> pending(
+                      static_cast<StatusProbeState*>(payload)
+                  );
                   GError* writeError = nullptr;
                   gsize written = 0;
-                  if (!g_output_stream_write_all_finish(G_OUTPUT_STREAM(stream), writeResult, &written, &writeError)) {
-                    kLog.warn("Failed querying Shell config monitor status: {}", writeError->message);
+                  if (!g_output_stream_write_all_finish(
+                          G_OUTPUT_STREAM(stream),
+                          writeResult,
+                          &written,
+                          &writeError
+                      )) {
+                    kLog.warn(
+                        "Failed querying Shell config monitor status: {}",
+                        writeError->message
+                    );
                     g_clear_error(&writeError);
                     dispatchOsdToShell(std::move(pending->notice));
                     return;
                   }
                   if (!g_socket_shutdown(
-                          g_socket_connection_get_socket(pending->connection), FALSE, TRUE, &writeError
+                          g_socket_connection_get_socket(pending->connection),
+                          FALSE,
+                          TRUE,
+                          &writeError
                       )) {
                     kLog.warn("Failed shutting down Shell query stream: {}", writeError->message);
                     g_clear_error(&writeError);
@@ -289,7 +359,10 @@ namespace filemanager {
     }
   } // namespace
 
-  void notifyInvalidConfiguration(const ConfigurationProblem& problem, const std::filesystem::path& configDirectory) {
+  void notifyInvalidConfiguration(
+      const ConfigurationProblem& problem,
+      const std::filesystem::path& configDirectory
+  ) {
     sendNotice(nythera::config::invalidConfigurationNotice(problem, configDirectory));
   }
 

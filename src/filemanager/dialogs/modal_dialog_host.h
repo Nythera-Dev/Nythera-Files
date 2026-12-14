@@ -87,7 +87,8 @@ namespace filemanager {
       std::function<void()> onThemeUpdated;
       std::function<void(Renderer&)> onPrepareLayout;
       // Return false while the initial content is still loading.
-      std::function<bool(Renderer&, float normalHeight, std::optional<float>& compactHeight)> onInitialLayout;
+      std::function<bool(Renderer&, float normalHeight, std::optional<float>& compactHeight)>
+          onInitialLayout;
       std::function<bool(const KeyboardEvent&)> onKeyEvent;
       std::function<bool(int response)> interceptResponse;
       std::function<void()> onBeforeClose;
@@ -121,21 +122,34 @@ namespace filemanager {
     };
 
     ModalDialogHost(
-        WaylandConnection& wayland, RenderContext& renderContext, FileManagerSettings& settings,
-        FilesRuntimeState& runtimeState, Callbacks callbacks
+        WaylandConnection& wayland,
+        RenderContext& renderContext,
+        FileManagerSettings& settings,
+        FilesRuntimeState& runtimeState,
+        Callbacks callbacks
     );
     ~ModalDialogHost();
 
     void showDialog(
-        std::string title, std::string message, std::vector<DialogChoice> choices, std::function<void(int)> response,
-        ToplevelSurface* parent = nullptr, std::optional<CustomContent> customContent = std::nullopt,
+        std::string title,
+        std::string message,
+        std::vector<DialogChoice> choices,
+        std::function<void(int)> response,
+        ToplevelSurface* parent = nullptr,
+        std::optional<CustomContent> customContent = std::nullopt,
         DialogStyle style = DialogStyle::Standard
     );
     void textPrompt(
-        std::string title, std::string message, bool password, std::function<void(std::optional<std::string>)> response
+        std::string title,
+        std::string message,
+        bool password,
+        std::function<void(std::optional<std::string>)> response
     );
     void showColorPickerDialog(
-        std::string title, Color initial, std::function<void(Color)> apply, ToplevelSurface* parent = nullptr
+        std::string title,
+        Color initial,
+        std::function<void(Color)> apply,
+        ToplevelSurface* parent = nullptr
     );
     enum class SymlinkField : std::uint8_t { None, Name, Target };
     struct SymlinkError {
@@ -143,8 +157,10 @@ namespace filemanager {
       SymlinkField field = SymlinkField::None;
     };
     void showSymlinkDialog(
-        std::function<std::optional<SymlinkError>(const std::string& name, const std::string& target)> onSubmit,
-        std::function<void(const std::string& currentTarget)> onBrowseTarget = {}, std::function<void()> onDismiss = {}
+        std::function<std::optional<
+            SymlinkError>(const std::string& name, const std::string& target)> onSubmit,
+        std::function<void(const std::string& currentTarget)> onBrowseTarget = {},
+        std::function<void()> onDismiss = {}
     );
     void setSymlinkTargetPath(std::string_view path);
     void showSymlinkTargetError(std::string_view message);
@@ -167,7 +183,9 @@ namespace filemanager {
     makeArchivePasswordResolver();
     [[nodiscard]] static std::string sanitizeConflictDisplayText(std::string_view text);
 
-    [[nodiscard]] bool isOpen() const noexcept { return m_surface != nullptr || m_pendingPresentation.has_value(); }
+    [[nodiscard]] bool isOpen() const noexcept {
+      return m_surface != nullptr || m_pendingPresentation.has_value();
+    }
     [[nodiscard]] bool hoverTooltipsEnabled() const noexcept {
       return m_surface && !m_closeQueued && m_customContent && m_customContent->hoverTooltips;
     }
@@ -175,7 +193,9 @@ namespace filemanager {
     [[nodiscard]] bool closeQueued() const noexcept { return m_closeQueued; }
     [[nodiscard]] bool backgroundConflictPending() const noexcept;
     [[nodiscard]] ToplevelSurface* surface() const noexcept { return m_surface.get(); }
-    [[nodiscard]] wl_surface* wlSurface() const noexcept { return m_surface ? m_surface->wlSurface() : nullptr; }
+    [[nodiscard]] wl_surface* wlSurface() const noexcept {
+      return m_surface ? m_surface->wlSurface() : nullptr;
+    }
     [[nodiscard]] bool ownsSurface(wl_surface* surface) const noexcept;
 
   private:
@@ -188,8 +208,12 @@ namespace filemanager {
     void cancelInitialLayout();
     void presentDialog(ToplevelSurface* parent, const ToplevelSurfaceConfig& requested);
     using DialogSize = std::pair<std::uint32_t, std::uint32_t>;
-    static std::uint32_t
-    initialExtent(std::uint32_t saved, std::uint32_t fallback, std::uint32_t minimum, std::uint32_t available);
+    static std::uint32_t initialExtent(
+        std::uint32_t saved,
+        std::uint32_t fallback,
+        std::uint32_t minimum,
+        std::uint32_t available
+    );
     void buildDialog(float dialogWidth);
     ScrollView* wrapDialogBodyForScrolling();
     [[nodiscard]] std::uint32_t contentFittedHeight(Renderer& renderer, std::uint32_t width);

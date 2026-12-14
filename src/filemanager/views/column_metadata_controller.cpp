@@ -49,7 +49,10 @@ namespace filemanager {
   }
 } // namespace filemanager
 
-ColumnMetadataController::ColumnMetadataController(FileManagerSettings& settings, Callbacks callbacks)
+ColumnMetadataController::ColumnMetadataController(
+    FileManagerSettings& settings,
+    Callbacks callbacks
+)
     : m_settings(settings), m_callbacks(std::move(callbacks)) {}
 
 ColumnMetadataController::~ColumnMetadataController() {
@@ -82,7 +85,8 @@ void ColumnMetadataController::applyCacheBudget() {
 }
 
 void ColumnMetadataController::requestCacheInfo(
-    bool clear, std::function<void(metadata::Service::CacheInfo)> callback
+    bool clear,
+    std::function<void(metadata::Service::CacheInfo)> callback
 ) {
   if (!m_service) {
     m_service = applicationMetadata(m_settings.metadataCacheMiB());
@@ -91,7 +95,9 @@ void ColumnMetadataController::requestCacheInfo(
 }
 
 void ColumnMetadataController::update(
-    VirtualGridView* grid, std::span<const ViewColumn> listColumns, FileDialogSortOrder direction
+    VirtualGridView* grid,
+    std::span<const ViewColumn> listColumns,
+    FileDialogSortOrder direction
 ) {
   auto& tab = m_callbacks.activeTab();
   auto& session = tab.session;
@@ -117,7 +123,8 @@ void ColumnMetadataController::update(
       .prefetch = m_settings.metadataPrefetch(),
   };
   for (const auto column : listColumns)
-    if (const auto role = filemanager::metadataRole(column); role && filemanager::columnNeedsExtraction(*role))
+    if (const auto role = filemanager::metadataRole(column);
+        role && filemanager::columnNeedsExtraction(*role))
       plan.roles.push_back(*role);
   if (const auto column = filemanager::metadataSortColumn(m_callbacks.sortField())) {
     const auto role = *filemanager::metadataRole(*column);
@@ -169,12 +176,14 @@ void ColumnMetadataController::request() {
     const auto& entry = entries[index];
     const auto completed = m_completed.find(entry.absPath);
     std::erase_if(roles, [&](auto role) {
-      return !metadataRoleApplies(entry, role) || (completed != m_completed.end() && completed->second.contains(role));
+      return !metadataRoleApplies(entry, role)
+          || (completed != m_completed.end() && completed->second.contains(role));
     });
     if (roles.empty())
       return;
     const auto trash = session.trashUris().find(entry.absPath.string());
-    const auto location = trash == session.trashUris().end() ? entry.absPath.string() : trash->second;
+    const auto location =
+        trash == session.trashUris().end() ? entry.absPath.string() : trash->second;
     if (!m_pending.try_emplace(location, entry.absPath).second)
       return;
     requests.push_back({
@@ -208,7 +217,9 @@ void ColumnMetadataController::request() {
   if (!m_client)
     m_client = m_service->addClient();
   m_service->submit(
-      m_client, std::move(requests), [this, tab = plan.tab](const metadata::Request& request, metadata::Values values) {
+      m_client,
+      std::move(requests),
+      [this, tab = plan.tab](const metadata::Request& request, metadata::Values values) {
         auto& current = m_callbacks.activeTab().session;
         if (m_callbacks.activeTab().id != tab || current.metadataRevision() != request.revision)
           return;
@@ -251,7 +262,11 @@ void ColumnMetadataController::dispatch() {
       m_callbacks.activeTab().session.sortMetadata(
           [this, alive = std::weak_ptr<bool>(m_alive), sort = *m_plan] {
             const auto current = alive.lock();
-            if (!current || !*current || !m_plan || m_callbacks.activeTab().id != sort.tab || !sort.sameSort(*m_plan))
+            if (!current
+                || !*current
+                || !m_plan
+                || m_callbacks.activeTab().id != sort.tab
+                || !sort.sameSort(*m_plan))
               return false;
             if (!m_callbacks.canReorder()) {
               m_sorted.reset();

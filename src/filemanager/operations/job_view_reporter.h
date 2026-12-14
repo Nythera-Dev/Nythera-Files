@@ -19,11 +19,16 @@ namespace filemanager {
       std::chrono::steady_clock::time_point lastPublished;
     };
     static bool shouldPublishUpdate(
-        PublishThrottleState& state, const Operation& operation, std::chrono::steady_clock::time_point now,
+        PublishThrottleState& state,
+        const Operation& operation,
+        std::chrono::steady_clock::time_point now,
         bool suspensionAcknowledgement = false
     );
     JobViewReporter(
-        std::function<void(bool)> serviceChanged, Control cancel, Control pause, Control resume,
+        std::function<void(bool)> serviceChanged,
+        Control cancel,
+        Control pause,
+        Control resume,
         ReportAction reportAction
     );
     ~JobViewReporter();
@@ -35,7 +40,10 @@ namespace filemanager {
     [[nodiscard]] bool hasJob(std::uint64_t id) const { return m_jobPaths.contains(id); }
     void registerJob(const Operation& operation, bool suspendable, bool hasRates);
     void publishJob(
-        const Operation& operation, bool hasRates, bool metricsOnly = false, bool suspensionAcknowledgement = false
+        const Operation& operation,
+        bool hasRates,
+        bool metricsOnly = false,
+        bool suspensionAcknowledgement = false
     );
     void finishJob(const Operation& operation);
 
@@ -43,11 +51,25 @@ namespace filemanager {
     friend class ::FileOperationManagerTestAccess;
     static void serviceAppeared(GDBusConnection*, const gchar*, const gchar*, gpointer);
     static void serviceVanished(GDBusConnection*, const gchar*, gpointer);
-    static void
-    jobSignal(GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar*, GVariant*, gpointer);
+    static void jobSignal(
+        GDBusConnection*,
+        const gchar*,
+        const gchar*,
+        const gchar*,
+        const gchar*,
+        GVariant*,
+        gpointer
+    );
 
-    static void
-    notificationSignal(GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar*, GVariant*, gpointer);
+    static void notificationSignal(
+        GDBusConnection*,
+        const gchar*,
+        const gchar*,
+        const gchar*,
+        const gchar*,
+        GVariant*,
+        gpointer
+    );
     bool notifyVerification(const Operation& operation);
 
     std::function<void(bool)> m_serviceChanged;

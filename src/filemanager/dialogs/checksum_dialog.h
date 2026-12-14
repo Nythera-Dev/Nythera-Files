@@ -37,16 +37,21 @@ namespace filemanager {
     };
 
     ChecksumDialogController(
-        ModalDialogHost& dialogHost, NativeDataTransfer& transfer, WaylandConnection& wayland, Callbacks callbacks
+        ModalDialogHost& dialogHost,
+        NativeDataTransfer& transfer,
+        WaylandConnection& wayland,
+        Callbacks callbacks
     );
     ~ChecksumDialogController();
 
     [[nodiscard]] static ContextMenuControlEntry menuEntry(bool enabled);
     [[nodiscard]] static std::optional<std::filesystem::path> eligibleTarget(const BrowserTab& tab);
-    using ProtectedChecksum = std::function<std::optional<AdminSessionClient::OperationTransport>(checksum::Algorithm)>;
+    using ProtectedChecksum =
+        std::function<std::optional<AdminSessionClient::OperationTransport>(checksum::Algorithm)>;
     void show(const std::filesystem::path& target, ProtectedChecksum protectedChecksum = {});
     void showForTab(
-        BrowserTab& tab, std::function<BrowserTab*(std::uint64_t)> findTab,
+        BrowserTab& tab,
+        std::function<BrowserTab*(std::uint64_t)> findTab,
         const std::function<void()>& closeTransientUi
     );
     void dismiss();

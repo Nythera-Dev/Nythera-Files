@@ -43,7 +43,9 @@ namespace filemanager {
   } // namespace
 
   HelpDialogController::HelpDialogController(
-      ModalDialogHost& dialogHost, WaylandConnection& wayland, Callbacks callbacks
+      ModalDialogHost& dialogHost,
+      WaylandConnection& wayland,
+      Callbacks callbacks
   )
       : m_dialogHost(dialogHost), m_wayland(wayland), m_callbacks(std::move(callbacks)) {}
 
@@ -65,9 +67,11 @@ namespace filemanager {
   }
 
   std::vector<HelpDialogController::ShortcutGroup> HelpDialogController::shortcutGroups() const {
-    const auto actions = m_callbacks.shortcutActions ? m_callbacks.shortcutActions() : shortcuts::builtins();
+    const auto actions =
+        m_callbacks.shortcutActions ? m_callbacks.shortcutActions() : shortcuts::builtins();
     static const shortcuts::Overrides defaults;
-    const auto& overrides = m_callbacks.shortcutOverrides ? m_callbacks.shortcutOverrides() : defaults;
+    const auto& overrides =
+        m_callbacks.shortcutOverrides ? m_callbacks.shortcutOverrides() : defaults;
     std::vector<ShortcutGroup> groups;
     for (const auto& action : actions) {
       const auto& bindings = shortcuts::effective(action, overrides);
@@ -95,10 +99,12 @@ namespace filemanager {
     return AboutInfo{
         .appName = "Nythera Files",
         .version = std::string(nythera::build_info::displayVersion()),
-        .description = "A native C++ Wayland file manager built with Nythera's UI and rendering infrastructure.",
+        .description = "A native C++ Wayland file manager built with Nythera's UI and rendering "
+                       "infrastructure.",
         .licence = "MIT License",
         .copyright = "Copyright © 2026 Kangy",
-        .credits = "Incorporates rendering and UI infrastructure derived from Noctalia, and selected features adapted "
+        .credits = "Incorporates rendering and UI infrastructure derived from Noctalia, and "
+                   "selected features adapted "
                    "from Luciole.",
         .creditsCopyright = "Copyright © 2026 noctalia-dev",
         .repositoryUrl = std::string(kRepositoryUrl),
@@ -136,12 +142,15 @@ namespace filemanager {
     m_open = true;
     const std::weak_ptr<bool> alive = m_alive;
     m_dialogHost.showDialog(
-        "Keyboard Shortcuts", "", {{"Close", kCloseDialog}},
+        "Keyboard Shortcuts",
+        "",
+        {{"Close", kCloseDialog}},
         [this, alive](int) {
           if (const auto locked = alive.lock(); locked && *locked)
             clearState();
         },
-        nullptr, makeShortcutsCustomContent()
+        nullptr,
+        makeShortcutsCustomContent()
     );
     if (!m_dialogHost.isOpen())
       clearState();
@@ -154,12 +163,15 @@ namespace filemanager {
     m_open = true;
     const std::weak_ptr<bool> alive = m_alive;
     m_dialogHost.showDialog(
-        "About Nythera Files", "", {{"Close", kCloseDialog}},
+        "About Nythera Files",
+        "",
+        {{"Close", kCloseDialog}},
         [this, alive](int) {
           if (const auto locked = alive.lock(); locked && *locked)
             clearState();
         },
-        nullptr, makeAboutCustomContent()
+        nullptr,
+        makeAboutCustomContent()
     );
     if (!m_dialogHost.isOpen())
       clearState();
@@ -201,7 +213,8 @@ namespace filemanager {
       m_versionCopyFeedback->setParticipatesInLayout(true);
       const std::weak_ptr<bool> alive = m_alive;
       m_copyFeedbackTimer.start(std::chrono::seconds(2), [this, alive] {
-        if (const auto locked = alive.lock(); locked && *locked && m_versionCopyFeedback != nullptr) {
+        if (const auto locked = alive.lock();
+            locked && *locked && m_versionCopyFeedback != nullptr) {
           m_versionCopyFeedback->setVisible(false);
           m_versionCopyFeedback->setParticipatesInLayout(false);
           m_dialogHost.requestLayout();
@@ -219,7 +232,9 @@ namespace filemanager {
     } else {
       wl_surface* source = m_dialogHost.isOpen()
           ? m_dialogHost.wlSurface()
-          : (m_callbacks.mainSurface && m_callbacks.mainSurface() ? m_callbacks.mainSurface()->wlSurface() : nullptr);
+          : (m_callbacks.mainSurface && m_callbacks.mainSurface()
+                 ? m_callbacks.mainSurface()->wlSurface()
+                 : nullptr);
       const std::string token = m_wayland.requestActivationToken(source);
       launched = net::openInBrowser(std::string(url), token);
     }
@@ -374,13 +389,18 @@ namespace filemanager {
   bool HelpDialogController::handleShortcutsKey(const KeyboardEvent& event) {
     if (!event.pressed || event.preedit || m_shortcutsScroll == nullptr)
       return false;
-    const float pageStep = std::max(Style::scrollWheelStep, m_shortcutsScroll->contentViewportHeight() * 0.85F);
+    const float pageStep =
+        std::max(Style::scrollWheelStep, m_shortcutsScroll->contentViewportHeight() * 0.85F);
     switch (event.sym) {
     case XKB_KEY_Down:
-      m_shortcutsScroll->setScrollOffset(m_shortcutsScroll->scrollOffset() + Style::scrollWheelStep);
+      m_shortcutsScroll->setScrollOffset(
+          m_shortcutsScroll->scrollOffset() + Style::scrollWheelStep
+      );
       break;
     case XKB_KEY_Up:
-      m_shortcutsScroll->setScrollOffset(m_shortcutsScroll->scrollOffset() - Style::scrollWheelStep);
+      m_shortcutsScroll->setScrollOffset(
+          m_shortcutsScroll->scrollOffset() - Style::scrollWheelStep
+      );
       break;
     case XKB_KEY_Page_Down:
       m_shortcutsScroll->setScrollOffset(m_shortcutsScroll->scrollOffset() + pageStep);

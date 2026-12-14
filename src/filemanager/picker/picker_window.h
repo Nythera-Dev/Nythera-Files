@@ -70,10 +70,13 @@ namespace filemanager::picker {
     HttpClient http;
     nythera::theme::ThemeService theme{config, http};
     FileWatcher watcher;
-    FilesAppearanceController appearance{config, settings, theme,
-                                         render, watcher,  [this] { appearance.applyThemeAndAppearance(); }};
+    FilesAppearanceController appearance{config, settings, theme, render, watcher, [this] {
+                                           appearance.applyThemeAndAppearance();
+                                         }};
     ThumbnailService thumbnails{
-        ThumbnailService::CacheBackend::FreedesktopPng, preview::provideThumbnail, "Nythera Files"
+        ThumbnailService::CacheBackend::FreedesktopPng,
+        preview::provideThumbnail,
+        "Nythera Files"
     };
     unsigned workers = 0;
 
@@ -83,7 +86,11 @@ namespace filemanager::picker {
 
   class PickerWindow final : public VirtualGridAdapter {
   public:
-    PickerWindow(PickerEnvironment& environment, FileChooserRequest request, std::shared_ptr<FileChooserCall> call);
+    PickerWindow(
+        PickerEnvironment& environment,
+        FileChooserRequest request,
+        std::shared_ptr<FileChooserCall> call
+    );
     ~PickerWindow() override;
 
     wl_surface* surface() const { return m_surface.wlSurface(); }
@@ -148,11 +155,15 @@ namespace filemanager::picker {
     void createFolder(const std::string& name);
     void endModal(std::function<void(bool)> ready);
     bool isOpen() const { return m_request.mode == FileChooserMode::Open; }
-    bool folderOnly() const { return m_request.directory || m_request.mode == FileChooserMode::SaveFiles; }
+    bool folderOnly() const {
+      return m_request.directory || m_request.mode == FileChooserMode::SaveFiles;
+    }
     bool multiple() const { return isOpen() && m_request.multiple; }
     bool gridMode() const { return m_listHeader.gridMode(); }
     bool filterEntry(const FileEntry& item) const;
-    const FileEntry& entry(std::size_t index) const { return m_tab.session.entries().at(m_visible.at(index)); }
+    const FileEntry& entry(std::size_t index) const {
+      return m_tab.session.entries().at(m_visible.at(index));
+    }
     std::size_t itemCount() const override { return m_visible.size(); }
     std::optional<bool> selectedState(std::size_t index) const override {
       return m_tab.isPathSelected(entry(index).absPath.string());
@@ -160,7 +171,9 @@ namespace filemanager::picker {
     std::unique_ptr<Node> createTile() override;
     void bindTile(Node& tile, std::size_t index, bool selected, bool hovered) override;
     void onActivate(std::size_t index) override;
-    std::string itemTooltip(std::size_t index) const override { return sanitizeFilenameForDisplay(entry(index).name); }
+    std::string itemTooltip(std::size_t index) const override {
+      return sanitizeFilenameForDisplay(entry(index).name);
+    }
     std::vector<std::filesystem::path> selected() const;
     std::filesystem::path destination() const;
 

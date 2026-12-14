@@ -100,12 +100,14 @@ public:
     std::string policyToken;
     std::filesystem::path statePath;
     filemanager::wastebin_operations::AutoCleanupBackend backend;
-    std::function<void(const filemanager::wastebin_operations::AutoCleanupResult&, bool deferred)> completed;
+    std::function<void(const filemanager::wastebin_operations::AutoCleanupResult&, bool deferred)>
+        completed;
   };
   using Changed = std::function<void(const Operation&)>;
   using ConflictResolver = filemanager::file_operation_engine::ConflictResolver;
   explicit FileOperationManager(
-      Changed changed = {}, WastebinBackend wastebinBackend = {},
+      Changed changed = {},
+      WastebinBackend wastebinBackend = {},
       std::shared_ptr<nythera::files::WorkScheduler> scheduler = {}
   );
   ~FileOperationManager();
@@ -114,29 +116,39 @@ public:
   FileOperationManager& operator=(const FileOperationManager&) = delete;
 
   std::uint64_t copy(
-      std::vector<std::string> sources, std::string destinationDirectory,
+      std::vector<std::string> sources,
+      std::string destinationDirectory,
       std::optional<AdminOperationContext> admin = std::nullopt
   );
   std::uint64_t duplicate(
-      std::vector<std::string> sources, std::string destinationDirectory,
+      std::vector<std::string> sources,
+      std::string destinationDirectory,
       std::optional<AdminOperationContext> admin = std::nullopt
   );
   std::uint64_t move(
-      std::vector<std::string> sources, std::string destinationDirectory,
+      std::vector<std::string> sources,
+      std::string destinationDirectory,
       std::optional<AdminOperationContext> admin = std::nullopt
   );
   std::uint64_t compress(
-      std::vector<std::string> sources, std::string output, filemanager::archive_backend::Format format,
-      filemanager::archive_backend::Level level, filemanager::archive_backend::EncryptionOptions options = {}
+      std::vector<std::string> sources,
+      std::string output,
+      filemanager::archive_backend::Format format,
+      filemanager::archive_backend::Level level,
+      filemanager::archive_backend::EncryptionOptions options = {}
   );
   std::uint64_t extract(
-      std::string source, std::string destinationDirectory,
-      filemanager::archive_backend::Extraction mode = filemanager::archive_backend::Extraction::Direct
+      std::string source,
+      std::string destinationDirectory,
+      filemanager::archive_backend::Extraction mode =
+          filemanager::archive_backend::Extraction::Direct
   );
   using ArchivePassword = std::function<std::optional<std::string>(bool, GCancellable*)>;
   enum class ArchiveExtractionTarget { Directory, TemporaryExport };
   std::uint64_t extractSelected(
-      filemanager::archive_backend::Selection selection, std::string destination, ArchivePassword password,
+      filemanager::archive_backend::Selection selection,
+      std::string destination,
+      ArchivePassword password,
       std::function<void(const Operation&)> completion = {},
       ArchiveExtractionTarget target = ArchiveExtractionTarget::Directory
   );
@@ -147,17 +159,30 @@ public:
   }
   std::uint64_t rename(std::string source, std::string destination);
   std::uint64_t renameChecked(
-      std::string source, std::string destination, std::uint64_t device, std::uint64_t inode,
-      std::function<void(bool, const std::string&)> completed, std::optional<AdminOperationContext> admin = std::nullopt
+      std::string source,
+      std::string destination,
+      std::uint64_t device,
+      std::uint64_t inode,
+      std::function<void(bool, const std::string&)> completed,
+      std::optional<AdminOperationContext> admin = std::nullopt
   );
-  std::uint64_t createFolder(std::string destination, const std::optional<AdminOperationContext>& admin = std::nullopt);
-  std::uint64_t createFile(std::string destination, const std::optional<AdminOperationContext>& admin = std::nullopt);
+  std::uint64_t createFolder(
+      std::string destination,
+      const std::optional<AdminOperationContext>& admin = std::nullopt
+  );
+  std::uint64_t createFile(
+      std::string destination,
+      const std::optional<AdminOperationContext>& admin = std::nullopt
+  );
   std::uint64_t createFileFromTemplate(
-      std::string templateSource, std::string destination,
+      std::string templateSource,
+      std::string destination,
       const std::optional<AdminOperationContext>& admin = std::nullopt
   );
   std::uint64_t createSymlink(
-      std::string target, std::string destination, bool keepBoth = false,
+      std::string target,
+      std::string destination,
+      bool keepBoth = false,
       std::optional<AdminOperationContext> admin = std::nullopt
   );
   std::uint64_t trash(std::vector<std::string> sources);
@@ -168,11 +193,16 @@ public:
   std::uint64_t autoCleanupWastebin(AutoCleanupOptions options);
   [[nodiscard]] bool hasActiveWastebinAutoCleanup() const noexcept;
   void setWastebinLockPath(std::filesystem::path path) { m_wastebinLockPath = std::move(path); }
-  [[nodiscard]] const std::filesystem::path& wastebinLockPath() const noexcept { return m_wastebinLockPath; }
-  std::uint64_t
-  removePermanently(std::vector<std::string> sources, std::optional<AdminOperationContext> admin = std::nullopt);
+  [[nodiscard]] const std::filesystem::path& wastebinLockPath() const noexcept {
+    return m_wastebinLockPath;
+  }
+  std::uint64_t removePermanently(
+      std::vector<std::string> sources,
+      std::optional<AdminOperationContext> admin = std::nullopt
+  );
   std::uint64_t modifyProperties(
-      filemanager::PropertyRequest request, std::uint32_t uid,
+      filemanager::PropertyRequest request,
+      std::uint32_t uid,
       std::function<void(const filemanager::PropertyResult&)> completed,
       std::optional<AdminOperationContext> admin = std::nullopt
   );
@@ -184,7 +214,8 @@ public:
   void setTransferVerification(std::optional<nythera::util::checksum::Algorithm> algorithm) {
     m_verificationAlgorithm = algorithm;
   }
-  std::uint64_t retryFailed(std::uint64_t id, std::optional<AdminOperationContext> admin = std::nullopt);
+  std::uint64_t
+  retryFailed(std::uint64_t id, std::optional<AdminOperationContext> admin = std::nullopt);
   void setTransferReportAction(std::function<void(const Operation&, std::string_view)> action) {
     m_transferReportAction = std::move(action);
   }
@@ -201,14 +232,20 @@ public:
   std::uint64_t redo();
   void noteExternalMutation() { m_history.clearRedo(); }
   void setConflictResolver(ConflictResolver resolver) { m_conflictResolver = std::move(resolver); }
-  void setAdminConflictResolver(ConflictResolver resolver) { m_adminConflictResolver = std::move(resolver); }
+  void setAdminConflictResolver(ConflictResolver resolver) {
+    m_adminConflictResolver = std::move(resolver);
+  }
   [[nodiscard]] const std::vector<Operation>& operations() const noexcept { return m_operations; }
   [[nodiscard]] bool active() const noexcept;
   // Remains true through cancellation until the worker has actually returned.
   [[nodiscard]] bool usesMount(const std::filesystem::path& mountPath) const;
   [[nodiscard]] bool hasJobService() const noexcept;
   void updateProgress(
-      std::uint64_t id, std::uint64_t bytes, std::uint64_t totalBytes, std::uint64_t files, std::uint64_t totalFiles,
+      std::uint64_t id,
+      std::uint64_t bytes,
+      std::uint64_t totalBytes,
+      std::uint64_t files,
+      std::uint64_t totalFiles,
       std::uint64_t speed
   );
 
@@ -232,7 +269,8 @@ private:
     filemanager::archive_backend::Format format = filemanager::archive_backend::Format::TarGzip;
     filemanager::archive_backend::Level level = filemanager::archive_backend::Level::Balanced;
     filemanager::archive_backend::EncryptionOptions encryption;
-    filemanager::archive_backend::Extraction extraction = filemanager::archive_backend::Extraction::Direct;
+    filemanager::archive_backend::Extraction extraction =
+        filemanager::archive_backend::Extraction::Direct;
     std::optional<filemanager::archive_backend::Selection> selection;
     ArchivePassword password;
     std::function<void(const Operation&)> completion;
@@ -240,19 +278,29 @@ private:
   };
   using HistoryEntry = filemanager::OperationHistory::Entry;
   std::uint64_t start(
-      Kind kind, std::vector<std::string> sources, std::string destination,
-      std::optional<filemanager::PropertyRequest> metadata = {}, std::uint32_t uid = 0,
+      Kind kind,
+      std::vector<std::string> sources,
+      std::string destination,
+      std::optional<filemanager::PropertyRequest> metadata = {},
+      std::uint32_t uid = 0,
       std::function<void(const filemanager::PropertyResult&)> completed = {},
       std::optional<std::pair<std::uint64_t, std::uint64_t>> renameIdentity = {},
-      std::function<void(bool, const std::string&)> renameCompleted = {}, bool keepBoth = false,
-      std::optional<AdminOperationContext> admin = std::nullopt, std::optional<ArchiveOptions> archiveOptions = {},
-      std::optional<AutoCleanupOptions> autoCleanupOptions = {}, std::vector<std::string> retryTargets = {},
+      std::function<void(bool, const std::string&)> renameCompleted = {},
+      bool keepBoth = false,
+      std::optional<AdminOperationContext> admin = std::nullopt,
+      std::optional<ArchiveOptions> archiveOptions = {},
+      std::optional<AutoCleanupOptions> autoCleanupOptions = {},
+      std::vector<std::string> retryTargets = {},
       std::optional<nythera::util::checksum::Algorithm> retryAlgorithm = {}
   );
   static void worker(GTask* task, gpointer source, gpointer taskData, GCancellable* cancellable);
   static void completed(GObject* source, GAsyncResult* result, gpointer userData);
   void registerJob(const Operation& operation);
-  void publishJob(const Operation& operation, bool metricsOnly = false, bool suspensionAcknowledgement = false);
+  void publishJob(
+      const Operation& operation,
+      bool metricsOnly = false,
+      bool suspensionAcknowledgement = false
+  );
   bool updateTransferMetrics(Operation& operation);
   void finishJob(const Operation& operation);
   void update(std::uint64_t id, double fraction, std::string status);
@@ -268,7 +316,8 @@ private:
   std::function<void(const Operation&, std::string_view)> m_transferReportAction;
   ConflictResolver m_conflictResolver;
   ConflictResolver m_adminConflictResolver;
-  std::function<std::optional<std::string>(const std::string&, bool, GCancellable*)> m_archivePasswordResolver;
+  std::function<std::optional<std::string>(const std::string&, bool, GCancellable*)>
+      m_archivePasswordResolver;
   WastebinBackend m_wastebinBackend;
   std::filesystem::path m_wastebinLockPath;
   std::vector<Operation> m_operations;
@@ -276,10 +325,13 @@ private:
   std::unordered_map<std::uint64_t, std::vector<std::filesystem::path>> m_activePaths;
   std::vector<std::pair<std::uint64_t, GCancellable*>> m_cancellables;
   std::uint64_t m_nextId = 1;
-  std::unordered_map<std::uint64_t, std::shared_ptr<filemanager::file_operation_engine::FileTransferPauseState>>
+  std::unordered_map<
+      std::uint64_t,
+      std::shared_ptr<filemanager::file_operation_engine::FileTransferPauseState>>
       m_pauseStates;
   std::unordered_map<std::uint64_t, filemanager::TransferRates> m_transferRates;
-  std::unordered_map<std::uint64_t, filemanager::AdminSessionClient::OperationTransport> m_adminControls;
+  std::unordered_map<std::uint64_t, filemanager::AdminSessionClient::OperationTransport>
+      m_adminControls;
   guint m_rateTimer = 0;
   // Isolated tests coordinate a real GIO copy at an I/O boundary.
   std::function<void(std::uint64_t, std::uint64_t)> m_transferBoundary;

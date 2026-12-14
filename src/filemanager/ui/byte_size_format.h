@@ -15,8 +15,13 @@ namespace filemanager {
   using nythera::files::scaleByteSize;
   using nythera::files::ScaledByteSize;
 
-  [[nodiscard]] inline ScaledByteSize scaleBinaryByteSize(std::uint64_t bytes, std::size_t maxUnitIndex = 6) noexcept {
-    return nythera::files::scaleByteSize(bytes, nythera::files::SizeUnitFormat::Binary, maxUnitIndex);
+  [[nodiscard]] inline ScaledByteSize
+  scaleBinaryByteSize(std::uint64_t bytes, std::size_t maxUnitIndex = 6) noexcept {
+    return nythera::files::scaleByteSize(
+        bytes,
+        nythera::files::SizeUnitFormat::Binary,
+        maxUnitIndex
+    );
   }
 
   [[nodiscard]] inline ScaledByteSize compactBinaryByteSize(std::uint64_t bytes) noexcept {

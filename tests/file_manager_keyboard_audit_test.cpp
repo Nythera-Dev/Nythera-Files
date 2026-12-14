@@ -25,8 +25,12 @@
 namespace {
 
   void press(
-      InputDispatcher& dispatcher, std::uint32_t sym, std::uint32_t mods = 0, bool repeat = false,
-      std::uint32_t utf32 = 0, bool preedit = false
+      InputDispatcher& dispatcher,
+      std::uint32_t sym,
+      std::uint32_t mods = 0,
+      bool repeat = false,
+      std::uint32_t utf32 = 0,
+      bool preedit = false
   ) {
     dispatcher.keyEvent(sym, utf32, mods, true, preedit, repeat);
   }
@@ -221,13 +225,18 @@ public:
     manager.m_dispatcher.setSceneRoot(manager.m_root.get());
     manager.m_dispatcher.setFocus(view->focusArea());
 
-    const auto key = [&](std::uint32_t sym, std::uint32_t mods = 0, bool repeat = false, std::uint32_t utf32 = 0) {
+    const auto key = [&](std::uint32_t sym,
+                         std::uint32_t mods = 0,
+                         bool repeat = false,
+                         std::uint32_t utf32 = 0) {
       manager.m_input.handleWindowKeyEvent(
           {.sym = sym, .utf32 = utf32, .modifiers = mods, .pressed = true, .repeat = repeat}
       );
     };
     const auto selected = [&](std::size_t index) {
-      return manager.activeTab().m_selectedPaths.contains(session.entries()[index].absPath.string());
+      return manager.activeTab().m_selectedPaths.contains(
+          session.entries()[index].absPath.string()
+      );
     };
     const auto selectedName = [&] {
       return manager.activeTab().m_selectedPath.value_or(std::filesystem::path{}).filename();
@@ -339,7 +348,9 @@ public:
         .toolsMenu = false,
     };
     TEST_CHECK(manager.m_settings.setCustomAction(action));
-    TEST_CHECK(manager.m_settings.setShortcut({"custom:shortcut-test", 0}, KeyChord{XKB_KEY_F6, 0}));
+    TEST_CHECK(
+        manager.m_settings.setShortcut({"custom:shortcut-test", 0}, KeyChord{XKB_KEY_F6, 0})
+    );
     const auto alpha = session.path() / "Alpha.txt";
     const auto beta = session.path() / "Beta.txt";
     manager.activeTab().selectSingle(beta);
@@ -349,7 +360,9 @@ public:
     if (::getuid() != 0) {
       manager.activeTab().selectSingle(alpha);
       key(XKB_KEY_F6);
-      TEST_CHECK(manager.m_status.m_statusMessage == "The custom action executable could not be found.");
+      TEST_CHECK(
+          manager.m_status.m_statusMessage == "The custom action executable could not be found."
+      );
     }
     action.enabled = false;
     TEST_CHECK(manager.m_settings.setCustomAction(action));
@@ -374,23 +387,29 @@ public:
     TEST_CHECK(manager.m_tabs.count() == 1 && manager.m_tabs.activeTabId() == firstTab);
   }
 
-  template <typename Entry> static void testInlineRename(FileManager& manager, Entry& entry, bool directory) {
+  template <typename Entry>
+  static void testInlineRename(FileManager& manager, Entry& entry, bool directory) {
     int cancels = 0;
     int submits = 0;
     std::string submitted;
     const auto startingTabs = manager.m_tabs.count();
     auto* area = entry.beginInlineEdit(
-        "/fixture/old.name", "old.name",
+        "/fixture/old.name",
+        "old.name",
         [&](const std::string& name) {
           ++submits;
           submitted = name;
         },
-        [&] { ++cancels; }, directory
+        [&] { ++cancels; },
+        directory
     );
     manager.m_dispatcher.setSceneRoot(&entry);
     manager.m_dispatcher.setFocus(area);
     manager.m_inlineEdit.m_inlineEditArea = area;
-    const auto key = [&](std::uint32_t sym, std::uint32_t mods = 0, bool repeat = false, std::uint32_t utf32 = 0) {
+    const auto key = [&](std::uint32_t sym,
+                         std::uint32_t mods = 0,
+                         bool repeat = false,
+                         std::uint32_t utf32 = 0) {
       manager.m_input.handleWindowKeyEvent(
           {.sym = sym, .utf32 = utf32, .modifiers = mods, .pressed = true, .repeat = repeat}
       );
@@ -398,7 +417,9 @@ public:
     key(XKB_KEY_Tab);
     key(XKB_KEY_t, KeyMod::Ctrl, false, 't');
     key(XKB_KEY_h, KeyMod::Ctrl, false, 'h');
-    TEST_CHECK(manager.m_dispatcher.focusedArea() == area && manager.m_tabs.count() == startingTabs);
+    TEST_CHECK(
+        manager.m_dispatcher.focusedArea() == area && manager.m_tabs.count() == startingTabs
+    );
     key(XKB_KEY_Escape, KeyMod::Alt);
     key(XKB_KEY_Escape, 0, true);
     key(XKB_KEY_Return, KeyMod::Shift);
@@ -422,7 +443,9 @@ public:
     InputArea* choice = nullptr;
     modal.m_customContent.emplace();
     modal.m_customContent->initialFocus = [] -> InputArea* { return nullptr; };
-    modal.m_customContent->bindChoiceButton = [&](int, Button* button) { choice = button->inputArea(); };
+    modal.m_customContent->bindChoiceButton = [&](int, Button* button) {
+      choice = button->inputArea();
+    };
     modal.buildDialog(480.0F);
     TEST_CHECK(choice != nullptr && modal.m_dispatcher.focusedArea() == choice);
     modal.m_customContent.reset();
@@ -430,11 +453,18 @@ public:
 
   static void testProperties(FileManager& manager, const std::filesystem::path& file) {
     PropertiesWindow properties(
-        manager.m_wayland, manager.m_renderContext, manager.m_settings, manager.m_runtimeState, manager.m_operations,
-        manager.m_pickerThumbnails, [](const std::string&) {}
+        manager.m_wayland,
+        manager.m_renderContext,
+        manager.m_settings,
+        manager.m_runtimeState,
+        manager.m_operations,
+        manager.m_pickerThumbnails,
+        [](const std::string&) {}
     );
     const auto key = [&](std::uint32_t sym, std::uint32_t mods = 0, bool repeat = false) {
-      properties.handleKeyForRoot({.sym = sym, .modifiers = mods, .pressed = true, .repeat = repeat});
+      properties.handleKeyForRoot(
+          {.sym = sym, .modifiers = mods, .pressed = true, .repeat = repeat}
+      );
     };
 
     properties.m_root = std::make_unique<Flex>();
@@ -447,11 +477,17 @@ public:
     properties.m_input.setSceneRoot(properties.m_root.get());
     properties.m_input.setFocus(properties.m_tabButtons[0]->inputArea());
     key(XKB_KEY_Right);
-    TEST_CHECK(properties.m_tab == 1 && properties.m_input.focusedArea() == properties.m_tabButtons[1]->inputArea());
+    TEST_CHECK(
+        properties.m_tab == 1
+        && properties.m_input.focusedArea() == properties.m_tabButtons[1]->inputArea()
+    );
     key(XKB_KEY_Right, 0, true);
     TEST_CHECK(properties.m_tab == 1);
     key(XKB_KEY_Left);
-    TEST_CHECK(properties.m_tab == 0 && properties.m_input.focusedArea() == properties.m_tabButtons[0]->inputArea());
+    TEST_CHECK(
+        properties.m_tab == 0
+        && properties.m_input.focusedArea() == properties.m_tabButtons[0]->inputArea()
+    );
     key(XKB_KEY_Page_Up, KeyMod::Ctrl);
     TEST_CHECK(properties.m_tab == 2);
     key(XKB_KEY_Tab, KeyMod::Ctrl, true);
@@ -491,8 +527,19 @@ public:
     const auto browse = root / "browse";
     TEST_CHECK(std::filesystem::create_directory(browse));
     for (const auto* name :
-         {"Alpha.txt", "Beta.txt", "Bravo.txt", "Delta.txt", "Echo.txt", "Foxtrot.txt", "Gamma.txt", "Hotel.txt",
-          "India.txt", "Juliet.txt", "Kilo.txt", "Lima.txt", ".hidden"})
+         {"Alpha.txt",
+          "Beta.txt",
+          "Bravo.txt",
+          "Delta.txt",
+          "Echo.txt",
+          "Foxtrot.txt",
+          "Gamma.txt",
+          "Hotel.txt",
+          "India.txt",
+          "Juliet.txt",
+          "Kilo.txt",
+          "Lima.txt",
+          ".hidden"})
       TEST_CHECK(static_cast<bool>(std::ofstream(browse / name) << "fixture"));
 
     FileViewFixtureAdapter adapter(12);

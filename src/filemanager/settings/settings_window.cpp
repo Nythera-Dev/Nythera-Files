@@ -38,25 +38,36 @@ namespace filemanager {
     constexpr float kResizeEdgeThickness = 6.0F;
     constexpr float kCornerResizeSize = 12.0F;
 
-    constexpr std::array<std::pair<std::uint32_t, wp_cursor_shape_device_v1_shape>, 8> kResizeEdges{{
-        {XDG_TOPLEVEL_RESIZE_EDGE_TOP, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_N_RESIZE},
-        {XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_S_RESIZE},
-        {XDG_TOPLEVEL_RESIZE_EDGE_LEFT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_W_RESIZE},
-        {XDG_TOPLEVEL_RESIZE_EDGE_RIGHT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_E_RESIZE},
-        {XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NW_RESIZE},
-        {XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NE_RESIZE},
-        {XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_SW_RESIZE},
-        {XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_SE_RESIZE},
-    }};
+    constexpr std::array<std::pair<std::uint32_t, wp_cursor_shape_device_v1_shape>, 8> kResizeEdges{
+        {
+            {XDG_TOPLEVEL_RESIZE_EDGE_TOP, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_N_RESIZE},
+            {XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_S_RESIZE},
+            {XDG_TOPLEVEL_RESIZE_EDGE_LEFT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_W_RESIZE},
+            {XDG_TOPLEVEL_RESIZE_EDGE_RIGHT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_E_RESIZE},
+            {XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NW_RESIZE},
+            {XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NE_RESIZE},
+            {XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_SW_RESIZE},
+            {XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_SE_RESIZE},
+        }
+    };
   } // namespace
 
   SettingsWindow::SettingsWindow(
-      WaylandConnection& wayland, RenderContext& renderContext, ConfigService& shellConfig,
-      FileManagerSettings& settings, FilesRuntimeState& runtimeState, Callbacks callbacks,
+      WaylandConnection& wayland,
+      RenderContext& renderContext,
+      ConfigService& shellConfig,
+      FileManagerSettings& settings,
+      FilesRuntimeState& runtimeState,
+      Callbacks callbacks,
       std::optional<FolderViewTarget> folder
   )
-      : m_wayland(wayland), m_renderContext(renderContext), m_shellConfig(shellConfig), m_settings(settings),
-        m_runtimeState(runtimeState), m_callbacks(std::move(callbacks)), m_folder(std::move(folder)) {
+      : m_wayland(wayland),
+        m_renderContext(renderContext),
+        m_shellConfig(shellConfig),
+        m_settings(settings),
+        m_runtimeState(runtimeState),
+        m_callbacks(std::move(callbacks)),
+        m_folder(std::move(folder)) {
     if (m_folder) {
       m_selectedCategory = SettingsCategory::FilesAndFolders;
       m_preferredWidth = 660;
@@ -68,7 +79,9 @@ namespace filemanager {
     close();
   }
 
-  wl_surface* SettingsWindow::wlSurface() const noexcept { return m_surface ? m_surface->wlSurface() : nullptr; }
+  wl_surface* SettingsWindow::wlSurface() const noexcept {
+    return m_surface ? m_surface->wlSurface() : nullptr;
+  }
 
   bool SettingsWindow::ownsSurface(wl_surface* surface) const noexcept {
     if (surface == nullptr)
@@ -109,22 +122,28 @@ namespace filemanager {
       if (m_surface)
         m_surface->requestLayout();
     });
-    m_surface->setPrepareFrameCallback([this](bool update, bool layout) { prepareFrame(update, layout); });
+    m_surface->setPrepareFrameCallback([this](bool update, bool layout) {
+      prepareFrame(update, layout);
+    });
     m_surface->setClosedCallback([this] { deferClose(); });
 
     auto* const parentOutput = parent ? m_wayland.outputForSurface(parent->wlSurface()) : nullptr;
-    const auto foundOutput = std::ranges::find(m_wayland.outputs(), parentOutput, &WaylandOutput::output);
+    const auto foundOutput =
+        std::ranges::find(m_wayland.outputs(), parentOutput, &WaylandOutput::output);
     const auto* outputInfo = foundOutput != m_wayland.outputs().end() ? &*foundOutput
         : m_wayland.outputs().empty()                                 ? nullptr
-                                                                      : &m_wayland.outputs().front();
+                                      : &m_wayland.outputs().front();
     wl_output* output = outputInfo ? outputInfo->output : nullptr;
-    const auto outputWidth = outputInfo && outputInfo->logicalWidth > 0 ? outputInfo->logicalWidth : 1280;
-    const auto outputHeight = outputInfo && outputInfo->logicalHeight > 0 ? outputInfo->logicalHeight : 800;
+    const auto outputWidth =
+        outputInfo && outputInfo->logicalWidth > 0 ? outputInfo->logicalWidth : 1280;
+    const auto outputHeight =
+        outputInfo && outputInfo->logicalHeight > 0 ? outputInfo->logicalHeight : 800;
     const auto minWidth = static_cast<std::uint32_t>(std::min(640, outputWidth));
     const auto minHeight = static_cast<std::uint32_t>(std::min(420, outputHeight));
     ToplevelSurfaceConfig config{
         .width = std::clamp(m_preferredWidth, minWidth, static_cast<std::uint32_t>(outputWidth)),
-        .height = std::clamp(m_preferredHeight, minHeight, static_cast<std::uint32_t>(outputHeight)),
+        .height =
+            std::clamp(m_preferredHeight, minHeight, static_cast<std::uint32_t>(outputHeight)),
         .minWidth = minWidth,
         .minHeight = minHeight,
         .parent = parent ? parent->xdgToplevel() : nullptr,
@@ -146,7 +165,9 @@ namespace filemanager {
     m_input.setHoverChangeCallback([this](InputArea*, InputArea* next) {
       if (m_surface) {
         TooltipManager::instance().onHoverChange(
-            next, m_surface->xdgSurface(), m_wayland.outputForSurface(m_surface->wlSurface())
+            next,
+            m_surface->xdgSurface(),
+            m_wayland.outputForSurface(m_surface->wlSurface())
         );
       }
     });
@@ -163,7 +184,13 @@ namespace filemanager {
   SettingsWindow& SettingsWindow::folderViewWindow(FolderViewTarget folder) {
     if (!m_folderWindow || m_folderWindow->m_folder != folder) {
       m_folderWindow = std::make_unique<SettingsWindow>(
-          m_wayland, m_renderContext, m_shellConfig, m_settings, m_runtimeState, m_callbacks, std::move(folder)
+          m_wayland,
+          m_renderContext,
+          m_shellConfig,
+          m_settings,
+          m_runtimeState,
+          m_callbacks,
+          std::move(folder)
       );
     }
     if (!m_folderWindow->isOpen())
@@ -282,14 +309,16 @@ namespace filemanager {
       requestRebuild();
       return true;
     }
-    const auto message = m_settings.lastSaveError().empty() ? std::string("Could not save preference change")
-                                                            : m_settings.lastSaveError();
+    const auto message = m_settings.lastSaveError().empty()
+        ? std::string("Could not save preference change")
+        : m_settings.lastSaveError();
     showStatus(message, true);
     requestRebuild();
     return false;
   }
 
-  bool SettingsWindow::mutateSearchPreferences(const std::function<bool(FileManagerSettings&)>& fn) {
+  bool
+  SettingsWindow::mutateSearchPreferences(const std::function<bool(FileManagerSettings&)>& fn) {
     const auto previous = m_settings.searchSettings();
     m_suppressExternalReload = true;
     const bool ok = fn(m_settings);
@@ -302,8 +331,9 @@ namespace filemanager {
       requestRebuild();
       return true;
     }
-    const auto message = m_settings.lastSaveError().empty() ? std::string("Could not save search preference")
-                                                            : m_settings.lastSaveError();
+    const auto message = m_settings.lastSaveError().empty()
+        ? std::string("Could not save search preference")
+        : m_settings.lastSaveError();
     showStatus(message, true);
     requestRebuild();
     return false;
@@ -313,12 +343,16 @@ namespace filemanager {
     if (m_folder)
       return m_settings.hasPreferenceKey({"files", "folder_views", m_folder->id});
     const auto keys = categoryResettableKeys(m_selectedCategory);
-    return std::ranges::any_of(keys, [this](const auto& path) { return m_settings.hasPreferenceKey(path); });
+    return std::ranges::any_of(keys, [this](const auto& path) {
+      return m_settings.hasPreferenceKey(path);
+    });
   }
 
   bool SettingsWindow::anySettingsHasOverrides() const {
     const auto keys = allResettablePreferenceKeys();
-    return std::ranges::any_of(keys, [this](const auto& path) { return m_settings.hasPreferenceKey(path); });
+    return std::ranges::any_of(keys, [this](const auto& path) {
+      return m_settings.hasPreferenceKey(path);
+    });
   }
 
   void SettingsWindow::resetCurrentPage() {
@@ -329,14 +363,21 @@ namespace filemanager {
     }
     m_confirmingPageReset = false;
     if (m_folder) {
-      if (mutatePreferences([this](FileManagerSettings& settings) { return settings.resetFolderView(m_folder->id); }))
+      if (mutatePreferences([this](FileManagerSettings& settings) {
+            return settings.resetFolderView(m_folder->id);
+          }))
         showStatus("Reset folder view", false);
       return;
     }
     const auto keys = categoryResettableKeys(m_selectedCategory);
-    if (mutatePreferences([&keys](FileManagerSettings& settings) { return settings.resetKeys(keys); })) {
+    if (mutatePreferences([&keys](FileManagerSettings& settings) {
+          return settings.resetKeys(keys);
+        })) {
       showStatus(
-          std::string("Reset ") + std::string(categoryDescriptor(m_selectedCategory).label) + " to defaults", false
+          std::string("Reset ")
+              + std::string(categoryDescriptor(m_selectedCategory).label)
+              + " to defaults",
+          false
       );
     }
   }
@@ -349,7 +390,9 @@ namespace filemanager {
     }
     m_confirmingGlobalReset = false;
     const auto keys = allResettablePreferenceKeys();
-    if (mutatePreferences([&keys](FileManagerSettings& settings) { return settings.resetKeys(keys); })) {
+    if (mutatePreferences([&keys](FileManagerSettings& settings) {
+          return settings.resetKeys(keys);
+        })) {
       showStatus("Reset all settings to defaults", false);
     }
   }
@@ -358,7 +401,12 @@ namespace filemanager {
     m_statusMessage = std::move(message);
     m_statusIsError = isError;
     if (m_statusBanner != nullptr && m_statusMessageLabel != nullptr) {
-      ui::updateSettingsStatusBanner(*m_statusBanner, *m_statusMessageLabel, m_statusMessage, m_statusIsError);
+      ui::updateSettingsStatusBanner(
+          *m_statusBanner,
+          *m_statusMessageLabel,
+          m_statusMessage,
+          m_statusIsError
+      );
     }
     if (m_surface)
       m_surface->requestLayout();
@@ -425,8 +473,11 @@ namespace filemanager {
     for (auto i = first; i < end; ++i) {
       m_cacheMessages[i] = clear ? "Clearing…" : "Checking usage…";
       m_callbacks.onManageCache(
-          static_cast<FilesCache>(i), clear,
-          [this, alive = std::weak_ptr<bool>(m_alive), generation = m_openGeneration, i](std::string message) {
+          static_cast<FilesCache>(i),
+          clear,
+          [this, alive = std::weak_ptr<bool>(m_alive), generation = m_openGeneration, i](
+              std::string message
+          ) {
             const auto life = alive.lock();
             if (!life || !*life || generation != m_openGeneration)
               return;
@@ -448,9 +499,12 @@ namespace filemanager {
         .settings = m_settings,
         .scale = 1.0F,
         .modifiedOnly = m_modifiedOnly,
-        .mutate = [this](const std::function<bool(FileManagerSettings&)>& fn) { return mutatePreferences(fn); },
-        .mutateSearch =
-            [this](const std::function<bool(FileManagerSettings&)>& fn) { return mutateSearchPreferences(fn); },
+        .mutate = [this](
+                      const std::function<bool(FileManagerSettings&)>& fn
+                  ) { return mutatePreferences(fn); },
+        .mutateSearch = [this](
+                            const std::function<bool(FileManagerSettings&)>& fn
+                        ) { return mutateSearchPreferences(fn); },
         .manageCustomSearches = m_callbacks.onManageCustomSearches,
         .editCustomSearch = m_callbacks.onEditCustomSearch,
         .manageCaches = [this](auto cache, bool clear) { manageCaches(cache, clear); },
@@ -463,11 +517,14 @@ namespace filemanager {
         .chooseFile =
             [this](FileDialogOptions options, auto callback) {
               const std::weak_ptr<bool> alive = m_alive;
-              if (!FileDialog::open(std::move(options), [this, alive, callback = std::move(callback)](auto result) {
-                    const auto life = alive.lock();
-                    if (life && *life && isOpen() && result)
-                      callback(*result);
-                  }))
+              if (!FileDialog::open(
+                      std::move(options),
+                      [this, alive, callback = std::move(callback)](auto result) {
+                        const auto life = alive.lock();
+                        if (life && *life && isOpen() && result)
+                          callback(*result);
+                      }
+                  ))
                 showStatus("Could not open the file picker", true);
             },
         .exportTheme = m_callbacks.onExportTheme,
@@ -476,16 +533,21 @@ namespace filemanager {
               if (!m_callbacks.onPickColor)
                 return;
               const std::weak_ptr<bool> alive = m_alive;
-              m_callbacks.onPickColor(std::move(title), initial, [this, alive, apply = std::move(apply)](Color color) {
-                const auto life = alive.lock();
-                if (life && *life && isOpen())
-                  apply(color);
-              });
+              m_callbacks.onPickColor(
+                  std::move(title),
+                  initial,
+                  [this, alive, apply = std::move(apply)](Color color) {
+                    const auto life = alive.lock();
+                    if (life && *life && isOpen())
+                      apply(color);
+                  }
+              );
             },
         .clearRecentHistory = m_callbacks.onClearRecentHistory,
         .clearSearchHistory = m_callbacks.onClearSearchHistory,
         .showStatus = [this](std::string msg, bool err) { showStatus(std::move(msg), err); },
-        .configureFolderView = [this](FolderViewTarget folder) { openFolderView(std::move(folder)); },
+        .configureFolderView =
+            [this](FolderViewTarget folder) { openFolderView(std::move(folder)); },
         .editCustomTool =
             [this, saveFromDialog](external_tools::Tool tool) {
               if (m_callbacks.editCustomTool)
@@ -533,7 +595,11 @@ namespace filemanager {
       area->setCursorShape(cursor);
       area->setPropagateEvents(false);
       area->setOnPress([this, edge](const InputArea::PointerData& data) {
-        if (data.pressed && data.serial && m_surface && m_surface->xdgToplevel() && m_wayland.seat()) {
+        if (data.pressed
+            && data.serial
+            && m_surface
+            && m_surface->xdgToplevel()
+            && m_wayland.seat()) {
           m_input.cancelPointerCapture();
           xdg_toplevel_resize(m_surface->xdgToplevel(), m_wayland.seat(), data.serial, edge);
         }
@@ -563,18 +629,26 @@ namespace filemanager {
     }
   }
 
-  void SettingsWindow::buildSceneForTesting(Renderer& renderer, std::uint32_t width, std::uint32_t height) {
+  void SettingsWindow::buildSceneForTesting(
+      Renderer& renderer,
+      std::uint32_t width,
+      std::uint32_t height
+  ) {
     buildScene(renderer, width, height);
   }
 
-  void SettingsWindow::addSidebar(Flex& root, float scale, PanelTransparencyMode mode, float bgOpacity) {
+  void
+  SettingsWindow::addSidebar(Flex& root, float scale, PanelTransparencyMode mode, float bgOpacity) {
     // Full-height left sidebar
     auto sidebar = ui::column({
         .out = &m_sidebar,
         .align = FlexAlign::Stretch,
         .gap = Style::spaceSm * scale,
         .padding = Style::spaceMd * scale,
-        .fill = colorSpecFromRole(ColorRole::SurfaceContainerLow, panelCardOpacityForTransparencyMode(mode, bgOpacity)),
+        .fill = colorSpecFromRole(
+            ColorRole::SurfaceContainerLow,
+            panelCardOpacityForTransparencyMode(mode, bgOpacity)
+        ),
         .minWidth = kSidebarWidth * scale,
         .maxWidth = kSidebarWidth * scale,
         .fillHeight = true,
@@ -614,8 +688,13 @@ namespace filemanager {
     for (const auto& descriptor : kSettingsCategories) {
       const bool selected = descriptor.category == m_selectedCategory;
       auto onClick = [this, category = descriptor.category] { selectCategory(category); };
-      auto button =
-          ui::makeSettingsSidebarNavButton(descriptor.glyph, std::string(descriptor.label), scale, selected, onClick);
+      auto button = ui::makeSettingsSidebarNavButton(
+          descriptor.glyph,
+          std::string(descriptor.label),
+          scale,
+          selected,
+          onClick
+      );
       nav->registerItem(button.get(), std::move(onClick));
       nav->addChild(std::move(button));
     }
@@ -633,7 +712,8 @@ namespace filemanager {
             .fontSize = Style::fontSizeCaption * scale,
             .glyphSize = Style::fontSizeCaption * scale,
             .enabled = hasAnyOverrides,
-            .variant = m_confirmingGlobalReset ? ButtonVariant::Destructive : ButtonVariant::Embedded,
+            .variant =
+                m_confirmingGlobalReset ? ButtonVariant::Destructive : ButtonVariant::Embedded,
             .minHeight = Style::controlHeightSm * scale,
             .paddingV = Style::spaceXs * scale,
             .paddingH = Style::spaceSm * scale,
@@ -737,10 +817,12 @@ namespace filemanager {
     if (currentPageHasOverrides()) {
       headerRow->addChild(
           ui::button({
-              .text = m_folder ? (m_confirmingPageReset ? "Confirm Reset Folder" : "Reset Folder View")
-                               : (m_confirmingPageReset ? "Confirm Reset Page" : "Reset Page"),
+              .text = m_folder
+                  ? (m_confirmingPageReset ? "Confirm Reset Folder" : "Reset Folder View")
+                  : (m_confirmingPageReset ? "Confirm Reset Page" : "Reset Page"),
               .fontSize = Style::fontSizeCaption * scale,
-              .variant = m_confirmingPageReset ? ButtonVariant::Destructive : ButtonVariant::Embedded,
+              .variant =
+                  m_confirmingPageReset ? ButtonVariant::Destructive : ButtonVariant::Embedded,
               .minHeight = Style::controlHeightSm * scale,
               .paddingV = Style::spaceXs * scale,
               .paddingH = Style::spaceSm * scale,
@@ -763,8 +845,9 @@ namespace filemanager {
             .configure = &Button::useForegroundHover,
         })
     );
-    m_moveHandle =
-        static_cast<InputArea*>(headerRow->insertChildAt(0, makeWindowMoveArea(m_input, m_surface, m_wayland)));
+    m_moveHandle = static_cast<InputArea*>(
+        headerRow->insertChildAt(0, makeWindowMoveArea(m_input, m_surface, m_wayland))
+    );
     contentCol->addChild(std::move(headerRow));
 
     if (m_folder) {
@@ -772,11 +855,14 @@ namespace filemanager {
           ui::column(
               {.align = FlexAlign::Stretch, .gap = Style::spaceXs * scale},
               ui::label(
-                  {.text = m_folder->name, .fontSize = Style::fontSizeTitle * scale, .fontWeight = FontWeight::Bold}
+                  {.text = m_folder->name,
+                   .fontSize = Style::fontSizeTitle * scale,
+                   .fontWeight = FontWeight::Bold}
               ),
               ui::label({
-                  .text = m_folder->path.empty() ? "No XDG folder configured."
-                                                 : sanitizeFilenameForDisplay(m_folder->path.native()),
+                  .text = m_folder->path.empty()
+                      ? "No XDG folder configured."
+                      : sanitizeFilenameForDisplay(m_folder->path.native()),
                   .fontSize = Style::fontSizeCaption * scale,
                   .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
                   .maxLines = 0,
@@ -818,8 +904,9 @@ namespace filemanager {
     auto ctx = makePageContext();
     ctx.cards = &cards;
     ctx.shortcutEditor = &m_shortcutEditor;
-    ctx.expandedColumnCategories = m_selectedCategory == SettingsCategory::Search ? &m_expandedSearchColumnCategories
-                                                                                  : &m_expandedColumnCategories;
+    ctx.expandedColumnCategories = m_selectedCategory == SettingsCategory::Search
+        ? &m_expandedSearchColumnCategories
+        : &m_expandedColumnCategories;
     ctx.categoryId = categoryDescriptor(m_selectedCategory).id;
     ctx.collapsedSections = &m_collapsedSections;
     ctx.toggleSection = [this](std::string key) { toggleSection(std::move(key)); };
@@ -918,7 +1005,12 @@ namespace filemanager {
     root.arrange(renderer, {0.0F, 0.0F, width, height});
     if (m_scrollToDependencies && m_optionalDependenciesSection) {
       m_scrollToDependencies = false;
-      scrollNodeIntoScrollView(*m_contentScroll, &m_contentScrollState, *m_optionalDependenciesSection, 0.0F);
+      scrollNodeIntoScrollView(
+          *m_contentScroll,
+          &m_contentScrollState,
+          *m_optionalDependenciesSection,
+          0.0F
+      );
     }
     if (m_moveHandle && m_headerRow) {
       m_moveHandle->setPosition(0.0F, 0.0F);
@@ -977,7 +1069,14 @@ namespace filemanager {
       break;
     case PointerEvent::Type::Axis:
       m_input.pointerAxis(
-          x, y, event.axis, event.axisSource, event.axisValue, event.axisDiscrete, event.axisValue120, event.axisLines,
+          x,
+          y,
+          event.axis,
+          event.axisSource,
+          event.axisValue,
+          event.axisDiscrete,
+          event.axisValue120,
+          event.axisLines,
           event.axisGestureSerial
       );
       break;
@@ -1020,7 +1119,14 @@ namespace filemanager {
       deferClose();
       return;
     }
-    m_input.keyEvent(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit, event.repeat);
+    m_input.keyEvent(
+        event.sym,
+        event.utf32,
+        event.modifiers,
+        event.pressed,
+        event.preedit,
+        event.repeat
+    );
     if (m_surface)
       m_surface->requestUpdate();
   }

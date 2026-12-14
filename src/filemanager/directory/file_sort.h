@@ -24,8 +24,13 @@ namespace filemanager {
   // A strict weak ordering for Files rows. Hidden and folder priorities are outer
   // groups, so changing sort direction never changes either preference.
   [[nodiscard]] inline bool fileEntryLess(
-      const FileEntry& lhs, const FileEntry& rhs, FileDialogSortField field, FileDialogSortOrder order,
-      bool foldersFirst, bool hiddenLast, const MetadataValues* lhsMetadata = nullptr,
+      const FileEntry& lhs,
+      const FileEntry& rhs,
+      FileDialogSortField field,
+      FileDialogSortOrder order,
+      bool foldersFirst,
+      bool hiddenLast,
+      const MetadataValues* lhsMetadata = nullptr,
       const MetadataValues* rhsMetadata = nullptr
   ) {
     const bool lhsHidden = !lhs.name.empty() && lhs.name.front() == '.';
@@ -78,8 +83,9 @@ namespace filemanager {
         lhsHasValue = !leftText || !leftText->empty();
         rhsHasValue = !rightText || !rightText->empty();
         if (lhsHasValue && rhsHasValue)
-          comparison = leftText && rightText ? fileSortKey(*leftText).compare(fileSortKey(*rightText))
-                                             : (left < right ? -1 : (right < left ? 1 : 0));
+          comparison = leftText && rightText
+              ? fileSortKey(*leftText).compare(fileSortKey(*rightText))
+              : (left < right ? -1 : (right < left ? 1 : 0));
       }
       break;
     }

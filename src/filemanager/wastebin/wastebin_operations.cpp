@@ -76,11 +76,13 @@ namespace filemanager::wastebin_operations {
           return false;
       }
       const auto& first = relative.begin()->native();
-      return g_ascii_strcasecmp(first.c_str(), ".Trash") != 0 && g_ascii_strncasecmp(first.c_str(), ".Trash-", 7) != 0;
+      return g_ascii_strcasecmp(first.c_str(), ".Trash") != 0
+          && g_ascii_strncasecmp(first.c_str(), ".Trash-", 7) != 0;
     }
 
     bool isDirectory(GFile* file, GCancellable* cancellable) {
-      return g_file_query_file_type(file, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable) == G_FILE_TYPE_DIRECTORY;
+      return g_file_query_file_type(file, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable)
+          == G_FILE_TYPE_DIRECTORY;
     }
 
     bool hasSmbTrash(GFile* root, GCancellable* cancellable) {
@@ -89,7 +91,9 @@ namespace filemanager::wastebin_operations {
       g_autoptr(GFile) trash = g_file_get_child(root, mountTrashName().c_str());
       g_autoptr(GFile) files = g_file_get_child(trash, "files");
       g_autoptr(GFile) info = g_file_get_child(trash, "info");
-      return isDirectory(trash, cancellable) && isDirectory(files, cancellable) && isDirectory(info, cancellable);
+      return isDirectory(trash, cancellable)
+          && isDirectory(files, cancellable)
+          && isDirectory(info, cancellable);
     }
 
     GFile* resolveSharePath(GFile* root, const std::filesystem::path& relative) {
@@ -113,25 +117,35 @@ namespace filemanager::wastebin_operations {
         return {};
       const std::filesystem::path local(path);
       auto root = smbGvfsMountRoot(local);
-      if (root.empty() || !validSharePath(local.lexically_relative(root / mountTrashName() / "files")))
+      if (root.empty()
+          || !validSharePath(local.lexically_relative(root / mountTrashName() / "files")))
         return {};
       return root;
     }
 
     GFile* smbTrashInfo(GFile* root, const std::string& name) {
-      g_autoptr(GFile) info = resolveSharePath(root, std::filesystem::path(mountTrashName()) / "info");
+      g_autoptr(GFile) info =
+          resolveSharePath(root, std::filesystem::path(mountTrashName()) / "info");
       return g_file_get_child(info, (name + ".trashinfo").c_str());
     }
 
     std::string readTrashMetadata(GFile* info, GCancellable* cancellable) {
-      if (g_file_query_file_type(info, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable) != G_FILE_TYPE_REGULAR)
+      if (g_file_query_file_type(info, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable)
+          != G_FILE_TYPE_REGULAR)
         return {};
       g_autoptr(GFileInputStream) stream = g_file_read(info, cancellable, nullptr);
       if (!stream)
         return {};
       std::array<char, 65536> buffer;
       gsize size = 0;
-      if (!g_input_stream_read_all(G_INPUT_STREAM(stream), buffer.data(), buffer.size(), &size, cancellable, nullptr)
+      if (!g_input_stream_read_all(
+              G_INPUT_STREAM(stream),
+              buffer.data(),
+              buffer.size(),
+              &size,
+              cancellable,
+              nullptr
+          )
           || size == buffer.size())
         return {};
       return {buffer.data(), size};
@@ -140,7 +154,13 @@ namespace filemanager::wastebin_operations {
     std::filesystem::path trashOriginalFromMetadata(std::string_view metadata) {
       g_autoptr(GKeyFile) record = g_key_file_new();
       if (metadata.empty()
-          || !g_key_file_load_from_data(record, metadata.data(), metadata.size(), G_KEY_FILE_NONE, nullptr))
+          || !g_key_file_load_from_data(
+              record,
+              metadata.data(),
+              metadata.size(),
+              G_KEY_FILE_NONE,
+              nullptr
+          ))
         return {};
       g_autofree char* encoded = g_key_file_get_value(record, "Trash Info", "Path", nullptr);
       g_autofree char* decoded = encoded ? g_uri_unescape_string(encoded, nullptr) : nullptr;
@@ -164,7 +184,11 @@ namespace filemanager::wastebin_operations {
 
       g_autoptr(GError) enumerateError = nullptr;
       g_autoptr(GFileEnumerator) children = g_file_enumerate_children(
-          file, G_FILE_ATTRIBUTE_STANDARD_NAME, G_FILE_QUERY_INFO_NONE, cancellable, &enumerateError
+          file,
+          G_FILE_ATTRIBUTE_STANDARD_NAME,
+          G_FILE_QUERY_INFO_NONE,
+          cancellable,
+          &enumerateError
       );
       if (children) {
         while (auto* next = g_file_enumerator_next_file(children, cancellable, &enumerateError)) {
@@ -184,7 +208,9 @@ namespace filemanager::wastebin_operations {
     }
 
     MountAttempt trashOnSmb(
-        const std::string& path, GCancellable* cancellable, GError** error,
+        const std::string& path,
+        GCancellable* cancellable,
+        GError** error,
         std::vector<engine::CompletedEntry>& completed
     ) {
       if (wastebin_fallback::productionWastebinForbidden())
@@ -204,7 +230,8 @@ namespace filemanager::wastebin_operations {
       g_autofree char* uuid = g_uuid_string_random();
       const auto leaf = std::string(kSmbTrashPrefix) + uuid;
       g_autoptr(GFile) sidecar = smbTrashInfo(root, leaf);
-      g_autoptr(GFile) target = resolveSharePath(root, std::filesystem::path(mountTrashName()) / "files" / leaf);
+      g_autoptr(GFile) target =
+          resolveSharePath(root, std::filesystem::path(mountTrashName()) / "files" / leaf);
       g_autoptr(GError) reservationError = nullptr;
       g_autoptr(GFileOutputStream) stream =
           g_file_create(sidecar, G_FILE_CREATE_PRIVATE, cancellable, &reservationError);
@@ -219,7 +246,12 @@ namespace filemanager::wastebin_operations {
       const auto date = wastebin_fallback::formatTrashDeletionDate(std::time(nullptr));
       const auto metadata = "[Trash Info]\nPath=" + encoded + "\nDeletionDate=" + date + "\n";
       if (!g_output_stream_write_all(
-              G_OUTPUT_STREAM(stream), metadata.data(), metadata.size(), nullptr, cancellable, error
+              G_OUTPUT_STREAM(stream),
+              metadata.data(),
+              metadata.size(),
+              nullptr,
+              cancellable,
+              error
           )
           || !g_output_stream_close(G_OUTPUT_STREAM(stream), cancellable, error)) {
         (void)g_output_stream_close(G_OUTPUT_STREAM(stream), nullptr, nullptr);
@@ -228,9 +260,15 @@ namespace filemanager::wastebin_operations {
       }
       g_autoptr(GFile) source = resolveSharePath(root, relative);
       if (g_file_move(
-              source, target,
-              static_cast<GFileCopyFlags>(G_FILE_COPY_NO_FALLBACK_FOR_MOVE | G_FILE_COPY_NOFOLLOW_SYMLINKS),
-              cancellable, nullptr, nullptr, error
+              source,
+              target,
+              static_cast<GFileCopyFlags>(
+                  G_FILE_COPY_NO_FALLBACK_FOR_MOVE | G_FILE_COPY_NOFOLLOW_SYMLINKS
+              ),
+              cancellable,
+              nullptr,
+              nullptr,
+              error
           )) {
         g_autofree char* published = g_file_get_path(target);
         if (published != nullptr)
@@ -242,7 +280,11 @@ namespace filemanager::wastebin_operations {
       // will expose the entry if the server completed the rename.
       g_autoptr(GError) checkError = nullptr;
       g_autoptr(GFileInfo) destination = g_file_query_info(
-          target, G_FILE_ATTRIBUTE_STANDARD_TYPE, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, nullptr, &checkError
+          target,
+          G_FILE_ATTRIBUTE_STANDARD_TYPE,
+          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+          nullptr,
+          &checkError
       );
       if (!destination && g_error_matches(checkError, G_IO_ERROR, G_IO_ERROR_NOT_FOUND)) {
         (void)g_file_delete(sidecar, nullptr, nullptr);
@@ -255,8 +297,13 @@ namespace filemanager::wastebin_operations {
     }
 
     bool operateSmbTrash(
-        const std::string& uri, const std::filesystem::path& mount, bool purge, const std::string& destinationDirectory,
-        GCancellable* cancellable, GError** error, bool& mutated
+        const std::string& uri,
+        const std::filesystem::path& mount,
+        bool purge,
+        const std::string& destinationDirectory,
+        GCancellable* cancellable,
+        GError** error,
+        bool& mutated
     ) {
       g_autoptr(GFile) root = g_file_new_for_path(mount.c_str());
       g_autoptr(GFile) source = g_file_new_for_uri(uri.c_str());
@@ -265,7 +312,8 @@ namespace filemanager::wastebin_operations {
       g_autofree char* sourcePath = g_file_get_path(source);
       if (!sourcePath)
         return reject(error, "Invalid SMB Wastebin item.");
-      const auto stored = std::filesystem::path(sourcePath).lexically_relative(mount / mountTrashName() / "files");
+      const auto stored =
+          std::filesystem::path(sourcePath).lexically_relative(mount / mountTrashName() / "files");
       if (!validSharePath(stored))
         return reject(error, "Invalid SMB Wastebin item.");
       auto part = stored.begin();
@@ -276,21 +324,32 @@ namespace filemanager::wastebin_operations {
         if (purge) {
           g_autoptr(GError) missing = nullptr;
           g_autoptr(GFileInfo) payload = g_file_query_info(
-              source, G_FILE_ATTRIBUTE_STANDARD_TYPE, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, &missing
+              source,
+              G_FILE_ATTRIBUTE_STANDARD_TYPE,
+              G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+              cancellable,
+              &missing
           );
           if (!payload && g_error_matches(missing, G_IO_ERROR, G_IO_ERROR_NOT_FOUND))
             return true;
         }
-        return reject(error, "Original location metadata is unavailable or invalid for this SMB Wastebin item.");
+        return reject(
+            error,
+            "Original location metadata is unavailable or invalid for this SMB Wastebin item."
+        );
       }
       const bool topLevel = stored == stored.filename();
       while (++part != stored.end())
         relative /= *part;
       if (!purge) {
-        g_autoptr(GFile) parent = destinationDirectory.empty() ? resolveSharePath(root, relative.parent_path())
-                                                               : g_file_new_for_path(destinationDirectory.c_str());
+        g_autoptr(GFile) parent = destinationDirectory.empty()
+            ? resolveSharePath(root, relative.parent_path())
+            : g_file_new_for_path(destinationDirectory.c_str());
         if (!isDirectory(parent, cancellable))
-          return reject(error, "The original folder is unavailable. Use Restore to… to choose a folder.");
+          return reject(
+              error,
+              "The original folder is unavailable. Use Restore to… to choose a folder."
+          );
         const auto basename = relative.filename();
         const bool isDir = isDirectory(source, cancellable);
         const auto initialRevision = revision(sourcePath);
@@ -311,10 +370,20 @@ namespace filemanager::wastebin_operations {
           // The SMB rename path may unlink a concurrently created destination.
           // Copy with exclusive creation, and remove the trash item only after
           // the transfer has completed.
-          if (copyTree(source, target, cancellable, &copyError, nullptr, engine::CopyMetadata::Copy)) {
+          if (copyTree(
+                  source,
+                  target,
+                  cancellable,
+                  &copyError,
+                  nullptr,
+                  engine::CopyMetadata::Copy
+              )) {
             mutated = true;
             if (revision(sourcePath) != initialRevision)
-              return reject(error, "The SMB Wastebin item changed during restore; the source was kept.");
+              return reject(
+                  error,
+                  "The SMB Wastebin item changed during restore; the source was kept."
+              );
             break;
           }
           if (g_error_matches(copyError, G_IO_ERROR, G_IO_ERROR_EXISTS))
@@ -331,10 +400,20 @@ namespace filemanager::wastebin_operations {
       return !topLevel || g_file_delete(info, cancellable, error);
     }
 
-    bool queryTrashOriginalPath(GFile* file, GCancellable* cancellable, std::string& path, std::string& queryError) {
+    bool queryTrashOriginalPath(
+        GFile* file,
+        GCancellable* cancellable,
+        std::string& path,
+        std::string& queryError
+    ) {
       GError* error = nullptr;
-      GFileInfo* info =
-          g_file_query_info(file, "trash::orig-path", G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, &error);
+      GFileInfo* info = g_file_query_info(
+          file,
+          "trash::orig-path",
+          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+          cancellable,
+          &error
+      );
       if (info == nullptr && error != nullptr)
         queryError = error->message;
       g_clear_error(&error);
@@ -347,7 +426,12 @@ namespace filemanager::wastebin_operations {
       return !path.empty();
     }
 
-    bool gioOriginalPath(const std::string& uri, GCancellable* cancellable, std::string& path, std::string& message) {
+    bool gioOriginalPath(
+        const std::string& uri,
+        GCancellable* cancellable,
+        std::string& path,
+        std::string& message
+    ) {
       if (wastebin_fallback::productionWastebinForbidden()) {
         path.clear();
         message = "Production Wastebin metadata access is disabled in test isolation mode.";
@@ -384,12 +468,17 @@ namespace filemanager::wastebin_operations {
       if (current != nullptr)
         g_object_unref(current);
       g_object_unref(trashRoot);
-      message =
-          lastQueryError.empty() ? "Original location metadata is unavailable for this Wastebin item." : lastQueryError;
+      message = lastQueryError.empty()
+          ? "Original location metadata is unavailable for this Wastebin item."
+          : lastQueryError;
       return false;
     }
 
-    bool gioEnumerateTrash(GCancellable* cancellable, std::vector<std::string>& uris, std::string& message) {
+    bool gioEnumerateTrash(
+        GCancellable* cancellable,
+        std::vector<std::string>& uris,
+        std::string& message
+    ) {
       if (wastebin_fallback::productionWastebinForbidden()) {
         uris.clear();
         message = "Production Wastebin access is disabled in test isolation mode.";
@@ -398,7 +487,11 @@ namespace filemanager::wastebin_operations {
       GFile* root = g_file_new_for_uri("trash:///");
       GError* error = nullptr;
       GFileEnumerator* entries = g_file_enumerate_children(
-          root, G_FILE_ATTRIBUTE_STANDARD_NAME, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, &error
+          root,
+          G_FILE_ATTRIBUTE_STANDARD_NAME,
+          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+          cancellable,
+          &error
       );
       if (entries == nullptr) {
         message = error == nullptr ? "Could not enumerate the Wastebin." : error->message;
@@ -446,8 +539,13 @@ namespace filemanager::wastebin_operations {
     }
 
     bool gioMoveWithBackup(
-        GFile* source, GFile* target, GFileType incomingType, bool replace,
-        const std::optional<fs_compat::EntryIdentity>& expectedTarget, GCancellable* cancellable, std::string& message,
+        GFile* source,
+        GFile* target,
+        GFileType incomingType,
+        bool replace,
+        const std::optional<fs_compat::EntryIdentity>& expectedTarget,
+        GCancellable* cancellable,
+        std::string& message,
         bool& mutated
     ) {
       GError* error = nullptr;
@@ -467,33 +565,51 @@ namespace filemanager::wastebin_operations {
         hasCopyMeasure = ok;
         if (ok) {
           ok = fs_compat::checkDestinationFreeSpace(
-              std::filesystem::path(targetPath).parent_path(), copyMeasure.bytes, &error
+              std::filesystem::path(targetPath).parent_path(),
+              copyMeasure.bytes,
+              &error
           );
         }
         if (ok) {
           ok = fs_compat::preflightTransferDestination(
-              std::filesystem::path(targetPath).parent_path(), isDirectory, isSymlink, replace, &error
+              std::filesystem::path(targetPath).parent_path(),
+              isDirectory,
+              isSymlink,
+              replace,
+              &error
           );
         }
       }
       if (ok && replace) {
-        ok = fs_compat::allocateReplacementBackup(targetPath, expectedTarget, backup, message, &error);
+        ok = fs_compat::allocateReplacementBackup(
+            targetPath,
+            expectedTarget,
+            backup,
+            message,
+            &error
+        );
         backupMoved = ok;
         mutated |= ok || !message.empty();
       }
       if (ok) {
         int directErrno = 0;
         if (sourcePath != nullptr && targetPath != nullptr) {
-          const auto outcome =
-              fs_compat::moveOrPublishEntryNoReplace(sourcePath, targetPath, false, std::nullopt, true);
+          const auto outcome = fs_compat::moveOrPublishEntryNoReplace(
+              sourcePath,
+              targetPath,
+              false,
+              std::nullopt,
+              true
+          );
           ok = outcome.ok;
           directErrno = outcome.savedErrno;
           mutated |= outcome.destinationCommitted;
           if (outcome.splitState) {
             preserveBackup = backupMoved;
             message = outcome.message
-                + (backupMoved ? "; previous destination backup remains at " + backup->backupPath.string()
-                               : std::string{});
+                + (backupMoved
+                       ? "; previous destination backup remains at " + backup->backupPath.string()
+                       : std::string{});
           } else if (!ok) {
             setErrorFromPublishOutcome(outcome, &error);
           }
@@ -505,7 +621,10 @@ namespace filemanager::wastebin_operations {
           GFile* parent = g_file_get_parent(target);
           if (parent == nullptr) {
             g_set_error_literal(
-                &error, G_IO_ERROR, G_IO_ERROR_FAILED, "Could not resolve the destination parent folder."
+                &error,
+                G_IO_ERROR,
+                G_IO_ERROR_FAILED,
+                "Could not resolve the destination parent folder."
             );
           } else {
             g_autofree char* parentPath = g_file_get_path(parent);
@@ -516,9 +635,16 @@ namespace filemanager::wastebin_operations {
               hasCopyMeasure = preflightOk;
             }
             if (preflightOk)
-              preflightOk = fs_compat::checkDestinationFreeSpace(parentDir, copyMeasure.bytes, &error);
+              preflightOk =
+                  fs_compat::checkDestinationFreeSpace(parentDir, copyMeasure.bytes, &error);
             if (preflightOk)
-              preflightOk = fs_compat::preflightTransferDestination(parentDir, isDirectory, isSymlink, replace, &error);
+              preflightOk = fs_compat::preflightTransferDestination(
+                  parentDir,
+                  isDirectory,
+                  isSymlink,
+                  replace,
+                  &error
+              );
             if (!preflightOk) {
               g_object_unref(parent);
             } else {
@@ -533,22 +659,36 @@ namespace filemanager::wastebin_operations {
               bool destinationCommitted = false;
               if (!absent) {
                 g_set_error_literal(
-                    &error, G_IO_ERROR, G_IO_ERROR_EXISTS, "Could not allocate a temporary restore destination."
+                    &error,
+                    G_IO_ERROR,
+                    G_IO_ERROR_EXISTS,
+                    "Could not allocate a temporary restore destination."
                 );
               } else if (!copyTree(
-                             source, staged, cancellable, &error, nullptr, engine::CopyMetadata::DirectoryModeAndTimes
+                             source,
+                             staged,
+                             cancellable,
+                             &error,
+                             nullptr,
+                             engine::CopyMetadata::DirectoryModeAndTimes
                          )) {
                 // Preserve the source when staging fails.
               } else {
-                const auto outcome =
-                    fs_compat::moveOrPublishEntryNoReplace(stagedPath, targetPath, true, std::nullopt, true);
+                const auto outcome = fs_compat::moveOrPublishEntryNoReplace(
+                    stagedPath,
+                    targetPath,
+                    true,
+                    std::nullopt,
+                    true
+                );
                 destinationCommitted = outcome.destinationCommitted;
                 mutated |= destinationCommitted;
                 if (outcome.splitState) {
                   preserveBackup = backupMoved;
                   message = outcome.message
                       + "; source remains in Wastebin"
-                      + (backupMoved ? "; previous destination backup remains at " + backup->backupPath.string()
+                      + (backupMoved ? "; previous destination backup remains at "
+                                 + backup->backupPath.string()
                                      : std::string{});
                 } else if (!outcome.ok) {
                   setErrorFromPublishOutcome(outcome, &error);
@@ -556,11 +696,14 @@ namespace filemanager::wastebin_operations {
                   // Production sources are trash:// GFiles, so recursive semantics
                   // remain owned by that backend. Local recursion is limited to the
                   // explicit isolated provider seam used by tests.
-                  ok = g_file_has_uri_scheme(source, "trash") ? g_file_delete(source, nullptr, &error)
-                                                              : removeTree(source, nullptr, &error);
+                  ok = g_file_has_uri_scheme(source, "trash")
+                      ? g_file_delete(source, nullptr, &error)
+                      : removeTree(source, nullptr, &error);
                   if (!ok && error == nullptr)
                     g_set_error_literal(
-                        &error, G_IO_ERROR, G_IO_ERROR_FAILED,
+                        &error,
+                        G_IO_ERROR,
+                        G_IO_ERROR_FAILED,
                         "Restored a copy but could not remove the original Wastebin item."
                     );
                   if (!ok) {
@@ -568,7 +711,8 @@ namespace filemanager::wastebin_operations {
                     message = std::string("A restored copy remains at ")
                         + (targetPath == nullptr ? "the destination" : targetPath)
                         + "; the original could not be removed from Wastebin"
-                        + (backupMoved ? "; previous destination backup remains at " + backup->backupPath.string()
+                        + (backupMoved ? "; previous destination backup remains at "
+                                   + backup->backupPath.string()
                                        : std::string{});
                   }
                 }
@@ -581,7 +725,8 @@ namespace filemanager::wastebin_operations {
                   && error != nullptr
                   && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NO_SPACE)) {
                 const auto available = fs_compat::queryAvailableBytes(parentDir);
-                const auto formatted = fs_compat::formatInsufficientSpaceMessage(copyMeasure.bytes, available);
+                const auto formatted =
+                    fs_compat::formatInsufficientSpaceMessage(copyMeasure.bytes, available);
                 g_clear_error(&error);
                 g_set_error_literal(&error, G_IO_ERROR, G_IO_ERROR_NO_SPACE, formatted.c_str());
               }
@@ -598,7 +743,9 @@ namespace filemanager::wastebin_operations {
       g_clear_error(&error);
       if (ok && backup) {
         ok = fs_compat::removeOrReportBackup(
-            *backup, "Restored item, but could not remove the replaced destination backup: ", message
+            *backup,
+            "Restored item, but could not remove the replaced destination backup: ",
+            message
         );
       }
       return ok;
@@ -621,12 +768,15 @@ namespace filemanager::wastebin_operations {
       g_autoptr(GFile) root = g_file_new_for_path(path.c_str());
       if (!hasSmbTrash(root, cancellable))
         continue;
-      g_autoptr(GFile) files = resolveSharePath(root, std::filesystem::path(mountTrashName()) / "files");
+      g_autoptr(GFile) files =
+          resolveSharePath(root, std::filesystem::path(mountTrashName()) / "files");
       g_autoptr(GFileEnumerator) enumerator = g_file_enumerate_children(
           files,
           "standard::name,standard::type,standard::size,standard::content-type,"
           "time::modified,time::created,time::access",
-          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, nullptr
+          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+          cancellable,
+          nullptr
       );
       if (!enumerator)
         continue;
@@ -654,9 +804,13 @@ namespace filemanager::wastebin_operations {
   }
 
   Result execute(
-      FileOperationKind kind, const std::vector<std::string>& sources, const std::string& destinationDirectory,
-      const Backend& backend, const file_operation_engine::ConflictResolver& conflictResolver,
-      const file_operation_engine::TransferCallbacks& transferCallbacks, GCancellable* cancellable,
+      FileOperationKind kind,
+      const std::vector<std::string>& sources,
+      const std::string& destinationDirectory,
+      const Backend& backend,
+      const file_operation_engine::ConflictResolver& conflictResolver,
+      const file_operation_engine::TransferCallbacks& transferCallbacks,
+      GCancellable* cancellable,
       file_operation_engine::FileTransferPauseState* pause
   ) {
     Result result;
@@ -664,26 +818,34 @@ namespace filemanager::wastebin_operations {
     const auto fail = [&](const char* fallback) {
       result.ok = false;
       result.message = error == nullptr ? fallback : error->message;
-      result.cancelled = error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
+      result.cancelled =
+          error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
       g_clear_error(&error);
     };
-    TransferProgress progress{.callbacks = transferCallbacks, .pause = pause, .cancellable = cancellable};
+    TransferProgress progress{
+        .callbacks = transferCallbacks,
+        .pause = pause,
+        .cancellable = cancellable
+    };
     if (kind == Kind::Restore || kind == Kind::EmptyWastebin) {
       std::vector<std::string> uris = sources;
       if (kind == Kind::EmptyWastebin && sources.empty()) {
-        const bool enumerated = backend.enumerateTopLevel ? backend.enumerateTopLevel(cancellable, uris, result.message)
-                                                          : gioEnumerateTrash(cancellable, uris, result.message);
+        const bool enumerated = backend.enumerateTopLevel
+            ? backend.enumerateTopLevel(cancellable, uris, result.message)
+            : gioEnumerateTrash(cancellable, uris, result.message);
         if (!enumerated) {
           result.ok = false;
           result.cancelled = cancellable != nullptr && g_cancellable_is_cancelled(cancellable);
-          result.customTitle = result.cancelled ? "Empty Wastebin cancelled" : "Empty Wastebin failed";
+          result.customTitle =
+              result.cancelled ? "Empty Wastebin cancelled" : "Empty Wastebin failed";
           result.customDescription = result.message;
 
           return result;
         }
         if (!backend.enumerateTopLevel) {
-          const auto invalid =
-              std::ranges::find_if(uris, [](const std::string& uri) { return !isDirectTrashChild(uri); });
+          const auto invalid = std::ranges::find_if(uris, [](const std::string& uri) {
+            return !isDirectTrashChild(uri);
+          });
           if (invalid != uris.end()) {
             result.ok = false;
             result.message = "The Wastebin provider returned an item outside the trash root.";
@@ -737,7 +899,12 @@ namespace filemanager::wastebin_operations {
         if (const auto smbShare = smbTrashShare(uris[i]); !smbShare.empty()) {
           g_autoptr(GError) smbError = nullptr;
           succeeded = operateSmbTrash(
-              uris[i], smbShare, kind == Kind::EmptyWastebin, destinationDirectory, cancellable, &smbError,
+              uris[i],
+              smbShare,
+              kind == Kind::EmptyWastebin,
+              destinationDirectory,
+              cancellable,
+              &smbError,
               result.mutated
           );
           if (!succeeded)
@@ -759,7 +926,8 @@ namespace filemanager::wastebin_operations {
             succeeded = g_file_delete(item, cancellable, &deleteError);
             result.mutated |= succeeded;
             if (!succeeded)
-              itemError = deleteError == nullptr ? "Could not delete Wastebin entry." : deleteError->message;
+              itemError = deleteError == nullptr ? "Could not delete Wastebin entry."
+                                                 : deleteError->message;
             g_clear_error(&deleteError);
             g_object_unref(item);
           }
@@ -775,9 +943,11 @@ namespace filemanager::wastebin_operations {
           if (resolved && !originalPath.empty() && originalPath.front() == '/') {
             const auto original = std::filesystem::path(originalPath);
             const std::string filename = original.filename().string();
-            std::filesystem::path destination =
-                destinationDirectory.empty() ? original : std::filesystem::path(destinationDirectory) / filename;
-            if (const auto originalNameError = filemanager::invalidFileNameReason(filename); !originalNameError.empty())
+            std::filesystem::path destination = destinationDirectory.empty()
+                ? original
+                : std::filesystem::path(destinationDirectory) / filename;
+            if (const auto originalNameError = filemanager::invalidFileNameReason(filename);
+                !originalNameError.empty())
               itemError = "Invalid original location metadata. " + std::string(originalNameError);
             else if (originalPath.contains('\0'))
               itemError = "The original location contains a NUL character.";
@@ -791,30 +961,52 @@ namespace filemanager::wastebin_operations {
               GFile* target = g_file_new_for_path(destination.string().c_str());
               GError* sourceQueryError = nullptr;
               GFileInfo* incoming = g_file_query_info(
-                  source, G_FILE_ATTRIBUTE_STANDARD_TYPE, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable,
+                  source,
+                  G_FILE_ATTRIBUTE_STANDARD_TYPE,
+                  G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+                  cancellable,
                   &sourceQueryError
               );
               GFileInfo* existing = g_file_query_info(
-                  target, G_FILE_ATTRIBUTE_STANDARD_TYPE, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, nullptr
+                  target,
+                  G_FILE_ATTRIBUTE_STANDARD_TYPE,
+                  G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+                  cancellable,
+                  nullptr
               );
-              const auto existingBefore =
-                  existing != nullptr ? fs_compat::queryEntryIdentity(destination.string().c_str()) : std::nullopt;
-              const auto incomingType = incoming == nullptr ? G_FILE_TYPE_UNKNOWN : g_file_info_get_file_type(incoming);
+              const auto existingBefore = existing != nullptr
+                  ? fs_compat::queryEntryIdentity(destination.string().c_str())
+                  : std::nullopt;
+              const auto incomingType =
+                  incoming == nullptr ? G_FILE_TYPE_UNKNOWN : g_file_info_get_file_type(incoming);
               bool replace = false;
               bool proceed = true;
               if (incoming == nullptr) {
-                itemError = sourceQueryError == nullptr ? "Could not inspect the Wastebin source item."
-                                                        : sourceQueryError->message;
+                itemError = sourceQueryError == nullptr
+                    ? "Could not inspect the Wastebin source item."
+                    : sourceQueryError->message;
                 proceed = false;
               } else if (existing != nullptr) {
                 const auto existingType = g_file_info_get_file_type(existing);
                 ConflictDecision decision{.action = ConflictAction::Cancel};
-                if (applyConflictToAll && applyConflictTypes == std::pair{incomingType, existingType})
+                if (applyConflictToAll
+                    && applyConflictTypes == std::pair{incomingType, existingType})
                   decision.action = *applyConflictToAll;
                 else if (conflictResolver && !g_cancellable_is_cancelled(cancellable)) {
-                  const auto metadata =
-                      engine::queryConflictMetadata(source, target, incomingType, existingType, cancellable);
-                  decision = conflictResolver(uris[i], destination.string(), i + 1 < requested, metadata, cancellable);
+                  const auto metadata = engine::queryConflictMetadata(
+                      source,
+                      target,
+                      incomingType,
+                      existingType,
+                      cancellable
+                  );
+                  decision = conflictResolver(
+                      uris[i],
+                      destination.string(),
+                      i + 1 < requested,
+                      metadata,
+                      cancellable
+                  );
                 }
                 if (decision.applyToAll) {
                   applyConflictToAll = decision.action;
@@ -833,10 +1025,12 @@ namespace filemanager::wastebin_operations {
                 } else if (decision.action == ConflictAction::Rename) {
                   std::string renamed = decision.alternativeName;
                   if (renamed.empty()) {
-                    const auto stem =
-                        incomingType == G_FILE_TYPE_DIRECTORY ? original.filename().string() : original.stem().string();
-                    const auto extension =
-                        incomingType == G_FILE_TYPE_DIRECTORY ? std::string{} : original.extension().string();
+                    const auto stem = incomingType == G_FILE_TYPE_DIRECTORY
+                        ? original.filename().string()
+                        : original.stem().string();
+                    const auto extension = incomingType == G_FILE_TYPE_DIRECTORY
+                        ? std::string{}
+                        : original.extension().string();
                     for (unsigned suffix = 1; suffix < 10000; ++suffix) {
                       auto candidate = stem;
                       candidate.append(" (restored");
@@ -858,7 +1052,10 @@ namespace filemanager::wastebin_operations {
                     }
                     if (renamed.empty())
                       itemError = "Could not find an available restore name.";
-                  } else if (const auto reason = filemanager::invalidFileNameReason(renamed); !reason.empty()) {
+                  } else if (
+                      const auto reason = filemanager::invalidFileNameReason(renamed);
+                      !reason.empty()
+                  ) {
                     itemError = reason;
                   } else {
                     GFile* parent = g_file_get_parent(target);
@@ -882,7 +1079,14 @@ namespace filemanager::wastebin_operations {
               }
               if (proceed && itemError.empty())
                 succeeded = gioMoveWithBackup(
-                    source, target, incomingType, replace, existingBefore, cancellable, itemError, result.mutated
+                    source,
+                    target,
+                    incomingType,
+                    replace,
+                    existingBefore,
+                    cancellable,
+                    itemError,
+                    result.mutated
                 );
               g_clear_error(&sourceQueryError);
               if (incoming != nullptr)
@@ -893,13 +1097,15 @@ namespace filemanager::wastebin_operations {
               g_object_unref(target);
             }
           } else if (itemError.empty()) {
-            itemError = "Original location metadata is unavailable or invalid for this Wastebin item.";
+            itemError =
+                "Original location metadata is unavailable or invalid for this Wastebin item.";
           }
         }
         if (succeeded)
           ++restored;
         else if (
-            !itemError.empty() && (kind != Kind::Restore || itemError != "Restore cancelled at the name conflict.")
+            !itemError.empty()
+            && (kind != Kind::Restore || itemError != "Restore cancelled at the name conflict.")
         ) {
           noteFailure(uris[i], itemError);
         }
@@ -910,10 +1116,11 @@ namespace filemanager::wastebin_operations {
       result.ok = failed == 0 && !result.cancelled;
       result.customTitle = result.cancelled ? operationName(kind) + std::string(" cancelled")
           : failed == 0                     ? operationName(kind) + std::string(" completed")
-          : restored + skipped > 0          ? operationName(kind) + std::string(" partially completed")
-                                            : operationName(kind) + std::string(" failed");
+          : restored + skipped > 0 ? operationName(kind) + std::string(" partially completed")
+                                   : operationName(kind) + std::string(" failed");
       std::string label = kind == Kind::Restore ? "restored" : "deleted";
-      result.customDescription = std::to_string(restored) + " of " + std::to_string(requested) + " items " + label;
+      result.customDescription =
+          std::to_string(restored) + " of " + std::to_string(requested) + " items " + label;
       if (skipped > 0)
         result.customDescription += ", " + std::to_string(skipped) + " skipped";
       if (failed > 0)
@@ -927,7 +1134,8 @@ namespace filemanager::wastebin_operations {
       if (requested == 0) {
         result.ok = true;
         result.customTitle = operationName(kind) + std::string(" completed");
-        result.customDescription = kind == Kind::EmptyWastebin ? "Wastebin is already empty" : "No items to restore";
+        result.customDescription =
+            kind == Kind::EmptyWastebin ? "Wastebin is already empty" : "No items to restore";
       }
 
       return result;
@@ -944,7 +1152,8 @@ namespace filemanager::wastebin_operations {
         g_autoptr(GFile) source = g_file_new_for_path(sources[i].c_str());
         if (g_file_has_uri_scheme(source, "smb") && isDirectory(source, cancellable)) {
           fail(
-              "The SMB folder cannot be moved to the Home Wastebin safely. Open it through NFS to move it to Wastebin."
+              "The SMB folder cannot be moved to the Home Wastebin safely. Open it through NFS to "
+              "move it to Wastebin."
           );
           break;
         }
@@ -958,15 +1167,19 @@ namespace filemanager::wastebin_operations {
       std::filesystem::path trashRoot;
       std::filesystem::path infoDir;
       std::filesystem::path filesDir;
-      if (result.message.empty() && !wastebin_fallback::ensureHomeWastebinDirs(trashRoot, infoDir, filesDir, &error)) {
+      if (result.message.empty()
+          && !wastebin_fallback::ensureHomeWastebinDirs(trashRoot, infoDir, filesDir, &error)) {
         fail("Could not prepare Home Wastebin directories.");
       }
       if (result.message.empty()) {
         if (const auto available = wastebin_fallback::queryAvailableBytes(filesDir);
             available.has_value() && *available < result.totalMeasure.bytes) {
           result.ok = false;
-          result.message =
-              fs_compat::formatInsufficientSpaceMessage(result.totalMeasure.bytes, available, "in Home Wastebin");
+          result.message = fs_compat::formatInsufficientSpaceMessage(
+              result.totalMeasure.bytes,
+              available,
+              "in Home Wastebin"
+          );
           result.customDescription = result.message;
         }
       }
@@ -982,11 +1195,13 @@ namespace filemanager::wastebin_operations {
         progress.reportedPause = progress.pause->pausedTime();
 
       struct stat filesDirStat{};
-      const std::uint64_t filesDirDevice =
-          lstat(filesDir.c_str(), &filesDirStat) == 0 ? static_cast<std::uint64_t>(filesDirStat.st_dev) : 0;
+      const std::uint64_t filesDirDevice = lstat(filesDir.c_str(), &filesDirStat) == 0
+          ? static_cast<std::uint64_t>(filesDirStat.st_dev)
+          : 0;
 
       for (std::size_t i = 0; i < count && result.message.empty(); ++i) {
-        if (!transferCheckpoint(&progress) || g_cancellable_set_error_if_cancelled(cancellable, &error)) {
+        if (!transferCheckpoint(&progress)
+            || g_cancellable_set_error_if_cancelled(cancellable, &error)) {
           g_cancellable_set_error_if_cancelled(cancellable, &error);
           fail("Cancelled");
           break;
@@ -1000,12 +1215,19 @@ namespace filemanager::wastebin_operations {
         }
         const bool sourceIsDir = S_ISDIR(sourceBefore->mode);
         const bool sourceIsSymlink = S_ISLNK(sourceBefore->mode);
-        if (!fs_compat::preflightTransferDestination(filesDir, sourceIsDir, sourceIsSymlink, false, &error)) {
+        if (!fs_compat::preflightTransferDestination(
+                filesDir,
+                sourceIsDir,
+                sourceIsSymlink,
+                false,
+                &error
+            )) {
           fail("Home Wastebin filesystem does not support safe file publication.");
           break;
         }
         std::error_code absEc;
-        std::filesystem::path absSource = std::filesystem::absolute(sourcePath, absEc).lexically_normal();
+        std::filesystem::path absSource =
+            std::filesystem::absolute(sourcePath, absEc).lexically_normal();
         if (absEc || absSource.empty())
           absSource = sourcePath;
 
@@ -1019,7 +1241,11 @@ namespace filemanager::wastebin_operations {
         bool removedSourceDirectly = false;
         if (filesDirDevice != 0 && sourceBefore->device == filesDirDevice) {
           const auto directOutcome = fs_compat::moveOrPublishEntryNoReplace(
-              sourcePath.c_str(), reserved.filesPath.c_str(), false, toCompatIdentity(*sourceBefore), sourceIsSymlink
+              sourcePath.c_str(),
+              reserved.filesPath.c_str(),
+              false,
+              toCompatIdentity(*sourceBefore),
+              sourceIsSymlink
           );
           if (directOutcome.ok) {
             committedToHomeTrash = true;
@@ -1043,8 +1269,11 @@ namespace filemanager::wastebin_operations {
           if (const auto available = wastebin_fallback::queryAvailableBytes(filesDir);
               available.has_value() && *available < measures[i].bytes) {
             result.ok = false;
-            result.message =
-                fs_compat::formatInsufficientSpaceMessage(measures[i].bytes, available, "in Home Wastebin");
+            result.message = fs_compat::formatInsufficientSpaceMessage(
+                measures[i].bytes,
+                available,
+                "in Home Wastebin"
+            );
             result.customDescription = result.message;
             unlink(reserved.infoPath.c_str());
           }
@@ -1065,16 +1294,26 @@ namespace filemanager::wastebin_operations {
           progress.progressedBytes = completedBytes;
           progress.completedItems = completedItems;
           if (stagedWasAbsent)
-            result.ok =
-                copyTree(source, staged, cancellable, &error, &progress, engine::CopyMetadata::DirectoryModeAndTimes);
+            result.ok = copyTree(
+                source,
+                staged,
+                cancellable,
+                &error,
+                &progress,
+                engine::CopyMetadata::DirectoryModeAndTimes
+            );
           else {
             g_set_error_literal(
-                &error, G_IO_ERROR, G_IO_ERROR_EXISTS, "Could not allocate a temporary Home Wastebin staging path"
+                &error,
+                G_IO_ERROR,
+                G_IO_ERROR_EXISTS,
+                "Could not allocate a temporary Home Wastebin staging path"
             );
             result.ok = false;
           }
           if (result.ok
-              && (!transferCheckpoint(&progress) || g_cancellable_set_error_if_cancelled(cancellable, &error))) {
+              && (!transferCheckpoint(&progress)
+                  || g_cancellable_set_error_if_cancelled(cancellable, &error))) {
             g_cancellable_set_error_if_cancelled(cancellable, &error);
             if (error == nullptr)
               g_set_error_literal(&error, G_IO_ERROR, G_IO_ERROR_CANCELLED, "Operation cancelled");
@@ -1087,9 +1326,12 @@ namespace filemanager::wastebin_operations {
           bool publishMetadataFailed = false;
           if (result.ok) {
             const auto outcome = fs_compat::moveOrPublishEntryNoReplace(
-                stagePath == nullptr ? "" : stagePath, reserved.filesPath.c_str(), true,
-                stagedRevision ? std::optional<fs_compat::EntryIdentity>(toCompatIdentity(*stagedRevision))
-                               : std::nullopt,
+                stagePath == nullptr ? "" : stagePath,
+                reserved.filesPath.c_str(),
+                true,
+                stagedRevision
+                    ? std::optional<fs_compat::EntryIdentity>(toCompatIdentity(*stagedRevision))
+                    : std::nullopt,
                 sourceIsSymlink
             );
             result.ok = outcome.ok;
@@ -1112,10 +1354,15 @@ namespace filemanager::wastebin_operations {
             if (stagedWasAbsent && entryExistsNoFollow(staged))
               cleanupStagedTree(staged);
             unlink(reserved.infoPath.c_str());
-            if (!result.ok && error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NO_SPACE)) {
+            if (!result.ok
+                && error != nullptr
+                && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NO_SPACE)) {
               const auto available = wastebin_fallback::queryAvailableBytes(filesDir);
-              result.message =
-                  fs_compat::formatInsufficientSpaceMessage(measures[i].bytes, available, "in Home Wastebin");
+              result.message = fs_compat::formatInsufficientSpaceMessage(
+                  measures[i].bytes,
+                  available,
+                  "in Home Wastebin"
+              );
               result.customDescription = result.message;
               g_clear_error(&error);
             }
@@ -1128,25 +1375,29 @@ namespace filemanager::wastebin_operations {
           result.mutated = true;
           if (!removedSourceDirectly && result.ok) {
             GFile* source = g_file_new_for_path(sourcePath.c_str());
-            const bool cancelledBeforeCleanup =
-                !transferCheckpoint(&progress) || g_cancellable_set_error_if_cancelled(cancellable, &error);
+            const bool cancelledBeforeCleanup = !transferCheckpoint(&progress)
+                || g_cancellable_set_error_if_cancelled(cancellable, &error);
             if (cancelledBeforeCleanup) {
               result.ok = false;
               result.cancelled = true;
             } else {
               result.ok = removeTree(source, cancellable, &error, &result.mutated);
-              result.cancelled = error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
+              result.cancelled =
+                  error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
             }
             if (!result.ok) {
-              const bool sourceStillExists =
-                  !sourcePath.empty() ? revision(sourcePath).has_value() : entryExistsNoFollow(source);
+              const bool sourceStillExists = !sourcePath.empty() ? revision(sourcePath).has_value()
+                                                                 : entryExistsNoFollow(source);
               result.message = std::string("Trashed copy remains in Home Wastebin at ")
                   + reserved.filesPath.string()
                   + (sourceStillExists ? "; source still exists at " + sourcePath
                                        : "; source was already removed from " + sourcePath)
                   + (result.cancelled
                          ? " because the operation was cancelled before source cleanup finished"
-                         : ": " + std::string(error == nullptr ? "could not remove source" : error->message));
+                         : ": "
+                             + std::string(
+                                 error == nullptr ? "could not remove source" : error->message
+                             ));
               result.customDescription = result.message;
             }
             g_object_unref(source);
@@ -1168,7 +1419,8 @@ namespace filemanager::wastebin_operations {
           if (result.message.empty())
             fail("Could not move item to Home Wastebin");
           else {
-            result.cancelled |= error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
+            result.cancelled |=
+                error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
             g_clear_error(&error);
           }
           break;
@@ -1185,9 +1437,15 @@ namespace filemanager::wastebin_operations {
         }
         const auto& sourcePath = sources[i];
         GFile* source = g_file_new_for_path(sourcePath.c_str());
-        if (const int injectedErrno = wastebin_fallback::invokeTrashHook(sourcePath.c_str()); injectedErrno != 0) {
+        if (const int injectedErrno = wastebin_fallback::invokeTrashHook(sourcePath.c_str());
+            injectedErrno != 0) {
           result.ok = false;
-          g_set_error_literal(&error, G_IO_ERROR, g_io_error_from_errno(injectedErrno), g_strerror(injectedErrno));
+          g_set_error_literal(
+              &error,
+              G_IO_ERROR,
+              g_io_error_from_errno(injectedErrno),
+              g_strerror(injectedErrno)
+          );
         } else if (
             std::string isolationError; wastebin_fallback::productionWastebinForbidden()
             && !wastebin_fallback::validateIsolatedTrashTarget(sourcePath, isolationError)
@@ -1202,7 +1460,8 @@ namespace filemanager::wastebin_operations {
         if (!result.ok
             && (g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED)
                 || g_error_matches(error, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED))) {
-          // GIO checks descendants for future deletion. A whole-entry rename uses the filesystem's move permissions.
+          // GIO checks descendants for future deletion. A whole-entry rename uses the filesystem's
+          // move permissions.
           GError* retryError = nullptr;
           attempt = trashOnSmb(sourcePath, cancellable, &retryError, result.completedEntries);
           if (attempt == MountWastebinAttempt::NotApplicable)
@@ -1226,7 +1485,10 @@ namespace filemanager::wastebin_operations {
             result.customTitle = "Unable to Move to Wastebin";
           if (diag.eligibleForHomeFallback || diag.sourcePermissionDenied) {
             result.trashFallback = FallbackOffer{
-                .sources = std::vector<std::string>(sources.begin() + static_cast<std::ptrdiff_t>(i), sources.end()),
+                .sources = std::vector<std::string>(
+                    sources.begin() + static_cast<std::ptrdiff_t>(i),
+                    sources.end()
+                ),
                 .mountPath = diag.mountRoot.string(),
                 .trashDirectory = diag.trashDirPath.string(),
                 .diagnostic = diag.summary,
@@ -1242,7 +1504,8 @@ namespace filemanager::wastebin_operations {
           if (result.message.empty())
             fail("Operation failed");
           else {
-            result.cancelled |= error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
+            result.cancelled |=
+                error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
             g_clear_error(&error);
           }
         }
@@ -1271,7 +1534,11 @@ namespace filemanager::wastebin_operations {
   }
 
   namespace {
-    bool gioListTopLevelWithDates(GCancellable* cancellable, std::vector<ExpiredItem>& out, std::string& message) {
+    bool gioListTopLevelWithDates(
+        GCancellable* cancellable,
+        std::vector<ExpiredItem>& out,
+        std::string& message
+    ) {
       if (wastebin_fallback::productionWastebinForbidden()) {
         out.clear();
         message = "Production Wastebin access is disabled in test isolation mode.";
@@ -1280,8 +1547,11 @@ namespace filemanager::wastebin_operations {
       g_autoptr(GFile) root = g_file_new_for_uri("trash:///");
       GError* error = nullptr;
       GFileEnumerator* entries = g_file_enumerate_children(
-          root, G_FILE_ATTRIBUTE_STANDARD_NAME "," G_FILE_ATTRIBUTE_TRASH_DELETION_DATE,
-          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, &error
+          root,
+          G_FILE_ATTRIBUTE_STANDARD_NAME "," G_FILE_ATTRIBUTE_TRASH_DELETION_DATE,
+          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+          cancellable,
+          &error
       );
       if (entries == nullptr) {
         message = error == nullptr ? "Could not enumerate the Wastebin." : error->message;
@@ -1291,10 +1561,13 @@ namespace filemanager::wastebin_operations {
       while (GFileInfo* child = g_file_enumerator_next_file(entries, cancellable, &error)) {
         g_autoptr(GFile) item = g_file_get_child(root, g_file_info_get_name(child));
         g_autofree char* uri = g_file_get_uri(item);
-        const char* deletionDate = g_file_info_get_attribute_string(child, G_FILE_ATTRIBUTE_TRASH_DELETION_DATE);
+        const char* deletionDate =
+            g_file_info_get_attribute_string(child, G_FILE_ATTRIBUTE_TRASH_DELETION_DATE);
         if (uri != nullptr) {
           out.push_back(
-              {.uri = uri, .deletedAtUnixSec = deletionDate ? parseTrashDeletionDate(deletionDate) : std::nullopt}
+              {.uri = uri,
+               .deletedAtUnixSec =
+                   deletionDate ? parseTrashDeletionDate(deletionDate) : std::nullopt}
           );
         }
         g_object_unref(child);
@@ -1307,7 +1580,8 @@ namespace filemanager::wastebin_operations {
       return ok;
     }
 
-    bool gioDeleteTrashItem(const std::string& uri, GCancellable* cancellable, std::string& message) {
+    bool
+    gioDeleteTrashItem(const std::string& uri, GCancellable* cancellable, std::string& message) {
       if (wastebin_fallback::productionWastebinForbidden()) {
         message = "Production Wastebin mutation is disabled in test isolation mode.";
         return false;
@@ -1328,7 +1602,10 @@ namespace filemanager::wastebin_operations {
   } // namespace
 
   AutoCleanupResult runAutoCleanup(
-      int maxAgeDays, std::int64_t nowUnixSec, const AutoCleanupBackend& backend, GCancellable* cancellable
+      int maxAgeDays,
+      std::int64_t nowUnixSec,
+      const AutoCleanupBackend& backend,
+      GCancellable* cancellable
   ) {
     AutoCleanupResult result;
     if (maxAgeDays < 1) {
@@ -1337,8 +1614,9 @@ namespace filemanager::wastebin_operations {
     }
 
     std::vector<ExpiredItem> items;
-    const bool listed = backend.listTopLevel ? backend.listTopLevel(cancellable, items, result.error)
-                                             : gioListTopLevelWithDates(cancellable, items, result.error);
+    const bool listed = backend.listTopLevel
+        ? backend.listTopLevel(cancellable, items, result.error)
+        : gioListTopLevelWithDates(cancellable, items, result.error);
     if (!listed)
       return result;
 
@@ -1357,8 +1635,9 @@ namespace filemanager::wastebin_operations {
       if (age < thresholdSeconds)
         continue;
       std::string deleteError;
-      const bool deleted = backend.deleteItem ? backend.deleteItem(item.uri, cancellable, deleteError)
-                                              : gioDeleteTrashItem(item.uri, cancellable, deleteError);
+      const bool deleted = backend.deleteItem
+          ? backend.deleteItem(item.uri, cancellable, deleteError)
+          : gioDeleteTrashItem(item.uri, cancellable, deleteError);
       if (deleted) {
         ++result.removed;
       } else {
@@ -1372,7 +1651,8 @@ namespace filemanager::wastebin_operations {
     return result;
   }
 
-  AutoCleanupExecutionResult executeAutoCleanup(const AutoCleanupExecutionOptions& options, GCancellable* cancellable) {
+  AutoCleanupExecutionResult
+  executeAutoCleanup(const AutoCleanupExecutionOptions& options, GCancellable* cancellable) {
     AutoCleanupExecutionResult out;
     RuntimeFileLock wastebinLock;
     if (!options.lockPath.empty()) {
@@ -1410,15 +1690,17 @@ namespace filemanager::wastebin_operations {
         return out;
       }
     }
-    out.autoCleanupResult = runAutoCleanup(options.maxAgeDays, options.nowUnixSec, options.backend, cancellable);
+    out.autoCleanupResult =
+        runAutoCleanup(options.maxAgeDays, options.nowUnixSec, options.backend, cancellable);
     out.ok = out.autoCleanupResult.ok;
     out.cancelled = g_cancellable_is_cancelled(cancellable) != FALSE;
     out.message = out.autoCleanupResult.error;
     if (!out.cancelled && out.ok && !options.statePath.empty()) {
       const WastebinAutoCleanupRecord nextRecord{
           .timestampSec = options.nowUnixSec,
-          .policyToken = !options.policyToken.empty() ? options.policyToken
-                                                      : (lastRecord ? lastRecord->policyToken : std::string{}),
+          .policyToken = !options.policyToken.empty()
+              ? options.policyToken
+              : (lastRecord ? lastRecord->policyToken : std::string{}),
       };
       (void)FilesRuntimeState(options.statePath).saveWastebinAutoCleanupRecord(nextRecord);
     }
@@ -1426,10 +1708,14 @@ namespace filemanager::wastebin_operations {
   }
 
   Result executeLocked(
-      FileOperationKind kind, const std::vector<std::string>& sources, const std::string& destinationDirectory,
-      const std::filesystem::path& lockPath, const Backend& backend,
+      FileOperationKind kind,
+      const std::vector<std::string>& sources,
+      const std::string& destinationDirectory,
+      const std::filesystem::path& lockPath,
+      const Backend& backend,
       const file_operation_engine::ConflictResolver& conflictResolver,
-      const file_operation_engine::TransferCallbacks& transferCallbacks, GCancellable* cancellable,
+      const file_operation_engine::TransferCallbacks& transferCallbacks,
+      GCancellable* cancellable,
       file_operation_engine::FileTransferPauseState* pause
   ) {
     RuntimeFileLock wastebinLock;
@@ -1449,7 +1735,14 @@ namespace filemanager::wastebin_operations {
       }
     }
     return execute(
-        kind, sources, destinationDirectory, backend, conflictResolver, transferCallbacks, cancellable, pause
+        kind,
+        sources,
+        destinationDirectory,
+        backend,
+        conflictResolver,
+        transferCallbacks,
+        cancellable,
+        pause
     );
   }
 } // namespace filemanager::wastebin_operations

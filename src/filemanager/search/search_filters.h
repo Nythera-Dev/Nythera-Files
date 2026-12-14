@@ -70,7 +70,8 @@ namespace filemanager {
 
   [[nodiscard]] SearchFilters resolveSearchFilters(const SearchFilterDraft& draft, GDateTime* now);
   [[nodiscard]] std::optional<SizeFilter> resolveSizeFilter(const SearchFilterDraft& draft);
-  [[nodiscard]] std::optional<ModifiedFilter> resolveModifiedFilter(const SearchFilterDraft& draft, GDateTime* now);
+  [[nodiscard]] std::optional<ModifiedFilter>
+  resolveModifiedFilter(const SearchFilterDraft& draft, GDateTime* now);
   [[nodiscard]] bool validContentQuery(std::string_view query);
 
 } // namespace filemanager

@@ -16,14 +16,25 @@
 // first partial-copy callback until the main thread can request suspension.
 class FileOperationManagerTestAccess {
 public:
-  static void boundary(FileOperationManager& manager, std::function<void(std::uint64_t, std::uint64_t)> observer) {
+  static void boundary(
+      FileOperationManager& manager,
+      std::function<void(std::uint64_t, std::uint64_t)> observer
+  ) {
     manager.m_transferBoundary = std::move(observer);
   }
   static void signal(FileOperationManager& manager, std::uint64_t id, const char* name) {
     const std::string path = "/test/transfer";
     auto& reporter = *manager.m_jobReporter;
     reporter.m_jobPaths[id] = path;
-    filemanager::JobViewReporter::jobSignal(nullptr, nullptr, path.c_str(), nullptr, name, nullptr, &reporter);
+    filemanager::JobViewReporter::jobSignal(
+        nullptr,
+        nullptr,
+        path.c_str(),
+        nullptr,
+        name,
+        nullptr,
+        &reporter
+    );
     reporter.m_jobPaths.erase(id);
   }
 };
@@ -43,8 +54,10 @@ namespace {
     pump();
     TEST_CHECK(predicate());
   }
-  const FileOperationManager::Operation& operation(FileOperationManager& manager, std::uint64_t id) {
-    const auto found = std::ranges::find(manager.operations(), id, &FileOperationManager::Operation::id);
+  const FileOperationManager::Operation&
+  operation(FileOperationManager& manager, std::uint64_t id) {
+    const auto found =
+        std::ranges::find(manager.operations(), id, &FileOperationManager::Operation::id);
     TEST_CHECK(found != manager.operations().end());
     return *found;
   }
@@ -63,7 +76,11 @@ namespace {
   }
 
 #ifdef NYTHERA_FILES_ARCHIVES
-  void pauseArchive(const std::filesystem::path& root, const std::filesystem::path& source, bool cancel) {
+  void pauseArchive(
+      const std::filesystem::path& root,
+      const std::filesystem::path& source,
+      bool cancel
+  ) {
     using namespace filemanager::archive_backend;
     const auto target = root / (cancel ? "cancelled.tar" : "resumed.tar");
     std::atomic_bool reached = false;
@@ -85,7 +102,8 @@ namespace {
       std::unique_lock lock(mutex);
       changed.wait(lock, [&] { return released; });
     });
-    const auto id = manager.compress({source.string()}, target.string(), Format::Tar, Level::Balanced);
+    const auto id =
+        manager.compress({source.string()}, target.string(), Format::Tar, Level::Balanced);
     TEST_CHECK(id != 0);
     await([&] { return reached.load(); });
     FileOperationManagerTestAccess::signal(manager, id, "suspendRequested");
@@ -93,7 +111,11 @@ namespace {
     await([&] { return operation(manager, id).paused; });
     TEST_CHECK(!operation(manager, id).finished && manager.usesMount(target));
     TEST_CHECK(!std::filesystem::exists(target));
-    FileOperationManagerTestAccess::signal(manager, id, cancel ? "cancelRequested" : "resumeRequested");
+    FileOperationManagerTestAccess::signal(
+        manager,
+        id,
+        cancel ? "cancelRequested" : "resumeRequested"
+    );
     await([&] { return operation(manager, id).finished; });
     const auto& result = operation(manager, id);
     TEST_CHECK(!result.paused && result.cancelled == cancel && result.succeeded == !cancel);
@@ -170,7 +192,11 @@ int main() {
       }
       TEST_CHECK(operation(manager, id).displaySpeedBytesPerSecond == 0);
       TEST_CHECK(operation(manager, id).etaBytesPerSecond == 0);
-      FileOperationManagerTestAccess::signal(manager, id, cancel ? "cancelRequested" : "resumeRequested");
+      FileOperationManagerTestAccess::signal(
+          manager,
+          id,
+          cancel ? "cancelRequested" : "resumeRequested"
+      );
       await([&] { return operation(manager, id).finished; });
       TEST_CHECK(operation(manager, id).succeeded == !cancel);
       TEST_CHECK(!operation(manager, id).paused);

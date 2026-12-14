@@ -18,13 +18,23 @@
 namespace filemanager {
 
   CompressionDialogController::CompressionDialogController(
-      ModalDialogHost& modalDialog, TabManager& tabs, FileOperationManager& operations, Callbacks callbacks
+      ModalDialogHost& modalDialog,
+      TabManager& tabs,
+      FileOperationManager& operations,
+      Callbacks callbacks
   )
-      : m_modalDialog(modalDialog), m_tabs(tabs), m_operations(operations), m_callbacks(std::move(callbacks)) {}
+      : m_modalDialog(modalDialog),
+        m_tabs(tabs),
+        m_operations(operations),
+        m_callbacks(std::move(callbacks)) {}
 
   void CompressionDialogController::shutdown() noexcept { m_shutdown = true; }
 
-  void CompressionDialogController::show(std::vector<std::string> sources, const std::string& baseName, bool canGzip) {
+  void CompressionDialogController::show(
+      std::vector<std::string> sources,
+      const std::string& baseName,
+      bool canGzip
+  ) {
 #ifdef NYTHERA_FILES_ARCHIVES
     using namespace filemanager::archive_backend;
     if (m_shutdown || m_modalDialog.isOpen())
@@ -50,10 +60,14 @@ namespace filemanager {
     };
     const auto form = std::make_shared<Form>();
     constexpr std::array formatNames{
-        std::pair{Format::TarGzip, "TAR.GZ"},   std::pair{Format::Zip, "ZIP"},
-        std::pair{Format::SevenZip, "7z"},      std::pair{Format::Tar, "TAR"},
-        std::pair{Format::TarXz, "TAR.XZ"},     std::pair{Format::TarZstd, "TAR.ZST"},
-        std::pair{Format::TarBzip2, "TAR.BZ2"}, std::pair{Format::Gzip, "Gzip"},
+        std::pair{Format::TarGzip, "TAR.GZ"},
+        std::pair{Format::Zip, "ZIP"},
+        std::pair{Format::SevenZip, "7z"},
+        std::pair{Format::Tar, "TAR"},
+        std::pair{Format::TarXz, "TAR.XZ"},
+        std::pair{Format::TarZstd, "TAR.ZST"},
+        std::pair{Format::TarBzip2, "TAR.BZ2"},
+        std::pair{Format::Gzip, "Gzip"},
     };
     const auto available = capabilities();
     const auto writable = [available, canGzip](Format format) {
@@ -61,13 +75,16 @@ namespace filemanager {
       return it != available.end() && it->create && (format != Format::Gzip || canGzip);
     };
     if (!writable(form->format)) {
-      const auto* const it = std::ranges::find_if(formatNames, [&](const auto& item) { return writable(item.first); });
+      const auto* const it =
+          std::ranges::find_if(formatNames, [&](const auto& item) { return writable(item.first); });
       if (it == formatNames.end())
         return;
       form->format = it->first;
     }
     auto sortedFormats = formatNames;
-    std::ranges::sort(sortedFormats, {}, [](const auto& item) { return std::string_view(item.second); });
+    std::ranges::sort(sortedFormats, {}, [](const auto& item) {
+      return std::string_view(item.second);
+    });
     const auto initial = m_tabs.activeTab().session.path();
     const auto tabId = m_tabs.activeTabId();
     const auto navigation = m_tabs.activeTab().session.navigationGeneration();
@@ -76,7 +93,8 @@ namespace filemanager {
       node->setParticipatesInLayout(shown);
     };
     const auto encryptionAvailable = [](Format format) {
-      return format == Format::Zip ? canEncryptZip() : format == Format::SevenZip && sevenZipProgram().has_value();
+      return format == Format::Zip ? canEncryptZip()
+                                   : format == Format::SevenZip && sevenZipProgram().has_value();
     };
     const auto showError = [this, form, setShown](std::string_view message) {
       form->error->setText(message);
@@ -88,8 +106,11 @@ namespace filemanager {
     };
     const auto refreshMethods = [form] {
       constexpr std::array methodNames{
-          std::pair{Method::Copy, "Copy"},   std::pair{Method::Deflate, "Deflate"}, std::pair{Method::Lzma, "LZMA"},
-          std::pair{Method::Lzma2, "LZMA2"}, std::pair{Method::Store, "Store"},
+          std::pair{Method::Copy, "Copy"},
+          std::pair{Method::Deflate, "Deflate"},
+          std::pair{Method::Lzma, "LZMA"},
+          std::pair{Method::Lzma2, "LZMA2"},
+          std::pair{Method::Store, "Store"},
       };
       std::vector<std::string> options;
       form->methodOptions.clear();
@@ -113,8 +134,9 @@ namespace filemanager {
       form->suffix->setText(extension(form->format));
       setShown(form->methods, form->settingsOpen && !form->methodOptions.empty());
       setShown(form->levels, form->settingsOpen);
-      const bool usesLevel =
-          form->format != Format::Tar && form->method != Method::Store && form->method != Method::Copy;
+      const bool usesLevel = form->format != Format::Tar
+          && form->method != Method::Store
+          && form->method != Method::Copy;
       for (const auto& [level, button] : form->levelButtons) {
         button->setEnabled(usesLevel);
         button->setVariant(form->level == level ? ButtonVariant::Primary : ButtonVariant::Outline);
@@ -130,7 +152,8 @@ namespace filemanager {
       m_modalDialog.requestLayout();
     };
     m_modalDialog.showDialog(
-        "Compress To…", {},
+        "Compress To…",
+        {},
         {{"Cancel", 0, filemanager::DialogChoiceStyle::Cancel},
          {"Compress", 1, filemanager::DialogChoiceStyle::Primary}},
         [this, form, sources = std::move(sources), tabId, navigation](int result) mutable {
@@ -141,7 +164,11 @@ namespace filemanager {
               && tab->session.navigationGeneration() == navigation
               && !tab->hasActiveAdminSession())
             m_operations.compress(
-                std::move(sources), std::move(form->output), form->format, form->level, std::move(form->options)
+                std::move(sources),
+                std::move(form->output),
+                form->format,
+                form->level,
+                std::move(form->options)
             );
         },
         m_callbacks.mainSurface(),
@@ -168,7 +195,9 @@ namespace filemanager {
                     node->setWrap(wrap);
                     return static_cast<Flex*>(box.addChild(std::move(node)));
                   };
-                  auto input = [](Flex& box, std::string_view value, std::string_view placeholder,
+                  auto input = [](Flex& box,
+                                  std::string_view value,
+                                  std::string_view placeholder,
                                   bool secret = false) {
                     auto node = std::make_unique<Input>();
                     node->setPasswordMode(secret);
@@ -210,7 +239,11 @@ namespace filemanager {
                   });
                   browse->setControlHeight(Style::controlHeight);
                   auto& nameRow = *row(field("Archive name"));
-                  form->name = input(nameRow, filemanager::sanitizeFilenameForDisplay(baseName), "Archive name");
+                  form->name = input(
+                      nameRow,
+                      filemanager::sanitizeFilenameForDisplay(baseName),
+                      "Archive name"
+                  );
                   form->name->setFlexGrow(1);
                   form->suffix = label(nameRow, {});
                   auto formatSelect = std::make_unique<Select>();
@@ -223,8 +256,12 @@ namespace filemanager {
                     options.emplace_back(title);
                   }
                   formatSelect->setOptions(std::move(options));
-                  formatSelect->setSelectedIndexSilently(std::ranges::find(formats, form->format) - formats.begin());
-                  formatSelect->setOnSelectionChanged([form, formats = std::move(formats), refreshMethods,
+                  formatSelect->setSelectedIndexSilently(
+                      std::ranges::find(formats, form->format) - formats.begin()
+                  );
+                  formatSelect->setOnSelectionChanged([form,
+                                                       formats = std::move(formats),
+                                                       refreshMethods,
                                                        sync](std::size_t index, auto) {
                     const auto format = formats[index];
                     if (form->format == format)
@@ -238,10 +275,11 @@ namespace filemanager {
                     sync();
                   });
                   field("Format").addChild(std::move(formatSelect));
-                  form->settingsToggle = button(*row(content), "Compression settings", [form, sync] {
-                    form->settingsOpen = !form->settingsOpen;
-                    sync();
-                  });
+                  form->settingsToggle =
+                      button(*row(content), "Compression settings", [form, sync] {
+                        form->settingsOpen = !form->settingsOpen;
+                        sync();
+                      });
                   form->settingsToggle->setContentAlign(ButtonContentAlign::Start);
                   form->methods = &field("Compression method");
                   auto methodSelect = std::make_unique<Select>();
@@ -249,18 +287,23 @@ namespace filemanager {
                     form->method = form->methodOptions[index];
                     sync();
                   });
-                  form->methodSelect = static_cast<Select*>(form->methods->addChild(std::move(methodSelect)));
+                  form->methodSelect =
+                      static_cast<Select*>(form->methods->addChild(std::move(methodSelect)));
                   refreshMethods();
                   form->levels = &field("Compression level");
                   auto& levelRow = *row(*form->levels, true);
                   for (const auto& [level, title] : std::array{
-                           std::pair{Level::Fast, "Fast"}, std::pair{Level::Balanced, "Normal"},
+                           std::pair{Level::Fast, "Fast"},
+                           std::pair{Level::Balanced, "Normal"},
                            std::pair{Level::Maximum, "Maximum"}
                        }) {
-                    form->levelButtons.emplace_back(level, button(levelRow, title, [form, level, sync] {
-                                                      form->level = level;
-                                                      sync();
-                                                    }));
+                    form->levelButtons.emplace_back(
+                        level,
+                        button(levelRow, title, [form, level, sync] {
+                          form->level = level;
+                          sync();
+                        })
+                    );
                   }
                   form->passwordToggle = button(*row(content), "Password protection", [form, sync] {
                     form->passwordsOpen = !form->passwordsOpen;
@@ -294,7 +337,9 @@ namespace filemanager {
             .initialFocus = [form] { return form->name ? form->name->inputArea() : nullptr; },
             .onPrepareLayout =
                 [this, fittedHeight](Renderer&) {
-                  m_modalDialog.setCompactHeight(fittedHeight(static_cast<float>(m_modalDialog.surface()->height())));
+                  m_modalDialog.setCompactHeight(
+                      fittedHeight(static_cast<float>(m_modalDialog.surface()->height()))
+                  );
                 },
             .onInitialLayout =
                 [fittedHeight](Renderer&, float height, std::optional<float>& compactHeight) {
@@ -324,7 +369,8 @@ namespace filemanager {
                   if (form->passwordsOpen && encryptionAvailable(form->format)) {
                     if (password.empty() || password != form->confirmation->value())
                       return reject("Enter matching passwords.");
-                    if (form->format == Format::SevenZip && password.find_first_of("\r\n") != std::string::npos)
+                    if (form->format == Format::SevenZip
+                        && password.find_first_of("\r\n") != std::string::npos)
                       return reject("7z passwords cannot contain line breaks.");
                     form->options.password = password;
                   }

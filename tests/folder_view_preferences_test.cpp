@@ -50,16 +50,23 @@ namespace {
     const auto state = env.state() / "nythera/files/state.toml";
     TEST_CHECK(fs::create_directories(dir));
     fs::create_symlink(shared, link);
-    constexpr auto initialConfig = "[include]\nfiles = ['shared-link']\n[files]\nview_scale = 1.15\n";
+    constexpr auto initialConfig =
+        "[include]\nfiles = ['shared-link']\n[files]\nview_scale = 1.15\n";
     write(primary, initialConfig);
-    write(shared, "# shared defaults\n[files.folder_views.documents]\nshow_hidden = true\nlist_view_scale = 1.25\n");
+    write(
+        shared,
+        "# shared defaults\n[files.folder_views.documents]\nshow_hidden = true\nlist_view_scale = "
+        "1.25\n"
+    );
 
     ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
     FileManagerSettings settings(shell);
     filemanager::FilesRuntimeState runtime(state);
     const auto resolve = [&](const fs::path& path) {
       return FileManagerSettings::resolveDirectoryView(
-          settings.preferences(), path, settings.autoSaveFolderView() ? runtime.loadFolderView(path) : toml::table{}
+          settings.preferences(),
+          path,
+          settings.autoSaveFolderView() ? runtime.loadFolderView(path) : toml::table{}
       );
     };
 
@@ -73,7 +80,8 @@ namespace {
     TEST_CHECK(standardPath("pictures") == env.home() / "Pictures");
     TEST_CHECK(standardPath("videos") == env.home() / "Linked Videos");
     TEST_CHECK(standardPath("music").empty());
-    for (const auto& [id, target] : {std::pair{"pictures", pictures}, std::pair{"videos", videos}}) {
+    for (const auto& [id, target] :
+         {std::pair{"pictures", pictures}, std::pair{"videos", videos}}) {
       TEST_CHECK(settings.folderViewId(settings.preferences(), target) == id);
       auto view = resolve(target);
       view.widths[filemanager::ViewColumn::Size] = 175.F;
@@ -83,7 +91,10 @@ namespace {
       TEST_CHECK(settings.resetFolderView(id));
       TEST_CHECK(resolve(target) == settings.loadDirectoryView());
     }
-    TEST_CHECK(settings.loadDirectoryView().viewScale == 1.15F && settings.loadDirectoryView().gridScale == 1.15F);
+    TEST_CHECK(
+        settings.loadDirectoryView().viewScale == 1.15F
+        && settings.loadDirectoryView().gridScale == 1.15F
+    );
     TEST_CHECK(settings.folderViewId(settings.preferences(), documents / ".") == "documents");
     TEST_CHECK(settings.folderViewId(settings.preferences(), env.home()) == "home");
     TEST_CHECK(resolve(documents).showHidden && resolve(documents).viewScale == 1.25F);
@@ -123,11 +134,16 @@ namespace {
     filemanager::FilesRuntimeState reopenedState(state);
     const auto remembered = reopenedState.loadFolderView(custom);
     TEST_CHECK(remembered["view_mode"].value_or<std::string>("") == "column");
-    const auto legacy = toml::parse("[files]\nview_mode = 'column'\n[files.folder_views.home]\ngrid_view = true");
+    const auto legacy =
+        toml::parse("[files]\nview_mode = 'column'\n[files.folder_views.home]\ngrid_view = true");
     TEST_CHECK(
-        FileManagerSettings::resolveDirectoryView(legacy, env.home()).mode() == filemanager::BrowseViewMode::Grid
+        FileManagerSettings::resolveDirectoryView(legacy, env.home()).mode()
+        == filemanager::BrowseViewMode::Grid
     );
-    TEST_CHECK(FileManagerSettings::resolveDirectoryView(legacy, custom).mode() == filemanager::BrowseViewMode::Column);
+    TEST_CHECK(
+        FileManagerSettings::resolveDirectoryView(legacy, custom).mode()
+        == filemanager::BrowseViewMode::Column
+    );
     TEST_CHECK(!settings.preferences()["files"]["folder_views"][custom.string()]);
     TEST_CHECK(!std::ranges::contains(settings.folderViewOverrides(), custom.string()));
     TEST_CHECK(fs::exists(state));
@@ -140,7 +156,9 @@ namespace {
     auto changedMemory = childMemory;
     changedMemory.showHidden = false;
     changedMemory.gridMode = true;
-    TEST_CHECK(runtime.saveFolderView(child, settings.directoryViewPatch(changedMemory, childMemory)));
+    TEST_CHECK(
+        runtime.saveFolderView(child, settings.directoryViewPatch(changedMemory, childMemory))
+    );
     TEST_CHECK(resolve(child).showHidden && resolve(child).gridMode);
     auto explicitChild = settings.loadDirectoryView(child.string());
     const auto inherited = explicitChild;
@@ -152,12 +170,16 @@ namespace {
     TEST_CHECK(!resolve(child / "deeper").showHidden);
     TEST_CHECK(settings.resetFolderView(child.string()));
     TEST_CHECK(settings.setIncludeSubfolders("documents", false));
-    TEST_CHECK(!resolve(child).showHidden && resolve(child).viewScale == settings.loadDirectoryView().viewScale);
+    TEST_CHECK(
+        !resolve(child).showHidden
+        && resolve(child).viewScale == settings.loadDirectoryView().viewScale
+    );
     TEST_CHECK(runtime.resetFolderView(child) && runtime.loadFolderView(child).empty());
 
     before = resolve(documents);
     auto edited = before;
-    edited.showHidden = false; // Explicit folder override even though the global value is currently false.
+    edited.showHidden =
+        false; // Explicit folder override even though the global value is currently false.
     TEST_CHECK(settings.saveDirectoryView("documents", edited, before));
     TEST_CHECK(fs::is_symlink(link) && read(shared).contains("show_hidden = false"));
     TEST_CHECK(!toml::parse_file(primary.string())["files"]["folder_views"]["documents"]);
@@ -172,7 +194,9 @@ namespace {
     auto invalid = edited;
     invalid.sidePadding = 65.0F;
     TEST_CHECK(!settings.saveDirectoryView("documents", invalid, edited));
-    TEST_CHECK(resolve(documents) == edited && read(shared) == validShared && read(primary) == validPrimary);
+    TEST_CHECK(
+        resolve(documents) == edited && read(shared) == validShared && read(primary) == validPrimary
+    );
     write(shared, validShared + "search_grid_view = true\n");
     TEST_CHECK(!settings.reload() && resolve(documents) == edited);
     const auto loaded = nythera::config::mergeConfigWithSources(dir.string());
@@ -212,10 +236,24 @@ namespace {
 
     const auto globalOnly = toml::parse("[files]\nview_mode = 'list'\n");
     TEST_CHECK(!FileManagerSettings::hasSavedDirectoryViewMode(globalOnly, custom));
-    TEST_CHECK(FileManagerSettings::hasSavedDirectoryViewMode(globalOnly, custom, toml::parse("view_mode = 'grid'")));
-    TEST_CHECK(FileManagerSettings::hasSavedDirectoryViewMode(globalOnly, custom, toml::parse("grid_view = true")));
+    TEST_CHECK(
+        FileManagerSettings::hasSavedDirectoryViewMode(
+            globalOnly,
+            custom,
+            toml::parse("view_mode = 'grid'")
+        )
+    );
+    TEST_CHECK(
+        FileManagerSettings::hasSavedDirectoryViewMode(
+            globalOnly,
+            custom,
+            toml::parse("grid_view = true")
+        )
+    );
     const auto withFolderView = toml::parse(
-        "[files]\nview_mode = 'list'\n[files.folder_views.\"" + custom.string() + "\"]\nview_mode = 'grid'\n"
+        "[files]\nview_mode = 'list'\n[files.folder_views.\""
+        + custom.string()
+        + "\"]\nview_mode = 'grid'\n"
     );
     TEST_CHECK(FileManagerSettings::hasSavedDirectoryViewMode(withFolderView, custom));
     TEST_CHECK(!FileManagerSettings::hasSavedDirectoryViewMode(withFolderView, custom / "child"));

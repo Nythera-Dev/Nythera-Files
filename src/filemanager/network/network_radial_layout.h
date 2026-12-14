@@ -39,21 +39,31 @@ namespace filemanager::network {
 
   /// Determines the connection style for a discovered device based on its observing adapters.
   [[nodiscard]] ConnectionStyle connectionStyleForDevice(
-      const net::discovery::DiscoveredDevice& device, const std::vector<net::discovery::AdapterInfo>& adapters
+      const net::discovery::DiscoveredDevice& device,
+      const std::vector<net::discovery::AdapterInfo>& adapters
   );
 
   /// Formats a concise adapter badge label (e.g., "ETH", "WI-FI", "VIRT", "ETH + WI-FI").
   [[nodiscard]] std::string adapterBadgeText(
-      const net::discovery::DiscoveredDevice& device, const std::vector<net::discovery::AdapterInfo>& adapters
+      const net::discovery::DiscoveredDevice& device,
+      const std::vector<net::discovery::AdapterInfo>& adapters
   );
 
-  /// Computes a balanced radial layout centred at (width / 2, height / 2) regardless of active adapter mix.
+  /// Computes a balanced radial layout centred at (width / 2, height / 2) regardless of active
+  /// adapter mix.
   [[nodiscard]] RadialLayoutResult computeRadialLayout(
       const std::vector<net::discovery::DiscoveredDevice>& devices,
-      const std::vector<net::discovery::AdapterInfo>& adapters, float width, float height
+      const std::vector<net::discovery::AdapterInfo>& adapters,
+      float width,
+      float height
   );
 
   /// Keeps the radial positions of clear cards and nudges blocked cards to the nearest free spot.
-  void avoidRadialCardCollisions(std::span<LayoutRect> cards, const LayoutRect& hub, float width, float height);
+  void avoidRadialCardCollisions(
+      std::span<LayoutRect> cards,
+      const LayoutRect& hub,
+      float width,
+      float height
+  );
 
 } // namespace filemanager::network

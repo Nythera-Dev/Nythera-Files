@@ -22,7 +22,8 @@ namespace filemanager {
     std::optional<archive_backend::Selection> selection;
     archive_backend::EncryptionOptions encryption;
     std::function<std::optional<std::string>(bool, GCancellable*)> password;
-    std::function<std::optional<std::string>(const std::string&, bool, GCancellable*)> fallbackPassword;
+    std::function<std::optional<std::string>(const std::string&, bool, GCancellable*)>
+        fallbackPassword;
     file_operation_engine::ConflictResolver conflictResolver;
     file_operation_engine::TransferCallbacks transferCallbacks;
     file_operation_engine::FileTransferPauseState* pause = nullptr;

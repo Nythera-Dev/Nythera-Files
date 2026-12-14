@@ -21,10 +21,16 @@
 
 class FileOperationManagerTestAccess {
 public:
-  static void boundary(FileOperationManager& manager, std::function<void(std::uint64_t, std::uint64_t)> observer) {
+  static void boundary(
+      FileOperationManager& manager,
+      std::function<void(std::uint64_t, std::uint64_t)> observer
+  ) {
     manager.m_transferBoundary = std::move(observer);
   }
-  static void setStorageDriveResolver(FileOperationManager& manager, filemanager::StorageDriveResolver resolver) {
+  static void setStorageDriveResolver(
+      FileOperationManager& manager,
+      filemanager::StorageDriveResolver resolver
+  ) {
     manager.m_storageDriveResolver = std::move(resolver);
   }
 };
@@ -48,8 +54,10 @@ namespace {
     TEST_CHECK(predicate());
   }
 
-  const FileOperationManager::Operation& operation(FileOperationManager& manager, std::uint64_t id) {
-    const auto found = std::ranges::find(manager.operations(), id, &FileOperationManager::Operation::id);
+  const FileOperationManager::Operation&
+  operation(FileOperationManager& manager, std::uint64_t id) {
+    const auto found =
+        std::ranges::find(manager.operations(), id, &FileOperationManager::Operation::id);
     TEST_CHECK(found != manager.operations().end());
     return *found;
   }
@@ -63,7 +71,9 @@ namespace {
   void testCpuDerivedConcurrency(const fs::path& root) {
     auto scheduler = std::make_shared<nythera::files::WorkScheduler>(2);
     FileOperationManager manager({}, {}, scheduler);
-    FileOperationManagerTestAccess::setStorageDriveResolver(manager, [](const std::string&) { return std::string{}; });
+    FileOperationManagerTestAccess::setStorageDriveResolver(manager, [](const std::string&) {
+      return std::string{};
+    });
 
     const auto srcDir = root / "cpu-src";
     const auto dstDir = root / "cpu-dst";
@@ -111,7 +121,9 @@ namespace {
     cv.notify_all();
 
     await([&] {
-      return operation(manager, id1).finished && operation(manager, id2).finished && operation(manager, id3).finished;
+      return operation(manager, id1).finished
+          && operation(manager, id2).finished
+          && operation(manager, id3).finished;
     });
     TEST_CHECK(operation(manager, id1).succeeded);
     TEST_CHECK(operation(manager, id2).succeeded);
@@ -136,13 +148,16 @@ namespace {
     writeFile(ssd / "c.txt", "c");
     writeFile(ssd / "d.txt", "d");
 
-    FileOperationManagerTestAccess::setStorageDriveResolver(manager, [&](const std::string& path) -> std::string {
-      if (path.starts_with(hdd1.string()))
-        return "physical-hdd-1";
-      if (path.starts_with(hdd2.string()))
-        return "physical-hdd-2";
-      return {};
-    });
+    FileOperationManagerTestAccess::setStorageDriveResolver(
+        manager,
+        [&](const std::string& path) -> std::string {
+          if (path.starts_with(hdd1.string()))
+            return "physical-hdd-1";
+          if (path.starts_with(hdd2.string()))
+            return "physical-hdd-2";
+          return {};
+        }
+    );
 
     std::mutex mutex;
     std::condition_variable cv;
@@ -191,7 +206,9 @@ namespace {
     cv.notify_all();
 
     await([&] {
-      return operation(manager, idA).finished && operation(manager, idB).finished && operation(manager, idC).finished;
+      return operation(manager, idA).finished
+          && operation(manager, idB).finished
+          && operation(manager, idC).finished;
     });
     TEST_CHECK(operation(manager, idA).succeeded);
     TEST_CHECK(operation(manager, idB).succeeded);
@@ -272,9 +289,12 @@ namespace {
           if (op.finished)
             completionOrder.emplace_back("copy");
         },
-        {}, scheduler
+        {},
+        scheduler
     );
-    FileOperationManagerTestAccess::setStorageDriveResolver(manager, [](const std::string&) { return std::string{}; });
+    FileOperationManagerTestAccess::setStorageDriveResolver(manager, [](const std::string&) {
+      return std::string{};
+    });
     manager.setTransferVerification(nythera::util::checksum::Algorithm::Sha256);
 
     const auto doc1 = root / "doc1.txt";
@@ -328,7 +348,9 @@ namespace {
     std::atomic<int> activeHelpers{0};
 
     filemanager::AdminTransportLauncher makeLauncher(filemanager::AdminHelperSessionConfig config) {
-      return [this, config = std::move(config)](GCancellable* cancellable) -> filemanager::AdminTransportLaunchResult {
+      return [this, config = std::move(config)](
+                 GCancellable* cancellable
+             ) -> filemanager::AdminTransportLaunchResult {
         filemanager::AdminTransportLaunchResult out;
         if (g_cancellable_is_cancelled(cancellable) != FALSE) {
           out.cancelled = true;
@@ -394,10 +416,12 @@ namespace {
         ++activeHelpers;
 
         state->helperThread = std::thread([this, state, config] {
-          const auto sessionRes = filemanager::runAdminHelperSession(state->helperInFd, state->helperOutFd, config);
-          state->exitCode = (sessionRes.handshakeCompleted
-                             && (sessionRes.reason == filemanager::AdminHelperSessionExitReason::CleanShutdown
-                                 || sessionRes.reason == filemanager::AdminHelperSessionExitReason::ClientEof))
+          const auto sessionRes =
+              filemanager::runAdminHelperSession(state->helperInFd, state->helperOutFd, config);
+          state->exitCode =
+              (sessionRes.handshakeCompleted
+               && (sessionRes.reason == filemanager::AdminHelperSessionExitReason::CleanShutdown
+                   || sessionRes.reason == filemanager::AdminHelperSessionExitReason::ClientEof))
               ? 0
               : 1;
           {
@@ -430,13 +454,17 @@ namespace {
     std::shared_ptr<bool> alive = std::make_shared<bool>(true);
     filemanager::AdminSessionClient client;
 
-    TestAdminTab(filemanager::TabId id, InProcessHelperFixture& fixture, filemanager::AdminHelperSessionConfig config)
+    TestAdminTab(
+        filemanager::TabId id,
+        InProcessHelperFixture& fixture,
+        filemanager::AdminHelperSessionConfig config
+    )
         : client(id, alive) {
       client.setTransportLauncher(fixture.makeLauncher(std::move(config)));
       bool ok = false;
-      TEST_CHECK(client.startSessionAsync([&](bool authenticated, const filemanager::AdminSessionStatus&) {
-        ok = authenticated;
-      }));
+      TEST_CHECK(client.startSessionAsync(
+          [&](bool authenticated, const filemanager::AdminSessionStatus&) { ok = authenticated; }
+      ));
       await([&] { return ok && client.isActive(); });
     }
 
@@ -480,13 +508,16 @@ namespace {
     writeFile(hdd2 / "e.txt", "epsilon");
     writeFile(ssd2 / "f.txt", "zeta");
 
-    FileOperationManagerTestAccess::setStorageDriveResolver(manager, [&](const std::string& path) -> std::string {
-      if (path.starts_with(hdd1.string()))
-        return "physical-hdd-1";
-      if (path.starts_with(hdd2.string()))
-        return "physical-hdd-2";
-      return {};
-    });
+    FileOperationManagerTestAccess::setStorageDriveResolver(
+        manager,
+        [&](const std::string& path) -> std::string {
+          if (path.starts_with(hdd1.string()))
+            return "physical-hdd-1";
+          if (path.starts_with(hdd2.string()))
+            return "physical-hdd-2";
+          return {};
+        }
+    );
 
     std::mutex mutex;
     std::condition_variable cv;
@@ -504,20 +535,26 @@ namespace {
     });
 
     InProcessHelperFixture fixture;
-    filemanager::AdminHelperSessionConfig adminCfg1{.invokingUid = static_cast<std::uint32_t>(::geteuid())};
+    filemanager::AdminHelperSessionConfig adminCfg1{
+        .invokingUid = static_cast<std::uint32_t>(::geteuid())
+    };
     adminCfg1.copyCheckpointForTesting = [&](std::uint64_t) {
       if (!adminEntered.exchange(true)) {
         std::unique_lock lock(mutex);
         cv.wait_for(lock, 5s, [&] { return releaseAdmin; });
       }
     };
-    filemanager::AdminHelperSessionConfig adminCfg2{.invokingUid = static_cast<std::uint32_t>(::geteuid())};
+    filemanager::AdminHelperSessionConfig adminCfg2{
+        .invokingUid = static_cast<std::uint32_t>(::geteuid())
+    };
 
     TestAdminTab tab1(filemanager::TabId{1}, fixture, adminCfg1);
     TestAdminTab tab2(filemanager::TabId{2}, fixture, adminCfg2);
 
-    // 1. Admin transfer holds hdd1; normal transfer on hdd1 must stay queued while SSD normal completes.
-    const auto adminHddId = manager.copy({(hdd1 / "a.txt").string()}, dst.string(), tab1.context(dst));
+    // 1. Admin transfer holds hdd1; normal transfer on hdd1 must stay queued while SSD normal
+    // completes.
+    const auto adminHddId =
+        manager.copy({(hdd1 / "a.txt").string()}, dst.string(), tab1.context(dst));
     await([&] { return adminEntered.load(); });
 
     const auto normalHddId = manager.copy({(hdd1 / "b.txt").string()}, dst.string());
@@ -527,8 +564,8 @@ namespace {
     TEST_CHECK(!operation(manager, normalHddId).finished);
     TEST_CHECK(!fs::exists(dst / "b.txt"));
 
-    // 2. While normal transfer holds maxWorkers=2 (1 admin + 1 normal), a 2nd admin transfer stays queued.
-    // Release adminHddId first so normalHddId runs, and hold normalHddId on hdd2.
+    // 2. While normal transfer holds maxWorkers=2 (1 admin + 1 normal), a 2nd admin transfer stays
+    // queued. Release adminHddId first so normalHddId runs, and hold normalHddId on hdd2.
     std::uint64_t normalHoldId = 0;
     FileOperationManagerTestAccess::boundary(manager, [&](std::uint64_t id, std::uint64_t) {
       if (id == normalHoldId && !normalEntered.exchange(true)) {
@@ -541,17 +578,22 @@ namespace {
       releaseAdmin = true;
     }
     cv.notify_all();
-    await([&] { return operation(manager, adminHddId).finished && operation(manager, normalHddId).finished; });
+    await([&] {
+      return operation(manager, adminHddId).finished && operation(manager, normalHddId).finished;
+    });
     TEST_CHECK(operation(manager, adminHddId).succeeded);
     TEST_CHECK(operation(manager, normalHddId).succeeded);
 
-    // 3. Normal transfer holds hdd2; admin transfer on hdd2 stays queued while admin on SSD completes.
+    // 3. Normal transfer holds hdd2; admin transfer on hdd2 stays queued while admin on SSD
+    // completes.
     fs::create_directories(dst / "sub");
     normalHoldId = manager.copy({(hdd2 / "e.txt").string()}, dst.string());
     await([&] { return normalEntered.load(); });
 
-    const auto adminBlockedHddId = manager.copy({(hdd2 / "e.txt").string()}, (dst / "sub").string(), tab1.context(dst));
-    const auto adminSsdId = manager.copy({(ssd2 / "d.txt").string()}, dst.string(), tab2.context(dst));
+    const auto adminBlockedHddId =
+        manager.copy({(hdd2 / "e.txt").string()}, (dst / "sub").string(), tab1.context(dst));
+    const auto adminSsdId =
+        manager.copy({(ssd2 / "d.txt").string()}, dst.string(), tab2.context(dst));
     await([&] { return operation(manager, adminSsdId).finished; });
     TEST_CHECK(operation(manager, adminSsdId).succeeded);
     TEST_CHECK(!operation(manager, adminBlockedHddId).finished);
@@ -562,7 +604,10 @@ namespace {
       releaseNormal = true;
     }
     cv.notify_all();
-    await([&] { return operation(manager, normalHoldId).finished && operation(manager, adminBlockedHddId).finished; });
+    await([&] {
+      return operation(manager, normalHoldId).finished
+          && operation(manager, adminBlockedHddId).finished;
+    });
     TEST_CHECK(operation(manager, normalHoldId).succeeded);
     TEST_CHECK(operation(manager, adminBlockedHddId).succeeded);
 
@@ -575,7 +620,9 @@ namespace {
   void testAdminQueuedCancellationAndSessionLifecycle(const fs::path& root) {
     auto scheduler = std::make_shared<nythera::files::WorkScheduler>(1);
     FileOperationManager manager({}, {}, scheduler);
-    FileOperationManagerTestAccess::setStorageDriveResolver(manager, [](const std::string&) { return std::string{}; });
+    FileOperationManagerTestAccess::setStorageDriveResolver(manager, [](const std::string&) {
+      return std::string{};
+    });
 
     const auto srcDir = root / "admin-cancel-src";
     const auto dstDir = root / "admin-cancel-dst";
@@ -591,17 +638,23 @@ namespace {
 
     InProcessHelperFixture fixture;
     std::atomic_int checkpointCalls{0};
-    filemanager::AdminHelperSessionConfig config{.invokingUid = static_cast<std::uint32_t>(::geteuid())};
+    filemanager::AdminHelperSessionConfig config{
+        .invokingUid = static_cast<std::uint32_t>(::geteuid())
+    };
     config.copyCheckpointForTesting = [&](std::uint64_t) { checkpointCalls.fetch_add(1); };
 
-    // 1. Queued admin transfer preserves per-tab safeguard and mount protection, and cancels cleanly.
+    // 1. Queued admin transfer preserves per-tab safeguard and mount protection, and cancels
+    // cleanly.
     {
       TestAdminTab tab(filemanager::TabId{10}, fixture, config);
-      const auto id = manager.copy({(srcDir / "cancel.txt").string()}, dstDir.string(), tab.context(dstDir));
+      const auto id =
+          manager.copy({(srcDir / "cancel.txt").string()}, dstDir.string(), tab.context(dstDir));
       TEST_CHECK(id != 0);
       TEST_CHECK(manager.administratorOperationActive(filemanager::TabId{10}));
       TEST_CHECK(manager.usesMount(dstDir));
-      TEST_CHECK(manager.copy({(srcDir / "abort.txt").string()}, dstDir.string(), tab.context(dstDir)) == 0);
+      TEST_CHECK(
+          manager.copy({(srcDir / "abort.txt").string()}, dstDir.string(), tab.context(dstDir)) == 0
+      );
 
       manager.cancel(id);
       await([&] { return operation(manager, id).finished; });
@@ -612,10 +665,12 @@ namespace {
       TEST_CHECK(!fs::exists(dstDir / "cancel.txt"));
     }
 
-    // 2. stopSession(true, false) cancels a queued admin transfer promptly even while scheduler is blocked.
+    // 2. stopSession(true, false) cancels a queued admin transfer promptly even while scheduler is
+    // blocked.
     {
       TestAdminTab tab(filemanager::TabId{11}, fixture, config);
-      const auto id = manager.copy({(srcDir / "abort.txt").string()}, dstDir.string(), tab.context(dstDir));
+      const auto id =
+          manager.copy({(srcDir / "abort.txt").string()}, dstDir.string(), tab.context(dstDir));
       TEST_CHECK(id != 0);
       tab.client.stopSession(true, /*finishOperations=*/false);
       await([&] { return operation(manager, id).finished; });
@@ -624,10 +679,12 @@ namespace {
       TEST_CHECK(!fs::exists(dstDir / "abort.txt"));
     }
 
-    // 3. stopSession(true, true) preserves a queued admin transfer until scheduler capacity frees up.
+    // 3. stopSession(true, true) preserves a queued admin transfer until scheduler capacity frees
+    // up.
     {
       TestAdminTab tab(filemanager::TabId{12}, fixture, config);
-      const auto id = manager.copy({(srcDir / "finish.txt").string()}, dstDir.string(), tab.context(dstDir));
+      const auto id =
+          manager.copy({(srcDir / "finish.txt").string()}, dstDir.string(), tab.context(dstDir));
       TEST_CHECK(id != 0);
       tab.client.stopSession(true, /*finishOperations=*/true);
       pump();
@@ -678,7 +735,9 @@ namespace {
     });
 
     InProcessHelperFixture fixture;
-    filemanager::AdminHelperSessionConfig config{.invokingUid = static_cast<std::uint32_t>(::geteuid())};
+    filemanager::AdminHelperSessionConfig config{
+        .invokingUid = static_cast<std::uint32_t>(::geteuid())
+    };
     config.copyCheckpointForTesting = [&](std::uint64_t bytes) {
       if (bytes == 5 && fs::exists(dstDir / "first.txt") && !hitAdminCheckpoint.exchange(true)) {
         std::unique_lock lock(mutex);
@@ -688,7 +747,9 @@ namespace {
 
     TestAdminTab tab(filemanager::TabId{20}, fixture, config);
     const auto adminId = manager.copy(
-        {(srcDir / "first.txt").string(), (srcDir / "second.txt").string()}, dstDir.string(), tab.context(dstDir)
+        {(srcDir / "first.txt").string(), (srcDir / "second.txt").string()},
+        dstDir.string(),
+        tab.context(dstDir)
     );
     TEST_CHECK(adminId != 0);
     await([&] { return hitAdminCheckpoint.load(); });
@@ -740,7 +801,9 @@ namespace {
     }
     cv.notify_all();
 
-    await([&] { return operation(manager, normalId2).finished && operation(manager, adminId).finished; });
+    await([&] {
+      return operation(manager, normalId2).finished && operation(manager, adminId).finished;
+    });
     TEST_CHECK(operation(manager, normalId2).succeeded);
     TEST_CHECK(operation(manager, adminId).succeeded);
     TEST_CHECK(fs::exists(dstDir / "second.txt"));

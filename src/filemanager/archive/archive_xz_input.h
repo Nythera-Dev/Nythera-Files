@@ -7,8 +7,8 @@
 #include <lzma.h>
 
 namespace filemanager::archive_backend::detail {
-  // Decode outside libarchive to validate concatenated frames, integrity checks and trailing padding.
-  // Only TAR consumes this stream. Source identity remains owned by Input.
+  // Decode outside libarchive to validate concatenated frames, integrity checks and trailing
+  // padding. Only TAR consumes this stream. Source identity remains owned by Input.
   class XzInput {
   public:
     static bool recognizes(Input& input);

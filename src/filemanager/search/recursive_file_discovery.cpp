@@ -17,7 +17,8 @@
 
 namespace {
   constexpr const char* kNativeAttributes = "standard::name,standard::type";
-  constexpr const char* kProviderAttributes = "standard::name,standard::type,standard::is-hidden,standard::is-symlink";
+  constexpr const char* kProviderAttributes =
+      "standard::name,standard::type,standard::is-hidden,standard::is-symlink";
   constexpr int kBatchSize = 64;
   constexpr int kWorkersPerLane = 2;
   constexpr unsigned int kMaxDepth = 256;
@@ -34,8 +35,9 @@ namespace {
   GFileType entryType(GFileInfo* info) {
     if (g_file_info_get_attribute_boolean(info, G_FILE_ATTRIBUTE_STANDARD_IS_SYMLINK))
       return G_FILE_TYPE_SYMBOLIC_LINK;
-    return g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_STANDARD_TYPE) ? g_file_info_get_file_type(info)
-                                                                           : G_FILE_TYPE_UNKNOWN;
+    return g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_STANDARD_TYPE)
+        ? g_file_info_get_file_type(info)
+        : G_FILE_TYPE_UNKNOWN;
   }
 
   struct DirectoryIdentity {
@@ -52,14 +54,17 @@ namespace {
   };
 
   std::unordered_set<std::string> readHiddenNames(
-      const std::filesystem::path& directory, const filemanager::SearchPlan& plan, GCancellable* cancel,
+      const std::filesystem::path& directory,
+      const filemanager::SearchPlan& plan,
+      GCancellable* cancel,
       int directoryFd = -1
   ) {
     // Apply the native GIO .hidden format once per directory. O_NONBLOCK prevents a special
     // file or a symlink to one from holding up the search while opening the list.
     const auto path = directory / ".hidden";
     constexpr auto flags = O_RDONLY | O_CLOEXEC | O_NONBLOCK;
-    int fd = directoryFd < 0 ? -1 : filemanager::openSearchDescendant(directoryFd, ".hidden", flags);
+    int fd =
+        directoryFd < 0 ? -1 : filemanager::openSearchDescendant(directoryFd, ".hidden", flags);
     if (fd < 0 && (directoryFd < 0 || errno == ELOOP || errno == EXDEV)) {
       const filemanager::OpenSearchPath safe(plan, path);
       if (safe.fd() >= 0)
@@ -103,17 +108,28 @@ namespace filemanager {
         || parent.native().size() <= offset
         || (root != "/" && parent.native()[offset - 1] != '/'))
       return -1;
-    return filemanager::openSearchDescendant(rootFd, parent.c_str() + offset, O_PATH | O_DIRECTORY | O_CLOEXEC);
+    return filemanager::openSearchDescendant(
+        rootFd,
+        parent.c_str() + offset,
+        O_PATH | O_DIRECTORY | O_CLOEXEC
+    );
   }
 
-  int RecursiveFileDiscovery::Source::pinRegular(const std::filesystem::path& path, GFileType type) const {
+  int RecursiveFileDiscovery::Source::pinRegular(
+      const std::filesystem::path& path,
+      GFileType type
+  ) const {
     int fd = -1;
     if (type == G_FILE_TYPE_SYMBOLIC_LINK && openLink) {
       fd = openLink(path);
     } else if (type == G_FILE_TYPE_REGULAR) {
       const int directory = folderFd >= 0 ? folderFd : openFolder(path.parent_path());
       if (directory >= 0) {
-        fd = openSearchDescendant(directory, path.filename().c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC);
+        fd = openSearchDescendant(
+            directory,
+            path.filename().c_str(),
+            O_PATH | O_NOFOLLOW | O_CLOEXEC
+        );
         if (folderFd < 0)
           close(directory);
       }
@@ -189,7 +205,10 @@ namespace filemanager {
     bool native = false;
 
     Scan(std::shared_ptr<Run> owner, SearchRoot source)
-        : run(std::move(owner)), root(std::move(source)), cancellable(run->cancellable), showHidden(run->showHidden) {
+        : run(std::move(owner)),
+          root(std::move(source)),
+          cancellable(run->cancellable),
+          showHidden(run->showHidden) {
       auto consumer = run->consumer();
       batch = std::move(consumer.batch);
       flush = std::move(consumer.flush);
@@ -202,7 +221,9 @@ namespace filemanager {
       if (enumerator) {
         // A cancelled task can release its final reference on the UI thread.
         g_file_enumerator_close_async(
-            enumerator, G_PRIORITY_DEFAULT_IDLE, nullptr,
+            enumerator,
+            G_PRIORITY_DEFAULT_IDLE,
+            nullptr,
             [](GObject* source, GAsyncResult* result, gpointer) {
               g_file_enumerator_close_finish(G_FILE_ENUMERATOR(source), result, nullptr);
             },
@@ -230,7 +251,8 @@ namespace filemanager {
         return true;
       for (auto path = root.path; path != root.visibleFrom; path = path.parent_path()) {
         if (path.filename().native().starts_with('.')
-            || readHiddenNames(path.parent_path(), *run->plan, cancellable).contains(path.filename().native()))
+            || readHiddenNames(path.parent_path(), *run->plan, cancellable)
+                   .contains(path.filename().native()))
           return false;
       }
       return true;
@@ -247,7 +269,9 @@ namespace filemanager {
         if (searchPathExcluded(*run->plan, mount.path) || searchPathExcluded(*run->plan, path))
           continue;
         aliasMountPaths.insert(path.native());
-        aliasMounts.push_back({std::move(path), mount.kind == SearchMount::Kind::Network, mount.device, root.path});
+        aliasMounts.push_back(
+            {std::move(path), mount.kind == SearchMount::Kind::Network, mount.device, root.path}
+        );
       }
     }
 
@@ -287,12 +311,19 @@ namespace filemanager {
         g_autoptr(GError) detail = nullptr;
         native = g_file_is_native(file);
         enumerator = g_file_enumerate_children(
-            file, native ? kNativeAttributes : kProviderAttributes, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable,
+            file,
+            native ? kNativeAttributes : kProviderAttributes,
+            G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+            cancellable,
             &detail
         );
         if (enumerator) {
           if ((identity.stx_mask & STATX_INO) != 0) {
-            const DirectoryIdentity key{identity.stx_dev_major, identity.stx_dev_minor, identity.stx_ino};
+            const DirectoryIdentity key{
+                identity.stx_dev_major,
+                identity.stx_dev_minor,
+                identity.stx_ino
+            };
             bool inserted;
             {
               const std::scoped_lock lock(run->visitedMutex);
@@ -316,8 +347,9 @@ namespace filemanager {
             if (physicalChildPath != "/")
               physicalChildPath += '/';
           }
-          hiddenNames = native && !showHidden ? readHiddenNames(current.path, *run->plan, cancellable, folderFd)
-                                              : std::unordered_set<std::string>{};
+          hiddenNames = native && !showHidden
+              ? readHiddenNames(current.path, *run->plan, cancellable, folderFd)
+              : std::unordered_set<std::string>{};
           return true;
         }
         reportFailure(detail);
@@ -326,7 +358,8 @@ namespace filemanager {
     }
 
     void addCandidate(GFileInfo* info, std::vector<Candidate>& candidates) {
-      const char* name = g_file_info_get_attribute_byte_string(info, G_FILE_ATTRIBUTE_STANDARD_NAME);
+      const char* name =
+          g_file_info_get_attribute_byte_string(info, G_FILE_ATTRIBUTE_STANDARD_NAME);
       if (!name
           || (!showHidden
               && (name[0] == '.'
@@ -342,17 +375,25 @@ namespace filemanager {
         prefix.resize(length);
         return skip;
       };
-      if ((pruneChildren && excluded(childPath)) || (prunePhysicalChildren && excluded(physicalChildPath)))
+      if ((pruneChildren && excluded(childPath))
+          || (prunePhysicalChildren && excluded(physicalChildPath)))
         return;
       auto type = entryType(info);
       // Some providers omit the lightweight type. Resolve just those entries and
       // defer the volume-root lost+found rule to GIO when applicable.
-      if (type == G_FILE_TYPE_UNKNOWN || (!showHidden && native && std::string_view(name) == "lost+found")) {
+      if (type == G_FILE_TYPE_UNKNOWN
+          || (!showHidden && native && std::string_view(name) == "lost+found")) {
         g_autoptr(GFile) child = g_file_enumerator_get_child(enumerator, info);
-        g_autoptr(GFileInfo) details =
-            g_file_query_info(child, kProviderAttributes, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, nullptr);
+        g_autoptr(GFileInfo) details = g_file_query_info(
+            child,
+            kProviderAttributes,
+            G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+            cancellable,
+            nullptr
+        );
         if (details) {
-          if (!showHidden && g_file_info_get_attribute_boolean(details, G_FILE_ATTRIBUTE_STANDARD_IS_HIDDEN))
+          if (!showHidden
+              && g_file_info_get_attribute_boolean(details, G_FILE_ATTRIBUTE_STANDARD_IS_HIDDEN))
             return;
           type = entryType(details);
         }
@@ -368,7 +409,9 @@ namespace filemanager {
     OpenSearchPath resolveLink(const std::filesystem::path& candidatePath) const {
       const auto& plan = *run->plan;
       const SearchPathBoundary boundary{
-          physicalRoot, rootFd, [&](const std::filesystem::path& path, int parent) {
+          physicalRoot,
+          rootFd,
+          [&](const std::filesystem::path& path, int parent) {
             const auto logical = logicalPath(path);
             if (g_cancellable_is_cancelled(cancellable)
                 || plan.boundaries.contains(path.native())
@@ -380,13 +423,18 @@ namespace filemanager {
             if (showHidden)
               return true;
             const auto name = path.filename().native();
-            if (name.starts_with('.') || readHiddenNames(path.parent_path(), plan, cancellable, parent).contains(name))
+            if (name.starts_with('.')
+                || readHiddenNames(path.parent_path(), plan, cancellable, parent).contains(name))
               return false;
             if (!native || name == "lost+found") {
               const auto item = OpenSearchPath::fdPath(parent) / name;
               g_autoptr(GFile) file = g_file_new_for_path(item.c_str());
               g_autoptr(GFileInfo) info = g_file_query_info(
-                  file, G_FILE_ATTRIBUTE_STANDARD_IS_HIDDEN, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, nullptr
+                  file,
+                  G_FILE_ATTRIBUTE_STANDARD_IS_HIDDEN,
+                  G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+                  cancellable,
+                  nullptr
               );
               if (info && g_file_info_get_is_hidden(info))
                 return false;
@@ -394,13 +442,19 @@ namespace filemanager {
             return true;
           }
       };
-      return OpenSearchPath(plan, physicalRoot / candidatePath.lexically_relative(root.path), &boundary);
+      return OpenSearchPath(
+          plan,
+          physicalRoot / candidatePath.lexically_relative(root.path),
+          &boundary
+      );
     }
 
     Source source(int pinnedFolder) const {
       Source result{root.path, rootFd, pinnedFolder, {}};
       if (run->plan->followSymlinks) {
-        result.openLink = [this](const std::filesystem::path& path) { return resolveLink(path).release(); };
+        result.openLink = [this](const std::filesystem::path& path) {
+          return resolveLink(path).release();
+        };
       }
       return result;
     }
@@ -412,7 +466,8 @@ namespace filemanager {
           || statx(target.fd(), "", AT_EMPTY_PATH | AT_STATX_DONT_SYNC, STATX_TYPE, &info) != 0
           || !S_ISDIR(info.stx_mode))
         return {};
-      // Publish descendants at the resolved path. The link entry itself still has its own name and identity.
+      // Publish descendants at the resolved path. The link entry itself still has its own name and
+      // identity.
       return logicalPath(target.resolved());
     }
 
@@ -437,11 +492,14 @@ namespace filemanager {
     }
 
     WorkResult readBatch() {
-      while (!g_cancellable_is_cancelled(cancellable) && error.empty() && (enumerator || openNextFolder())) {
+      while (!g_cancellable_is_cancelled(cancellable)
+             && error.empty()
+             && (enumerator || openNextFolder())) {
         if (std::exchange(publishRoot, false)) {
           const Candidate mount{root.path.filename().native(), G_FILE_TYPE_DIRECTORY};
           return {
-              batch(root.path.parent_path(), std::span(&mount, 1), source(-1), cancellable), false,
+              batch(root.path.parent_path(), std::span(&mount, 1), source(-1), cancellable),
+              false,
               std::exchange(aliasMounts, {})
           };
         }
@@ -464,14 +522,18 @@ namespace filemanager {
           std::ranges::reverse(candidates);
           enqueueFolders(candidates);
           return {
-              batch(current.path, candidates, source(folderFd), cancellable), false, std::exchange(aliasMounts, {})
+              batch(current.path, candidates, source(folderFd), cancellable),
+              false,
+              std::exchange(aliasMounts, {})
           };
         }
       }
       return {
-          flush && error.empty() && !g_cancellable_is_cancelled(cancellable) ? flush(source(-1), cancellable)
-                                                                             : Publish{},
-          true, std::exchange(aliasMounts, {})
+          flush && error.empty() && !g_cancellable_is_cancelled(cancellable)
+              ? flush(source(-1), cancellable)
+              : Publish{},
+          true,
+          std::exchange(aliasMounts, {})
       };
     }
 
@@ -488,12 +550,15 @@ namespace filemanager {
     static GThreadPool* pool(Lane lane, bool network) {
       // Separate process-wide limits keep abandoned or stalled network reads
       // from occupying local traversal slots after the next query or tab opens.
-      static GThreadPool* local = g_thread_pool_new(readTask, nullptr, kWorkersPerLane, false, nullptr);
-      static GThreadPool* remote = g_thread_pool_new(readTask, nullptr, kWorkersPerLane, false, nullptr);
+      static GThreadPool* local =
+          g_thread_pool_new(readTask, nullptr, kWorkersPerLane, false, nullptr);
+      static GThreadPool* remote =
+          g_thread_pool_new(readTask, nullptr, kWorkersPerLane, false, nullptr);
       static GThreadPool* largeLocal = g_thread_pool_new(readTask, nullptr, 1, false, nullptr);
       static GThreadPool* largeRemote = g_thread_pool_new(readTask, nullptr, 1, false, nullptr);
       static GThreadPool* extractionLocal = g_thread_pool_new(readTask, nullptr, 1, false, nullptr);
-      static GThreadPool* extractionRemote = g_thread_pool_new(readTask, nullptr, 1, false, nullptr);
+      static GThreadPool* extractionRemote =
+          g_thread_pool_new(readTask, nullptr, 1, false, nullptr);
       switch (lane) {
       case Lane::Discovery:
         return network ? remote : local;
@@ -509,10 +574,12 @@ namespace filemanager {
       if (g_cancellable_is_cancelled(cancellable))
         return;
       g_autoptr(GTask) task = g_task_new(
-          nullptr, cancellable,
+          nullptr,
+          cancellable,
           [](GObject*, GAsyncResult* result, gpointer) {
             auto* completed = G_TASK(result);
-            const auto& scan = *static_cast<std::shared_ptr<Scan>*>(g_task_get_task_data(completed));
+            const auto& scan =
+                *static_cast<std::shared_ptr<Scan>*>(g_task_get_task_data(completed));
             const std::unique_ptr<WorkResult> work(
                 static_cast<WorkResult*>(g_task_propagate_pointer(completed, nullptr))
             );
@@ -573,7 +640,11 @@ namespace filemanager {
     }
   }
 
-  void RecursiveFileDiscovery::Run::finished(const SearchRoot& root, std::string problem, std::size_t folders) {
+  void RecursiveFileDiscovery::Run::finished(
+      const SearchRoot& root,
+      std::string problem,
+      std::size_t folders
+  ) {
     skipped += folders;
     if (!problem.empty()) {
       if (plan->reportRootError && root.visibleFrom.empty())
@@ -589,18 +660,29 @@ namespace filemanager {
   RecursiveFileDiscovery::~RecursiveFileDiscovery() { cancel(); }
 
   void RecursiveFileDiscovery::start(
-      const std::filesystem::path& root, bool showHidden, Batch batch, Complete complete, Flush flush
+      const std::filesystem::path& root,
+      bool showHidden,
+      Batch batch,
+      Complete complete,
+      Flush flush
   ) {
-    const auto plan =
-        std::make_shared<SearchPlan>(resolveSearchScope({}, root, {}, nullptr, {}, discoverSearchMounts()));
+    const auto plan = std::make_shared<SearchPlan>(
+        resolveSearchScope({}, root, {}, nullptr, {}, discoverSearchMounts())
+    );
     startPlan(
-        plan, showHidden, [batch = std::move(batch), flush = std::move(flush)] { return Consumer{batch, flush}; },
+        plan,
+        showHidden,
+        [batch = std::move(batch), flush = std::move(flush)] { return Consumer{batch, flush}; },
         std::move(complete)
     );
   }
 
   void RecursiveFileDiscovery::startPlan(
-      std::shared_ptr<const SearchPlan> plan, bool showHidden, MakeConsumer consumer, Complete complete, Lane lane
+      std::shared_ptr<const SearchPlan> plan,
+      bool showHidden,
+      MakeConsumer consumer,
+      Complete complete,
+      Lane lane
   ) {
     cancel();
     auto run = std::make_shared<Run>();

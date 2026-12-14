@@ -30,7 +30,9 @@ namespace filemanager {
   std::string_view mountBackendError(const GError* error);
   void discoverManagedMounts(std::function<void(std::vector<ManagedMount>)> completion);
   void operateManagedMount(
-      const ManagedMount& mount, GCancellable* cancellable, std::function<void(std::string)> completion,
+      const ManagedMount& mount,
+      GCancellable* cancellable,
+      std::function<void(std::string)> completion,
       std::function<std::vector<MountRecord>()> snapshot = mountRecords
   );
 } // namespace filemanager

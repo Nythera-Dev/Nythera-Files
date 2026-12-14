@@ -34,12 +34,17 @@ namespace filemanager {
     };
 
     CustomSearchDialogController(
-        WaylandConnection& wayland, RenderContext& renderContext, ConfigService& configService,
-        FileManagerSettings& settings, FilesRuntimeState& runtimeState, ModalDialogHost& modalDialog,
+        WaylandConnection& wayland,
+        RenderContext& renderContext,
+        ConfigService& configService,
+        FileManagerSettings& settings,
+        FilesRuntimeState& runtimeState,
+        ModalDialogHost& modalDialog,
         Callbacks callbacks
     );
 
-    void editCustomSearch(std::optional<CustomSearch> profile, std::function<void()> refreshParent = {});
+    void
+    editCustomSearch(std::optional<CustomSearch> profile, std::function<void()> refreshParent = {});
     void manageCustomSearches();
 
     void forceCloseImmediate();

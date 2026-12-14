@@ -44,15 +44,25 @@ namespace filemanager {
 class PropertiesWindow {
 public:
   PropertiesWindow(
-      WaylandConnection& wayland, RenderContext& renderer, filemanager::FileManagerSettings& settings,
-      filemanager::FilesRuntimeState& runtimeState, FileOperationManager& operations, ThumbnailService& thumbnails,
+      WaylandConnection& wayland,
+      RenderContext& renderer,
+      filemanager::FileManagerSettings& settings,
+      filemanager::FilesRuntimeState& runtimeState,
+      FileOperationManager& operations,
+      ThumbnailService& thumbnails,
       std::function<void(std::string)> copyText
   );
   ~PropertiesWindow();
   using AdministratorTab = std::function<filemanager::BrowserTab*()>;
-  bool open(const std::filesystem::path& path, ToplevelSurface* parent, AdministratorTab administratorTab = {});
+  bool open(
+      const std::filesystem::path& path,
+      ToplevelSurface* parent,
+      AdministratorTab administratorTab = {}
+  );
   bool openSelection(
-      const std::vector<std::filesystem::path>& paths, ToplevelSurface* parent, AdministratorTab administratorTab = {}
+      const std::vector<std::filesystem::path>& paths,
+      ToplevelSurface* parent,
+      AdministratorTab administratorTab = {}
   );
   [[nodiscard]] bool usesAdministratorTab(const filemanager::BrowserTab& tab) const;
   bool openVolume(const filemanager::Place& place, ToplevelSurface* parent);
@@ -78,7 +88,9 @@ private:
 
   void handleKeyForRoot(const KeyboardEvent& event);
   bool openTarget(
-      const std::filesystem::path& path, ToplevelSurface* parent, const filemanager::Place* volume,
+      const std::filesystem::path& path,
+      ToplevelSurface* parent,
+      const filemanager::Place* volume,
       AdministratorTab administratorTab = {}
   );
   void createTabScroll();

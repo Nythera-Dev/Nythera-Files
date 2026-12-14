@@ -57,7 +57,8 @@ namespace filemanager {
     [[nodiscard]] std::filesystem::path wastebinLockPath() const;
 
     [[nodiscard]] toml::table loadFolderView(const std::filesystem::path& directory) const;
-    [[nodiscard]] bool saveFolderView(const std::filesystem::path& directory, const toml::table& changes);
+    [[nodiscard]] bool
+    saveFolderView(const std::filesystem::path& directory, const toml::table& changes);
     [[nodiscard]] bool resetFolderView(const std::filesystem::path& directory);
 
     [[nodiscard]] std::unordered_map<std::string, std::string> loadNetworkDeviceLabels() const;
@@ -73,23 +74,30 @@ namespace filemanager {
     [[nodiscard]] float loadSidebarWidth(float defaultWidth, float minWidth, float maxWidth) const;
     [[nodiscard]] bool saveSidebarWidth(float width);
 
-    [[nodiscard]] float loadStatusHeight(float defaultHeight, float minHeight, float maxHeight) const;
+    [[nodiscard]] float
+    loadStatusHeight(float defaultHeight, float minHeight, float maxHeight) const;
     [[nodiscard]] bool saveStatusHeight(float height);
 
     [[nodiscard]] bool placesSectionExpanded(std::string_view key) const;
     [[nodiscard]] bool setPlacesSectionExpanded(std::string_view key, bool expanded);
 
-    [[nodiscard]] static std::string dialogSizeStateKey(std::string_view title, bool conflictDialog);
-    [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>>
-    loadDialogSize(std::string_view key, std::uint32_t minWidth = 360, std::uint32_t minHeight = 180) const;
-    [[nodiscard]] bool saveDialogSize(std::string_view key, std::uint32_t width, std::uint32_t height);
+    [[nodiscard]] static std::string
+    dialogSizeStateKey(std::string_view title, bool conflictDialog);
+    [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> loadDialogSize(
+        std::string_view key,
+        std::uint32_t minWidth = 360,
+        std::uint32_t minHeight = 180
+    ) const;
+    [[nodiscard]] bool
+    saveDialogSize(std::string_view key, std::uint32_t width, std::uint32_t height);
     [[nodiscard]] std::optional<std::uint32_t> loadDialogWidth(std::string_view key) const;
     [[nodiscard]] bool saveDialogWidth(std::string_view key, std::uint32_t width);
 
     [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> loadPropertiesSize() const;
     [[nodiscard]] bool savePropertiesSize(std::uint32_t width, std::uint32_t height);
 
-    [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> loadSettingsWindowSize() const;
+    [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>>
+    loadSettingsWindowSize() const;
     [[nodiscard]] bool saveSettingsWindowSize(std::uint32_t width, std::uint32_t height);
     [[nodiscard]] std::vector<std::string> loadCollapsedSettingsSections() const;
     [[nodiscard]] bool saveCollapsedSettingsSections(const std::vector<std::string>& sections);
@@ -106,11 +114,13 @@ namespace filemanager {
     [[nodiscard]] SavedTabsState loadLastWindowTabs() const;
     [[nodiscard]] bool saveLastWindowTabs(const SavedTabsState& tabs);
 
-    [[nodiscard]] std::optional<WastebinAutoCleanupRecord> loadWastebinAutoCleanupRecord(bool reloadFromDisk = false);
+    [[nodiscard]] std::optional<WastebinAutoCleanupRecord>
+    loadWastebinAutoCleanupRecord(bool reloadFromDisk = false);
     [[nodiscard]] bool saveWastebinAutoCleanupRecord(const WastebinAutoCleanupRecord& record);
     [[nodiscard]] bool clearWastebinAutoCleanupPolicyToken();
 
-    [[nodiscard]] std::optional<std::int64_t> loadWastebinLastAutoCleanup(bool reloadFromDisk = false);
+    [[nodiscard]] std::optional<std::int64_t>
+    loadWastebinLastAutoCleanup(bool reloadFromDisk = false);
     [[nodiscard]] bool saveWastebinLastAutoCleanup(std::int64_t unixSec);
 
   private:

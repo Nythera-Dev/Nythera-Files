@@ -47,11 +47,19 @@ namespace filemanager {
     [[nodiscard]] wl_surface* nativeSurface() const noexcept { return m_nativePreviewSurface; }
 
     void scheduleNative(
-        RenderContext& renderContext, ToplevelSurface* mainSurface, std::function<bool()> isActive,
-        std::function<void(Renderer&)> preparePreview, std::function<void(const std::string&)> onError
+        RenderContext& renderContext,
+        ToplevelSurface* mainSurface,
+        std::function<bool()> isActive,
+        std::function<void(Renderer&)> preparePreview,
+        std::function<void(const std::string&)> onError
     );
 
-    void updateOverlay(Renderer& renderer, Flex* root, ToplevelSurface* surface, const DragPreviewState& state);
+    void updateOverlay(
+        Renderer& renderer,
+        Flex* root,
+        ToplevelSurface* surface,
+        const DragPreviewState& state
+    );
     void hideOverlay();
     [[nodiscard]] bool hasPreview() const noexcept { return m_dragPreview != nullptr; }
 
