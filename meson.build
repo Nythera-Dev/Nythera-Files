@@ -610,6 +610,21 @@ if build_tests
     timeout: 30,
   )
 
+  directory_session_test_exe = executable('directory_session_test',
+    sources: files('tests/directory_session_test.cpp'),
+    dependencies: nythera_files_test_dep,
+    override_options: ['b_ndebug=false'],
+  )
+  test('directory_session', directory_session_test_exe,
+    env: {
+      'DBUS_SESSION_BUS_ADDRESS': 'unix:path=/nonexistent/nythera-disabled-dbus',
+      'GIO_USE_VFS': 'local',
+      'GVFS_DISABLE_FUSE': '1',
+      'NYTHERA_TEST_FORBID_PRODUCTION_WASTEBIN': '1',
+    },
+    timeout: 30,
+  )
+
   file_operation_manager_test_exe = executable('file_operation_manager_test',
     sources: files('tests/file_operation_manager_test.cpp'),
     dependencies: nythera_files_test_dep,

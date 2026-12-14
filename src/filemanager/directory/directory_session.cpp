@@ -1,5 +1,6 @@
 #include "filemanager/directory/directory_session.h"
 
+#include "core/files/storage_identity.h"
 #include "core/log.h"
 #include "filemanager/directory/file_entry_info.h"
 #include "filemanager/directory/file_sort.h"
@@ -13,6 +14,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <gio/gunixmounts.h>
 #include <mutex>
 #include <ranges>
 #include <utility>
@@ -84,9 +86,53 @@ namespace filemanager {
       std::uint64_t generation;
       std::filesystem::path path;
       std::filesystem::path replacedPath;
+      bool useFastContentType = false;
     };
 
+    constexpr const char* kEnumerateAttributes =
+        "standard::name,standard::display-name,standard::type,standard::size,standard::content-"
+        "type,standard::is-symlink,"
+        "time::modified,time::created,time::access,trash::orig-path,unix::device,unix::inode";
+
+    constexpr const char* kFastEnumerateAttributes =
+        "standard::name,standard::display-name,standard::type,standard::size,standard::fast-"
+        "content-type,standard::is-symlink,"
+        "time::modified,time::created,time::access,trash::orig-path,unix::device,unix::inode";
+
+    constexpr const char* kMonitorAttributes =
+        "standard::name,standard::type,standard::size,standard::content-type,standard::is-symlink,"
+        "time::modified,time::created,time::access,unix::device,unix::inode";
+
+    constexpr const char* kFastMonitorAttributes =
+        "standard::name,standard::type,standard::size,standard::fast-content-type,standard::is-"
+        "symlink,"
+        "time::modified,time::created,time::access,unix::device,unix::inode";
+
   } // namespace
+
+  bool isRemoteDirectoryPath(const std::filesystem::path& path) {
+    if (path.empty())
+      return false;
+#if GLIB_CHECK_VERSION(2, 84, 0)
+    const auto freeMount = g_unix_mount_entry_free;
+    const auto mountType = g_unix_mount_entry_get_fs_type;
+    std::unique_ptr<GUnixMountEntry, decltype(freeMount)> mount(
+        g_unix_mount_entry_for(path.c_str(), nullptr),
+        freeMount
+    );
+#else
+    const auto freeMount = g_unix_mount_free;
+    const auto mountType = g_unix_mount_get_fs_type;
+    std::unique_ptr<GUnixMountEntry, decltype(freeMount)> mount(
+        g_unix_mount_for(path.c_str(), nullptr),
+        freeMount
+    );
+#endif
+    if (!mount)
+      return false;
+    const char* fsType = mountType(mount.get());
+    return fsType != nullptr && nythera::files::isRemoteFilesystemType(fsType);
+  }
 
   DirectorySession::DirectorySession(std::filesystem::path initialPath, Callbacks callbacks)
       : m_callbacks(std::move(callbacks)),
@@ -981,20 +1027,24 @@ namespace filemanager {
       return;
     }
 
+    m_useFastContentType = false;
     monitorDirectory();
+
+    const bool useFastContentType = !m_browsingTrash
+        && (m_callbacks.isRemoteFilesystem ? m_callbacks.isRemoteFilesystem(m_path)
+                                           : isRemoteDirectoryPath(m_path));
+    m_useFastContentType = useFastContentType;
 
     struct EnumerateRequest {
       DirectorySession* session;
       std::weak_ptr<bool> alive;
       std::uint64_t generation;
+      bool useFastContentType;
     };
     GFile* file = browsingFile();
     g_file_enumerate_children_async(
         file,
-        "standard::name,standard::display-name,standard::type,standard::size,standard::content-"
-        "type,standard::is-"
-        "symlink,"
-        "time::modified,time::created,time::access,trash::orig-path,unix::device,unix::inode",
+        useFastContentType ? kFastEnumerateAttributes : kEnumerateAttributes,
         G_FILE_QUERY_INFO_NONE,
         G_PRIORITY_DEFAULT,
         m_enumerationCancellable,
@@ -1029,10 +1079,10 @@ namespace filemanager {
             return;
           }
           g_clear_error(&error);
-          self->fetchNext(enumerator, requestGeneration);
+          self->fetchNext(enumerator, requestGeneration, request->useFastContentType);
           g_object_unref(enumerator);
         },
-        new EnumerateRequest{this, m_alive, generation}
+        new EnumerateRequest{this, m_alive, generation, useFastContentType}
     );
     g_object_unref(file);
   }
@@ -1045,12 +1095,17 @@ namespace filemanager {
     return error ? error->message : "Unable to open this folder";
   }
 
-  void DirectorySession::fetchNext(GFileEnumerator* enumerator, std::uint64_t generation) {
+  void DirectorySession::fetchNext(
+      GFileEnumerator* enumerator,
+      std::uint64_t generation,
+      bool useFastContentType
+  ) {
     struct FetchNextRequest {
       DirectorySession* session;
       std::weak_ptr<bool> alive;
       GFileEnumerator* enumerator;
       std::uint64_t generation;
+      bool useFastContentType;
     };
     g_file_enumerator_next_files_async(
         enumerator,
@@ -1088,12 +1143,15 @@ namespace filemanager {
             self->applyPendingMonitorChanges();
             return;
           }
+          const char* contentTypeAttr = state->useFastContentType
+              ? G_FILE_ATTRIBUTE_STANDARD_FAST_CONTENT_TYPE
+              : G_FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE;
           for (GList* node = infos; node != nullptr; node = node->next) {
             auto* info = G_FILE_INFO(node->data);
             const char* name = g_file_info_get_name(info);
             if (name == nullptr || self->hideEntry(name))
               continue;
-            auto entry = makeFileEntry(info, self->m_path / name);
+            auto entry = makeFileEntry(info, self->m_path / name, contentTypeAttr);
             if (self->m_browsingTrash) {
               GFile* child = g_file_enumerator_get_child(activeEnumerator, info);
               char* uri = g_file_get_uri(child);
@@ -1120,10 +1178,16 @@ namespace filemanager {
               self->finishEnumeration();
             return;
           }
-          self->fetchNext(activeEnumerator, requestGeneration);
+          self->fetchNext(activeEnumerator, requestGeneration, state->useFastContentType);
           g_object_unref(activeEnumerator);
         },
-        new FetchNextRequest{this, m_alive, G_FILE_ENUMERATOR(g_object_ref(enumerator)), generation}
+        new FetchNextRequest{
+            this,
+            m_alive,
+            G_FILE_ENUMERATOR(g_object_ref(enumerator)),
+            generation,
+            useFastContentType
+        }
     );
   }
 
@@ -1603,12 +1667,11 @@ namespace filemanager {
     ++m_pendingMonitorQueries;
     if (m_enumerationCancellable == nullptr)
       m_enumerationCancellable = g_cancellable_new();
+    const bool useFastContentType = m_useFastContentType;
     GFile* file = g_file_new_for_path(path.c_str());
     g_file_query_info_async(
         file,
-        "standard::name,standard::type,standard::size,standard::content-type,standard::is-symlink,"
-        "time::modified,"
-        "time::created,time::access,unix::device,unix::inode",
+        useFastContentType ? kFastMonitorAttributes : kMonitorAttributes,
         G_FILE_QUERY_INFO_NONE,
         G_PRIORITY_DEFAULT,
         m_enumerationCancellable,
@@ -1653,7 +1716,12 @@ namespace filemanager {
             return;
           }
 
-          FileEntry entry = makeFileEntry(info, query->path);
+          FileEntry entry = makeFileEntry(
+              info,
+              query->path,
+              query->useFastContentType ? G_FILE_ATTRIBUTE_STANDARD_FAST_CONTENT_TYPE
+                                        : G_FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE
+          );
           g_object_unref(info);
           auto oldEntry = std::ranges::find(self->m_entries, query->path, &FileEntry::absPath);
           const auto replacedEntry = query->replacedPath.empty()
@@ -1685,7 +1753,14 @@ namespace filemanager {
           if (self->m_callbacks.onStatus)
             self->m_callbacks.onStatus("");
         },
-        new MonitoredFileQuery{this, m_alive, m_enumerationGeneration, path, replacedPath}
+        new MonitoredFileQuery{
+            this,
+            m_alive,
+            m_enumerationGeneration,
+            path,
+            replacedPath,
+            useFastContentType
+        }
     );
     g_object_unref(file);
   }

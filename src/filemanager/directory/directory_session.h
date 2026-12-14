@@ -25,6 +25,8 @@ class FileManagerTestAccess;
 
 namespace filemanager {
 
+  [[nodiscard]] bool isRemoteDirectoryPath(const std::filesystem::path& path);
+
   struct BrowserLocation {
     std::filesystem::path path;
     std::optional<std::string> archiveDirectory;
@@ -77,6 +79,7 @@ namespace filemanager {
           archivePassword;
       std::function<std::vector<RecentActivityItem>()> recentItems;
       SmbBrowse browseSmbServer;
+      std::function<bool(const std::filesystem::path&)> isRemoteFilesystem;
     };
 
     struct PrivilegedBackend {
@@ -297,7 +300,11 @@ namespace filemanager {
     [[nodiscard]] FileSearchSession::Order fileOrder(bool search = false) const;
     void sortFileEntries(std::vector<FileEntry>& entries);
     std::string unprivilegedEnumerationError(const GError* error);
-    void fetchNext(GFileEnumerator* enumerator, std::uint64_t generation);
+    void fetchNext(
+        GFileEnumerator* enumerator,
+        std::uint64_t generation,
+        bool useFastContentType = false
+    );
     void loadSmbWastebin(std::uint64_t generation);
     void finishEnumeration();
     void enqueueFolderCount(const std::string& path);
@@ -394,6 +401,7 @@ namespace filemanager {
     bool m_hiddenLast = true;
     bool m_loading = false;
     bool m_chooseFirstAfterLoad = true;
+    bool m_useFastContentType = false;
 
     GCancellable* m_directoryWritableCancellable = nullptr;
     std::uint64_t m_directoryWritableGeneration = 0;
