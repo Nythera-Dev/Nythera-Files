@@ -6,6 +6,7 @@
 #include <optional>
 class FileDialogPopup;
 class PropertiesWindow;
+class FileManagerTestAccess;
 class SelectDropdownPopup;
 struct PointerEvent;
 struct KeyboardEvent;
@@ -93,9 +94,10 @@ namespace filemanager {
     [[nodiscard]] bool handleSidebarKeyboardNavigation(std::uint32_t sym, std::uint32_t mods);
 
     void openFocusedContextMenu();
-    void setKeyboardModifiers(std::uint32_t mods) noexcept { m_keyboardModifiers = mods; }
 
   private:
+    friend class ::FileManagerTestAccess;
+
     bool dispatchApplicationShortcut(
         const filemanager::shortcuts::Definition& shortcut, const KeyboardEvent& event, bool gridFocused
     );

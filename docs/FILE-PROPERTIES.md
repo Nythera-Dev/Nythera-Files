@@ -62,7 +62,7 @@ Automated tests use temporary fixtures and injected authorisation outcomes; they
 
 - Folder calculation: `src/filemanager/directory/folder_size.cpp` / `folder_size.h`, tested in `tests/folder_size_test.cpp`.
 - Selectable metadata uses `Input` (`src/ui/controls/input.*` in NytheraLib), with read-only regression coverage in `tests/input_read_only_test.cpp` (in the Nythera Shell repository).
-- Window and entry points: `src/filemanager/properties/properties_window.cpp`, `properties_window.h`, `file_manager.cpp`, `file_manager.h`; shared name validation and root label: `src/filemanager/interaction/file_interaction.h`, `file_breadcrumbs.h`.
+- Window, model, scanning, session and tab builders: `src/filemanager/properties/properties_window.cpp`, `properties_window.h`, `properties_model.cpp`, `properties_model.h`, `properties_folder_scanner.cpp`, `properties_folder_scanner.h`, `properties_session_controller.cpp`, `properties_session_controller.h`, `properties_tab_builder.cpp`, `properties_tab_builder.h`, `src/filemanager/app/file_manager.cpp`, `file_manager.h`; shared name validation and root label: `src/filemanager/interaction/file_interaction.h`, `src/filemanager/navigation/file_breadcrumbs.h`.
 - Shared pinned-inode permission primitive: `src/filemanager/properties/property_permissions.h`; item metadata helpers: `src/filemanager/properties/property_metadata.h`.
 - Request validation, account resolution and bounded traversal: `src/filemanager/properties/property_operations.cpp`, `property_operations.h`.
 - Unprivileged authorisation client and installed helper entry point: `src/filemanager/properties/property_operation_client.cpp`, `property_helper_main.cpp`.

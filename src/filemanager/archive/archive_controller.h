@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+class FileManagerTestAccess;
 class NativeDataTransfer;
 class ToplevelSurface;
 class WaylandConnection;
@@ -50,9 +51,10 @@ namespace filemanager {
     );
     bool activateArchiveAction(int id);
     void shutdown() noexcept;
-    void clearTemporaryFiles() { m_temporary.clear(); }
 
   private:
+    friend class ::FileManagerTestAccess;
+
     FileOperationManager& m_operations;
     TabManager& m_tabs;
     NativeDataTransfer& m_transfer;

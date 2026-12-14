@@ -245,7 +245,7 @@ public:
     TEST_CHECK(manager.m_input.hasActiveGesture() && !manager.m_input.hasActiveGesture(false));
     key(XKB_KEY_Escape);
     TEST_CHECK(!manager.m_status.resizing() && selected(0));
-    manager.m_preview.beginResizeForTesting(320.0F);
+    manager.m_preview.m_previewResize = 320.0F;
     key(XKB_KEY_Escape);
     TEST_CHECK(!manager.m_preview.resizing() && selected(0));
     key(XKB_KEY_Right);
@@ -292,7 +292,7 @@ public:
     TEST_CHECK(selectedName() == "Bravo.txt");
     key(XKB_KEY_e, 0, false, 'e');
     TEST_CHECK(selectedName() == "Beta.txt");
-    manager.m_selection.expireTypeaheadForTesting();
+    manager.m_selection.m_typeaheadLastTime -= std::chrono::seconds(1);
     key(XKB_KEY_g, 0, false, 'g');
     TEST_CHECK(selectedName() == "Gamma.txt");
 

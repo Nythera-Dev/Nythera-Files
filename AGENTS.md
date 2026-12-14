@@ -22,11 +22,15 @@ Before editing, check `git status --short` and inspect the owning code and relev
 
 ### Architectural guardrails
 
-- Keep `FileManager` and other coordinators focused on orchestration. Extract cohesive behaviour and its state into encapsulated controllers. Splitting member definitions across translation units leaves ownership with `FileManager`.
-- Build specialised dialogs as controllers using `ModalDialogHost::CustomContent`. Centralise menu action IDs and reuse existing shared helpers for common behaviour.
-- Keep backend operation families in dedicated implementations and keep shared execution logic with its owning family. Pass narrow operation context values across backend boundaries so backends stay independent of UI objects.
-- Keep Files-specific serialization, namespaces and UI semantics in Files. Use NytheraLib for application-agnostic infrastructure and preserve its public ABI where possible.
-- Decompose cohesive implementations only when the change demonstrably improves maintainability, correctness, testability or reuse. File size alone does not justify extraction.
+These rules are mandatory for both new features and extensions to existing features:
+
+- **Subsystem ownership:** Place implementation files in their owning subsystem directory (see [architecture](docs/ARCHITECTURE.md)). Keep subsystem-specific state, lifecycle and behaviour together. New features and extensions to existing features must extend their owning subsystem or introduce a cohesive controller where existing ownership is insufficient.
+- **`FileManager` boundaries:** `FileManager` owns application composition, event-loop coordination and application-wide lifecycle. Keep `FileManager` and other coordinators focused on orchestration; adding feature-specific widget state, asynchronous request state or behavioural policy to `FileManager` is prohibited without explicit maintainer approval and an ownership justification. Splitting member definitions across translation units leaves ownership with `FileManager`.
+- **Narrow dependencies and header hygiene:** Controllers must depend on narrow interfaces and values rather than the complete application coordinator. Keep backend dependencies independent of application presentation (`ui/`, `render/`, `wayland/`). Prefer forward declarations and narrow interfaces to limit header fan-out, and avoid adding transitive includes to `file_manager.h`.
+- **Dialogs, menus and backend families:** Build specialised dialogs as controllers using `ModalDialogHost::CustomContent`. Centralise menu action IDs and reuse existing shared helpers for common behaviour. Keep backend operation families in dedicated implementations and pass narrow operation context values across backend boundaries so backends stay independent of UI objects.
+- **NytheraLib boundary and cohesion:** Keep Files-specific serialization, namespaces and UI semantics in Files. Use NytheraLib for application-agnostic infrastructure and preserve its public ABI where possible. Decompose cohesive implementations only when the change demonstrably improves maintainability, correctness, testability or reuse; file size alone does not justify extraction.
+- **Subsystem-level testing and `FileManagerTestAccess`:** Prefer testing behaviour directly through the owning subsystem or component with isolated fixtures rather than routing new tests through `FileManager`. Do not add production-facing test-only mutators solely to avoid `FileManagerTestAccess`; any new `FileManagerTestAccess` friendship requires an explicit justification.
+- **Architectural review:** Before implementing or extending a feature, identify its owning subsystem, state lifetime, dependency direction, asynchronous cancellation requirements and applicable regression tests.
 
 ## Files development
 

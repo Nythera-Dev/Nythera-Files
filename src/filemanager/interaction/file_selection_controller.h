@@ -15,6 +15,7 @@
 #include <unordered_set>
 #include <vector>
 
+class FileManagerTestAccess;
 struct PointerEvent;
 class VirtualGridView;
 
@@ -78,9 +79,10 @@ namespace filemanager {
     [[nodiscard]] std::vector<std::string> selectedOperationPaths() const;
     void recordPointerClickTime(std::uint32_t clickTime) noexcept { m_pointerClickTime = clickTime; }
     void clearLastPointerIndex() noexcept { m_lastPointerIndex.reset(); }
-    void expireTypeaheadForTesting() noexcept { m_typeaheadLastTime -= std::chrono::seconds(1); }
 
   private:
+    friend class ::FileManagerTestAccess;
+
     void beginManualSelection();
 
     TabManager& m_tabs;

@@ -1176,10 +1176,10 @@ private:
       clickItem(0);
       TEST_CHECK(manager.activeSession().path() == tmp.path);
       TEST_CHECK(!manager.m_transfers.isDragPending() && !manager.m_transfers.isDraggingFiles());
-      manager.m_input.setKeyboardModifiers(KeyMod::Ctrl);
+      manager.m_input.m_keyboardModifiers = KeyMod::Ctrl;
       clickItem(0);
       TEST_CHECK(manager.activeSession().path() == tmp.path);
-      manager.m_input.setKeyboardModifiers(0);
+      manager.m_input.m_keyboardModifiers = 0;
       clickItem(0);
       TEST_CHECK(manager.activeSession().path() == tmp.path);
       clickItem(0);

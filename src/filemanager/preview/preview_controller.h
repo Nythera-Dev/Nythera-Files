@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 
+class FileManagerTestAccess;
 class Renderer;
 class ToplevelSurface;
 class RenderContext;
@@ -83,7 +84,6 @@ namespace filemanager {
         m_lastVisiblePreviewMode = mode;
     }
     void cancelResize() noexcept { m_previewResize.reset(); }
-    void beginResizeForTesting(float width) noexcept { m_previewResize = width; }
     void subscribeToThumbnails(std::function<void()> updateProperties);
     void applyThumbnailLimits();
     void setThumbnailPolicy(ThumbnailPolicy policy);
@@ -93,6 +93,8 @@ namespace filemanager {
     void onSurfaceDestroyed();
 
   private:
+    friend class ::FileManagerTestAccess;
+
     FileManagerSettings& m_settings;
     FilesRuntimeState& m_runtimeState;
     TabManager& m_tabs;
