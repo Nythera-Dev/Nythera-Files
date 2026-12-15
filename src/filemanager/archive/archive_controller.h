@@ -11,7 +11,6 @@
 #include <string>
 #include <vector>
 
-class FileManagerTestAccess;
 class NativeDataTransfer;
 class ToplevelSurface;
 class WaylandConnection;
@@ -61,8 +60,6 @@ namespace filemanager {
     void shutdown() noexcept;
 
   private:
-    friend class ::FileManagerTestAccess;
-
     FileOperationManager& m_operations;
     TabManager& m_tabs;
     NativeDataTransfer& m_transfer;

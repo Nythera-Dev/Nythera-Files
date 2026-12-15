@@ -278,7 +278,7 @@ class FileManagerTestAccess {
       auto& tab = manager.activeTab();
       tab.scrollState = {};
       auto& session = tab.session;
-      session.m_entries.clear();
+      session.entries().clear();
       for (std::size_t i = 0; i < entryCount; ++i) {
         const bool isFolder = (i == 6 || i == 7 || i == 12 || i == dropFolderIndex);
         const std::string name =
@@ -288,7 +288,7 @@ class FileManagerTestAccess {
           std::filesystem::create_directories(entryPath);
         else
           std::ofstream(entryPath) << "fixture";
-        session.m_entries.push_back({.name = name, .absPath = entryPath, .isDir = isFolder});
+        session.entries().push_back({.name = name, .absPath = entryPath, .isDir = isFolder});
       }
 
       root.setDirection(FlexDirection::Horizontal);
@@ -340,7 +340,7 @@ class FileManagerTestAccess {
       sidebarNode->addChild(std::move(places));
       sidebar = static_cast<Flex*>(root.addChild(std::move(sidebarNode)));
 
-      adapter = std::make_unique<Adapter>(session.m_entries);
+      adapter = std::make_unique<Adapter>(session.entries());
       auto gridNode = std::make_unique<VirtualGridView>();
       gridNode->setFlexGrow(1.0F);
       gridNode->setMinWidth(340.0F);
@@ -615,8 +615,7 @@ public:
     scene.grid->scrollView().setScrollOffset(0.0F);
     scene.root.layout(scene.renderer);
     auto& tab = manager.activeTab();
-    tab.m_selectedPaths = {(rootDir / "file-0.txt").string()};
-    tab.m_selectedPath = rootDir / "file-0.txt";
+    tab.selectSingle(rootDir / "file-0.txt", false);
     manager.m_transfers.m_dropValidationHook = [](const std::vector<std::string>& sources,
                                                   const std::filesystem::path& dest,
                                                   const auto& done) {

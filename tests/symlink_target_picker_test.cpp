@@ -507,7 +507,7 @@ public:
     // 5. Selection-based symlink creation remains unchanged.
     waitReady(manager, work);
     auto& tab = manager.activeTab();
-    tab.m_selectedPaths = {subDir.string()};
+    tab.setSelection({subDir.string()}, std::nullopt, std::nullopt);
     const std::size_t opCountBeforeSel = ops.operations().size();
     manager.createSelectionSymlink();
     pumpUntil([&] {

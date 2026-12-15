@@ -1244,7 +1244,8 @@ public:
   }
 
 #ifdef NYTHERA_FILES_ARCHIVES
-  static void testArchiveNavigationAndExport(const std::filesystem::path& root) {
+  static std::filesystem::path
+  exerciseArchiveNavigationAndExport(const std::filesystem::path& root) {
     namespace archive = filemanager::archive_backend;
     const auto here = root / "browse-archive";
     const auto source = here / "project";
@@ -1463,8 +1464,7 @@ public:
         && manager.m_settings.previewMode() == filemanager::PreviewMode::Full
     );
     TEST_CHECK(std::filesystem::exists(temporary));
-    manager.m_archive.m_temporary.clear();
-    TEST_CHECK(!std::filesystem::exists(temporary));
+    return temporary;
   }
 #endif
 
@@ -2679,7 +2679,9 @@ int main(int argc, char** argv) {
     FileManagerTestAccess::testSwitchCancelsTransientGestures(work);
     FileManagerTestAccess::testCrossTabCopyPasteAndReveal(work);
 #ifdef NYTHERA_FILES_ARCHIVES
-    FileManagerTestAccess::testArchiveNavigationAndExport(work);
+    const auto exported = FileManagerTestAccess::exerciseArchiveNavigationAndExport(work);
+    // The exported member survives navigation but is released with its owner.
+    TEST_CHECK(!std::filesystem::exists(exported));
 #endif
     FileManagerTestAccess::testSameDirectoryTabsMonitorDirtyAndCreateIsolation(work);
     FileManagerTestAccess::testWastebinDirtyCoherence(env);

@@ -674,7 +674,7 @@ public:
     TEST_CHECK(!dirMenu.empty() && dirMenu.back().id == filemanager::menu_id::kProperties);
 
     // Open subDir in Split Left -> new pane is first child of Horizontal root.
-    manager.m_menus.m_contextMenuTarget = subDir;
+    manager.m_menus.setContextMenuTarget(subDir);
     manager.m_menus.activateEntry({.id = filemanager::menu_id::kOpenInSplitLeft});
     TEST_CHECK(manager.m_tabs.totalPaneCount() == 2);
     const auto* rootNode = manager.m_tabs.activeLogicalTab()->root.get();

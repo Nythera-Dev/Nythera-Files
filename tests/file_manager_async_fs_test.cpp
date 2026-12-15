@@ -166,7 +166,7 @@ public:
 
       // Single-selection metadata: immediate non-blocking fallback from m_entries, stale rejection,
       // and update.
-      session.m_entries = {
+      session.entries() = {
           FileEntry{
               .name = "alpha.txt",
               .absPath = fileA,
@@ -182,14 +182,14 @@ public:
               .type = "text/plain"
           },
       };
-      tab.m_selectedPaths = {fileA.string()};
+      tab.setSelection({fileA.string()}, std::nullopt, std::nullopt);
       manager.updateStatusBar();
       TEST_CHECK(selectionPending.size() == 1 && selectionPending[0].first == fileA);
       TEST_CHECK(primary.text() == "alpha.txt");
       TEST_CHECK(!detail.text().empty());
 
       // Switch selection to linkB before fileA's query finishes.
-      tab.m_selectedPaths = {linkB.string()};
+      tab.setSelection({linkB.string()}, std::nullopt, std::nullopt);
       manager.updateStatusBar();
       TEST_CHECK(selectionPending.size() == 2 && selectionPending[1].first == linkB);
 
@@ -247,7 +247,7 @@ public:
           return true;
         };
         transientSession.m_path = dirA;
-        transientTab.m_selectedPaths = {fileA.string()};
+        transientTab.setSelection({fileA.string()}, std::nullopt, std::nullopt);
         transient->activeTab().queryStatusFreeSpaceAsync(dirA);
         transientSession.queryDirectoryWritableAsync(dirA);
         transient->activeTab().querySelectionInfoAsync(fileA);
@@ -276,10 +276,10 @@ public:
       TEST_CHECK(manager.currentDirectoryWritable());
       TEST_CHECK(std::get<std::string>(primary.tooltipContent()).ends_with(" free"));
 
-      session.m_entries = {
+      session.entries() = {
           FileEntry{.name = "beta-link", .absPath = linkB, .isDir = false, .size = 0, .type = {}},
       };
-      tab.m_selectedPaths = {linkB.string()};
+      tab.setSelection({linkB.string()}, std::nullopt, std::nullopt);
       manager.updateStatusBar();
       TEST_CHECK(waitFor([&] {
         return tab.m_selectionInfo.has_value() && tab.m_selectionInfo->path == linkB;
@@ -582,7 +582,7 @@ public:
       auto& delayedTab = delayed.activeTab();
       auto& delayedSession = delayedTab.session;
       delayedSession.m_path = linkTarget;
-      delayedSession.m_entries = {
+      delayedSession.entries() = {
           FileEntry{
               .name = "pasted.txt",
               .absPath = linkTarget / "pasted.txt",
@@ -603,7 +603,7 @@ public:
 
       const std::uint64_t opId = 42;
       delayed.m_clipboard.m_pasteRequests[opId] =
-          {delayedTab.id, realTarget, delayedSession.m_navigationGeneration, std::nullopt};
+          {delayedTab.id, realTarget, delayedSession.navigationGeneration(), std::nullopt};
       FileOperationManager::Operation op;
       op.id = opId;
       op.succeeded = true;
@@ -616,7 +616,7 @@ public:
       );
       TEST_CHECK(!delayed.recordPasteCompletion(op));
       TEST_CHECK(pendingCmp.size() == 2);
-      TEST_CHECK(delayedTab.m_selectedPaths.empty());
+      TEST_CHECK(delayedTab.selectedPaths().empty());
 
       // Resolve both paths to the same canonical target: paste selection applies cleanly.
       pendingCmp[0].second(
@@ -634,17 +634,17 @@ public:
           }
       );
       TEST_CHECK(
-          delayedTab.m_selectedPaths
+          delayedTab.selectedPaths()
           == std::unordered_set<std::string>{(linkTarget / "pasted.txt").string()}
       );
 
       // Navigation while comparison is pending must discard stale paste selection.
       pendingCmp.clear();
       delayed.m_pathCache.clear();
-      delayedTab.m_selectedPaths.clear();
+      delayedTab.clearSelection();
       const std::uint64_t opId2 = 43;
       delayed.m_clipboard.m_pasteRequests[opId2] =
-          {delayedTab.id, realTarget, delayedSession.m_navigationGeneration, std::nullopt};
+          {delayedTab.id, realTarget, delayedSession.navigationGeneration(), std::nullopt};
       op.id = opId2;
       TEST_CHECK(!delayed.recordPasteCompletion(op));
       TEST_CHECK(pendingCmp.size() == 2);
@@ -663,7 +663,7 @@ public:
               .canonicalPath = realTarget
           }
       );
-      TEST_CHECK(delayedTab.m_selectedPaths.empty());
+      TEST_CHECK(delayedTab.selectedPaths().empty());
 
       // A deferred paste still needs the destination when it takes ownership of the pending
       // selection.
@@ -671,7 +671,7 @@ public:
       delayed.m_pathCache.clear();
       delayedTab.pendingPasteSelection = FileManager::PasteSelection{
           .request =
-              {delayedTab.id, realTarget, delayedSession.m_navigationGeneration, std::nullopt},
+              {delayedTab.id, realTarget, delayedSession.navigationGeneration(), std::nullopt},
           .entries = op.completedEntries,
       };
       delayed.applyPendingPasteSelection();
@@ -689,7 +689,7 @@ public:
             }
         );
       TEST_CHECK(
-          delayedTab.m_selectedPaths
+          delayedTab.selectedPaths()
           == std::unordered_set<std::string>{(linkTarget / "pasted.txt").string()}
       );
 
@@ -741,31 +741,31 @@ public:
       auto& tab = manager.activeTab();
       auto& session = tab.session;
       manager.enumerate(enumDir);
-      TEST_CHECK(waitFor([&] { return !session.m_loading && session.m_entries.size() == 3; }));
+      TEST_CHECK(waitFor([&] { return !session.loading() && session.entries().size() == 3; }));
       session.closeMonitor();
 
       // Verify enumerate() populated (device, inode) on regular files and directories,
       // and flagged the symlink without polluting it with the target's inode.
-      const auto regIt = std::ranges::find(session.m_entries, regFile, &FileEntry::absPath);
-      const auto dirIt = std::ranges::find(session.m_entries, subDir, &FileEntry::absPath);
-      const auto symIt = std::ranges::find(session.m_entries, symFile, &FileEntry::absPath);
-      TEST_CHECK(regIt != session.m_entries.end() && regIt->hasIdentity && !regIt->isSymlink);
+      const auto regIt = std::ranges::find(session.entries(), regFile, &FileEntry::absPath);
+      const auto dirIt = std::ranges::find(session.entries(), subDir, &FileEntry::absPath);
+      const auto symIt = std::ranges::find(session.entries(), symFile, &FileEntry::absPath);
+      TEST_CHECK(regIt != session.entries().end() && regIt->hasIdentity && !regIt->isSymlink);
       TEST_CHECK(
           regIt->device == static_cast<std::uint64_t>(regStat.st_dev)
           && regIt->inode == static_cast<std::uint64_t>(regStat.st_ino)
       );
-      TEST_CHECK(dirIt != session.m_entries.end() && dirIt->hasIdentity && !dirIt->isSymlink);
+      TEST_CHECK(dirIt != session.entries().end() && dirIt->hasIdentity && !dirIt->isSymlink);
       TEST_CHECK(
           dirIt->device == static_cast<std::uint64_t>(dirStat.st_dev)
           && dirIt->inode == static_cast<std::uint64_t>(dirStat.st_ino)
       );
-      TEST_CHECK(symIt != session.m_entries.end() && symIt->isSymlink && !symIt->hasIdentity);
+      TEST_CHECK(symIt != session.entries().end() && symIt->isSymlink && !symIt->hasIdentity);
 
       // Matching regular file + directory restores selection synchronously from enumerated
       // identity.
-      tab.m_selectedPaths.clear();
+      tab.clearSelection();
       tab.pendingPasteSelection = FileManager::PasteSelection{
-          .request = {tab.id, enumDir, session.m_navigationGeneration, std::nullopt},
+          .request = {tab.id, enumDir, session.navigationGeneration(), std::nullopt},
           .entries = {
               {.path = regFile.string(),
                .device = static_cast<std::uint64_t>(regStat.st_dev),
@@ -777,13 +777,13 @@ public:
       };
       manager.applyPendingPasteSelection();
       TEST_CHECK(
-          tab.m_selectedPaths == std::unordered_set<std::string>{regFile.string(), subDir.string()}
+          tab.selectedPaths() == std::unordered_set<std::string>{regFile.string(), subDir.string()}
       );
 
       // Mismatched inode (e.g. replaced file) must NOT be selected by filename alone.
-      tab.m_selectedPaths.clear();
+      tab.clearSelection();
       tab.pendingPasteSelection = FileManager::PasteSelection{
-          .request = {tab.id, enumDir, session.m_navigationGeneration, std::nullopt},
+          .request = {tab.id, enumDir, session.navigationGeneration(), std::nullopt},
           .entries = {
               {.path = regFile.string(),
                .device = static_cast<std::uint64_t>(regStat.st_dev),
@@ -791,13 +791,13 @@ public:
           },
       };
       manager.applyPendingPasteSelection();
-      TEST_CHECK(tab.m_selectedPaths.empty());
+      TEST_CHECK(tab.selectedPaths().empty());
 
       // Symlink selection resolves NOFOLLOW (device, inode) asynchronously and matches the
       // symlink's own inode.
-      tab.m_selectedPaths.clear();
+      tab.clearSelection();
       tab.pendingPasteSelection = FileManager::PasteSelection{
-          .request = {tab.id, enumDir, session.m_navigationGeneration, std::nullopt},
+          .request = {tab.id, enumDir, session.navigationGeneration(), std::nullopt},
           .entries = {
               {.path = symFile.string(),
                .device = static_cast<std::uint64_t>(symStat.st_dev),
@@ -806,13 +806,13 @@ public:
       };
       manager.applyPendingPasteSelection();
       TEST_CHECK(waitFor([&] {
-        return tab.m_selectedPaths == std::unordered_set<std::string>{symFile.string()};
+        return tab.selectedPaths() == std::unordered_set<std::string>{symFile.string()};
       }));
 
       // Stale navigation generation must never restore selection.
-      tab.m_selectedPaths.clear();
+      tab.clearSelection();
       tab.pendingPasteSelection = FileManager::PasteSelection{
-          .request = {tab.id, enumDir, session.m_navigationGeneration, std::nullopt},
+          .request = {tab.id, enumDir, session.navigationGeneration(), std::nullopt},
           .entries = {
               {.path = regFile.string(),
                .device = static_cast<std::uint64_t>(regStat.st_dev),
@@ -821,7 +821,7 @@ public:
       };
       ++session.m_navigationGeneration;
       manager.applyPendingPasteSelection();
-      TEST_CHECK(tab.m_selectedPaths.empty());
+      TEST_CHECK(tab.selectedPaths().empty());
     }
     // Link navigation uses the resolved target, and reveals only the selected
     // hidden entry without changing the current Show Hidden preference.
@@ -859,8 +859,8 @@ public:
       manager.goToLinkTarget(fileLink);
       TEST_CHECK(waitFor([&] { return session.path() == dirB && !session.loading(); }));
       TEST_CHECK(
-          tab.m_selectedPath == hiddenTarget
-          && tab.m_selectedPaths == std::unordered_set{hiddenTarget.string()}
+          tab.selectedPath() == hiddenTarget
+          && tab.selectedPaths() == std::unordered_set{hiddenTarget.string()}
       );
       TEST_CHECK(
           std::ranges::find(session.entries(), hiddenTarget, &FileEntry::absPath)
@@ -876,7 +876,7 @@ public:
       TEST_CHECK(waitFor([&] { return session.path() == dirA && !session.loading(); }));
       manager.goToLinkTarget(folderLink);
       TEST_CHECK(waitFor([&] { return session.path() == dirB && !session.loading(); }));
-      TEST_CHECK(!tab.m_selectedPath && tab.m_selectedPaths.empty());
+      TEST_CHECK(!tab.selectedPath() && tab.selectedPaths().empty());
       TEST_CHECK(
           std::ranges::find(session.entries(), hiddenTarget, &FileEntry::absPath)
           == session.entries().end()

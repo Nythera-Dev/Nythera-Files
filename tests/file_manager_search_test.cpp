@@ -34,6 +34,8 @@
 #include <memory>
 #include <ranges>
 #include <thread>
+#include <unordered_set>
+#include <utility>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace {
@@ -345,14 +347,22 @@ class FileManagerTestAccess {
     }
 
     const auto folder = root / "Needle Folder";
-    manager.activeTab().m_selectedPaths = {folder.string(), (folder / "needle.txt").string()};
+    manager.activeTab().setSelection(
+        {folder.string(), (folder / "needle.txt").string()},
+        std::nullopt,
+        std::nullopt
+    );
     manager.updateSelectionSummary();
     TEST_CHECK(manager.m_status.m_statusLabel->text() == "2 selected");
     TEST_CHECK(manager.m_searchBarController.m_searchStatus->text().ends_with("5 found"));
-    manager.activeTab().m_selectedPaths.clear();
+    manager.activeTab().clearSelection();
     manager.updateSelectionSummary();
     TEST_CHECK(manager.m_status.m_statusLabel->text() == "2 folders");
-    manager.activeTab().m_selectedPaths = {folder.string(), (folder / "needle.txt").string()};
+    manager.activeTab().setSelection(
+        {folder.string(), (folder / "needle.txt").string()},
+        std::nullopt,
+        std::nullopt
+    );
     TEST_CHECK(manager.selectedPaths().size() == 2);
     TEST_CHECK(
         manager.m_selection.selectedOperationPaths() == std::vector<std::string>{folder.string()}
@@ -373,8 +383,7 @@ class FileManagerTestAccess {
     finish(manager);
     const auto target =
         find(session, root / "Needle Folder" / "Deep" / "another NEEDLE.txt").absPath;
-    manager.activeTab().m_selectedPaths.insert(target.string());
-    manager.activeTab().m_selectedPath = target;
+    manager.activeTab().selectSingle(target);
     TEST_CHECK(
         manager.activeTab().selectedPathsOrdered() == std::vector<std::string>{target.string()}
     );
@@ -691,23 +700,21 @@ class FileManagerTestAccess {
     manager.m_navigation.navigate(root);
     waitFor([&] { return !manager.activeSession().loading(); });
     auto& tab = manager.activeTab();
-    tab.m_selectedPath = root / "needle.txt";
-    tab.m_selectedPaths.insert(tab.m_selectedPath->native());
-    tab.m_selectionAnchor = tab.m_selectedPath;
+    tab.selectSingle(root / "needle.txt");
     tab.scrollState.offset = 54.0F;
 
     manager.m_search.toggleSearch();
     TEST_CHECK(
         tab.session.searchOpen()
         && !manager.m_workspace.activeListHeader().searchView()
-        && tab.m_selectedPath
+        && tab.selectedPath()
     );
     manager.activateContextMenuEntry({.id = kSearchShowHidden});
     TEST_CHECK(tab.session.searchOptions() == SearchOptions{true, false});
     TEST_CHECK(
         !manager.m_workspace.activeListHeader().searchView()
         && !tab.session.showHidden()
-        && tab.m_selectedPath
+        && tab.selectedPath()
     );
     const CustomSearch profile{"Link policy", {root}, {}, false, {false, true}};
     TEST_CHECK(manager.m_settings.editCustomSearch(std::nullopt, profile));
@@ -721,7 +728,7 @@ class FileManagerTestAccess {
 
     query(manager, "needle");
     finish(manager);
-    TEST_CHECK(manager.m_workspace.activeListHeader().searchView() && !tab.m_selectedPath);
+    TEST_CHECK(manager.m_workspace.activeListHeader().searchView() && !tab.selectedPath());
     manager.activateContextMenuEntry({.id = kSearchFollowLinks});
     TEST_CHECK(tab.session.search().status() == Status::Searching && tab.session.entries().empty());
     TEST_CHECK(
@@ -737,12 +744,12 @@ class FileManagerTestAccess {
     TEST_CHECK(tab.session.search().status() == Status::Finished);
     query(manager, "");
     TEST_CHECK(!manager.m_workspace.activeListHeader().searchView() && tab.session.searchOpen());
-    TEST_CHECK(tab.m_selectedPath == root / "needle.txt" && tab.scrollState.offset == 54.0F);
+    TEST_CHECK(tab.selectedPath() == root / "needle.txt" && tab.scrollState.offset == 54.0F);
 
     query(manager, "needle");
     manager.m_search.toggleSearch();
     TEST_CHECK(!tab.session.searchOpen() && !tab.session.search().active());
-    TEST_CHECK(tab.m_selectedPath == root / "needle.txt");
+    TEST_CHECK(tab.selectedPath() == root / "needle.txt");
     manager.m_search.toggleSearch();
     query(manager, "needle");
     auto* close =
@@ -750,7 +757,7 @@ class FileManagerTestAccess {
     manager.m_dispatcher.setFocus(close->inputArea());
     key(manager, XKB_KEY_Return);
     TEST_CHECK(!tab.session.searchOpen() && !tab.session.search().active());
-    TEST_CHECK(tab.m_selectedPath == root / "needle.txt");
+    TEST_CHECK(tab.selectedPath() == root / "needle.txt");
     FileManagerSettings reopened(manager.m_configService);
     TEST_CHECK(reopened.searchSettings().standardOptions == SearchOptions{false, true});
     TEST_CHECK(manager.m_settings.saveStandardSearchOptions({}));
@@ -814,8 +821,7 @@ class FileManagerTestAccess {
     manager.m_window.m_surface = std::make_unique<ToplevelSurface>(manager.m_wayland);
     auto& tab = manager.activeTab();
     // Ctrl+Space can leave the keyboard cursor on an unselected item.
-    tab.m_selectedPath = selected.parent_path() / "Needle Folder";
-    tab.m_selectedPaths = {selected.string()};
+    tab.setSelection({selected.string()}, selected.parent_path() / "Needle Folder", std::nullopt);
     auto& dialog = manager.m_modalDialog;
     TestRenderer renderer;
     dialog.m_initialLayoutRendererForTest = &renderer;
@@ -827,8 +833,7 @@ class FileManagerTestAccess {
       dialog.m_initialLayoutRendererForTest = nullptr;
       manager.m_window.m_surface.reset();
       manager.m_workspace.m_paneSlots[0].grid = nullptr;
-      tab.m_selectedPath.reset();
-      tab.m_selectedPaths.clear();
+      tab.clearSelection();
     });
 
     const auto checkJoinedActions = [&](std::string_view secondaryLabel,
@@ -894,7 +899,7 @@ class FileManagerTestAccess {
 
     dialog.forceCloseImmediate();
     const auto folder = selected.parent_path() / "Needle Folder";
-    tab.m_selectedPaths = {folder.string()};
+    tab.selectSingle(folder);
     key(manager, XKB_KEY_space);
     TEST_CHECK(dialog.isOpen() && !dialog.surface());
     waitFor([&] { return dialog.surface() != nullptr; });
@@ -1762,8 +1767,10 @@ class FileManagerTestAccess {
     if (grouped) {
       TEST_CHECK(manager.m_searchBarController.m_searchStatus->text() == "12,000 found");
       TEST_CHECK(manager.m_status.m_statusDetailLabel->text().starts_with("  |  12,000 files"));
+      std::unordered_set<std::string> selected;
       for (const auto& entry : session.entries() | std::views::take(1000))
-        manager.activeTab().m_selectedPaths.insert(entry.absPath.string());
+        selected.insert(entry.absPath.string());
+      manager.activeTab().setSelection(std::move(selected), std::nullopt, std::nullopt);
       manager.updateSelectionSummary();
       TEST_CHECK(manager.m_status.m_statusLabel->text() == "1,000 selected");
       TEST_CHECK(

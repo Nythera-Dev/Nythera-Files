@@ -121,7 +121,7 @@ public:
         },
         &timedOut
     );
-    while (!timedOut && manager.activeSession().m_loading)
+    while (!timedOut && manager.activeSession().loading())
       g_main_context_iteration(nullptr, TRUE);
     if (!timedOut)
       g_source_remove(timer);

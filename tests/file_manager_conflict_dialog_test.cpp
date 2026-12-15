@@ -507,10 +507,10 @@ public:
       auto& tab = manager.activeTab();
       auto& session = tab.session;
       session.m_path = trickyDir;
-      session.m_entries = {
+      session.entries() = {
           FileEntry{.name = trickyFileName, .absPath = trickyFile, .isDir = false, .size = 5},
       };
-      tab.m_selectedPaths = {trickyFile.string()};
+      tab.setSelection({trickyFile.string()}, std::nullopt, std::nullopt);
       tab.m_selectionInfo = FileManager::SelectionInfo{
           .path = trickyFile,
           .type = "Plain text document (symbolic link)",
@@ -540,9 +540,9 @@ public:
         TEST_CHECK(!text.contains('\n'));
         TEST_CHECK(!text.contains("\xE2\x80\xAE"));
       }
-      TEST_CHECK(session.m_path == trickyDir);
-      TEST_CHECK(session.m_entries[0].absPath == trickyFile);
-      TEST_CHECK(session.m_entries[0].name == trickyFileName);
+      TEST_CHECK(session.path() == trickyDir);
+      TEST_CHECK(session.entries()[0].absPath == trickyFile);
+      TEST_CHECK(session.entries()[0].name == trickyFileName);
 
       manager.m_status.m_statusLabel = nullptr;
       manager.m_status.m_statusDetailLabel = nullptr;

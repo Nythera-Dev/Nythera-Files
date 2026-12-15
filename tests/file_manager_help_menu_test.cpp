@@ -164,7 +164,7 @@ public:
     const auto zip = directory / "download.zip";
     const auto tgz = directory / "report.tgz";
     const auto text = directory / "ordinary.txt";
-    session.m_entries = {
+    session.entries() = {
         {.name = "download.zip", .absPath = zip},
         {.name = "report.tgz", .absPath = tgz},
         {.name = "ordinary.txt", .absPath = text}
@@ -174,7 +174,7 @@ public:
     tab.setSelection({zip.native(), tgz.native()}, zip, tab.selectionAnchor());
     {
       const auto sevenZip = directory / "private.7z";
-      session.m_entries.push_back({.name = "private.7z", .absPath = sevenZip});
+      session.entries().push_back({.name = "private.7z", .absPath = sevenZip});
       tab.selectSingle(sevenZip, false);
       const nythera::test::ScopedEnvVar missingTools(
           "PATH",
@@ -190,7 +190,7 @@ public:
       TEST_CHECK(opened == 1);
       manager.m_status.m_selectionDependencyHint = nullptr;
       tab.setSelection({zip.native(), tgz.native()}, zip, tab.selectionAnchor());
-      session.m_entries.pop_back();
+      session.entries().pop_back();
     }
     auto archiveMenu = manager.m_menus.archiveMenuEntries();
     TEST_CHECK(
@@ -390,7 +390,7 @@ public:
     modal.m_presentToplevelForTest = {};
     modal.m_initialLayoutRendererForTest = nullptr;
     tab.clearSelection();
-    session.m_entries.clear();
+    session.entries().clear();
   }
 #endif
 
@@ -417,7 +417,7 @@ public:
       );
       auto& tab = manager.activeTab();
       const auto video = browseDir / "sample.mp4";
-      tab.session.m_entries = {{.name = "sample.mp4", .absPath = video, .type = "video/mp4"}};
+      tab.session.entries() = {{.name = "sample.mp4", .absPath = video, .type = "video/mp4"}};
       tab.selectSingle(video, false);
       int opened = 0;
       filemanager::InlineSettingsHint hint([&] { ++opened; });
@@ -429,7 +429,7 @@ public:
       TEST_CHECK(opened == 1);
       manager.m_status.m_selectionDependencyHint = nullptr;
       tab.clearSelection();
-      tab.session.m_entries.clear();
+      tab.session.entries().clear();
     }
 
     // 1. Help entries in both normal and Wastebin browsing states.

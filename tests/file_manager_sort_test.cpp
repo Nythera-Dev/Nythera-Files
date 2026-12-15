@@ -111,55 +111,54 @@ public:
     auto& tab = m.activeTab();
     auto& session = tab.session;
     session.m_foldersFirst = session.m_hiddenLast = false;
-    tab.m_selectedPath = a.absPath;
-    tab.m_selectedPaths = {a.absPath.string()};
+    tab.selectSingle(a.absPath, false);
     for (const auto& [id, first] :
          {std::pair{53, "a"}, {54, "b"}, {55, "a"}, {56, "a"}, {57, "b"}, {61, "b"}}) {
-      session.m_entries = {a, b};
+      session.entries() = {a, b};
       m.restoreSelection();
       clickSort(m, 58);
       clickSort(m, id);
-      TEST_CHECK(session.m_entries.front().name == first);
+      TEST_CHECK(session.entries().front().name == first);
       TEST_CHECK(
           m.m_workspace.activeGrid()->selectedIndex()
-          && session.m_entries[*m.m_workspace.activeGrid()->selectedIndex()].absPath == a.absPath
+          && session.entries()[*m.m_workspace.activeGrid()->selectedIndex()].absPath == a.absPath
       );
-      TEST_CHECK(tab.m_selectedPaths.contains(a.absPath.string()));
+      TEST_CHECK(tab.isPathSelected(a.absPath.string()));
       clickSort(m, 62);
-      TEST_CHECK(session.m_entries.back().name == first);
+      TEST_CHECK(session.entries().back().name == first);
       TEST_CHECK(m.m_workspace.activeListHeader().m_sortOrder == FileDialogSortOrder::Descending);
     }
     FileEntry folder{.name = "folder", .absPath = root / "folder", .isDir = true};
     FileEntry hidden{.name = ".hidden", .absPath = root / ".hidden", .size = 2};
-    session.m_entries = {hidden, b, folder, a};
+    session.entries() = {hidden, b, folder, a};
     clickSort(m, 51); // Folders First, independent of descending.
-    TEST_CHECK(session.m_entries.front().isDir);
+    TEST_CHECK(session.entries().front().isDir);
     clickSort(m, 52);
-    TEST_CHECK(session.m_entries.back().name == ".hidden");
+    TEST_CHECK(session.entries().back().name == ".hidden");
     clickSort(m, 51);
     clickSort(m, 52);
-    session.m_entries = {a, b};
+    session.entries() = {a, b};
     clickSort(m, 54);
     clickSort(m, 58);
     TEST_CHECK(
         m.m_workspace.activeListHeader().m_sortField == FileDialogSortField::Size
-        && session.m_entries.front().name == "b"
+        && session.entries().front().name == "b"
     );
     std::ofstream(root / "a", std::ios::trunc); // A real isolated metadata change.
     session.queryMonitoredFile(root / "a");
     waitFor([&] {
-      return session.m_entries.front().name == "a" && session.m_entries.front().size == 0;
+      return session.entries().front().name == "a" && session.entries().front().size == 0;
     });
     m.enumerate(root);
-    waitFor([&] { return !session.m_loading; });
-    TEST_CHECK(session.m_entries.size() == 2 && session.m_entries.front().name == "a");
+    waitFor([&] { return !session.loading(); });
+    TEST_CHECK(session.entries().size() == 2 && session.entries().front().name == "a");
     TEST_CHECK(
         m.m_workspace.activeListHeader().m_sortField == FileDialogSortField::Size
         && m.m_workspace.activeListHeader().m_sortOrder == FileDialogSortOrder::Ascending
     );
     TEST_CHECK(
         m.m_workspace.activeGrid()->selectedIndex()
-        && session.m_entries[*m.m_workspace.activeGrid()->selectedIndex()].absPath == a.absPath
+        && session.entries()[*m.m_workspace.activeGrid()->selectedIndex()].absPath == a.absPath
     );
     TEST_CHECK(m.m_settings.loadDirectoryView().sortField == FileDialogSortField::Name);
     TEST_CHECK(m.m_settings.folderViewOverrides().empty());
@@ -232,11 +231,11 @@ public:
     TEST_CHECK(manager.m_tabs.findTab(sibling)->viewState.viewScale == 1.2F);
     TEST_CHECK(manager.m_tabs.findTab(sibling)->viewState.gridScale == 1.4F);
     manager.m_navigation.navigate(folder);
-    waitFor([&] { return !manager.activeSession().m_loading; });
+    waitFor([&] { return !manager.activeSession().loading(); });
     TEST_CHECK(manager.m_workspace.activeListHeader().viewScale() == 1.0F);
     TEST_CHECK(!manager.m_workspace.activeListHeader().gridMode());
     manager.m_navigation.navigateBack();
-    waitFor([&] { return !manager.activeSession().m_loading; });
+    waitFor([&] { return !manager.activeSession().loading(); });
     TEST_CHECK(
         manager.activeTab().id == originalTab
         && manager.m_workspace.activeListHeader().viewScale() == 1.2F

@@ -26,7 +26,6 @@
 #include <future>
 #include <glib.h>
 #include <string>
-#include <thread>
 #include <vector>
 
 namespace {
@@ -787,7 +786,6 @@ namespace {
     runCleanupOnce(ops1, state1, s1.wastebinAutoCleanupDays(), 1'000'000, token30, deferred, runs1);
     TEST_CHECK(!deferred && runs1 == 1);
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(15));
     writeFile(
         extraPath,
         "[files]\nwastebin_auto_cleanup_enabled = true\nwastebin_auto_cleanup_days = 7\n"
@@ -795,6 +793,7 @@ namespace {
     TEST_CHECK(s1.reload());
     TEST_CHECK(s2.reload());
     const std::string token7 = c1.computePreferencePolicyToken();
+    TEST_CHECK(s1.wastebinAutoCleanupDays() == 7 && s2.wastebinAutoCleanupDays() == 7);
     TEST_CHECK(token7 == c2.computePreferencePolicyToken());
     TEST_CHECK(token7 != token30);
 
@@ -849,12 +848,12 @@ namespace {
     );
     TEST_CHECK(!deferred && runs1 == 3);
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(15));
     fs::remove(policyLink);
     fs::create_symlink(policyB, policyLink);
     TEST_CHECK(s1.reload());
     TEST_CHECK(s2.reload());
     const std::string tokenSymB = c1.computePreferencePolicyToken();
+    TEST_CHECK(s1.wastebinAutoCleanupDays() == 14 && s2.wastebinAutoCleanupDays() == 14);
     TEST_CHECK(tokenSymB == c2.computePreferencePolicyToken());
     TEST_CHECK(tokenSymB != tokenSymA);
     runCleanupOnce(
@@ -878,30 +877,28 @@ namespace {
     );
     TEST_CHECK(deferred && runs2 == 0);
 
-    // Modifying the symlinked target file in place also produces a new token.
-    std::this_thread::sleep_for(std::chrono::milliseconds(15));
-    writeFile(
-        policyB,
-        "[files]\nwastebin_auto_cleanup_enabled = true\nwastebin_auto_cleanup_days = 14\n# "
-        "touched\n"
-    );
+    // Change only the target timestamp. A size or inode change must not mask
+    // a missing mtime check, even on filesystems with coarse timestamps.
+    const auto previousWrite = fs::last_write_time(policyB);
+    fs::last_write_time(policyB, previousWrite + std::chrono::seconds(2));
+    TEST_CHECK(fs::last_write_time(policyB) != previousWrite);
     TEST_CHECK(s1.reload());
     TEST_CHECK(c1.computePreferencePolicyToken() != tokenSymB);
 
     // C. Disabling and re-enabling (even by swapping back to unmodified policyA) triggers cleanup
     // once.
-    std::this_thread::sleep_for(std::chrono::milliseconds(15));
     fs::remove(policyLink);
     fs::create_symlink(policyOff, policyLink);
     TEST_CHECK(s1.reload());
     TEST_CHECK(s2.reload());
+    TEST_CHECK(!s1.wastebinAutoCleanupEnabled() && !s2.wastebinAutoCleanupEnabled());
     c1.sync(false, true);
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(15));
     fs::remove(policyLink);
     fs::create_symlink(policyA, policyLink);
     TEST_CHECK(s1.reload());
     TEST_CHECK(s2.reload());
+    TEST_CHECK(s1.wastebinAutoCleanupEnabled() && s2.wastebinAutoCleanupEnabled());
     const std::string tokenReenabled = c1.computePreferencePolicyToken();
     TEST_CHECK(tokenReenabled == c2.computePreferencePolicyToken());
     runCleanupOnce(
@@ -927,7 +924,6 @@ namespace {
 
     // D. Unrelated configuration changes in config.toml do not alter the policy token or trigger
     // cleanup.
-    std::this_thread::sleep_for(std::chrono::milliseconds(15));
     writeFile(
         configPath,
         "[include]\nfiles = [\"policy.toml\"]\n\n[files]\nconfirm_move_to_wastebin = true\n"

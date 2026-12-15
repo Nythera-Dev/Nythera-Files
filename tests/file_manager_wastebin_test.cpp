@@ -53,9 +53,9 @@ public:
       );
       while (!timedOut
              && (manager.m_operations.active()
-                 || manager.activeSession().m_loading
+                 || manager.activeSession().loading()
                  || (waitForEnumGen
-                     && manager.activeSession().m_enumerationGeneration == generation))) {
+                     && manager.activeSession().enumerationGeneration() == generation))) {
         g_main_context_iteration(nullptr, TRUE);
       }
       if (!timedOut)
@@ -100,8 +100,8 @@ public:
                return child.id == 61 && child.label == "Type";
              });
     }));
-    session.m_entries = {{.name = "item", .absPath = "trash:/item"}};
-    tab.m_selectedPaths = {"trash:/item"};
+    session.entries() = {{.name = "item", .absPath = "trash:/item"}};
+    tab.setSelection({"trash:/item"}, std::nullopt, std::nullopt);
     const auto selectedTrashEditMenus = manager.editMenuEntries();
     const auto enabledRestore = findMenuEntry(selectedTrashEditMenus, 70);
     const auto enabledRestoreTo = findMenuEntry(selectedTrashEditMenus, 71);
@@ -130,7 +130,7 @@ public:
     // Fail-closed check: unmocked EmptyWastebin must be rejected in test isolation mode.
     const auto failClosedId = manager.m_operations.emptyWastebin(true);
     TEST_CHECK(failClosedId != 0);
-    pumpOperationsAndSession(session.m_enumerationGeneration, false);
+    pumpOperationsAndSession(session.enumerationGeneration(), false);
     const auto& failClosedOp = manager.m_operations.operations().back();
     TEST_CHECK(failClosedOp.id == failClosedId && failClosedOp.finished && !failClosedOp.succeeded);
     TEST_CHECK(failClosedOp.status.contains("disabled in test isolation mode"));
@@ -141,13 +141,13 @@ public:
     // Even a failed batch must refresh the currently browsed destination and
     // preserve its result after asynchronous enumeration completes.
     session.m_browsingTrash = false;
-    tab.m_selectedPaths.clear();
+    tab.clearSelection();
     session.m_path = root;
-    const auto generation = session.m_enumerationGeneration;
+    const auto generation = session.enumerationGeneration();
     const auto id = manager.m_operations.restore({"file:///not-a-wastebin-entry"});
     pumpOperationsAndSession(generation, true);
     TEST_CHECK(
-        session.m_entries.size() == 1 && session.m_entries.front().name == "destination-file"
+        session.entries().size() == 1 && session.entries().front().name == "destination-file"
     );
     const auto& operation = manager.m_operations.operations().back();
     TEST_CHECK(operation.id == id && operation.finished && !operation.succeeded);
@@ -224,7 +224,7 @@ public:
       while (dialogHost.isOpen())
         g_main_context_iteration(nullptr, TRUE);
       TEST_CHECK(!fallbackDialog.isOpen() && chosenOperation != 0);
-      pumpOperationsAndSession(session.m_enumerationGeneration, false);
+      pumpOperationsAndSession(session.enumerationGeneration(), false);
       const auto& chosen = manager.m_operations.operations().back();
       TEST_CHECK(chosen.id == chosenOperation && chosen.finished && chosen.succeeded);
       TEST_CHECK(!std::filesystem::exists(item));
