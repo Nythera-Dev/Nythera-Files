@@ -2704,7 +2704,7 @@ void FileManager::openProperties(const std::filesystem::path& path) {
         }
     );
   PropertiesWindow::AdministratorTab administrator;
-  if (activeTab().administratorBrowsing)
+  if (activeTab().administratorBrowsing && !activeTab().session.usesUserMount())
     administrator = [this, id = activeTab().id] { return m_tabs.findTab(id); };
   const auto selected = activeTab().selectedPathsOrdered();
   std::vector<std::filesystem::path> selection;

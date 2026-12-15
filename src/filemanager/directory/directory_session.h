@@ -84,6 +84,7 @@ namespace filemanager {
 
     struct PrivilegedBackend {
       std::function<bool()> isActive;
+      std::function<bool(const std::filesystem::path&)> requiresUserAccess;
       std::function<AdminRequestId(
           const std::filesystem::path& path,
           bool userInitiated,
@@ -114,6 +115,7 @@ namespace filemanager {
     [[nodiscard]] bool isPrivilegedBackendActive() const noexcept {
       return !m_browsingTrash && m_privilegedBackend.isActive && m_privilegedBackend.isActive();
     }
+    [[nodiscard]] bool usesUserMount() const noexcept { return m_userMount; }
     void setNextEnumerateUserInitiated(bool userInitiated) noexcept {
       m_nextEnumerateUserInitiated = userInitiated;
     }
@@ -382,6 +384,7 @@ namespace filemanager {
     std::uint64_t m_navigationGeneration = 0;
     GCancellable* m_enumerationCancellable = nullptr;
     std::uint64_t m_enumerationGeneration = 0;
+    bool m_userMount = false;
     bool m_listingAfterAdministratorDisabled = false;
     bool m_administratorAccessDenied = false;
     AdminRequestId m_privilegedListingId = kInvalidAdminRequestId;

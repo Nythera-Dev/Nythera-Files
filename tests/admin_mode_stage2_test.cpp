@@ -1127,6 +1127,25 @@ private:
     TEST_CHECK(caps.canOpenProperties);
     TEST_CHECK(caps.canCopyItems);
 
+    // A helper record alone must not enable content extraction. The same file
+    // must also be readable through the normal user session.
+    {
+      PropertiesWindow properties(
+          manager.m_wayland,
+          manager.m_renderContext,
+          manager.m_settings,
+          manager.m_runtimeState,
+          manager.m_operations,
+          manager.m_pickerThumbnails,
+          [](const std::string&) {}
+      );
+      properties.m_session.beginTarget([&] { return &tab; });
+      properties.m_model.resetForTarget(regFile, nullptr, &tab, std::nullopt);
+      properties.m_session.refreshMetadata();
+      pumpUntil([&] { return properties.m_session.metadataTabAvailable(); });
+      properties.close();
+    }
+
     // Select regFile and check menu entries.
     tab.m_selectedPath = regFile;
     tab.m_selectedPaths = {regFile.string()};

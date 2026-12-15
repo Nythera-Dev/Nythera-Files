@@ -509,7 +509,7 @@ namespace filemanager {
       if (cached == m_folderCounts.end() || cached->second.id != id)
         continue;
 
-      if (isPrivilegedBackendActive() && m_privilegedBackend.countFolderItems) {
+      if (!m_userMount && isPrivilegedBackendActive() && m_privilegedBackend.countFolderItems) {
         m_folderCountRunning = true;
         const std::filesystem::path targetPath(path);
         std::weak_ptr<bool> weakAlive = m_alive;
@@ -829,8 +829,11 @@ namespace filemanager {
       m_listingAfterAdministratorDisabled = false;
     m_path = path;
     const bool userInitiated = std::exchange(m_nextEnumerateUserInitiated, false);
-    const bool privileged =
-        isPrivilegedBackendActive() && static_cast<bool>(m_privilegedBackend.enumerateDirectory);
+    const bool admin = isPrivilegedBackendActive();
+    m_userMount = admin
+        && m_privilegedBackend.requiresUserAccess
+        && m_privilegedBackend.requiresUserAccess(path);
+    const bool privileged = admin && !m_userMount && m_privilegedBackend.enumerateDirectory;
     if (!browsingArchive()
         && !m_browsingTrash
         && !m_browsingRecent
@@ -1030,9 +1033,10 @@ namespace filemanager {
     m_useFastContentType = false;
     monitorDirectory();
 
-    const bool useFastContentType = !m_browsingTrash
-        && (m_callbacks.isRemoteFilesystem ? m_callbacks.isRemoteFilesystem(m_path)
-                                           : isRemoteDirectoryPath(m_path));
+    const bool useFastContentType = m_userMount
+        || (!m_browsingTrash
+            && (m_callbacks.isRemoteFilesystem ? m_callbacks.isRemoteFilesystem(m_path)
+                                               : isRemoteDirectoryPath(m_path)));
     m_useFastContentType = useFastContentType;
 
     struct EnumerateRequest {
@@ -1437,7 +1441,7 @@ namespace filemanager {
       if (m_directoryWritableQueryHook(path, std::move(complete)))
         return;
     }
-    if (isPrivilegedBackendActive() && m_privilegedBackend.queryWritable) {
+    if (!m_userMount && isPrivilegedBackendActive() && m_privilegedBackend.queryWritable) {
       m_activePrivilegedWritableRequestId =
           m_privilegedBackend.queryWritable(path, [this, alive, generation, path](bool writable) {
             const auto locked = alive.lock();
@@ -1550,7 +1554,7 @@ namespace filemanager {
     closeMonitor();
     // Trash is a GIO virtual namespace. Never monitor a filesystem path bearing
     // its URI token; explicit refresh enumerates the backend again.
-    if (m_browsingTrash || isPrivilegedBackendActive())
+    if (m_browsingTrash || (!m_userMount && isPrivilegedBackendActive()))
       return;
     GFile* file = g_file_new_for_path(m_path.c_str());
     GError* error = nullptr;

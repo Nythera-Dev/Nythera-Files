@@ -3,9 +3,33 @@
 #include "ui/dialogs/file_artwork.h"
 
 #include <algorithm>
+#include <gio/gunixmounts.h>
+#include <unistd.h>
 #include <utility>
 
 namespace filemanager {
+
+  namespace {
+    // A private FUSE mount can reject even root. Resolve directory aliases before
+    // asking GLib, which otherwise reports the symlink's parent filesystem.
+    bool requiresUserAccess(const std::filesystem::path& path) {
+      std::error_code error;
+      const auto resolved = std::filesystem::canonical(path, error);
+      if (error)
+        return false;
+      g_autoptr(GUnixMountEntry) mount = g_unix_mount_entry_for(resolved.c_str(), nullptr);
+      if (!mount || g_strcmp0(g_unix_mount_entry_get_fs_type(mount), "fuse.rclone") != 0)
+        return false;
+      const auto* options = g_unix_mount_entry_get_options(mount);
+      if (!options)
+        return false;
+      g_auto(GStrv) fields = g_strsplit(options, ",", -1);
+      const auto owner = "user_id=" + std::to_string(getuid());
+      return g_strv_contains(fields, owner.c_str())
+          && !g_strv_contains(fields, "allow_other")
+          && !g_strv_contains(fields, "allow_root");
+    }
+  } // namespace
 
   BrowserTab::BrowserTab(
       TabId tabId,
@@ -23,6 +47,7 @@ namespace filemanager {
     session.setPrivilegedBackend(
         DirectorySession::PrivilegedBackend{
             .isActive = [this] { return adminSession.isActive(); },
+            .requiresUserAccess = requiresUserAccess,
             .enumerateDirectory =
                 [this](
                     const std::filesystem::path& path,
@@ -376,7 +401,7 @@ namespace filemanager {
         return;
     }
 
-    if (hasActiveAdminSession()) {
+    if (hasActiveAdminSession() && !session.usesUserMount()) {
       m_statusFreeSpaceAdminReqId = adminSession.statVfsAsync(
           path,
           [this,
@@ -484,7 +509,7 @@ namespace filemanager {
         return;
     }
 
-    if (hasActiveAdminSession()) {
+    if (hasActiveAdminSession() && !session.usesUserMount()) {
       m_selectionInfoAdminReqId = adminSession.statInfoAsync(
           path,
           false,

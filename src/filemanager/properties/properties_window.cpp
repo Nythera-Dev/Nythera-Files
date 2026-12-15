@@ -155,6 +155,7 @@ PropertiesWindow::PropertiesWindow(
                       m_cancelNameOnRelease = false;
                     }
                   },
+              .refreshExtendedMetadata = [this] { refreshExtendedMetadata(); },
               .updateMetadataTabButton =
                   [this](bool available) {
                     if (auto* button = m_tabButtons[kMetadataTab]) {
@@ -616,7 +617,8 @@ void PropertiesWindow::updateHeaderThumbnail(Renderer& renderer) {
   if (!m_tabWidgets.headerThumbnail || !m_tabWidgets.icon)
     return;
   std::vector<std::string> paths;
-  if (m_model.m_metadataEntry
+  if (!m_session.hasAdministratorTab()
+      && m_model.m_metadataEntry
       && filemanager::SearchThumbnails::eligible(*m_model.m_metadataEntry)) {
     const auto& entry = *m_model.m_metadataEntry;
     const auto limit = static_cast<std::uintmax_t>(m_settings.thumbnailMaxFileMiB()) * 1024 * 1024;
@@ -800,6 +802,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
       }
       tab->setControlHeight(Style::controlHeightSm);
       tab->setVariant(ButtonVariant::Tab);
+      tab->useForegroundHover();
       tab->setFocusHighlightEnabled(false);
       tab->inputArea()->setTabFocusKey("properties-tab-" + std::to_string(i));
       m_tabButtons[static_cast<std::size_t>(i)] = tab.get();
