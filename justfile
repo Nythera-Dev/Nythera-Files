@@ -29,19 +29,20 @@ _validate-mode m:
 _resolve-pkg-config-path local_pc_dir=nythera-lib-pkgconfig:
     #!/usr/bin/env bash
     set -euo pipefail
-    if pkg-config --exists nythera-theme nythera-gui nythera-widgets nythera-filedialogs 2>/dev/null; then
+    modules=(nythera-{core,config,filesystem,network,imaging,theme,gui,widgets,filedialogs})
+    modules+=(nythera-discovery nythera-metadata-{core,documents,media,images} nythera-checksum)
+    if pkg-config --atleast-version=0.7.0 "${modules[@]}" 2>/dev/null; then
         printf '%s\n' "${PKG_CONFIG_PATH:-}"
         exit 0
     fi
-    if [[ -f "{{local_pc_dir}}/nythera-filedialogs.pc" ]]; then
-        if [[ -n "${PKG_CONFIG_PATH:-}" ]]; then
-            printf '%s:%s\n' "${PKG_CONFIG_PATH}" "{{local_pc_dir}}"
-        else
-            printf '%s\n' "{{local_pc_dir}}"
+    # Only fall back to a complete local set. A partial prefix could mix different builds.
+    for module in "${modules[@]}"; do
+        if [[ ! -f "{{local_pc_dir}}/$module.pc" ]]; then
+            printf '%s\n' "${PKG_CONFIG_PATH:-}"
+            exit 0
         fi
-        exit 0
-    fi
-    printf '%s\n' "${PKG_CONFIG_PATH:-}"
+    done
+    printf '%s\n' "{{local_pc_dir}}${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 
 configure m=mode install_prefix=prefix: (_validate-mode m)
     #!/usr/bin/env bash
