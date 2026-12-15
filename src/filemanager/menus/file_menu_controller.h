@@ -1,5 +1,6 @@
 #pragma once
 
+#include "config/appearance.h"
 #include "filemanager/admin/protected_file_manager.h"
 #include "filemanager/config/file_manager_settings.h"
 #include "filemanager/dialogs/help_dialog.h"
@@ -33,7 +34,6 @@
 
 class Box;
 class Button;
-class ConfigService;
 class FileManagerTestAccess;
 class Flex;
 class LayerPopupHostRegistry;
@@ -157,7 +157,7 @@ namespace filemanager {
     ~FileMenuController();
 
     void loadInitialPreference();
-    void initializePopups(ConfigService& configService, LayerPopupHostRegistry& pickerHosts);
+    void initializePopups(AppearanceProvider& appearance, LayerPopupHostRegistry& pickerHosts);
     void attachMenuBarUi(Flex& appBar, float toolbarHeight);
     void detachUi();
     void closeAll();

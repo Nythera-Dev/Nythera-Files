@@ -1,6 +1,6 @@
 #include "filemanager/dialogs/modal_dialog_host.h"
 
-#include "config/config_types.h"
+#include "config/appearance.h"
 #include "core/files/display_text.h"
 #include "core/ui_phase.h"
 #include "cursor-shape-v1-client-protocol.h"

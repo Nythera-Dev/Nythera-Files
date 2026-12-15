@@ -1,4 +1,4 @@
-#include "config/config_service.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/settings/palette_colour_preference.h"
 #include "render/text/font_family_catalog.h"
 #include "system/icon_resolver.h"

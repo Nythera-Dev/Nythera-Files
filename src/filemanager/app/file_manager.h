@@ -1,7 +1,6 @@
 #pragma once
 #include "app/main_loop.h"
 #include "config/config_poll_source.h"
-#include "config/config_service.h"
 #include "core/files/directory_scanner.h"
 #include "core/files/file_watcher.h"
 #include "core/timer_manager.h"
@@ -10,6 +9,7 @@
 #include "filemanager/archive/archive_controller.h"
 #include "filemanager/config/file_manager_settings.h"
 #include "filemanager/config/files_runtime_state.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/config/recent_activity_store.h"
 #include "filemanager/dialogs/checksum_dialog.h"
 #include "filemanager/dialogs/compression_dialog_controller.h"
@@ -273,17 +273,17 @@ private:
   }
   void applyFilesPreferences(const toml::table& previous);
 
-  ConfigService m_configService{ConfigService::SettingsAccess::InheritanceOnly};
-  filemanager::FileManagerSettings m_settings{m_configService};
+  filemanager::InheritedPreferences m_inheritedPreferences;
+  filemanager::FileManagerSettings m_settings{m_inheritedPreferences};
   filemanager::FilesRuntimeState m_runtimeState;
   filemanager::RecentActivityStore m_recentActivity;
   filemanager::SearchHistoryStore m_searchHistory;
   HttpClient m_httpClient;
-  nythera::theme::ThemeService m_themeService{m_configService, m_httpClient};
+  nythera::theme::ThemeService m_themeService{m_inheritedPreferences, m_httpClient};
   FileWatcher m_settingsFileWatcher;
   FileWatchPollSource m_settingsFileWatchSource{m_settingsFileWatcher};
   filemanager::FilesAppearanceController m_appearance;
-  ConfigPollSource m_configPollSource{m_configService};
+  ConfigPollSource<filemanager::InheritedPreferences> m_configPollSource{m_inheritedPreferences};
   NativeDataTransfer m_transfer;
   std::unique_ptr<NativeTextClipboard> m_textClipboard;
   TextInputService m_textInputService;

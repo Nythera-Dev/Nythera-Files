@@ -1,8 +1,8 @@
 #include "archive_rar_fixtures.h"
-#include "config/config_service.h"
 #include "filemanager/app/file_manager.h"
 #include "filemanager/archive/archive_backend.h"
 #include "filemanager/archive/file_archive_actions.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/integrations/application_associations.h"
 #include "filemanager/integrations/external_tools.h"
 #include "filemanager/properties/property_operations.h"
@@ -93,7 +93,7 @@ namespace {
         "[files]\npreferred_terminal = 'desktop:original.desktop'\n"
         "[files.file_associations]\n'application/pdf' = 'placeholder.desktop'\n"
     );
-    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shell;
     FileManagerSettings settings(shell, dir);
     using Mode = tools::Preference::Mode;
     const tools::Preference installed{Mode::Application, "terminal.desktop"};

@@ -1,5 +1,5 @@
-#include "config/config_service.h"
 #include "filemanager/config/file_manager_settings.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/window/window_decorations.h"
 #include "test_isolation.h"
 
@@ -145,7 +145,7 @@ namespace {
 
   void testPreferencePersistenceAndSchema() {
     const nythera::test::ScopedTestEnv env({.prefix = "files-window-decorations"});
-    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shell;
     {
       FileManagerSettings settings(shell);
       TEST_CHECK(settings.windowDecorationsMode() == WindowDecorationsMode::Auto);

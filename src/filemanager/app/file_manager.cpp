@@ -747,7 +747,7 @@ FileManager::FileManager(std::string initialPath)
 
 FileManager::FileManager(StartupOptions options)
     : m_appearance(
-          m_configService,
+          m_inheritedPreferences,
           m_settings,
           m_themeService,
           m_renderContext,
@@ -838,7 +838,7 @@ FileManager::FileManager(StartupOptions options)
       m_customSearches(
           m_wayland,
           m_renderContext,
-          m_configService,
+          m_inheritedPreferences,
           m_settings,
           m_runtimeState,
           m_modalDialog,
@@ -1902,7 +1902,7 @@ void FileManager::installInputHooks() {
             if (sym == XKB_KEY_Tab && mods == 0U)
               return true;
           }
-          return m_configService.matchesKeybind(action, sym, modifiers);
+          return m_inheritedPreferences.matchesKeybind(action, sym, modifiers);
         }
     );
   }
@@ -1911,7 +1911,7 @@ void FileManager::installInputHooks() {
         const auto locked = alive.lock();
         if (locked
             && *locked
-            && m_configService.matchesKeybind(KeybindAction::Validate, sym, modifiers))
+            && m_inheritedPreferences.matchesKeybind(KeybindAction::Validate, sym, modifiers))
           return true;
         const std::uint32_t mods =
             modifiers & (KeyMod::Ctrl | KeyMod::Shift | KeyMod::Alt | KeyMod::Super);
@@ -2001,33 +2001,30 @@ int FileManager::run() {
   std::setlocale(LC_NUMERIC, "C");
   i18n::Service::instance().init();
   Style::setRtl(i18n::Service::instance().rtl());
-  m_configService.addReloadCallback(
-      [this] {
-        Input::setReadlineShortcutsEnabled(m_settings.readlineShortcuts());
-        m_appearance.applyThemeAndAppearance();
-        IconResolver::invalidateThemeContent();
-        if (auto* grid = m_workspace.activeGrid())
-          grid->notifyDataChanged();
-        m_places.markDirty(false);
-        m_tabBar.updateTheme();
-        m_window.updateAdminHeaderUi();
-        m_modalDialog.updateTheme();
-        m_customSearches.updateTheme();
-        if (m_settingsWindow)
-          m_settingsWindow->updateTheme();
-        if (m_root)
-          m_root->setFill(colorSpecFromRole(
-              ColorRole::SurfaceContainerLow,
-              detachedPanelBackgroundOpacityForTransparencyMode(m_settings.transparencyMode())
-          ));
-        if (m_window.surface())
-          m_window.surface()->requestLayout();
-        if (m_modalDialog.isOpen())
-          m_modalDialog.requestLayout();
-        m_customSearches.requestLayoutIfOpen();
-      },
-      "file-manager-theme"
-  );
+  m_inheritedPreferences.setReloadCallback([this] {
+    Input::setReadlineShortcutsEnabled(m_settings.readlineShortcuts());
+    m_appearance.applyThemeAndAppearance();
+    IconResolver::invalidateThemeContent();
+    if (auto* grid = m_workspace.activeGrid())
+      grid->notifyDataChanged();
+    m_places.markDirty(false);
+    m_tabBar.updateTheme();
+    m_window.updateAdminHeaderUi();
+    m_modalDialog.updateTheme();
+    m_customSearches.updateTheme();
+    if (m_settingsWindow)
+      m_settingsWindow->updateTheme();
+    if (m_root)
+      m_root->setFill(colorSpecFromRole(
+          ColorRole::SurfaceContainerLow,
+          detachedPanelBackgroundOpacityForTransparencyMode(m_settings.transparencyMode())
+      ));
+    if (m_window.surface())
+      m_window.surface()->requestLayout();
+    if (m_modalDialog.isOpen())
+      m_modalDialog.requestLayout();
+    m_customSearches.requestLayoutIfOpen();
+  });
   m_settings.setReloadCallback([this](const toml::table& previous) {
     applyFilesPreferences(previous);
   });
@@ -2061,7 +2058,7 @@ int FileManager::run() {
   m_renderContext.initialize(m_sharedContext);
   m_renderContext.setTextFontFamily(m_settings.effectiveFontFamily());
   m_renderContext.setTextBaseDirection(i18n::Service::instance().rtl());
-  TooltipManager::instance().initialize(m_wayland, &m_configService, &m_renderContext);
+  TooltipManager::instance().initialize(m_wayland, &m_inheritedPreferences, &m_renderContext);
   TooltipManager::instance().setFreshHoverPolicy([this] {
     return m_menus.hasOpenPopup()
         || (m_patternDropdown && m_patternDropdown->isSelectDropdownOpen())
@@ -2221,10 +2218,15 @@ int FileManager::run() {
       }
   );
   m_destinationPicker = std::make_unique<FileDialogPopup>();
-  m_destinationPicker
-      ->initialize(m_wayland, m_configService, m_renderContext, m_pickerHosts, m_pickerThumbnails);
+  m_destinationPicker->initialize(
+      m_wayland,
+      m_inheritedPreferences,
+      m_renderContext,
+      m_pickerHosts,
+      m_pickerThumbnails
+  );
   FileDialog::setPresenter(m_destinationPicker.get());
-  m_menus.initializePopups(m_configService, m_pickerHosts);
+  m_menus.initializePopups(m_inheritedPreferences, m_pickerHosts);
 
   m_input.bindWindowEvents();
   m_session.restoreWindowTabs();
@@ -2563,7 +2565,7 @@ filemanager::SettingsWindow& FileManager::settingsWindow() {
     m_settingsWindow = std::make_unique<filemanager::SettingsWindow>(
         m_wayland,
         m_renderContext,
-        m_configService,
+        m_inheritedPreferences,
         m_settings,
         m_runtimeState,
         filemanager::SettingsWindow::Callbacks{
@@ -3137,7 +3139,7 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
         m_window.surface()->wlSurface(),
         m_wayland.outputForSurface(m_window.surface()->wlSurface())
     );
-    m_patternDropdown->setShadowConfig(m_configService.config().shell.shadow);
+    m_patternDropdown->setShadowConfig(m_inheritedPreferences.shadowConfig());
     m_root->setPopupContext(m_patternDropdown.get());
     m_window.addWindowResizeAreas(*m_root);
     m_dispatcher.setSceneRoot(m_root.get());

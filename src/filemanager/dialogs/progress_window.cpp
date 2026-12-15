@@ -1,6 +1,6 @@
 #include "filemanager/dialogs/progress_window.h"
 
-#include "config/config_types.h"
+#include "config/appearance.h"
 #include "core/files/display_text.h"
 #include "core/ui_phase.h"
 #include "filemanager/config/file_manager_settings.h"

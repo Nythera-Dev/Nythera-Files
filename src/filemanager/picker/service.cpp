@@ -86,7 +86,7 @@ namespace filemanager::picker {
       }
     });
     GioPollSource gio;
-    ConfigPollSource config(env.config);
+    ConfigPollSource config(env.inheritedPreferences);
     FileWatchPollSource fileWatch(env.watcher);
     TimerPollSource timers;
     KeyRepeatPollSource repeat(env.wayland);

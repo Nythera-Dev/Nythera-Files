@@ -1,6 +1,6 @@
-#include "config/config_service.h"
 #include "filemanager/config/file_manager_settings.h"
 #include "filemanager/config/files_runtime_state.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/settings/settings_category.h"
 #include "test_isolation.h"
 
@@ -59,7 +59,7 @@ namespace {
         "1.25\n"
     );
 
-    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shell;
     FileManagerSettings settings(shell);
     filemanager::FilesRuntimeState runtime(state);
     const auto resolve = [&](const fs::path& path) {

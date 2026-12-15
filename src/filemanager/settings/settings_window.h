@@ -20,7 +20,6 @@
 #include <string>
 
 class Box;
-class ConfigService;
 class FileManagerTestAccess;
 class Flex;
 class InputArea;
@@ -66,7 +65,7 @@ namespace filemanager {
     SettingsWindow(
         WaylandConnection& wayland,
         RenderContext& renderContext,
-        ConfigService& shellConfig,
+        InheritedPreferences& inheritedPreferences,
         FileManagerSettings& settings,
         FilesRuntimeState& runtimeState,
         Callbacks callbacks,
@@ -121,7 +120,7 @@ namespace filemanager {
 
     WaylandConnection& m_wayland;
     RenderContext& m_renderContext;
-    ConfigService& m_shellConfig;
+    InheritedPreferences& m_inheritedPreferences;
     FileManagerSettings& m_settings;
     FilesRuntimeState& m_runtimeState;
     Callbacks m_callbacks;

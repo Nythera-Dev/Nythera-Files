@@ -6,6 +6,7 @@
 #include "filemanager/admin/admin_protocol.h"
 #include "filemanager/admin/admin_session_client.h"
 #include "filemanager/app/file_manager.h"
+#include "filemanager/app/files_identity.h"
 #include "filemanager/dialogs/conflict_dialog_controller.h"
 #include "filemanager/menus/file_view_menu.h"
 #include "filemanager/properties/properties_window.h"
@@ -1618,7 +1619,7 @@ private:
 
 int main() {
   return nythera::test::runTest([] {
-    paths::selectFilesAssets();
+    setApplicationRuntimeIdentity(filesApplicationIdentity());
     nythera::test::ScopedTestEnv env({.prefix = "nythera-stage3-env"});
     TEST_CHECK(geteuid() != 0);
     FileManagerTestAccess::runAll();

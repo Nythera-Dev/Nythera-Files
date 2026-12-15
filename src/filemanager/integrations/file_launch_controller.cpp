@@ -1,9 +1,9 @@
 #include "filemanager/integrations/file_launch_controller.h"
 
-#include "config/config_service.h"
 #include "core/log.h"
 #include "filemanager/archive/file_archive_actions.h"
 #include "filemanager/config/file_manager_settings.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/integrations/application_associations.h"
 #include "filemanager/interaction/file_interaction.h"
 #include "filemanager/interaction/file_selection_colors.h"
@@ -99,11 +99,11 @@ namespace filemanager {
   }
 
   void FileLaunchController::initializePicker(
-      ConfigService& configService,
+      AppearanceProvider& appearance,
       LayerPopupHostRegistry& pickerHosts
   ) {
     m_applicationPicker = std::make_unique<SearchPickerPopup>();
-    m_applicationPicker->initialize(m_wayland, configService, m_renderContext, pickerHosts);
+    m_applicationPicker->initialize(m_wayland, appearance, m_renderContext, pickerHosts);
   }
 
   void FileLaunchController::closeApplicationPicker() {

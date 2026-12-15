@@ -1,6 +1,7 @@
-#include "config/config_service.h"
 #include "core/files/resource_paths.h"
 #include "filemanager/app/file_manager.h"
+#include "filemanager/app/files_identity.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/settings/settings_category.h"
 #include "test_check.h"
 #include "test_isolation.h"
@@ -174,7 +175,7 @@ namespace {
     const auto included = dir / "included.toml";
     write(main, "[include]\nfiles = ['included.toml']\n");
     write(included, "[files]\ncontext_menu_file = ['open', 'copy']\n");
-    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shell;
     FileManagerSettings settings(shell, dir);
     const Layout saved{{"custom:missing-id"}, {}, {"copy"}, {"open", false}};
     TEST_CHECK(settings.saveContextMenuLayout(Menu::File, saved));
@@ -375,7 +376,7 @@ namespace {
 int main() {
   return nythera::test::runTest([] {
     const nythera::test::ScopedTestEnv env({.prefix = "stage4c-context-menus", .setXdgDirs = true});
-    paths::selectFilesAssets();
+    setApplicationRuntimeIdentity(filesApplicationIdentity());
     testProjection();
     testPersistence(env);
     testOwners(env);

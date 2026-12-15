@@ -119,7 +119,7 @@ namespace filemanager::picker {
     gl.initialize(wayland.display());
     render.initialize(gl);
     render.setTextBaseDirection(i18n::Service::instance().rtl());
-    TooltipManager::instance().initialize(wayland, &config, &render);
+    TooltipManager::instance().initialize(wayland, &inheritedPreferences, &render);
     appearance.applyThemeAndAppearance();
     theme.setResolvedCallback([this](const auto& palette, std::string_view) {
       appearance.applyFilesPalette(palette);

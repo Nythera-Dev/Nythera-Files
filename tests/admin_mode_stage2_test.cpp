@@ -1360,7 +1360,7 @@ private:
   static void testInactivityTimeoutAndMeaningfulActivityRenewal() {
     // 1. Validate FileManagerSettings finite bounds [60, 3600] and default 600s (no unlimited
     // option).
-    ConfigService cfg;
+    filemanager::InheritedPreferences cfg;
     FileManagerSettings settings(cfg);
     TEST_CHECK(settings.adminInactivityTimeoutSeconds() == 600);
     TEST_CHECK(!settings.setAdminInactivityTimeoutSeconds(0));

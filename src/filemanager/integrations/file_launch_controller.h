@@ -1,5 +1,6 @@
 #pragma once
 
+#include "config/appearance.h"
 #include "filemanager/admin/protected_file_manager.h"
 #include "filemanager/integrations/external_tools.h"
 #include "filemanager/menus/menu_ids.h"
@@ -19,7 +20,6 @@
 #include <utility>
 #include <vector>
 
-class ConfigService;
 class LayerPopupHostRegistry;
 class RenderContext;
 
@@ -49,7 +49,7 @@ namespace filemanager {
     );
     ~FileLaunchController();
 
-    void initializePicker(ConfigService& configService, LayerPopupHostRegistry& pickerHosts);
+    void initializePicker(AppearanceProvider& appearance, LayerPopupHostRegistry& pickerHosts);
     void closeApplicationPicker();
 
     [[nodiscard]] bool isApplicationPickerOpen() const;

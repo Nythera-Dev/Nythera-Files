@@ -1,4 +1,4 @@
-#include "config/config_service.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/settings/settings_pages.h"
 #include "filemanager/settings/settings_presentation.h"
 #include "ui/builders.h"
@@ -69,7 +69,7 @@ namespace filemanager {
     auto* editingCard = addPreferenceCard(parent, "Text Editing Shortcuts", "keyboard", ctx);
 
     const auto override = ctx.settings.readlineShortcutsOverride();
-    const bool shellDefault = ctx.settings.shellConfig().config().shell.readlineShortcuts;
+    const bool shellDefault = ctx.settings.inheritedPreferences().config().readlineShortcuts;
     std::vector<std::string> options{
         std::string("Inherit from Shell (") + (shellDefault ? "enabled" : "disabled") + ")",
         "Enabled",

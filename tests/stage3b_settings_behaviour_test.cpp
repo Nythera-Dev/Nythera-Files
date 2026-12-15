@@ -1,9 +1,9 @@
 #include "config/application_paths.h"
-#include "config/config_service.h"
 #include "core/files/directory_scanner.h"
 #include "core/files/file_display_format.h"
 #include "filemanager/config/file_manager_settings.h"
 #include "filemanager/config/files_runtime_state.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/config/runtime_file_lock.h"
 #include "filemanager/directory/file_sort.h"
 #include "filemanager/directory/path_resolution_cache.h"
@@ -41,7 +41,7 @@ namespace {
 
   void testSizeAndFolderCountPreferences() {
     const nythera::test::ScopedTestEnv env({.prefix = "stage3b-size-format"});
-    ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shellConfig;
     FileManagerSettings settings(shellConfig);
 
     TEST_CHECK(settings.sizeFormat() == SizeFormat::Binary);
@@ -80,7 +80,7 @@ namespace {
 
   void testDateFormattingConsistencyAndSorting() {
     const nythera::test::ScopedTestEnv env({.prefix = "stage3b-date-format"});
-    ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shellConfig;
     FileManagerSettings settings(shellConfig);
 
     std::tm tm{};
@@ -160,7 +160,7 @@ namespace {
 
   void testWastebinAutoCleanup() {
     const nythera::test::ScopedTestEnv env({.prefix = "stage3b-wastebin-cleanup"});
-    ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shellConfig;
     FileManagerSettings settings(shellConfig);
 
     // Disabled by default
@@ -314,7 +314,7 @@ namespace {
 
   void testWastebinCrossProcessCoordinationAndTeardown() {
     const nythera::test::ScopedTestEnv env({.prefix = "stage3b-wastebin-coord"});
-    ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shellConfig;
     FileManagerSettings settings(shellConfig);
     FilesRuntimeState runtimeState;
     const fs::path lockPath = runtimeState.wastebinLockPath();
@@ -717,10 +717,9 @@ namespace {
 
   void testWastebinPolicyTokenReliability() {
     const nythera::test::ScopedTestEnv env({.prefix = "stage3b-wastebin-policy-token"});
-    ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shellConfig;
 
-    const fs::path configDir =
-        fs::path(FileUtils::applicationConfigDir(FileUtils::Application::Files));
+    const fs::path configDir = fs::path(FileUtils::applicationConfigDir("files"));
     const fs::path configPath = configDir / "config.toml";
     const fs::path extraPath = configDir / "extra.toml";
     const fs::path lockPath = env.work() / "runtime" / "wastebin.lock";

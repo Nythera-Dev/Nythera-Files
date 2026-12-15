@@ -428,7 +428,7 @@ public:
     using namespace filemanager;
     const auto configDir = root / "picker-settings";
     std::filesystem::create_directory(configDir);
-    ConfigService inherited(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences inherited;
     FileManagerSettings filesSettings(inherited, configDir);
     FileManagerSettings pickerSettings(inherited, configDir);
     AddressBar bar;

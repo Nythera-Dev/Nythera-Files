@@ -1,5 +1,6 @@
 #include "core/files/resource_paths.h"
 #include "filemanager/app/file_manager.h"
+#include "filemanager/app/files_identity.h"
 #include "test_isolation.h"
 
 #include <chrono>
@@ -65,7 +66,7 @@ int main() {
         .requirePrivateDbusSession = true,
         .setXdgDirs = true,
     });
-    paths::selectFilesAssets();
+    setApplicationRuntimeIdentity(filesApplicationIdentity());
     const auto firstDir = env.work() / "first";
     const auto secondDir = env.work() / "second";
     const auto first = firstDir / ".screen #1.mp4";

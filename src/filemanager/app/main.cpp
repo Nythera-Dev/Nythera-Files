@@ -2,6 +2,7 @@
 #include "core/files/resource_paths.h"
 #include "core/log_file.h"
 #include "filemanager/app/file_manager.h"
+#include "filemanager/app/files_identity.h"
 #include "filemanager/app/startup_path.h"
 #include "filemanager/config/files_runtime_state.h"
 #include "filemanager/picker/service.h"
@@ -16,7 +17,7 @@
 int main(int argc, char** argv) {
   Style::setEmbeddedControls(true);
   const bool stateLayoutReady = filemanager::FilesRuntimeState::prepareStateLayout();
-  const auto stateDir = FileUtils::applicationStateDir(FileUtils::Application::Files);
+  const auto stateDir = FileUtils::applicationStateDir("files");
   initLogFile(
       {.application = "files", .basename = "files", .dailyRetentionDays = 7},
       stateDir.empty() ? std::filesystem::path{} : std::filesystem::path(stateDir) / "logs"
@@ -32,8 +33,8 @@ int main(int argc, char** argv) {
       return filemanager::preview::runImageWorker(argv[2], argv[3]);
 
     paths::setInstallPaths(NYTHERA_INSTALL_PREFIX, NYTHERA_INSTALL_DATADIR);
+    setApplicationRuntimeIdentity(filesApplicationIdentity());
     HttpClient::setUserAgent("nythera/" NYTHERA_VERSION);
-    paths::selectFilesAssets();
     if (argc == 2 && std::string_view(argv[1]) == "--file-chooser-service")
       return filemanager::picker::runService();
 
@@ -56,7 +57,7 @@ int main(int argc, char** argv) {
     }
 
     if (options.explicitPath && !options.forceNewWindow) {
-      const ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
+      const filemanager::InheritedPreferences shellConfig;
       const filemanager::FileManagerSettings settings(shellConfig);
       setDiskLogLevel(settings.diskLogLevel());
       std::string_view activationToken;

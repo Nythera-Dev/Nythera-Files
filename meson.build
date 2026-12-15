@@ -80,6 +80,8 @@ endif
 # ── Dependencies ──────────────────────────────────────────────────────────────
 nythera_lib_dep = dependency('nythera-lib', method: 'pkg-config',
   version: '>=0.7.0', static: false, allow_fallback: false)
+nythera_lib_config_dep = dependency('nythera-config', method: 'pkg-config',
+  static: false, allow_fallback: false)
 nythera_lib_core_dep = dependency('nythera-core', method: 'pkg-config',
   static: false, allow_fallback: false)
 nythera_lib_metadata_core_dep = dependency('nythera-metadata-core', method: 'pkg-config',
@@ -149,6 +151,7 @@ _nythera_inc = [
 _nythera_files_dependencies = [
   nythera_lib_dep,
   nythera_lib_core_dep,
+  nythera_lib_config_dep,
   nythera_lib_metadata_core_dep,
   nythera_lib_metadata_documents_dep,
   nythera_lib_metadata_images_dep,
