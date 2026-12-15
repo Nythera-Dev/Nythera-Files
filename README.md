@@ -2,16 +2,25 @@
 
 User-facing changes for `nythera-files-git` testing snapshots.
 
-## Latest Update: 0.4.1-1 (2026-12-14)
+## Latest Update: 0.4.2-1 (2026-12-15)
 
 ### Fixes
 
-- Use fast file type detection instead of inspecting file contents on remote filesystems.
+- Restored extended file metadata in the Properties window, including for user-readable files while browsing in administrator mode.
+- Restored hover highlighting on tabs in the Properties window.
+- Fixed browsing, status information, and Properties access for private user-mounted rclone filesystems while administrator mode is active.
+- Fixed potential crashes during tab bar teardown, cancelled or timed-out fzf searches, and drag-and-drop or transfer operations completing after a window closes.
+- Fixed a memory leak when transferring file icon attributes in administrator mode.
+
+### Other Changes
+
+- Updated runtime requirements to use the modular NytheraLib (0.7.0 or newer) libraries and Cairo.
 
 ---
 
 ## Previous Updates
 
+- [0.4.1-1](2026/0.4.1-1.md) — 2026-12-14
 - [0.4.0-1](2026/0.4.0-1.md) — 2026-12-13
 - [0.3.0-2](2026/0.3.0-2.md) — 2026-12-12
 - [0.3.0-1](2026/0.3.0-1.md) — 2026-12-12
