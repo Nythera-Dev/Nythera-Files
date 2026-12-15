@@ -6,7 +6,6 @@
 #include "filemanager/config/inherited_preferences.h"
 #include "filemanager/settings/settings_category.h"
 #include "filemanager/views/file_column_serialization.h"
-#include "net/http_client.h"
 #include "render/core/color.h"
 #include "test_isolation.h"
 #include "theme/builtin_palettes.h"
@@ -1313,8 +1312,7 @@ list_column_widths = "0,110,150,144,152,152"
 
     filemanager::InheritedPreferences shell;
     FileManagerSettings settings(shell);
-    HttpClient http;
-    nythera::theme::ThemeService theme(shell, http);
+    nythera::theme::ThemeService theme(shell);
 
     std::string resolvedMode;
     nythera::theme::GeneratedPalette resolvedPalette;

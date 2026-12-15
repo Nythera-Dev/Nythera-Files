@@ -13,6 +13,7 @@
 #include "filemanager/window/window_move_area.h"
 #include "i18n/i18n_service.h"
 #include "render/scene/input_area.h"
+#include "render/wallpaper_palette_decoder.h"
 #include "ui/builders.h"
 #include "ui/controls/joined_action_row.h"
 #include "ui/controls/scroll_view.h"
@@ -107,7 +108,8 @@ namespace filemanager::picker {
     }
   } // namespace
 
-  PickerEnvironment::PickerEnvironment() {
+  PickerEnvironment::PickerEnvironment()
+      : theme(inheritedPreferences, http.downloader(), nythera::theme::decodeWallpaperPalette) {
     const auto stateDir = state.stateDir();
     recent.setStoragePath(stateDir / "history/recent_activity.json");
     recent.setLockPath(stateDir / "locks/recent_activity.json.lock");

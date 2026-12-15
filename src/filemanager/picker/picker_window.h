@@ -68,7 +68,7 @@ namespace filemanager::picker {
     GlSharedContext gl;
     RenderContext render;
     HttpClient http;
-    nythera::theme::ThemeService theme{inheritedPreferences, http};
+    nythera::theme::ThemeService theme;
     FileWatcher watcher;
     FilesAppearanceController
         appearance{inheritedPreferences, settings, theme, render, watcher, [this] {

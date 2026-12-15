@@ -57,6 +57,7 @@
 #include "render/core/renderer.h"
 #include "render/render_target.h"
 #include "render/scene/input_area.h"
+#include "render/wallpaper_palette_decoder.h"
 #include "system/icon_resolver.h"
 #include "theme/builtin_palettes.h"
 #include "theme/fixed_palette.h"
@@ -746,7 +747,12 @@ FileManager::FileManager(std::string initialPath)
       ) {}
 
 FileManager::FileManager(StartupOptions options)
-    : m_appearance(
+    : m_themeService(
+          m_inheritedPreferences,
+          m_httpClient.downloader(),
+          nythera::theme::decodeWallpaperPalette
+      ),
+      m_appearance(
           m_inheritedPreferences,
           m_settings,
           m_themeService,

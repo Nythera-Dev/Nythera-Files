@@ -29,11 +29,11 @@ _validate-mode m:
 _resolve-pkg-config-path local_pc_dir=nythera-lib-pkgconfig:
     #!/usr/bin/env bash
     set -euo pipefail
-    if pkg-config --exists nythera-lib 2>/dev/null; then
+    if pkg-config --exists nythera-theme nythera-gui nythera-widgets nythera-filedialogs 2>/dev/null; then
         printf '%s\n' "${PKG_CONFIG_PATH:-}"
         exit 0
     fi
-    if [[ -f "{{local_pc_dir}}/nythera-lib.pc" ]]; then
+    if [[ -f "{{local_pc_dir}}/nythera-filedialogs.pc" ]]; then
         if [[ -n "${PKG_CONFIG_PATH:-}" ]]; then
             printf '%s:%s\n' "${PKG_CONFIG_PATH}" "{{local_pc_dir}}"
         else

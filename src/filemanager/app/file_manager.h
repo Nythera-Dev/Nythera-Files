@@ -279,7 +279,7 @@ private:
   filemanager::RecentActivityStore m_recentActivity;
   filemanager::SearchHistoryStore m_searchHistory;
   HttpClient m_httpClient;
-  nythera::theme::ThemeService m_themeService{m_inheritedPreferences, m_httpClient};
+  nythera::theme::ThemeService m_themeService;
   FileWatcher m_settingsFileWatcher;
   FileWatchPollSource m_settingsFileWatchSource{m_settingsFileWatcher};
   filemanager::FilesAppearanceController m_appearance;

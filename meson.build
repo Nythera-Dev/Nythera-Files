@@ -78,7 +78,13 @@ if get_option('native_optimizations')
 endif
 
 # ── Dependencies ──────────────────────────────────────────────────────────────
-nythera_lib_dep = dependency('nythera-lib', method: 'pkg-config',
+nythera_lib_theme_dep = dependency('nythera-theme', method: 'pkg-config',
+  version: '>=0.7.0', static: false, allow_fallback: false)
+nythera_lib_gui_dep = dependency('nythera-gui', method: 'pkg-config',
+  version: '>=0.7.0', static: false, allow_fallback: false)
+nythera_lib_widgets_dep = dependency('nythera-widgets', method: 'pkg-config',
+  version: '>=0.7.0', static: false, allow_fallback: false)
+nythera_lib_filedialogs_dep = dependency('nythera-filedialogs', method: 'pkg-config',
   version: '>=0.7.0', static: false, allow_fallback: false)
 nythera_lib_filesystem_dep = dependency('nythera-filesystem', method: 'pkg-config',
   static: false, allow_fallback: false)
@@ -101,7 +107,7 @@ nythera_lib_metadata_images_dep = dependency('nythera-metadata-images', method: 
 nythera_lib_metadata_media_dep = dependency('nythera-metadata-media', method: 'pkg-config',
   static: false, allow_fallback: false)
 configure_file(output: 'files-diagnostic-version.h', configuration: {
-  'NYTHERA_LIB_VERSION': '"' + nythera_lib_dep.version() + '"',
+  'NYTHERA_LIB_VERSION': '"' + nythera_lib_core_dep.version() + '"',
 })
 wayland_client_dep  = dependency('wayland-client')
 xkbcommon_dep       = dependency('xkbcommon')
@@ -157,7 +163,10 @@ _nythera_inc = [
 ]
 
 _nythera_files_dependencies = [
-  nythera_lib_dep,
+  nythera_lib_theme_dep,
+  nythera_lib_gui_dep,
+  nythera_lib_widgets_dep,
+  nythera_lib_filedialogs_dep,
   nythera_lib_core_dep,
   nythera_lib_config_dep,
   nythera_lib_filesystem_dep,
@@ -333,7 +342,7 @@ if build_tests
   foreach picker_test : ['picker_policy', 'picker_portal']
     picker_test_exe = executable(picker_test + '_test',
       sources: [_picker_common_sources, files('tests/' + picker_test + '_test.cpp')],
-      dependencies: [gio_dep, nythera_lib_dep],
+      dependencies: [gio_dep, nythera_lib_core_dep],
       include_directories: include_directories('src'),
     )
     test(picker_test, picker_test_exe, timeout: 20)
@@ -342,7 +351,7 @@ if build_tests
     archive_test_syscall_suffix = is_glibc ? '64' : ''
     archive_backend_test_exe = executable('archive_backend_test',
       sources: files('tests/archive_backend_test.cpp'),
-      dependencies: archive_files_deps + [nythera_lib_dep],
+      dependencies: archive_files_deps + [nythera_lib_filesystem_dep],
       include_directories: include_directories('src'),
       link_args: [
         '-Wl,--wrap=pread' + archive_test_syscall_suffix,
@@ -406,7 +415,7 @@ if build_tests
   test('fzf_search', fzf_search_test_exe, timeout: 20)
 
   file_sort_test_exe = executable('file_sort_test',
-    sources: files('tests/file_sort_test.cpp'), dependencies: [nythera_lib_dep, gio_dep],
+    sources: files('tests/file_sort_test.cpp'), dependencies: [nythera_lib_filesystem_dep, nythera_lib_metadata_core_dep, gio_dep],
     include_directories: include_directories('src'), override_options: ['b_ndebug=false'])
   test('file_sort', file_sort_test_exe, timeout: 10)
 
@@ -423,7 +432,7 @@ if build_tests
   test('transfer_verification', transfer_verification_test_exe, timeout: 15)
 
   directory_metadata_test_exe = executable('directory_metadata_test',
-    sources: files('tests/directory_metadata_test.cpp'), dependencies: [nythera_lib_dep, gio_dep],
+    sources: files('tests/directory_metadata_test.cpp'), dependencies: [nythera_lib_filedialogs_dep, gio_dep],
     include_directories: include_directories('src'), override_options: ['b_ndebug=false'])
   test('directory_metadata', directory_metadata_test_exe, timeout: 10)
 
@@ -449,7 +458,7 @@ if build_tests
       'src/filemanager/properties/property_operation_client.cpp',
       'src/filemanager/admin/polkit_helper_launch.cpp',
     ),
-    dependencies: [nythera_lib_dep, gio_dep, gio_unix_dep, polkit_gobject_dep],
+    dependencies: [nythera_lib_core_dep, gio_dep, gio_unix_dep, polkit_gobject_dep],
     include_directories: [include_directories('src'), include_directories('.')],
     override_options: ['b_ndebug=false'],
   )
@@ -581,7 +590,7 @@ if build_tests
 
   file_columns_test_exe = executable('file_columns_test',
     sources: files('tests/file_columns_test.cpp'),
-    dependencies: nythera_lib_dep,
+    dependencies: nythera_lib_filedialogs_dep,
     include_directories: include_directories('src'), override_options: ['b_ndebug=false'])
   test('file_columns', file_columns_test_exe, timeout: 10)
 
@@ -877,7 +886,7 @@ if build_tests
 
   permanent_delete_prompt_test_exe = executable('permanent_delete_prompt_test',
     sources: files('tests/permanent_delete_prompt_test.cpp'),
-    dependencies: nythera_lib_dep,
+    dependencies: nythera_lib_filesystem_dep,
     include_directories: include_directories('src'),
     override_options: ['b_ndebug=false'],
   )
