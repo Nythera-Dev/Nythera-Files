@@ -758,7 +758,7 @@ class FileManagerTestAccess {
     key(manager, XKB_KEY_Return);
     TEST_CHECK(!tab.session.searchOpen() && !tab.session.search().active());
     TEST_CHECK(tab.selectedPath() == root / "needle.txt");
-    FileManagerSettings reopened(manager.m_configService);
+    FileManagerSettings reopened(manager.m_inheritedPreferences);
     TEST_CHECK(reopened.searchSettings().standardOptions == SearchOptions{false, true});
     TEST_CHECK(manager.m_settings.saveStandardSearchOptions({}));
     const auto stored =
@@ -782,7 +782,7 @@ class FileManagerTestAccess {
     TEST_CHECK(request.placement->anchor == XDG_POSITIONER_ANCHOR_BOTTOM_LEFT);
     TEST_CHECK(request.placement->gravity == XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT);
     TEST_CHECK(request.placement->offsetY == Style::spaceXs && request.fitAvailableHeight);
-    const auto geometry = popup_chrome::computeGeometry(203, 292, ShellConfig::ShadowConfig{});
+    const auto geometry = popup_chrome::computeGeometry(203, 292, ShadowConfig{});
     const auto x =
         popup_chrome::adjustedOffsetX(0, geometry, request.placement->chromeAttachment.horizontal);
     const auto y = popup_chrome::adjustedOffsetY(
@@ -2117,7 +2117,7 @@ public:
 int main() {
   return nythera::test::runTest([] {
     nythera::test::ScopedTestEnv env({.prefix = "nythera-files-search", .setXdgDirs = true});
-    const auto config = fs::path(FileUtils::applicationConfigDir(FileUtils::Application::Files));
+    const auto config = fs::path(FileUtils::applicationConfigDir("files"));
     TEST_CHECK(nythera::test::isPathWithinRoot(config, env.config()));
     fs::create_directories(config);
     writeFile(config / "config.toml", "[files]\nfzf_search = false\n");

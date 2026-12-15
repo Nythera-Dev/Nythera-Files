@@ -1,8 +1,8 @@
 #include "filemanager/menus/file_menu_controller.h"
 
-#include "config/config_service.h"
 #include "core/files/display_text.h"
 #include "filemanager/archive/file_archive_actions.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/dialogs/checksum_dialog.h"
 #include "filemanager/directory/file_sort.h"
 #include "filemanager/interaction/file_interaction.h"
@@ -123,10 +123,10 @@ namespace filemanager {
   }
 
   void FileMenuController::initializePopups(
-      ConfigService& configService,
+      AppearanceProvider& appearance,
       LayerPopupHostRegistry& pickerHosts
   ) {
-    m_launcher.initializePicker(configService, pickerHosts);
+    m_launcher.initializePicker(appearance, pickerHosts);
 
     m_contextMenuPopup = std::make_unique<ContextMenuPopup>(m_wayland, m_renderContext);
     m_contextMenuPopup->setHighlightOnOpen(false);

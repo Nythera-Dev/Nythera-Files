@@ -2,7 +2,9 @@
 
 #include "core/files/metadata/capabilities.h"
 #include "filemanager/config/file_manager_settings.h"
+#include "filemanager/directory/file_entry_info.h"
 #include "filemanager/interaction/file_interaction.h"
+#include "filemanager/metadata_extractors.h"
 #include "filemanager/operations/file_operation_manager.h"
 #include "filemanager/properties/properties_folder_scanner.h"
 #include "filemanager/properties/properties_model.h"
@@ -115,32 +117,55 @@ namespace filemanager {
         queryReady(nullptr, "Could not request Administrator metadata.");
       return;
     }
-    auto* file = PropertiesModel::fileForPath(m_model.m_path);
-    auto* queryData = new SessionQueryData{this, m_alive, m_generation, m_model.m_path};
+    queryUserFileInfo();
+  }
+
+  void PropertiesSessionController::queryUserFileInfo() {
+    g_autoptr(GFile) file = PropertiesModel::fileForPath(m_model.m_path);
     g_file_query_info_async(
         file,
-        kPropertyInfoAttributes,
+        m_administratorTab
+            ? "standard::name,standard::type,standard::is-symlink,standard::content-type,"
+              "standard::size,time::modified,unix::device,unix::inode,access::can-read"
+            : kPropertyInfoAttributes,
         G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
         G_PRIORITY_DEFAULT,
         nullptr,
         [](GObject* source, GAsyncResult* result, gpointer data) {
           std::unique_ptr<SessionQueryData> request(static_cast<SessionQueryData*>(data));
-          GError* error = nullptr;
-          GFileInfo* info = g_file_query_info_finish(G_FILE(source), result, &error);
+          g_autoptr(GError) error = nullptr;
+          g_autoptr(GFileInfo) info = g_file_query_info_finish(G_FILE(source), result, &error);
           const auto alive = request->alive.lock();
-          if (alive
-              && *alive
-              && request->generation == request->controller->m_generation
-              && (request->path.empty() || request->path == request->controller->m_model.m_path))
-            request->controller->queryReady(info, error ? error->message : std::string{});
-          if (info)
-            g_object_unref(info);
-          if (error)
-            g_error_free(error);
+          auto* self = request->controller;
+          if (!alive
+              || !*alive
+              || request->generation != self->m_generation
+              || request->path != self->m_model.m_path)
+            return;
+          if (!self->m_administratorTab) {
+            self->queryReady(info, error ? error->message : std::string{});
+            return;
+          }
+
+          // Keep helper-only records out of extractors and verify that the user
+          // query still describes the very same regular file.
+          if (!self->activeAdministratorTab()
+              || !self->m_model.m_itemAvailable
+              || !info
+              || g_file_info_get_file_type(info) != G_FILE_TYPE_REGULAR
+              || !g_file_info_get_attribute_boolean(info, G_FILE_ATTRIBUTE_ACCESS_CAN_READ))
+            return;
+          auto entry = makeFileEntry(info, request->path);
+          if (!entry.hasIdentity
+              || entry.device != self->m_model.m_device
+              || entry.inode != self->m_model.m_inode)
+            return;
+          self->m_model.m_metadataEntry = std::move(entry);
+          if (self->m_host.refreshExtendedMetadata)
+            self->m_host.refreshExtendedMetadata();
         },
-        queryData
+        new SessionQueryData{this, m_alive, m_generation, m_model.m_path}
     );
-    g_object_unref(file);
   }
 
   void PropertiesSessionController::loadChoices() {
@@ -379,10 +404,15 @@ namespace filemanager {
         m_settings,
         replaced
     );
+    // The tab strip can already exist when the asynchronous query completes.
+    if (m_host.refreshExtendedMetadata)
+      m_host.refreshExtendedMetadata();
     if (!info || replaced) {
       m_scanner.cancel();
     } else {
       const bool link = g_file_info_get_is_symlink(info);
+      if (m_administratorTab && !link && g_file_info_get_file_type(info) == G_FILE_TYPE_REGULAR)
+        queryUserFileInfo();
       if (!link)
         queryFilesystemMetadata();
       loadChoices();
@@ -780,7 +810,8 @@ namespace filemanager {
         && !m_model.m_metadataEntry->isSymlink
         && nythera::metadata::supportsExtendedMetadata(
                m_model.m_metadataEntry->absPath,
-               m_model.m_metadataEntry->type
+               m_model.m_metadataEntry->type,
+               applicationMetadataExtractors()
         );
   }
 
@@ -830,7 +861,7 @@ namespace filemanager {
           .mime = m_model.m_metadataEntry->type,
           .roles = std::move(roles),
           .scope = scope,
-          .persistent = m_settings.metadataCache()}},
+          .persistent = !m_administratorTab && m_settings.metadataCache()}},
         [this](const Request&, Values values) {
           m_extendedMetadata = std::move(values);
           m_extendedMetadataDispatch.stop();

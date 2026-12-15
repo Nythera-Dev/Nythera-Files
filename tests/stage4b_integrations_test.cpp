@@ -1,6 +1,7 @@
-#include "config/config_service.h"
 #include "core/files/resource_paths.h"
 #include "filemanager/app/file_manager.h"
+#include "filemanager/app/files_identity.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/integrations/custom_actions.h"
 #include "filemanager/integrations/document_templates.h"
 #include "filemanager/settings/settings_category.h"
@@ -66,7 +67,7 @@ namespace {
     const auto included = dir / "actions.toml";
     write(main, "[include]\nfiles = ['actions.toml']\n");
     write(included, "[files.custom_actions.keep-id]\nname = 'Before'\ncommand = '/bin/true %f'\n");
-    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shell;
     FileManagerSettings settings(shell, dir);
     auto action = settings.customAction("keep-id").value();
     action.name = "After";
@@ -333,7 +334,7 @@ namespace {
 int main() {
   return nythera::test::runTest([] {
     const ScopedTestEnv env({.prefix = "stage4b-integrations", .setXdgDirs = true});
-    paths::selectFilesAssets();
+    setApplicationRuntimeIdentity(filesApplicationIdentity());
     const auto templates = env.home() / "My Templates";
     write(env.config() / "user-dirs.dirs", "XDG_TEMPLATES_DIR=\"$HOME/My Templates\"\n");
     write(env.data() / "mime/globs2", "50:text/plain:*.txt\n");

@@ -1,9 +1,9 @@
 #pragma once
 
-#include "config/config_service.h"
 #include "core/files/file_watcher.h"
 #include "filemanager/config/file_manager_settings.h"
 #include "filemanager/config/files_runtime_state.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/config/recent_activity_store.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
 #include "filemanager/navigation/address_bar_menu_controller.h"
@@ -58,8 +58,8 @@ namespace filemanager {
 
 namespace filemanager::picker {
   struct PickerEnvironment {
-    ConfigService config{ConfigService::SettingsAccess::InheritanceOnly};
-    FileManagerSettings settings{config};
+    InheritedPreferences inheritedPreferences;
+    FileManagerSettings settings{inheritedPreferences};
     FilesRuntimeState state;
     PlacesModel places;
     RecentActivityStore recent;
@@ -68,11 +68,12 @@ namespace filemanager::picker {
     GlSharedContext gl;
     RenderContext render;
     HttpClient http;
-    nythera::theme::ThemeService theme{config, http};
+    nythera::theme::ThemeService theme;
     FileWatcher watcher;
-    FilesAppearanceController appearance{config, settings, theme, render, watcher, [this] {
-                                           appearance.applyThemeAndAppearance();
-                                         }};
+    FilesAppearanceController
+        appearance{inheritedPreferences, settings, theme, render, watcher, [this] {
+                     appearance.applyThemeAndAppearance();
+                   }};
     ThumbnailService thumbnails{
         ThumbnailService::CacheBackend::FreedesktopPng,
         preview::provideThumbnail,

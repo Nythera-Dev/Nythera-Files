@@ -50,7 +50,7 @@ namespace filemanager::checksum {
   } // namespace
 
   std::filesystem::path savedChecksumsPath() {
-    const auto dir = FileUtils::applicationStateDir(FileUtils::Application::Files);
+    const auto dir = FileUtils::applicationStateDir("files");
     return dir.empty() ? std::filesystem::path{}
                        : std::filesystem::path(dir) / "databases/checksums.sqlite3";
   }

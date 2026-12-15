@@ -1,9 +1,10 @@
-#include "config/config_service.h"
+#include "config/color_spec.h"
 #include "core/input/keybind_matcher.h"
 #include "core/log_file.h"
 #include "filemanager/app/file_manager.h"
 #include "filemanager/config/file_manager_settings.h"
 #include "filemanager/config/files_runtime_state.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
 #include "filemanager/settings/settings_category.h"
 #include "filemanager/settings/settings_pages.h"
@@ -138,7 +139,7 @@ public:
   static void runWindowAndCategoryTests() {
     const nythera::test::ScopedTestEnv env({.prefix = "files-settings-window"});
     // Standalone operation without Nythera Shell config installed or running
-    ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shellConfig;
     FileManagerSettings windowA(shellConfig);
     FileManagerSettings windowB(shellConfig);
     FilesRuntimeState runtimeState;
@@ -344,7 +345,7 @@ public:
     );
     writeText(filesDir / "theme.toml", "[theme]\ntransparency_mode = 'glass'\n");
 
-    ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shellConfig;
     FileManagerSettings settings(shellConfig);
     FilesRuntimeState runtimeState;
     TEST_CHECK(runtimeState.saveSidebarWidth(240.0F));
@@ -401,7 +402,7 @@ public:
 
   static void runColourEditorTests() {
     const nythera::test::ScopedTestEnv env({.prefix = "files-colour-editor"});
-    ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shellConfig;
     FileManagerSettings settings(shellConfig);
     FilesRuntimeState runtimeState;
     const auto themeFile = env.work() / "custom-palette.json";
@@ -531,7 +532,7 @@ public:
 
   static void runModifiedFilterTests() {
     const nythera::test::ScopedTestEnv env({.prefix = "files-settings-filter"});
-    ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shellConfig;
     FileManagerSettings settings(shellConfig);
     FilesRuntimeState runtimeState;
     WaylandConnection wayland;
@@ -832,7 +833,7 @@ public:
 
   static void runStage3BFilesAndFoldersPageTest() {
     const nythera::test::ScopedTestEnv env({.prefix = "files-settings-stage3b-page"});
-    ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shellConfig;
     FileManagerSettings settings(shellConfig);
     FilesRuntimeState runtimeState;
 
@@ -897,7 +898,7 @@ public:
       for (auto action : actions)
         KeybindMatcher::setMatcher(action, {});
     });
-    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shell;
     FileManagerSettings settings(shell);
     FilesRuntimeState runtimeState;
     WaylandConnection wayland;
@@ -1150,7 +1151,7 @@ public:
 
   static void runCacheManagementTest() {
     const nythera::test::ScopedTestEnv env({.prefix = "files-stage6c-cache"});
-    ConfigService config(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences config;
     FileManagerSettings settings(config);
     FilesRuntimeState runtimeState;
     WaylandConnection wayland;
@@ -1222,7 +1223,7 @@ public:
     const auto bin = env.work() / "bin";
     TEST_CHECK(fs::create_directory(bin));
     const nythera::test::ScopedEnvVar path("PATH", bin.native());
-    ConfigService config(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences config;
     FileManagerSettings settings(config);
     FilesRuntimeState runtimeState;
     WaylandConnection wayland;
@@ -1391,7 +1392,7 @@ public:
     TEST_CHECK(currentLogLevel() == LogLevel::Info);
     logInfo("suppressed after change");
     logWarn("warn after change");
-    FileManagerSettings reloaded(settings.shellConfig(), settings.configDir());
+    FileManagerSettings reloaded(settings.inheritedPreferences(), settings.configDir());
     TEST_CHECK(reloaded.diskLogLevel() == LogLevel::Warn);
     const auto configPath = settings.configDir() / "config.toml";
     TEST_CHECK(readText(configPath).contains("warn"));
@@ -1507,7 +1508,7 @@ public:
 
   static void runPreferenceColorPickerDialogTest() {
     const nythera::test::ScopedTestEnv env({.prefix = "files-color-picker-dialog"});
-    ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shellConfig;
     FileManagerSettings settings(shellConfig);
     FilesRuntimeState runtimeState;
     WaylandConnection wayland;

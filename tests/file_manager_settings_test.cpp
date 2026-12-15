@@ -1,12 +1,11 @@
-#include "config/config_service.h"
 #include "core/deferred_call.h"
 #include "core/log.h"
 #include "core/timer_manager.h"
 #include "filemanager/config/file_manager_settings.h"
 #include "filemanager/config/files_runtime_state.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/settings/settings_category.h"
 #include "filemanager/views/file_column_serialization.h"
-#include "net/http_client.h"
 #include "render/core/color.h"
 #include "test_isolation.h"
 #include "theme/builtin_palettes.h"
@@ -67,7 +66,7 @@ namespace {
     write(legacyState, existingState);
     const auto legacyMode = fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read;
     fs::permissions(legacyState, legacyMode);
-    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shell;
     FileManagerSettings settings(shell);
     FilesRuntimeState runtimeState;
     TEST_CHECK(!settings.readlineShortcuts());
@@ -188,7 +187,7 @@ namespace {
         )
     );
 
-    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shell;
     FileManagerSettings settings(shell);
     TEST_CHECK(settings.loadSavedPlaces().size() == 1 && settings.loadFileView().showHidden);
     int reloads = 0;
@@ -278,7 +277,7 @@ namespace {
         )
     );
     write(included, "# Keep shortcut notes\n[files.shortcuts]\nredo = ['F7', 'Ctrl+y']\n");
-    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shell;
     FileManagerSettings settings(shell);
     FileManagerSettings second(shell);
     const auto resolve = [](const FileManagerSettings& prefs,
@@ -411,7 +410,7 @@ namespace {
     constexpr auto winning = "[files.saved_places.entry]\nlabel = 'Home'\n";
     write(early, base);
     write(winner, winning);
-    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shell;
     FileManagerSettings settings(shell);
     TEST_CHECK(settings.loadSavedPlaces().size() == 1);
     TEST_CHECK(!settings.reset({"files", "saved_places", "entry", "path"}));
@@ -439,7 +438,7 @@ metadata_scope = "all"
 list_column_layout = "Name,Size,Modified,-Type,-Created,-Accessed"
 list_column_widths = "0,110,150,144,152,152"
 )");
-    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shell;
     FileManagerSettings settings(shell);
     TEST_CHECK(settings.metadataScope() == All);
     TEST_CHECK(settings.metadataCache() && settings.metadataPrefetch());
@@ -483,7 +482,7 @@ list_column_widths = "0,110,150,144,152,152"
     TEST_CHECK(fs::create_directories(root));
     const auto config = root / "config.toml";
     write(config, "# Files preferences\n");
-    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shell;
     FileManagerSettings settings(shell);
     FileManagerSettings reopened(shell);
 
@@ -1220,7 +1219,7 @@ list_column_widths = "0,110,150,144,152,152"
     int problems = 0;
     observer.setProblemCallback([&](const auto&, const auto&) { ++problems; });
 
-    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shell;
     FileManagerSettings settings(shell);
     FileManagerSettings reopened(shell);
     TEST_CHECK(settings.setConfirmCloseMultipleTabs(false));
@@ -1261,7 +1260,7 @@ list_column_widths = "0,110,150,144,152,152"
   void searchSettingsPersistence() {
     using namespace filemanager;
     const nythera::test::ScopedTestEnv env({.prefix = "files-search-settings", .setXdgDirs = true});
-    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shell;
     const auto dir = env.config() / "test-files";
     const auto location = dir / "search/config.toml";
     const CustomSearch original{"Projects", {"/", "/home/me/projects"}, {"/var/cache"}, true};
@@ -1311,10 +1310,9 @@ list_column_widths = "0,110,150,144,152,152"
     const auto shellConfig = nytheraDir / "shell" / "config.toml";
     const auto filesTheme = nytheraDir / "files" / "theme.toml";
 
-    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shell;
     FileManagerSettings settings(shell);
-    HttpClient http;
-    nythera::theme::ThemeService theme(shell, http);
+    nythera::theme::ThemeService theme(shell);
 
     std::string resolvedMode;
     nythera::theme::GeneratedPalette resolvedPalette;
@@ -1343,7 +1341,7 @@ list_column_widths = "0,110,150,144,152,152"
 
     // Creating shared ~/.config/nythera/shared/theme.toml + palettes/ updates standalone Files live
     // via watchFd.
-    shell.addReloadCallback([&] { theme.apply(); }, "files-theme-test");
+    shell.setReloadCallback([&] { theme.apply(); });
     TEST_CHECK(nythera::theme::saveCustomPaletteFromGenerated("files-shared", ayuGen));
     TEST_CHECK(fs::exists(nytheraDir / "shared" / "palettes" / "files-shared.json"));
     TEST_CHECK(fs::create_directories(nytheraDir) || fs::is_directory(nytheraDir));
@@ -1362,8 +1360,8 @@ list_column_widths = "0,110,150,144,152,152"
     }
 
     TEST_CHECK(!fs::exists(nytheraDir / "shell"));
-    TEST_CHECK(shell.config().theme.mode == ThemeMode::Light);
-    TEST_CHECK(shell.config().theme.source == PaletteSource::Custom);
+    TEST_CHECK(shell.themeConfig().mode == ThemeMode::Light);
+    TEST_CHECK(shell.themeConfig().source == PaletteSource::Custom);
     TEST_CHECK(resolvedMode == "light");
     TEST_CHECK(resolvedPalette.dark.at("primary") == ayuGen.dark.at("primary"));
 
@@ -1379,14 +1377,14 @@ list_column_widths = "0,110,150,144,152,152"
       call();
     }
 
-    TEST_CHECK(shell.config().theme.mode == ThemeMode::Dark);
+    TEST_CHECK(shell.themeConfig().mode == ThemeMode::Dark);
     TEST_CHECK(resolvedMode == "dark");
     TEST_CHECK(resolvedPalette.dark.at("primary") == ayuGen.dark.at("primary"));
     TEST_CHECK(settings.transparencyMode() == PanelTransparencyMode::Soft);
-    TEST_CHECK(shell.config().shell.panel.transparencyMode == PanelTransparencyMode::Solid);
+    TEST_CHECK(shell.config().panel.transparencyMode == PanelTransparencyMode::Solid);
 
     // Independent Files state vs read-only Shell state inheritance:
-    // Writing Files' state preserves Shell's state.toml, and InheritanceOnly reads Shell's
+    // Writing Files' state preserves Shell's state.toml, and Files reads Shell's
     // wallpaper state read-only without creating state dirs or tightening loose file modes.
     FilesRuntimeState runtimeState;
     TEST_CHECK(runtimeState.saveSidebarWidth(240));
@@ -1421,6 +1419,41 @@ list_column_widths = "0,110,150,144,152,152"
     std::this_thread::sleep_for(std::chrono::milliseconds(170));
     TimerManager::instance().tick();
     TEST_CHECK(shell.getPaletteWallpaperPath() == "/tmp/state-last-2.png");
+  }
+
+  void legacyAppearanceIsReadOnly() {
+    const nythera::test::ScopedTestEnv env({.prefix = "files-legacy-appearance"});
+    const auto root = env.config() / "nythera";
+    fs::create_directories(root);
+    const auto profile = root / "config.toml";
+    const std::string original = "[shell]\nfont_family = '  Example  '\n[shell.animation]\nspeed = "
+                                 "99.0\n[theme]\nmode = 'light'\n";
+    write(profile, original);
+    filemanager::InheritedPreferences reader;
+    TEST_CHECK(reader.hasLoadedConfig());
+    TEST_CHECK(reader.config().fontFamily == "Example");
+    TEST_CHECK(reader.config().animation.speed == 4.0F);
+    TEST_CHECK(reader.themeConfig().mode == ThemeMode::Light);
+    TEST_CHECK(read(profile) == original);
+    TEST_CHECK(!fs::exists(root / "shell"));
+    write(profile, "[theme");
+    reader.forceReload();
+    TEST_CHECK(reader.themeConfig().mode == ThemeMode::Light);
+    TEST_CHECK(read(profile) == "[theme");
+    const auto external = env.work() / "outside.toml";
+    write(external, "[theme]\nmode='light'\n");
+    fs::create_symlink(external, root / "external.toml");
+    write(profile, "[include]\nfiles=['external.toml']\n");
+    reader.forceReload();
+    reader.checkReload();
+    std::this_thread::sleep_for(std::chrono::milliseconds(170));
+    TimerManager::instance().tick();
+    write(external, "[theme]\nmode='dark'\n");
+    reader.checkReload();
+    TEST_CHECK(reader.themeConfig().mode == ThemeMode::Light);
+    std::this_thread::sleep_for(std::chrono::milliseconds(170));
+    TimerManager::instance().tick();
+    TEST_CHECK(reader.themeConfig().mode == ThemeMode::Dark);
   }
 
   void testSchemaParityAndStandaloneValidation() {
@@ -1464,7 +1497,7 @@ list_column_widths = "0,110,150,144,152,152"
 
     // Standalone (no Shell config): Solid + Haze disabled regardless of inherit_shell.
     {
-      ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+      filemanager::InheritedPreferences shell;
       FileManagerSettings settings(shell);
       TEST_CHECK(!shell.hasLoadedConfig());
       TEST_CHECK(settings.transparencyMode() == PanelTransparencyMode::Solid);
@@ -1481,7 +1514,7 @@ list_column_widths = "0,110,150,144,152,152"
     TEST_CHECK(fs::create_directories(shellConfig.parent_path()));
     write(shellConfig, "[shell.panel]\ntransparency_mode = \"glass\"\nhaze_enabled = true\n");
     {
-      ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+      filemanager::InheritedPreferences shell;
       FileManagerSettings settings(shell);
       TEST_CHECK(shell.hasLoadedConfig());
       TEST_CHECK(settings.transparencyMode() == PanelTransparencyMode::Glass);
@@ -1507,6 +1540,7 @@ int main() {
     shellObservesValidatedPreferenceWrites();
     searchSettingsPersistence();
     sharedThemeInheritanceAndStandaloneFallback();
+    legacyAppearanceIsReadOnly();
     testSchemaParityAndStandaloneValidation();
     standaloneAndShellAppearanceInheritance();
   });

@@ -1,3 +1,4 @@
+#include "core/files/metadata/capabilities.h"
 #include "core/files/metadata/service.h"
 #include "core/files/work_scheduler.h"
 #include "filemanager/admin/admin_helper_session.h"
@@ -181,6 +182,7 @@ namespace {
       }
     });
     const auto idA = manager.copy({(hdd1 / "a.txt").string()}, hdd2.string());
+    FileOperationManagerTestAccess::boundary(manager, {});
     await([&] { return enteredA.load(); });
 
     FileOperationManagerTestAccess::boundary(manager, [&](std::uint64_t, std::uint64_t) {
@@ -281,7 +283,11 @@ namespace {
 
   void testInteractivePrioritisationAndVerification(const fs::path& root) {
     auto scheduler = std::make_shared<nythera::files::WorkScheduler>(1);
-    nythera::metadata::Service metadata(root / "metadata.sqlite3", scheduler);
+    nythera::metadata::Service metadata(
+        root / "metadata.sqlite3",
+        scheduler,
+        {nythera::metadata::documentExtractor()}
+    );
     std::vector<std::string> completionOrder;
     FileOperationManager manager(
         [&](const FileOperationManager::Operation& op) {
@@ -585,6 +591,7 @@ namespace {
       }
     });
     const auto normalHoldId = manager.copy({(hdd2 / "e.txt").string()}, dst.string());
+    FileOperationManagerTestAccess::boundary(manager, {});
     await([&] { return normalEntered.load(); });
 
     const auto adminBlockedHddId =
@@ -784,6 +791,7 @@ namespace {
       }
     });
     const auto normalId2 = manager.copy({(srcDir / "normal2.txt").string()}, dstDir.string());
+    FileOperationManagerTestAccess::boundary(manager, {});
     await([&] { return hitNormalHold.load(); });
 
     manager.resume(adminId);

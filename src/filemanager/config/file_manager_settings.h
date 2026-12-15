@@ -7,6 +7,7 @@
 #include "core/files/directory_scanner.h"
 #include "core/files/file_display_format.h"
 #include "filemanager/config/configuration_notice.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/config/recent_activity.h"
 #include "filemanager/integrations/custom_actions.h"
 #include "filemanager/integrations/integration_preferences.h"
@@ -30,7 +31,6 @@
 #include <utility>
 #include <vector>
 
-class ConfigService;
 enum class LogLevel;
 enum class ColorRole : std::uint8_t;
 enum class PanelTransparencyMode : std::uint8_t;
@@ -115,9 +115,9 @@ namespace filemanager {
         std::function<void(const ConfigurationProblem&, const std::filesystem::path&)>;
     using ReloadCallback = std::function<void(const toml::table& previous)>;
 
-    explicit FileManagerSettings(const ConfigService& shellConfig);
+    explicit FileManagerSettings(const InheritedPreferences& inheritedPreferences);
     explicit FileManagerSettings(
-        const ConfigService& shellConfig,
+        const InheritedPreferences& inheritedPreferences,
         const std::filesystem::path& configDir
     );
     void setReloadCallback(ReloadCallback callback) { m_onReload = std::move(callback); }
@@ -163,7 +163,9 @@ namespace filemanager {
     [[nodiscard]] bool reset(const nythera::config::ConfigKeyPath& path);
     [[nodiscard]] bool resetKeys(std::span<const nythera::config::ConfigKeyPath> paths);
     [[nodiscard]] const std::string& lastSaveError() const noexcept { return m_lastSaveError; }
-    [[nodiscard]] const ConfigService& shellConfig() const noexcept { return m_shellConfig; }
+    [[nodiscard]] const InheritedPreferences& inheritedPreferences() const noexcept {
+      return m_inheritedPreferences;
+    }
 
     [[nodiscard]] bool fzfSearchEnabled() const;
     [[nodiscard]] bool setFzfSearchEnabled(bool enabled);
@@ -432,7 +434,7 @@ namespace filemanager {
     void reportProblem(ConfigurationProblem problem);
     void accept(nythera::config::SourcedMergeResult loaded, bool notify);
 
-    const ConfigService& m_shellConfig;
+    const InheritedPreferences& m_inheritedPreferences;
     const std::filesystem::path m_configDir;
     toml::table m_preferences;
     std::vector<shortcuts::Definition> m_shortcutActions = shortcuts::builtins();

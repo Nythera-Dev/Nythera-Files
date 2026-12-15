@@ -1,7 +1,7 @@
-#include "config/config_service.h"
 #include "filemanager/app/file_manager.h"
 #include "filemanager/config/file_manager_settings.h"
 #include "filemanager/config/files_runtime_state.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/search/search_history_store.h"
 #include "filemanager/search/search_scope.h"
 #include "filemanager/settings/settings_category.h"
@@ -126,7 +126,7 @@ namespace {
 
   void testPreferencePersistenceValidationAndResets() {
     const nythera::test::ScopedTestEnv env({.prefix = "stage3c-prefs"});
-    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shell;
     FileManagerSettings settings(shell);
 
     TEST_CHECK(settings.searchDefaultScope() == SearchScope::Recursive);
@@ -297,7 +297,7 @@ namespace {
 
   void testIndependentSearchPresentation() {
     const nythera::test::ScopedTestEnv env({.prefix = "stage3c-search-view"});
-    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shell;
     FileManagerSettings settings(shell);
 
     const auto dirBefore = settings.loadDirectoryView();
@@ -413,7 +413,7 @@ namespace {
 
   void testSettingsWindowSearchPageAndModifiedFilter() {
     const nythera::test::ScopedTestEnv env({.prefix = "stage3c-settings-ui"});
-    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shell;
     FileManagerSettings settings(shell);
     FilesRuntimeState runtimeState;
     WaylandConnection wayland;

@@ -989,6 +989,25 @@ private:
     TEST_CHECK(caps.canOpenProperties);
     TEST_CHECK(caps.canCopyItems);
 
+    // A helper record alone must not enable content extraction. The same file
+    // must also be readable through the normal user session.
+    {
+      PropertiesWindow properties(
+          manager.m_wayland,
+          manager.m_renderContext,
+          manager.m_settings,
+          manager.m_runtimeState,
+          manager.m_operations,
+          manager.m_pickerThumbnails,
+          [](const std::string&) {}
+      );
+      properties.m_session.beginTarget([&] { return &tab; });
+      properties.m_model.resetForTarget(regFile, nullptr, &tab, std::nullopt);
+      properties.m_session.refreshMetadata();
+      pumpUntil([&] { return properties.m_session.metadataTabAvailable(); });
+      properties.close();
+    }
+
     // Select regFile and check menu entries.
     tab.selectSingle(regFile, false);
 
@@ -1221,7 +1240,7 @@ private:
   static void testInactivityTimeoutAndMeaningfulActivityRenewal() {
     // 1. Validate FileManagerSettings finite bounds [60, 3600] and default 600s (no unlimited
     // option).
-    ConfigService cfg;
+    filemanager::InheritedPreferences cfg;
     FileManagerSettings settings(cfg);
     TEST_CHECK(settings.adminInactivityTimeoutSeconds() == 600);
     TEST_CHECK(!settings.setAdminInactivityTimeoutSeconds(0));

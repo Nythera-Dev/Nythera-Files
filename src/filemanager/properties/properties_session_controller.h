@@ -34,6 +34,7 @@ namespace filemanager {
       std::function<void()> stopKeyRepeat;
       std::function<void(const std::string&)> updateTitle;
       std::function<void()> onRenameCommitted;
+      std::function<void()> refreshExtendedMetadata;
       std::function<void(bool)> updateMetadataTabButton;
       std::function<void(int)> onMetadataTabFallback;
     };
@@ -92,6 +93,7 @@ namespace filemanager {
     friend class ::FileManagerTestAccess;
 
     void queryReady(GFileInfo* info, const std::string& error);
+    void queryUserFileInfo();
     void filesystemReady(GFileInfo* info);
 
     FileOperationManager& m_operations;

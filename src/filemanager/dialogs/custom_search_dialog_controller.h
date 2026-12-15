@@ -1,5 +1,6 @@
 #pragma once
 
+#include "config/appearance.h"
 #include "filemanager/config/file_manager_settings.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
 #include "filemanager/workspace/tab_manager.h"
@@ -9,7 +10,6 @@
 #include <optional>
 #include <string>
 
-class ConfigService;
 class RenderContext;
 class WaylandConnection;
 struct KeyboardEvent;
@@ -36,7 +36,7 @@ namespace filemanager {
     CustomSearchDialogController(
         WaylandConnection& wayland,
         RenderContext& renderContext,
-        ConfigService& configService,
+        AppearanceProvider& appearance,
         FileManagerSettings& settings,
         FilesRuntimeState& runtimeState,
         ModalDialogHost& modalDialog,
@@ -60,7 +60,7 @@ namespace filemanager {
     [[nodiscard]] const ModalDialogHost& childHost() const noexcept { return m_customSearchChild; }
 
   private:
-    ConfigService& m_configService;
+    AppearanceProvider& m_appearance;
     FileManagerSettings& m_settings;
     ModalDialogHost& m_modalDialog;
     ModalDialogHost m_customSearchChild;

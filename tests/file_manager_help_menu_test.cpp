@@ -3,6 +3,7 @@
 #include "core/input/key_modifiers.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/app/file_manager.h"
+#include "filemanager/app/files_identity.h"
 #include "filemanager/archive/file_archive_actions.h"
 #include "filemanager/settings/inline_settings_hint.h"
 #include "render/core/renderer.h"
@@ -982,7 +983,7 @@ public:
 
 int main() {
   return nythera::test::runTest([] {
-    paths::selectFilesAssets();
+    setApplicationRuntimeIdentity(filesApplicationIdentity());
     nythera::test::ScopedTestEnv env({.prefix = "nythera-fm-help-menu"});
     const auto browseDir = env.work() / "browse";
     std::filesystem::create_directory(browseDir);

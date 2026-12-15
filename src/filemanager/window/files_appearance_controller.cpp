@@ -1,6 +1,5 @@
 #include "filemanager/window/files_appearance_controller.h"
 
-#include "config/config_service.h"
 #include "core/log.h"
 #include "filemanager/config/file_manager_settings.h"
 #include "render/animation/motion_service.h"
@@ -16,14 +15,14 @@
 namespace filemanager {
 
   FilesAppearanceController::FilesAppearanceController(
-      const ConfigService& configService,
+      const InheritedPreferences& inheritedPreferences,
       const FileManagerSettings& settings,
       nythera::theme::ThemeService& themeService,
       RenderContext& renderContext,
       FileWatcher& fileWatcher,
       std::function<void()> onThemeFileChanged
   )
-      : m_configService(configService),
+      : m_inheritedPreferences(inheritedPreferences),
         m_settings(settings),
         m_themeService(themeService),
         m_renderContext(renderContext),
@@ -90,9 +89,9 @@ namespace filemanager {
     watchThemeFile();
     MotionService::instance().setEnabled(m_settings.effectiveAnimationsEnabled());
     MotionService::instance().setSpeed(m_settings.effectiveAnimationSpeed());
-    const bool shellPresent = m_configService.hasLoadedConfig();
+    const bool shellPresent = m_inheritedPreferences.hasLoadedConfig();
     const bool inherit = shellPresent && m_settings.inheritShellTheme();
-    const auto& panel = m_configService.config().shell.panel;
+    const auto& panel = m_inheritedPreferences.config().panel;
     const bool hazeOn = m_settings.effectiveHazeEnabled();
     const bool shellAllowsWindows = !inherit
         || m_settings.hazeEnabledOverride().has_value()

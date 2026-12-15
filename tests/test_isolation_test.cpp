@@ -71,8 +71,7 @@ public:
     TEST_CHECK(manager.m_places.m_savedPlaces.size() == 1);
 
     const auto isolatedConfigFile =
-        std::filesystem::path(FileUtils::applicationConfigDir(FileUtils::Application::Files))
-        / "config.toml";
+        std::filesystem::path(FileUtils::applicationConfigDir("files")) / "config.toml";
     TEST_CHECK(nythera::test::isPathWithinRoot(isolatedConfigFile, env.config()));
     TEST_CHECK(std::filesystem::is_regular_file(isolatedConfigFile));
     {
@@ -86,8 +85,7 @@ public:
 
     TEST_CHECK(manager.m_runtimeState.saveSidebarWidth(240));
     const auto isolatedStateFile =
-        std::filesystem::path(FileUtils::applicationStateDir(FileUtils::Application::Files))
-        / "state.toml";
+        std::filesystem::path(FileUtils::applicationStateDir("files")) / "state.toml";
     TEST_CHECK(nythera::test::isPathWithinRoot(isolatedStateFile, env.state()));
     TEST_CHECK(std::filesystem::is_regular_file(isolatedStateFile));
     {

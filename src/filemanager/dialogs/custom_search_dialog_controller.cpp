@@ -1,8 +1,8 @@
 #include "filemanager/dialogs/custom_search_dialog_controller.h"
 
-#include "config/config_service.h"
 #include "core/files/display_text.h"
 #include "core/input/key_symbols.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/interaction/file_selection_colors.h"
 #include "filemanager/search/custom_search_editor_state.h"
 #include "render/render_context.h"
@@ -297,13 +297,13 @@ namespace filemanager {
   CustomSearchDialogController::CustomSearchDialogController(
       WaylandConnection& wayland,
       RenderContext& renderContext,
-      ConfigService& configService,
+      AppearanceProvider& appearance,
       FileManagerSettings& settings,
       FilesRuntimeState& runtimeState,
       ModalDialogHost& modalDialog,
       Callbacks callbacks
   )
-      : m_configService(configService),
+      : m_appearance(appearance),
         m_settings(settings),
         m_modalDialog(modalDialog),
         m_customSearchChild(wayland, renderContext, settings, runtimeState, {}),
@@ -626,7 +626,7 @@ namespace filemanager {
       for (const auto& profile : profiles) {
         auto row = std::make_unique<SearchProfileRow>(
             profile,
-            m_configService.config().accessibility.uiScale,
+            m_appearance.accessibilityConfig().uiScale,
             [model = list.get()](SearchProfileRow& chosen) {
               if (model->selected && model->selected != &chosen)
                 model->selected->setSelected(false);

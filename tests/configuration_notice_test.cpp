@@ -1,5 +1,5 @@
-#include "config/config_service.h"
 #include "filemanager/config/file_manager_settings.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "test_isolation.h"
 
 #include <chrono>
@@ -193,7 +193,7 @@ namespace {
     TEST_CHECK(::bind(server, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
     TEST_CHECK(::listen(server, 4) == 0);
 
-    ConfigService shell(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shell;
     filemanager::FileManagerSettings settings(shell);
     TEST_CHECK(settings.loadFileView().showHidden);
     int reports = 0;

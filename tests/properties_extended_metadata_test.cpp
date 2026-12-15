@@ -1,5 +1,6 @@
 #include "filemanager/app/file_manager.h"
 #include "filemanager/properties/properties_window.h"
+#include "render/core/image_encoder.h"
 #include "test_isolation.h"
 #include "ui/controls/button.h"
 
@@ -42,9 +43,43 @@ public:
       TEST_CHECK(metadataTab.visible() && !metadataTab.enabled() && metadataTab.opacity() < 1.0F);
     }
     properties.m_tab = 0;
-    properties.m_model.m_metadataEntry =
-        FileEntry{.name = "text.txt", .absPath = path, .type = "text/plain"};
-    properties.refreshExtendedMetadata();
+    // Simulate a tab strip constructed before asynchronous file information arrives.
+    const auto image = path.parent_path() / "sample.png";
+    const std::vector<std::uint8_t> rgba(7 * 3 * 4, 255);
+    const auto png = encodePng(rgba.data(), 7, 3);
+    std::ofstream(image, std::ios::binary)
+        .write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+    const auto query = [&](const std::filesystem::path& target) {
+      properties.m_session.beginTarget({});
+      properties.m_model.resetForTarget(target, nullptr, nullptr, std::nullopt);
+      properties.m_session.refreshMetadata();
+      const auto until = std::chrono::steady_clock::now() + 3s;
+      while (properties.m_model.m_loading && std::chrono::steady_clock::now() < until) {
+        g_main_context_iteration(nullptr, false);
+        std::this_thread::sleep_for(2ms);
+      }
+      TEST_CHECK(!properties.m_model.m_loading);
+    };
+    query(image);
+    TEST_CHECK(metadataTab.enabled() && properties.m_session.metadataTabAvailable());
+    properties.m_tab = PropertiesWindow::kMetadataTab;
+    properties.m_session.requestExtendedMetadata(properties.m_tab);
+    const auto until = std::chrono::steady_clock::now() + 3s;
+    while (!properties.m_session.m_extendedMetadata && std::chrono::steady_clock::now() < until) {
+      properties.m_session.m_extendedMetadataService->dispatch();
+      std::this_thread::sleep_for(2ms);
+    }
+    TEST_CHECK(properties.m_session.m_extendedMetadata);
+    const Dimensions expected{7, 3};
+    TEST_CHECK(
+        std::get<Dimensions>(properties.m_session.m_extendedMetadata->at(Role::ImageDimensions))
+        == expected
+    );
+    query(image.parent_path() / "missing.png");
+    TEST_CHECK(!metadataTab.enabled() && !properties.m_session.m_extendedMetadata);
+    TEST_CHECK(properties.m_tab == 2);
+    properties.m_tab = 0;
+    query(path);
     TEST_CHECK(metadataTab.visible() && metadataTab.enabled() && metadataTab.opacity() == 1.0F);
     TEST_CHECK(
         properties.m_session.metadataTabAvailable()

@@ -1,5 +1,5 @@
-#include "config/config_service.h"
 #include "filemanager/config/file_manager_settings.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/navigation/address_bar.h"
 #include "filemanager/navigation/address_bar_menu_controller.h"
 #include "filemanager/picker/address_bar_preferences.h"
@@ -106,7 +106,7 @@ namespace {
     using namespace filemanager;
     const auto configDir = root / "picker-settings";
     std::filesystem::create_directory(configDir);
-    ConfigService inherited(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences inherited;
     FileManagerSettings filesSettings(inherited, configDir);
     FileManagerSettings pickerSettings(inherited, configDir);
     AddressBar bar;

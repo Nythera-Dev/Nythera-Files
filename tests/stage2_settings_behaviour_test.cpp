@@ -26,7 +26,7 @@ public:
     fs::create_directory(a);
     fs::create_directory(b);
     fs::create_directory(c);
-    ConfigService inherited(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences inherited;
     FileManagerSettings settings(inherited);
     FilesRuntimeState runtimeState;
     TEST_CHECK(settings.startupLocation() == StartupLocation::Home);

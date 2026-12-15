@@ -50,7 +50,7 @@ namespace filemanager {
   }
 
   bool FilesRuntimeState::prepareStateLayout() {
-    const fs::path root(FileUtils::applicationStateDir(FileUtils::Application::Files));
+    const fs::path root(FileUtils::applicationStateDir("files"));
     if (root.empty())
       return true;
     std::error_code ec;
@@ -152,14 +152,14 @@ namespace filemanager {
   }
 
   fs::path FilesRuntimeState::defaultStatePath() {
-    const auto dir = FileUtils::applicationStateDir(FileUtils::Application::Files);
+    const auto dir = FileUtils::applicationStateDir("files");
     return dir.empty() ? fs::path{} : fs::path(dir) / "state.toml";
   }
 
   fs::path FilesRuntimeState::stateDir() const {
     if (!m_state.path().empty())
       return m_state.path().parent_path();
-    const auto dir = FileUtils::applicationStateDir(FileUtils::Application::Files);
+    const auto dir = FileUtils::applicationStateDir("files");
     return dir.empty() ? fs::path{} : fs::path(dir);
   }
 

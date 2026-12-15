@@ -1,13 +1,13 @@
 #pragma once
 
 #include "core/files/file_watcher.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "ui/palette.h"
 
 #include <filesystem>
 #include <functional>
 #include <string>
 
-class ConfigService;
 class RenderContext;
 
 namespace nythera::theme {
@@ -24,7 +24,7 @@ namespace filemanager {
   class FilesAppearanceController {
   public:
     FilesAppearanceController(
-        const ConfigService& configService,
+        const InheritedPreferences& inheritedPreferences,
         const FileManagerSettings& settings,
         nythera::theme::ThemeService& themeService,
         RenderContext& renderContext,
@@ -46,7 +46,7 @@ namespace filemanager {
     [[nodiscard]] const Palette& lightPalette() const noexcept { return m_filesLightPalette; }
 
   private:
-    const ConfigService& m_configService;
+    const InheritedPreferences& m_inheritedPreferences;
     const FileManagerSettings& m_settings;
     nythera::theme::ThemeService& m_themeService;
     RenderContext& m_renderContext;

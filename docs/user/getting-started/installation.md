@@ -2,7 +2,9 @@
 
 ## Arch Linux
 
-The AUR currently lists [`nythera-files-git`](https://aur.archlinux.org/packages/nythera-files-git), which tracks the `testing` branch and depends on the compatible `nythera-lib-git` package. A stable `nythera-files` package is not currently listed. The package targets x86_64.
+The [`nythera-files-git` AUR package](https://aur.archlinux.org/packages/nythera-files-git) tracks the `testing` branch and targets x86_64. The modular Files recipe requires all fourteen NytheraLib modules at version `0.7.0` or newer with matching SONAMEs.
+
+If you have the old `nythera-lib-git` aggregate installed, wait until the modular Lib and Files packages are both available. Close Files, uninstall the dependent applications and then remove the aggregate. Reinstall Files using your AUR helper. Rebuild any other local consumers against the modules.
 
 With an AUR helper, install the package and its dependencies:
 
@@ -11,7 +13,7 @@ yay -S nythera-files-git
 paru -S nythera-files-git
 ```
 
-Use the command for the AUR helper installed on your system. If you build directly from the AUR recipe, install a compatible `nythera-lib-git` package first, building it separately if needed. The `-s` option uses `pacman` to resolve dependencies and cannot fetch packages from the AUR.
+Use the command for the AUR helper installed on your system. If you build Files directly from its AUR recipe, install the compatible NytheraLib module packages first with an AUR helper. `makepkg -s` uses `pacman` to resolve repository dependencies and cannot fetch AUR packages.
 
 ```fish
 git clone https://aur.archlinux.org/nythera-files-git.git
@@ -23,7 +25,7 @@ The recipe builds Files from the `testing` branch, enables native archive suppor
 
 ## Updating
 
-Update `nythera-files-git` with your usual AUR helper or rebuild the checked-out recipe with `makepkg -si`. Because this is a development package, updates may include behaviour changes. Keep NytheraLib updated with it; the package dependency enforces the minimum library version and SONAME.
+Update `nythera-files-git` with your usual AUR helper or rebuild the checked-out recipe with `makepkg -si`. Because this is a development package, updates may include behaviour changes. Keep the NytheraLib modules updated with it. Package dependencies enforce their minimum versions and SONAMEs.
 
 ## Other systems
 

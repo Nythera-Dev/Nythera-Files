@@ -1,5 +1,6 @@
-#include "config/config_service.h"
+#include "config/color_spec.h"
 #include "filemanager/config/file_manager_settings.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/settings/palette_colour_preference.h"
 #include "filemanager/settings/settings_pages.h"
 #include "render/core/color.h"
@@ -28,7 +29,7 @@ namespace {
 
   void testPaletteColourPreference() {
     const nythera::test::ScopedTestEnv env({.prefix = "files-palette-preference"});
-    ConfigService shellConfig(ConfigService::SettingsAccess::InheritanceOnly);
+    filemanager::InheritedPreferences shellConfig;
     FileManagerSettings settings(shellConfig);
     const auto key = PreferencePath{"theme", "theme_file"};
     std::optional<ColorSpec> saved;

@@ -2,7 +2,6 @@
 
 #include "config/application_paths.h"
 #include "config/atomic_file.h"
-#include "config/config_service.h"
 #include "config/schema/declarative_schema.h"
 #include "config/toml_persistence.h"
 #include "core/log.h"
@@ -209,17 +208,14 @@ namespace filemanager {
     return std::nullopt;
   }
 
-  FileManagerSettings::FileManagerSettings(const ConfigService& shellConfig)
-      : FileManagerSettings(
-            shellConfig,
-            FileUtils::applicationConfigDir(FileUtils::Application::Files)
-        ) {}
+  FileManagerSettings::FileManagerSettings(const InheritedPreferences& inheritedPreferences)
+      : FileManagerSettings(inheritedPreferences, FileUtils::applicationConfigDir("files")) {}
 
   FileManagerSettings::FileManagerSettings(
-      const ConfigService& shellConfig,
+      const InheritedPreferences& inheritedPreferences,
       const fs::path& configDir
   )
-      : m_shellConfig(shellConfig),
+      : m_inheritedPreferences(inheritedPreferences),
         m_configDir(configDir.empty() ? fs::path{} : fs::absolute(configDir)) {
     if (!m_configDir.empty()) {
       m_monitor.emplace(
@@ -375,7 +371,7 @@ namespace filemanager {
 
   bool FileManagerSettings::readlineShortcuts() const {
     return m_preferences["files"]["readline_shortcuts"].value_or(
-        m_shellConfig.config().shell.readlineShortcuts
+        m_inheritedPreferences.config().readlineShortcuts
     );
   }
 
@@ -393,8 +389,8 @@ namespace filemanager {
   PanelTransparencyMode FileManagerSettings::transparencyMode() const {
     return transparency(m_preferences["theme"]["transparency_mode"])
         .value_or(
-            (m_shellConfig.hasLoadedConfig() && inheritShellTheme())
-                ? m_shellConfig.config().shell.panel.transparencyMode
+            (m_inheritedPreferences.hasLoadedConfig() && inheritShellTheme())
+                ? m_inheritedPreferences.config().panel.transparencyMode
                 : PanelTransparencyMode::Solid
         );
   }
@@ -1895,8 +1891,8 @@ namespace filemanager {
   std::string FileManagerSettings::effectiveFontFamily() const {
     if (auto ovr = fontFamilyOverride())
       return *ovr;
-    if (inheritShellTheme() && !m_shellConfig.config().shell.fontFamily.empty())
-      return m_shellConfig.config().shell.fontFamily;
+    if (inheritShellTheme() && !m_inheritedPreferences.config().fontFamily.empty())
+      return m_inheritedPreferences.config().fontFamily;
     return "sans-serif";
   }
 
@@ -1929,7 +1925,7 @@ namespace filemanager {
     if (const auto ovr = animationsEnabledOverride())
       return *ovr;
     if (inheritShellTheme())
-      return m_shellConfig.config().shell.animation.enabled;
+      return m_inheritedPreferences.config().animation.enabled;
     return true;
   }
 
@@ -1949,7 +1945,7 @@ namespace filemanager {
     if (const auto ovr = animationSpeedOverride())
       return *ovr;
     if (inheritShellTheme())
-      return std::clamp(m_shellConfig.config().shell.animation.speed, 0.25F, 4.0F);
+      return std::clamp(m_inheritedPreferences.config().animation.speed, 0.25F, 4.0F);
     return 1.0F;
   }
 
@@ -1967,8 +1963,8 @@ namespace filemanager {
   bool FileManagerSettings::effectiveHazeEnabled() const {
     if (const auto ovr = hazeEnabledOverride())
       return *ovr;
-    if (m_shellConfig.hasLoadedConfig() && inheritShellTheme())
-      return m_shellConfig.config().shell.panel.hazeEnabled;
+    if (m_inheritedPreferences.hasLoadedConfig() && inheritShellTheme())
+      return m_inheritedPreferences.config().panel.hazeEnabled;
     return false;
   }
 

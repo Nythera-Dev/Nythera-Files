@@ -1,8 +1,8 @@
 #include "filemanager/settings/settings_window.h"
 
-#include "config/config_service.h"
 #include "core/ui_phase.h"
 #include "cursor-shape-v1-client-protocol.h"
+#include "filemanager/config/inherited_preferences.h"
 #include "filemanager/settings/settings_async.h"
 #include "filemanager/ui/standard_toggle.h"
 #include "filemanager/window/window_move_area.h"
@@ -55,7 +55,7 @@ namespace filemanager {
   SettingsWindow::SettingsWindow(
       WaylandConnection& wayland,
       RenderContext& renderContext,
-      ConfigService& shellConfig,
+      InheritedPreferences& inheritedPreferences,
       FileManagerSettings& settings,
       FilesRuntimeState& runtimeState,
       Callbacks callbacks,
@@ -63,7 +63,7 @@ namespace filemanager {
   )
       : m_wayland(wayland),
         m_renderContext(renderContext),
-        m_shellConfig(shellConfig),
+        m_inheritedPreferences(inheritedPreferences),
         m_settings(settings),
         m_runtimeState(runtimeState),
         m_callbacks(std::move(callbacks)),
@@ -156,7 +156,7 @@ namespace filemanager {
     }
     m_wayland.stopKeyRepeat();
     m_dropdown = std::make_unique<SelectDropdownPopup>(m_wayland, m_renderContext);
-    m_dropdown->setShadowConfig(m_shellConfig.config().shell.shadow);
+    m_dropdown->setShadowConfig(m_inheritedPreferences.shadowConfig());
     m_dropdown->setParent(m_surface->xdgSurface(), m_surface->wlSurface(), output);
     m_input.setTextInputContext(m_surface->wlSurface(), m_wayland.textInputService());
     m_input.setCursorShapeCallback([this](std::uint32_t serial, std::uint32_t shape) {
@@ -186,7 +186,7 @@ namespace filemanager {
       m_folderWindow = std::make_unique<SettingsWindow>(
           m_wayland,
           m_renderContext,
-          m_shellConfig,
+          m_inheritedPreferences,
           m_settings,
           m_runtimeState,
           m_callbacks,
@@ -281,7 +281,7 @@ namespace filemanager {
     if (!m_surface)
       return;
     if (m_dropdown)
-      m_dropdown->setShadowConfig(m_shellConfig.config().shell.shadow);
+      m_dropdown->setShadowConfig(m_inheritedPreferences.shadowConfig());
     requestRebuild();
   }
 

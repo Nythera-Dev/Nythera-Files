@@ -74,6 +74,29 @@ namespace {
     session.shutdown();
   }
 
+  void testPrivateMountInAdminSession(const fs::path& dir) {
+    bool loaded = false;
+    int helperCalls = 0;
+    filemanager::DirectorySession session(dir, {.onEntriesLoaded = [&](bool) { loaded = true; }});
+    session.setPrivilegedBackend({
+        .isActive = [] { return true; },
+        .requiresUserAccess = [&](const fs::path& path) { return path == dir; },
+        .enumerateDirectory =
+            [&](const fs::path&, bool, const auto&, const auto&) {
+              ++helperCalls;
+              return filemanager::kInvalidAdminRequestId;
+            },
+    });
+    session.enumerate(dir);
+    pumpUntil([&] { return loaded; });
+    TEST_CHECK(session.usesUserMount() && session.isPrivilegedBackendActive());
+    TEST_CHECK(helperCalls == 0 && findEntry(session, "sample.png"));
+    TEST_CHECK(session.privilegedListingId() == filemanager::kInvalidAdminRequestId);
+    session.navigate(dir.parent_path(), true);
+    TEST_CHECK(!session.usesUserMount() && helperCalls == 1);
+    TEST_CHECK(session.entries().empty());
+  }
+
   void testRemoteFilesystemClassification(const fs::path& dir) {
     TEST_CHECK(!filemanager::isRemoteDirectoryPath(fs::path{}));
     TEST_CHECK(!filemanager::isRemoteDirectoryPath(dir));
@@ -288,5 +311,6 @@ int main() {
   testEnumerationSpanningMultipleBatches(batchDir);
   testNavigationSupersedesOutstandingEnumeration(dir, secondDir);
   testStaleMonitorResultAfterNavigation(staleMonitorDir, secondDir);
+  testPrivateMountInAdminSession(dir);
   return 0;
 }
