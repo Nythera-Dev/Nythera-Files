@@ -7,14 +7,15 @@ User-facing changes for `nythera-files-git` testing snapshots.
 ### Fixes
 
 - Restored extended file metadata in the Properties window, including for user-readable files while browsing in administrator mode.
-- Restored hover highlighting on tabs in the Properties window.
+- Restored text-only hover highlighting on tabs in the Properties window, without a filled background.
 - Fixed browsing, status information, and Properties access for private user-mounted rclone filesystems while administrator mode is active.
 - Fixed potential crashes during tab bar teardown, cancelled or timed-out fzf searches, and drag-and-drop or transfer operations completing after a window closes.
 - Fixed a memory leak when transferring file icon attributes in administrator mode.
 
 ### Other Changes
 
-- Updated runtime requirements to use the modular NytheraLib (0.7.0 or newer) libraries and Cairo.
+- Updated runtime requirements to use the modular NytheraLib (0.8.0-1 or newer) libraries and Cairo.
+- Existing users of the aggregate NytheraLib package must remove the old package and reinstall Nythera Files with the new modular dependencies.
 
 ---
 
