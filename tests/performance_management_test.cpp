@@ -26,6 +26,7 @@ public:
       FileOperationManager& manager,
       std::function<void(std::uint64_t, std::uint64_t)> observer
   ) {
+    // Each copy snapshots its observer before a worker can run, even before copy() returns.
     manager.m_transferBoundary = std::move(observer);
   }
   static void setStorageDriveResolver(
@@ -173,24 +174,24 @@ namespace {
     std::atomic_bool enteredA = false;
     std::atomic_int enteredBC = 0;
 
-    std::uint64_t idA = 0;
-    std::uint64_t idB = 0;
-    std::uint64_t idC = 0;
-    FileOperationManagerTestAccess::boundary(manager, [&](std::uint64_t id, std::uint64_t) {
-      if (id == idA && !enteredA.exchange(true)) {
+    FileOperationManagerTestAccess::boundary(manager, [&](std::uint64_t, std::uint64_t) {
+      if (!enteredA.exchange(true)) {
         cv.notify_all();
         std::unique_lock lock(mutex);
         cv.wait(lock, [&] { return releaseA; });
-      } else if (id == idB || id == idC) {
-        enteredBC.fetch_add(1);
       }
     });
 
-    idA = manager.copy({(hdd1 / "a.txt").string()}, hdd2.string());
+    const auto idA = manager.copy({(hdd1 / "a.txt").string()}, hdd2.string());
+    FileOperationManagerTestAccess::boundary(manager, {});
     await([&] { return enteredA.load(); });
 
-    idB = manager.copy({(hdd1 / "b.txt").string()}, ssd.string());
-    idC = manager.copy({(ssd / "c.txt").string()}, hdd2.string());
+    FileOperationManagerTestAccess::boundary(manager, [&](std::uint64_t, std::uint64_t) {
+      enteredBC.fetch_add(1);
+    });
+    const auto idB = manager.copy({(hdd1 / "b.txt").string()}, ssd.string());
+    const auto idC = manager.copy({(ssd / "c.txt").string()}, hdd2.string());
+    FileOperationManagerTestAccess::boundary(manager, {});
     const auto idD = manager.copy({(ssd / "d.txt").string()}, ssdDst.string());
 
     // SSD -> SSD must complete while hdd1 -> hdd2 is held; hdd1/hdd2 jobs must stay queued.
@@ -246,16 +247,16 @@ namespace {
     std::condition_variable cv;
     bool releasePauseWait = false;
     std::atomic_bool hitBoundary = false;
-    std::uint64_t idBig = 0;
 
-    FileOperationManagerTestAccess::boundary(manager, [&](std::uint64_t id, std::uint64_t bytes) {
-      if (id == idBig && bytes > 0 && bytes < bigSize && !hitBoundary.exchange(true)) {
+    FileOperationManagerTestAccess::boundary(manager, [&](std::uint64_t, std::uint64_t bytes) {
+      if (bytes > 0 && bytes < bigSize && !hitBoundary.exchange(true)) {
         std::unique_lock lock(mutex);
         cv.wait(lock, [&] { return releasePauseWait; });
       }
     });
 
-    idBig = manager.copy({bigFile.string()}, dstDir.string());
+    const auto idBig = manager.copy({bigFile.string()}, dstDir.string());
+    FileOperationManagerTestAccess::boundary(manager, {});
     await([&] { return hitBoundary.load(); });
 
     const auto idQueuedCancel = manager.copy({smallFile.string()}, (dstDir / "never").string());
@@ -569,15 +570,7 @@ namespace {
     TEST_CHECK(!operation(manager, normalHddId).finished);
     TEST_CHECK(!fs::exists(dst / "b.txt"));
 
-    // 2. While normal transfer holds maxWorkers=2 (1 admin + 1 normal), a 2nd admin transfer stays
-    // queued. Release adminHddId first so normalHddId runs, and hold normalHddId on hdd2.
-    std::uint64_t normalHoldId = 0;
-    FileOperationManagerTestAccess::boundary(manager, [&](std::uint64_t id, std::uint64_t) {
-      if (id == normalHoldId && !normalEntered.exchange(true)) {
-        std::unique_lock lock(mutex);
-        cv.wait_for(lock, 5s, [&] { return releaseNormal; });
-      }
-    });
+    // 2. Release the admin transfer so the queued normal transfer can finish.
     {
       std::scoped_lock lock(mutex);
       releaseAdmin = true;
@@ -592,7 +585,14 @@ namespace {
     // 3. Normal transfer holds hdd2; admin transfer on hdd2 stays queued while admin on SSD
     // completes.
     fs::create_directories(dst / "sub");
-    normalHoldId = manager.copy({(hdd2 / "e.txt").string()}, dst.string());
+    FileOperationManagerTestAccess::boundary(manager, [&](std::uint64_t, std::uint64_t) {
+      if (!normalEntered.exchange(true)) {
+        std::unique_lock lock(mutex);
+        cv.wait_for(lock, 5s, [&] { return releaseNormal; });
+      }
+    });
+    const auto normalHoldId = manager.copy({(hdd2 / "e.txt").string()}, dst.string());
+    FileOperationManagerTestAccess::boundary(manager, {});
     await([&] { return normalEntered.load(); });
 
     const auto adminBlockedHddId =
@@ -785,14 +785,14 @@ namespace {
 
     // Hold a second normal transfer in the single slot, then resume adminId:
     // adminId must wait in the scheduler until normalId2 finishes.
-    std::uint64_t normalId2 = 0;
-    FileOperationManagerTestAccess::boundary(manager, [&](std::uint64_t id, std::uint64_t) {
-      if (id == normalId2 && !hitNormalHold.exchange(true)) {
+    FileOperationManagerTestAccess::boundary(manager, [&](std::uint64_t, std::uint64_t) {
+      if (!hitNormalHold.exchange(true)) {
         std::unique_lock lock(mutex);
         cv.wait_for(lock, 5s, [&] { return releaseNormalHold; });
       }
     });
-    normalId2 = manager.copy({(srcDir / "normal2.txt").string()}, dstDir.string());
+    const auto normalId2 = manager.copy({(srcDir / "normal2.txt").string()}, dstDir.string());
+    FileOperationManagerTestAccess::boundary(manager, {});
     await([&] { return hitNormalHold.load(); });
 
     manager.resume(adminId);
