@@ -10,6 +10,7 @@
 #include "filemanager/workspace/tab_presentation.h"
 #include "net/discovery/network_discovery_merger.h"
 #include "test_isolation.h"
+#include "test_main_context.h"
 
 #include <algorithm>
 #include <array>
@@ -19,8 +20,8 @@
 #include <filesystem>
 #include <fstream>
 #include <gio/gio.h>
+#include <semaphore>
 #include <string>
-#include <thread>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -332,7 +333,7 @@ int main() {
   // 4. NetworkDiscoveryController lifecycle (initial scan, coalescing, main-loop delivery, mount
   // enrichment)
   {
-    std::atomic<bool> release{false};
+    std::binary_semaphore release{0};
     NetworkDiscoveryService::Providers providers{
         .readSystem = [] { return NetworkSystemSnapshot{}; },
         .runWsDiscovery =
@@ -340,9 +341,7 @@ int main() {
                 const std::atomic<bool>& cancel,
                 const std::function<void(DiscoveryObservation)>& onObs
             ) {
-              while (!release.load() && !cancel.load())
-                std::this_thread::sleep_for(5ms);
-              if (cancel.load())
+              if (!release.try_acquire_for(5s) || cancel.load())
                 return WsDiscoveryResult{};
               DiscoveryObservation obs;
               obs.source = DiscoverySource::WsDiscovery;
@@ -447,16 +446,11 @@ int main() {
 
     TEST_CHECK(controller.startInitialScan());
     TEST_CHECK(!controller.startInitialScan());
-    std::this_thread::sleep_for(15ms);
-    TEST_CHECK(!controller.refresh()); // coalesces onto ongoing scan
-    release.store(true);
-
-    const auto deadline = std::chrono::steady_clock::now() + 3s;
-    while (!sawFinal && std::chrono::steady_clock::now() < deadline) {
-      if (!g_main_context_iteration(nullptr, false))
-        std::this_thread::sleep_for(2ms);
-    }
-    TEST_CHECK(sawFinal);
+    // startInitialScan marks the service busy synchronously. Hold the provider
+    // until the overlapping request has been checked.
+    TEST_CHECK(!controller.refresh());
+    release.release();
+    nythera::test::pumpUntil([&] { return sawFinal; }, 3000);
     TEST_CHECK(!sawUnexpectedDeviceOrService);
     const auto& devices = controller.snapshot().devices;
     const auto deviceAt = [&](std::string_view address) {
@@ -488,14 +482,15 @@ int main() {
 
   // 5. Refresh keeps the completed scan visible until the new scan has finished.
   {
-    std::atomic<bool> refreshing{false};
-    std::atomic<bool> finishRefresh{false};
+    enum class Scan { Initial, Changed, Empty };
+    std::atomic<Scan> scan{Scan::Initial};
+    std::binary_semaphore finishRefresh{0};
     NetworkDiscoveryService::Providers providers{};
     providers.readSystem = [] { return NetworkSystemSnapshot{}; };
     providers.isNmapAvailable = [] { return false; };
     providers.isAvahiAvailable = [] { return false; };
     providers.runWsDiscovery = [&](const std::atomic<bool>& cancel, const auto& onObservation) {
-      if (!refreshing.load()) {
+      if (scan == Scan::Initial) {
         onObservation(
             DiscoveryObservation{
                 .source = DiscoverySource::WsDiscovery,
@@ -509,7 +504,7 @@ int main() {
                 .ipv4Addresses = {"192.0.2.21"}
             }
         );
-      } else {
+      } else if (scan == Scan::Changed) {
         onObservation(
             DiscoveryObservation{
                 .source = DiscoverySource::WsDiscovery,
@@ -522,21 +517,13 @@ int main() {
                 .ipv4Addresses = {"192.0.2.22"}
             }
         );
-        while (!finishRefresh.load() && !cancel.load())
-          std::this_thread::sleep_for(2ms);
       }
+      if (scan != Scan::Initial && !cancel.load())
+        (void)finishRefresh.try_acquire_for(5s);
       return WsDiscoveryResult{};
     };
 
     NetworkDiscoveryController controller(std::move(providers));
-    const auto waitFor = [](const auto& condition) {
-      const auto deadline = std::chrono::steady_clock::now() + 3s;
-      while (!condition() && std::chrono::steady_clock::now() < deadline) {
-        if (!g_main_context_iteration(nullptr, false))
-          std::this_thread::sleep_for(2ms);
-      }
-      return condition();
-    };
     const auto deviceCount = [](const NetworkDiscoverySnapshot& snapshot,
                                 std::string_view address) {
       return std::ranges::count_if(snapshot.devices, [address](const auto& device) {
@@ -546,7 +533,7 @@ int main() {
     bool sawRetainedDevices = false;
     bool lostDeviceDuringRefresh = false;
     controller.setOnSnapshotChanged([&](const NetworkDiscoverySnapshot& snapshot) {
-      if (!refreshing.load() || !snapshot.scanning)
+      if (scan != Scan::Changed || !snapshot.scanning)
         return;
       lostDeviceDuringRefresh |=
           deviceCount(snapshot, "192.0.2.20") != 1 || deviceCount(snapshot, "192.0.2.21") != 1;
@@ -555,22 +542,34 @@ int main() {
     });
 
     TEST_CHECK(controller.startInitialScan());
-    TEST_CHECK(waitFor([&] {
+    nythera::test::pumpUntil([&] {
       return !controller.isScanning() && controller.snapshot().devices.size() == 2;
-    }));
-    refreshing.store(true);
+    });
+    scan = Scan::Changed;
     TEST_CHECK(controller.refresh());
-    TEST_CHECK(waitFor([&] { return deviceCount(controller.snapshot(), "192.0.2.22") == 1; }));
+    nythera::test::pumpUntil([&] { return deviceCount(controller.snapshot(), "192.0.2.22") == 1; });
     TEST_CHECK(controller.snapshot().scanning);
     TEST_CHECK(sawRetainedDevices && !lostDeviceDuringRefresh);
     TEST_CHECK(controller.snapshot().devices.size() == 3);
 
-    finishRefresh.store(true);
-    TEST_CHECK(waitFor([&] { return !controller.isScanning(); }));
+    finishRefresh.release();
+    nythera::test::pumpUntil([&] { return !controller.isScanning(); });
     TEST_CHECK(controller.snapshot().devices.size() == 2);
     TEST_CHECK(deviceCount(controller.snapshot(), "192.0.2.21") == 0);
     TEST_CHECK(deviceCount(controller.snapshot(), "192.0.2.20") == 1);
     TEST_CHECK(deviceCount(controller.snapshot(), "192.0.2.22") == 1);
+
+    // A third scan must retain the most recent completed results, never
+    // resurrect the first scan's missing device, then publish an empty list.
+    scan = Scan::Empty;
+    TEST_CHECK(controller.refresh());
+    nythera::test::pumpUntil([&] { return controller.snapshot().scanning; });
+    TEST_CHECK(controller.snapshot().devices.size() == 2);
+    TEST_CHECK(deviceCount(controller.snapshot(), "192.0.2.20") == 1);
+    TEST_CHECK(deviceCount(controller.snapshot(), "192.0.2.22") == 1);
+    finishRefresh.release();
+    nythera::test::pumpUntil([&] { return !controller.isScanning(); });
+    TEST_CHECK(controller.snapshot().devices.empty());
     controller.shutdown();
   }
 

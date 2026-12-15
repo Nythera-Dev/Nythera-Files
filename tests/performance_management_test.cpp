@@ -69,6 +69,13 @@ namespace {
   }
 
   void testCpuDerivedConcurrency(const fs::path& root) {
+    std::mutex mutex;
+    std::condition_variable cv;
+    bool release = false;
+    std::atomic_int active = 0;
+    std::atomic_int peak = 0;
+    std::atomic_int entered = 0;
+
     auto scheduler = std::make_shared<nythera::files::WorkScheduler>(2);
     FileOperationManager manager({}, {}, scheduler);
     FileOperationManagerTestAccess::setStorageDriveResolver(manager, [](const std::string&) {
@@ -83,23 +90,15 @@ namespace {
     writeFile(srcDir / "b.txt", "beta");
     writeFile(srcDir / "c.txt", "gamma");
 
-    std::mutex mutex;
-    std::condition_variable cv;
-    bool release = false;
-    std::atomic_int active = 0;
-    std::atomic_int peak = 0;
-    std::atomic_int entered = 0;
-
     FileOperationManagerTestAccess::boundary(manager, [&](std::uint64_t, std::uint64_t) {
       const int cur = active.fetch_add(1) + 1;
       int expected = peak.load();
       while (expected < cur && !peak.compare_exchange_weak(expected, cur)) {
       }
       entered.fetch_add(1);
-      cv.notify_all();
       {
         std::unique_lock lock(mutex);
-        cv.wait(lock, [&] { return release; });
+        cv.wait_for(lock, 15s, [&] { return release; });
       }
       active.fetch_sub(1);
     });
@@ -108,10 +107,11 @@ namespace {
     const auto id2 = manager.copy({(srcDir / "b.txt").string()}, dstDir.string());
     const auto id3 = manager.copy({(srcDir / "c.txt").string()}, dstDir.string());
 
-    await([&] { return entered.load() == 2; });
-    std::this_thread::sleep_for(25ms);
-    pump();
-    TEST_CHECK(entered.load() == 2);
+    // Observe the third transfer queued while both workers are held.
+    await([&] {
+      const auto stats = scheduler->stats();
+      return entered.load() == 2 && stats.activeWorkers == 2 && stats.queuedItems == 1;
+    });
     TEST_CHECK(peak.load() == 2);
 
     {

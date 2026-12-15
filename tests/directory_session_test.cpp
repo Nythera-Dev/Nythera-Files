@@ -1,18 +1,19 @@
 #include "core/files/storage_identity.h"
 #include "filemanager/directory/directory_session.h"
 #include "test_isolation.h"
+#include "test_main_context.h"
 
 #include <algorithm>
-#include <chrono>
 #include <filesystem>
+#include <format>
 #include <fstream>
-#include <gio/gio.h>
+#include <functional>
 #include <string>
 #include <string_view>
-#include <thread>
+#include <vector>
 
 namespace {
-  using namespace std::chrono_literals;
+  using nythera::test::pumpUntil;
   namespace fs = std::filesystem;
 
   void writeBytes(const fs::path& path, std::string_view bytes) {
@@ -20,24 +21,11 @@ namespace {
     TEST_CHECK(out.write(bytes.data(), static_cast<std::streamsize>(bytes.size())));
   }
 
-  template <class Predicate> void await(Predicate predicate) {
-    const auto deadline = std::chrono::steady_clock::now() + 5s;
-    while (!predicate() && std::chrono::steady_clock::now() < deadline) {
-      while (g_main_context_iteration(nullptr, false)) {
-      }
-      std::this_thread::sleep_for(2ms);
-    }
-    while (g_main_context_iteration(nullptr, false)) {
-    }
-    TEST_CHECK(predicate());
-  }
-
   const FileEntry* findEntry(const filemanager::DirectorySession& session, std::string_view name) {
     const auto it = std::ranges::find(session.entries(), name, &FileEntry::name);
     return it == session.entries().end() ? nullptr : &*it;
   }
 
-  // PNG signature and 1x1 IHDR data so GIO content-type sniffing identifies image/png.
   using namespace std::string_view_literals;
   constexpr auto kPngHeader =
       "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00"sv;
@@ -52,7 +40,7 @@ namespace {
         }
     );
     session.enumerate(dir);
-    await([&] { return loaded; });
+    pumpUntil([&] { return loaded; });
 
     const auto* png = findEntry(session, "sample.png");
     TEST_CHECK(png != nullptr);
@@ -74,7 +62,7 @@ namespace {
         }
     );
     session.enumerate(dir);
-    await([&] { return loaded; });
+    pumpUntil([&] { return loaded; });
 
     const auto* png = findEntry(session, "sample.png");
     TEST_CHECK(png != nullptr);
@@ -99,6 +87,179 @@ namespace {
     TEST_CHECK(!nythera::files::isRemoteFilesystemType("ext4"));
     TEST_CHECK(!nythera::files::isRemoteFilesystemType("tmpfs"));
   }
+
+  void testRemoteMonitorFindsCreatedFile(const fs::path& dir) {
+    bool loaded = false;
+    std::size_t entriesChanged = 0;
+    filemanager::DirectorySession session(
+        dir,
+        filemanager::DirectorySession::Callbacks{
+            .onEntriesLoaded = [&](bool) { loaded = true; },
+            .onEntriesChanged = [&] { ++entriesChanged; },
+            .isRemoteFilesystem = [](const fs::path&) { return true; },
+        }
+    );
+    session.enumerate(dir);
+    pumpUntil([&] { return loaded; });
+
+    const auto createdPath = dir / "created_after_enumeration";
+    writeBytes(createdPath, kPngHeader);
+    pumpUntil([&] { return findEntry(session, createdPath.filename().string()) != nullptr; });
+    TEST_CHECK(
+        findEntry(session, createdPath.filename().string())->type == "application/octet-stream"
+    );
+    TEST_CHECK(entriesChanged > 0);
+    session.shutdown();
+  }
+
+  void
+  testRemoteAndLocalNavigationClassification(const fs::path& localDir, const fs::path& remoteDir) {
+    bool loaded = false;
+    filemanager::DirectorySession session(
+        localDir,
+        filemanager::DirectorySession::Callbacks{
+            .onEntriesLoaded = [&](bool) { loaded = true; },
+            .isRemoteFilesystem = [&](const fs::path& path) { return path == remoteDir; },
+        }
+    );
+
+    session.enumerate(localDir);
+    pumpUntil([&] { return loaded; });
+    TEST_CHECK(findEntry(session, "sniffed_no_ext") != nullptr);
+    TEST_CHECK(findEntry(session, "sniffed_no_ext")->type == "image/png");
+
+    loaded = false;
+    session.navigate(remoteDir, false);
+    pumpUntil([&] { return loaded; });
+    TEST_CHECK(findEntry(session, "sniffed_no_ext") != nullptr);
+    TEST_CHECK(findEntry(session, "sniffed_no_ext")->type == "application/octet-stream");
+
+    loaded = false;
+    session.navigate(localDir, false);
+    pumpUntil([&] { return loaded; });
+    TEST_CHECK(findEntry(session, "sniffed_no_ext") != nullptr);
+    TEST_CHECK(findEntry(session, "sniffed_no_ext")->type == "image/png");
+    session.shutdown();
+  }
+
+  void testEnumerationSpanningMultipleBatches(const fs::path& dir) {
+    constexpr std::size_t entryCount = 260;
+    for (std::size_t i = 0; i < entryCount; ++i)
+      writeBytes(dir / std::format("entry-{:03}", i), kPngHeader);
+
+    std::size_t loadCount = 0;
+    filemanager::DirectorySession session(
+        dir,
+        filemanager::DirectorySession::Callbacks{
+            .onEntriesLoaded = [&](bool) { ++loadCount; },
+            .isRemoteFilesystem = [](const fs::path&) { return true; },
+        }
+    );
+    session.enumerate(dir);
+    pumpUntil([&] { return loadCount > 0; });
+    TEST_CHECK(session.entries().size() == entryCount);
+    TEST_CHECK(loadCount == 1);
+    const auto* const expectedType = "application/octet-stream";
+    for (std::size_t i = 0; i < entryCount; ++i) {
+      const auto name = std::format("entry-{:03}", i);
+      const auto* entry = findEntry(session, name);
+      TEST_CHECK(entry != nullptr);
+      TEST_CHECK(entry->type == expectedType);
+    }
+    session.shutdown();
+  }
+
+  void testStaleMonitorResultAfterNavigation(const fs::path& dir, const fs::path& destination) {
+    bool initialLoadComplete = false;
+    bool destinationLoadComplete = false;
+    bool navigatedFromMonitorResult = false;
+    bool publishedStaleEntry = false;
+    filemanager::DirectorySession* sessionPtr = nullptr;
+    filemanager::DirectorySession session(
+        dir,
+        filemanager::DirectorySession::Callbacks{
+            .onEntriesLoaded =
+                [&](bool) {
+                  if (navigatedFromMonitorResult)
+                    destinationLoadComplete = true;
+                  else
+                    initialLoadComplete = true;
+                },
+            .onEntriesChanged =
+                [&] {
+                  if (navigatedFromMonitorResult && findEntry(*sessionPtr, "stale_monitor_result"))
+                    publishedStaleEntry = true;
+                },
+            .onMonitorQueryCompleted =
+                [&] {
+                  if (navigatedFromMonitorResult)
+                    return;
+                  navigatedFromMonitorResult = true;
+                  sessionPtr->navigate(destination, false);
+                },
+            .isRemoteFilesystem = [](const fs::path&) { return true; },
+        }
+    );
+    sessionPtr = &session;
+    session.enumerate(dir);
+    pumpUntil([&] { return initialLoadComplete; });
+
+    const auto stalePath = dir / "stale_monitor_result";
+    writeBytes(stalePath, kPngHeader);
+    pumpUntil([&] { return destinationLoadComplete; });
+    TEST_CHECK(!publishedStaleEntry);
+    TEST_CHECK(session.path() == destination);
+    TEST_CHECK(findEntry(session, "stale_monitor_result") == nullptr);
+    TEST_CHECK(findEntry(session, "destination.txt") != nullptr);
+    session.shutdown();
+  }
+
+  void testNavigationSupersedesOutstandingEnumeration(
+      const fs::path& firstDir,
+      const fs::path& secondDir
+  ) {
+    struct DeferredEnumeration {
+      std::function<void(const std::vector<filemanager::AdminDirEntryRecord>&)> onBatch;
+      std::function<void(bool, bool, const std::string&)> onComplete;
+    };
+    std::vector<DeferredEnumeration> requests;
+    bool loaded = false;
+    filemanager::DirectorySession session(
+        firstDir,
+        filemanager::DirectorySession::Callbacks{
+            .onEntriesLoaded = [&](bool) { loaded = true; },
+        }
+    );
+    session.setPrivilegedBackend(
+        filemanager::DirectorySession::PrivilegedBackend{
+            .isActive = [] { return true; },
+            .enumerateDirectory =
+                [&](const fs::path&, bool, auto onBatch, auto onComplete) {
+                  requests.push_back({std::move(onBatch), std::move(onComplete)});
+                  return static_cast<filemanager::AdminRequestId>(requests.size());
+                },
+            .cancelRequest = [](filemanager::AdminRequestId) {},
+        }
+    );
+
+    session.enumerate(firstDir);
+    session.navigate(secondDir, false);
+    TEST_CHECK(requests.size() == 2);
+
+    const std::vector<filemanager::AdminDirEntryRecord> staleBatch{{.name = "stale.txt"}};
+    requests[0].onBatch(staleBatch);
+    requests[0].onComplete(true, true, {});
+    TEST_CHECK(!loaded);
+    TEST_CHECK(session.entries().empty());
+
+    const std::vector<filemanager::AdminDirEntryRecord> currentBatch{{.name = "current.txt"}};
+    requests[1].onBatch(currentBatch);
+    requests[1].onComplete(true, true, {});
+    TEST_CHECK(loaded);
+    TEST_CHECK(findEntry(session, "current.txt") != nullptr);
+    TEST_CHECK(findEntry(session, "stale.txt") == nullptr);
+    session.shutdown();
+  }
 } // namespace
 
 int main() {
@@ -111,5 +272,21 @@ int main() {
   testLocalRetainsContentSniffing(dir);
   testRemoteUsesFastContentTypeWithoutSniffing(dir);
   testRemoteFilesystemClassification(dir);
+
+  const auto remoteDir = env.work() / "remote-monitor-fixture";
+  const auto secondDir = env.work() / "second-fixture";
+  const auto batchDir = env.work() / "batch-fixture";
+  const auto staleMonitorDir = env.work() / "stale-monitor-fixture";
+  fs::create_directories(remoteDir);
+  fs::create_directories(secondDir);
+  fs::create_directories(batchDir);
+  fs::create_directories(staleMonitorDir);
+  writeBytes(remoteDir / "sniffed_no_ext", kPngHeader);
+  writeBytes(secondDir / "destination.txt", "destination directory");
+  testRemoteMonitorFindsCreatedFile(remoteDir);
+  testRemoteAndLocalNavigationClassification(dir, remoteDir);
+  testEnumerationSpanningMultipleBatches(batchDir);
+  testNavigationSupersedesOutstandingEnumeration(dir, secondDir);
+  testStaleMonitorResultAfterNavigation(staleMonitorDir, secondDir);
   return 0;
 }
