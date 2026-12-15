@@ -9,6 +9,7 @@
 #include "render/scene/input_area.h"
 #include "render/scene/rect_node.h"
 #include "test_isolation.h"
+#include "test_wrapping_renderer.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/image.h"
@@ -41,61 +42,7 @@
 
 namespace {
 
-  class StubRenderer final : public Renderer {
-  public:
-    TextMetrics measureText(
-        std::string_view text,
-        float fontSize,
-        const TextFont&,
-        float maxWidth,
-        int maxLines,
-        TextAlign,
-        TextEllipsize,
-        bool
-    ) override {
-      constexpr float kAdvance = 8.0F;
-      const float natural = static_cast<float>(text.size()) * kAdvance;
-      float width = natural;
-      int lineCount = text.empty() ? 0 : 1;
-      if (maxWidth > 0.0F && natural > maxWidth) {
-        const float perLine = std::floor(maxWidth / kAdvance) * kAdvance;
-        lineCount = perLine > 0.0F ? static_cast<int>(std::ceil(natural / perLine)) : 1;
-        if (maxLines > 0)
-          lineCount = std::min(lineCount, maxLines);
-        width = maxWidth;
-      }
-      return TextMetrics{
-          .width = width,
-          .right = width,
-          .bottom = fontSize * static_cast<float>(lineCount),
-          .lineCount = lineCount,
-      };
-    }
-
-    TextMetrics measureFont(float fontSize, const TextFont&) override {
-      return TextMetrics{.bottom = fontSize};
-    }
-    void measureTextCursorStops(
-        std::string_view,
-        float,
-        const std::vector<std::size_t>&,
-        std::vector<float>&,
-        const TextFont&
-    ) override {}
-    void measureTextCursorStopsWrapped(
-        std::string_view,
-        float,
-        const std::vector<std::size_t>&,
-        float,
-        std::vector<TextCursorStop>&,
-        const TextFont&
-    ) override {}
-    TextMetrics measureGlyph(char32_t, float) override {
-      return {.width = 16.0F, .right = 16.0F, .bottom = 16.0F};
-    }
-    TextureManager& textureManager() override { std::abort(); }
-    [[nodiscard]] float renderScale() const noexcept override { return 1.0F; }
-  };
+  using filemanager::test::WrappingRenderer;
 
   const RectNode* backgroundRect(const Flex* flex) {
     if (flex == nullptr)
@@ -224,13 +171,11 @@ public:
     };
     session.m_directoryWritablePath = directory;
     session.m_directoryWritable = true;
-    tab.m_selectedPaths = {zip.native(), tgz.native()};
-    tab.m_selectedPath = zip;
+    tab.setSelection({zip.native(), tgz.native()}, zip, tab.selectionAnchor());
     {
       const auto sevenZip = directory / "private.7z";
       session.m_entries.push_back({.name = "private.7z", .absPath = sevenZip});
-      tab.m_selectedPaths = {sevenZip.native()};
-      tab.m_selectedPath = sevenZip;
+      tab.selectSingle(sevenZip, false);
       const nythera::test::ScopedEnvVar missingTools(
           "PATH",
           (directory / "no-optional-tools").native()
@@ -244,8 +189,7 @@ public:
       hint.settingsLink().dispatchKey(XKB_KEY_Return, 0, 0, true);
       TEST_CHECK(opened == 1);
       manager.m_status.m_selectionDependencyHint = nullptr;
-      tab.m_selectedPaths = {zip.native(), tgz.native()};
-      tab.m_selectedPath = zip;
+      tab.setSelection({zip.native(), tgz.native()}, zip, tab.selectionAnchor());
       session.m_entries.pop_back();
     }
     auto archiveMenu = manager.m_menus.archiveMenuEntries();
@@ -259,10 +203,10 @@ public:
     const auto tools = manager.m_menus.toolsMenuEntries();
     const auto extract = std::ranges::find(tools, kArchiveExtract, &ContextMenuControlEntry::id);
     TEST_CHECK(extract != tools.end() && extract->submenuEntries[2].id == kExtractTo);
-    tab.m_selectedPaths.insert(text.native());
+    tab.setSelection({zip.native(), tgz.native(), text.native()}, zip, tab.selectionAnchor());
     archiveMenu = manager.m_menus.archiveMenuEntries();
     TEST_CHECK(archiveMenu.size() == 1 && archiveMenu.front().id == kArchiveCompress);
-    tab.m_selectedPaths = {zip.native(), tgz.native()};
+    tab.setSelection({zip.native(), tgz.native()}, tab.selectedPath(), tab.selectionAnchor());
 
     class Picker : public FileDialogPresenter {
     public:
@@ -303,7 +247,7 @@ public:
     TEST_CHECK(!manager.m_operations.active());
 
     auto& modal = manager.m_modalDialog;
-    StubRenderer renderer;
+    WrappingRenderer renderer;
     modal.m_initialLayoutRendererForTest = &renderer;
     std::pair<std::uint32_t, std::uint32_t> dialogSize;
     modal.m_presentToplevelForTest = [&](ToplevelSurface&, ToplevelSurface*, auto size) {
@@ -445,8 +389,7 @@ public:
     modal.forceCloseImmediate();
     modal.m_presentToplevelForTest = {};
     modal.m_initialLayoutRendererForTest = nullptr;
-    tab.m_selectedPaths.clear();
-    tab.m_selectedPath.reset();
+    tab.clearSelection();
     session.m_entries.clear();
   }
 #endif
@@ -461,7 +404,7 @@ public:
     setPalette(initialPalette);
 
     FileManager manager(browseDir.string());
-    StubRenderer renderer;
+    WrappingRenderer renderer;
 
 #ifdef NYTHERA_FILES_ARCHIVES
     validateArchiveUi(manager, browseDir);
@@ -475,8 +418,7 @@ public:
       auto& tab = manager.activeTab();
       const auto video = browseDir / "sample.mp4";
       tab.session.m_entries = {{.name = "sample.mp4", .absPath = video, .type = "video/mp4"}};
-      tab.m_selectedPaths = {video.native()};
-      tab.m_selectedPath = video;
+      tab.selectSingle(video, false);
       int opened = 0;
       filemanager::InlineSettingsHint hint([&] { ++opened; });
       manager.m_status.m_selectionDependencyHint = &hint;
@@ -677,7 +619,7 @@ public:
       auto& tab = manager.activeTab();
       auto& session = tab.session;
       manager.m_navigation.navigate(browseDir, false);
-      waitForPredicate([&] { return !session.m_loading && manager.currentDirectoryWritable(); });
+      waitForPredicate([&] { return !session.loading() && manager.currentDirectoryWritable(); });
       session.closeMonitor();
 
       manager.m_input.handleWindowKeyEvent(
@@ -687,11 +629,11 @@ public:
               .pressed = true
           }
       );
-      waitForPredicate([&] { return !manager.m_operations.active() && !session.m_loading; });
+      waitForPredicate([&] { return !manager.m_operations.active() && !session.loading(); });
       session.closeMonitor();
       const auto firstFolder = browseDir / "New Folder";
       TEST_CHECK(std::filesystem::is_directory(firstFolder));
-      TEST_CHECK(tab.m_selectedPath && *tab.m_selectedPath == firstFolder);
+      TEST_CHECK(tab.selectedPath() && *tab.selectedPath() == firstFolder);
       TEST_CHECK(
           manager.m_inlineEdit.m_pendingInlineRenamePath
           && *manager.m_inlineEdit.m_pendingInlineRenamePath == firstFolder
@@ -705,11 +647,11 @@ public:
               .pressed = true
           }
       );
-      waitForPredicate([&] { return !manager.m_operations.active() && !session.m_loading; });
+      waitForPredicate([&] { return !manager.m_operations.active() && !session.loading(); });
       session.closeMonitor();
       const auto secondFolder = browseDir / "New Folder 2";
       TEST_CHECK(std::filesystem::is_directory(secondFolder));
-      TEST_CHECK(tab.m_selectedPath && *tab.m_selectedPath == secondFolder);
+      TEST_CHECK(tab.selectedPath() && *tab.selectedPath() == secondFolder);
       TEST_CHECK(
           manager.m_inlineEdit.m_pendingInlineRenamePath
           && *manager.m_inlineEdit.m_pendingInlineRenamePath == secondFolder

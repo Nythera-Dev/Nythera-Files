@@ -1,4 +1,5 @@
 #include "filemanager/operations/file_operation_manager.h"
+#include "filemanager/operations/fs_compat.h"
 #include "filemanager/wastebin/wastebin_fallback.h"
 #include "test_isolation.h"
 
@@ -68,6 +69,8 @@ namespace {
     std::vector<std::string> entries;
     unsigned enumerateCalls = 0;
     unsigned metadataCalls = 0;
+    std::function<std::optional<std::uint64_t>(const char*)> availableSpace;
+    std::function<int(const char*)> trash;
 
     std::string uriFor(const std::filesystem::path& path) const {
       GError* error = nullptr;
@@ -108,6 +111,12 @@ namespace {
                 original = found->second;
                 return true;
               },
+          .availableSpace =
+              [this](const char* path) {
+                return availableSpace ? availableSpace(path)
+                                      : filemanager::fs_compat::queryAvailableBytes(path);
+              },
+          .trashError = [this](const char* path) { return trash ? trash(path) : 0; },
       };
     }
   };
@@ -187,7 +196,8 @@ namespace {
 
   void testTrashDirectoryWithProtectedDescendant(
       FileOperationManager& manager,
-      const nythera::test::ScopedTestEnv& env
+      const nythera::test::ScopedTestEnv& env,
+      Fixture& fixture
   ) {
     const auto source = env.work() / "directory-tree";
     const auto child = source / "backups";
@@ -206,12 +216,9 @@ namespace {
 
     struct stat before{};
     TEST_CHECK(stat(child.c_str(), &before) == 0);
-    const auto resetHook =
-        nythera::test::makeScopeExit([] { setFileOperationTrashHookForTesting({}); });
+    const auto resetHook = nythera::test::makeScopeExit([&] { fixture.trash = {}; });
     // Model GIO's rejection of a foreign-owned descendant without privileged fixture setup.
-    setFileOperationTrashHookForTesting([&](const char* path) {
-      return source == path ? EACCES : 0;
-    });
+    fixture.trash = [&](const char* path) { return source == path ? EACCES : 0; };
     const auto operationId = manager.trash({source.string()});
     TEST_CHECK(waitFor(manager, operationId));
     TEST_CHECK(!operation(manager, operationId).trashFallback);
@@ -288,7 +295,6 @@ namespace {
       setFileOperationReplaceBackupHookForTesting({});
       setFileOperationLinkAtHookForTesting({});
       setFileOperationRemoveEntryHookForTesting({});
-      setWastebinAvailableSpaceHookForTesting({});
     });
     const auto& root = env.work();
 
@@ -302,7 +308,7 @@ namespace {
         fixture.backend()
     );
     testTrashDirectoryPermissions(manager, env);
-    testTrashDirectoryWithProtectedDescendant(manager, env);
+    testTrashDirectoryWithProtectedDescendant(manager, env, fixture);
 
     // Default restore destinations come from original-location metadata.
     const auto originalDirectory = root / "original";
@@ -852,16 +858,14 @@ namespace {
       write(fileACollision, "second trashed exe");
 
       // 1. Insufficient free space blocks trashToHomeWastebin before transferring data.
-      setWastebinAvailableSpaceHookForTesting([](const char*) -> std::optional<std::uint64_t> {
-        return 4;
-      });
+      fixture.availableSpace = [](const char*) -> std::optional<std::uint64_t> { return 4; };
       const auto noSpaceId = manager.trashToHomeWastebin({fileA.string()});
       TEST_CHECK(!waitFor(manager, noSpaceId));
       TEST_CHECK(
           operation(manager, noSpaceId).resultDescription.contains("Insufficient free space")
       );
       TEST_CHECK(read(fileA) == "first trashed exe");
-      setWastebinAvailableSpaceHookForTesting({});
+      fixture.availableSpace = {};
 
       // 2. Successful trashToHomeWastebin creates .trashinfo and files entry, and handles name
       // collisions.

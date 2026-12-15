@@ -38,9 +38,6 @@ void setFileOperationAvailableSpaceHookForTesting(
     std::function<std::optional<std::uint64_t>(const char*)> hook
 );
 void setFileOperationCopyWriteHookForTesting(std::function<int(const char*, const char*)> hook);
-void setWastebinAvailableSpaceHookForTesting(
-    std::function<std::optional<std::uint64_t>(const char*)> hook
-);
 
 namespace {
   namespace fs = std::filesystem;
@@ -53,7 +50,6 @@ namespace {
       setFileOperationRemoveEntryHookForTesting({});
       setFileOperationAvailableSpaceHookForTesting({});
       setFileOperationCopyWriteHookForTesting({});
-      setWastebinAvailableSpaceHookForTesting({});
     }
   };
 
@@ -890,10 +886,11 @@ namespace {
     writeBytes(item2, std::string(1024, '2'));
 
     std::atomic<int> homeSpaceCalls{0};
-    setWastebinAvailableSpaceHookForTesting([&](const char*) -> std::optional<std::uint64_t> {
+    FileOperationManager::WastebinBackend homeBackend;
+    homeBackend.availableSpace = [&](const char*) -> std::optional<std::uint64_t> {
       const int call = homeSpaceCalls.fetch_add(1, std::memory_order_relaxed);
       return call < 2 ? 4096 : 256;
-    });
+    };
     setFileOperationRenameNoReplaceHookForTesting([&](const char* src, const char* dst) -> int {
       if (src != nullptr
           && (std::string(src) == item1.string() || std::string(src) == item2.string())) {
@@ -904,7 +901,7 @@ namespace {
           syscall(SYS_renameat2, AT_FDCWD, src, AT_FDCWD, dst, RENAME_NOREPLACE)
       );
     });
-    FileOperationManager homeMgr;
+    FileOperationManager homeMgr({}, homeBackend);
     const auto homeId = homeMgr.trashToHomeWastebin({item1.string(), item2.string()});
     TEST_CHECK(!waitFor(homeMgr, homeId));
     const auto homeOp = findOp(homeMgr, homeId);

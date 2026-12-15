@@ -69,14 +69,10 @@ namespace filemanager::wastebin_fallback {
       GError** error
   );
 
-  [[nodiscard]] std::optional<std::uint64_t> queryAvailableBytes(const std::filesystem::path& path);
+  [[nodiscard]] std::optional<std::uint64_t> queryAvailableBytes(
+      const std::filesystem::path& path,
+      const std::function<std::optional<std::uint64_t>(const char*)>& availableSpace = {}
+  );
   [[nodiscard]] std::string formatByteSize(std::uint64_t bytes);
 
-  [[nodiscard]] int invokeTrashHook(const char* sourcePath) noexcept;
-
 } // namespace filemanager::wastebin_fallback
-
-void setWastebinAvailableSpaceHookForTesting(
-    std::function<std::optional<std::uint64_t>(const char*)> hook
-);
-void setFileOperationTrashHookForTesting(std::function<int(const char*)> hook);

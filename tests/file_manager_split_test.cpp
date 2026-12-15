@@ -12,6 +12,7 @@
 #include "render/scene/input_dispatcher.h"
 #include "test_check.h"
 #include "test_isolation.h"
+#include "test_renderer_stub.h"
 #include "ui/controls/box.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
@@ -166,121 +167,6 @@ public:
     TEST_CHECK(!manager.m_tabs.isSplit(manager.activeTab().id));
   }
 
-  class StubTextures final : public TextureManager {
-  public:
-    TextureHandle loadFromFile(const std::string&, int, bool) override { return {}; }
-    TextureHandle loadFromEncodedBytes(const std::uint8_t*, std::size_t, bool) override {
-      return {};
-    }
-    TextureHandle loadFromRgba(const std::uint8_t*, int, int, bool) override { return {}; }
-    TextureHandle
-    loadFromRaw(const std::uint8_t*, std::size_t, int, int, int, PixmapFormat, bool) override {
-      return {};
-    }
-    TextureHandle
-    loadFromPixels(const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
-      return {};
-    }
-    TextureHandle createEmpty(int, int, TextureDataFormat, TextureFilter) override { return {}; }
-    bool replace(
-        TextureHandle&,
-        const std::uint8_t*,
-        int,
-        int,
-        TextureDataFormat,
-        TextureFilter,
-        bool
-    ) override {
-      return false;
-    }
-    bool updateSubImage(
-        TextureHandle&,
-        const std::uint8_t*,
-        int,
-        int,
-        int,
-        int,
-        TextureDataFormat
-    ) override {
-      return false;
-    }
-    void unload(TextureHandle& handle) override { handle = {}; }
-    void cleanup() override {}
-    void abandonGpuResources() noexcept override {}
-    void probeExtensions() override {}
-  };
-
-  class StubRenderer final : public Renderer {
-  public:
-    TextMetrics measureText(
-        std::string_view text,
-        float fontSize,
-        const TextFont&,
-        float maxWidth,
-        int,
-        TextAlign,
-        TextEllipsize,
-        bool
-    ) override {
-      const float natural = static_cast<float>(text.size()) * fontSize * 0.5F;
-      const float w = maxWidth > 0.0F ? std::min(natural, maxWidth) : natural;
-      return TextMetrics{
-          .width = w,
-          .right = w,
-          .bottom = fontSize,
-          .inkBottom = fontSize,
-          .inkRight = w,
-          .capHeight = fontSize * 0.72F,
-          .lineCount = text.empty() ? 0 : 1,
-      };
-    }
-    TextMetrics measureFont(float fontSize, const TextFont&) override {
-      return TextMetrics{
-          .width = fontSize,
-          .right = fontSize,
-          .bottom = fontSize,
-          .inkBottom = fontSize,
-          .inkRight = fontSize,
-          .capHeight = fontSize * 0.72F,
-      };
-    }
-    void measureTextCursorStops(
-        std::string_view text,
-        float fontSize,
-        const std::vector<std::size_t>& byteOffsets,
-        std::vector<float>& outStops,
-        const TextFont&
-    ) override {
-      (void)text;
-      outStops.clear();
-      for (std::size_t offset : byteOffsets)
-        outStops.push_back(static_cast<float>(offset) * fontSize * 0.5F);
-    }
-    void measureTextCursorStopsWrapped(
-        std::string_view,
-        float,
-        const std::vector<std::size_t>& byteOffsets,
-        float,
-        std::vector<TextCursorStop>& outStops,
-        const TextFont&
-    ) override {
-      outStops.assign(byteOffsets.size(), TextCursorStop{});
-    }
-    TextMetrics measureGlyph(char32_t, float fontSize) override {
-      return TextMetrics{
-          .width = fontSize,
-          .right = fontSize,
-          .bottom = fontSize,
-          .capHeight = fontSize
-      };
-    }
-    TextureManager& textureManager() override { return m_textures; }
-    float renderScale() const noexcept override { return 1.0F; }
-
-  private:
-    StubTextures m_textures;
-  };
-
   static void runPaneAdapterRenderRegressionTest() {
 
     nythera::test::ScopedTestEnv env({.prefix = "nythera-files-split-render"});
@@ -302,7 +188,7 @@ public:
     tab.session.sortEntries();
     tab.viewState.gridMode = false;
 
-    StubRenderer renderer;
+    filemanager::test::StubRenderer renderer;
     Flex root;
     root.setAlign(FlexAlign::Stretch);
     manager.m_workspace.buildSplitWorkspace(root);
@@ -480,7 +366,7 @@ public:
     const auto pane2 = manager.m_tabs.activeTabId();
     TEST_CHECK(pane2 != pane1);
 
-    StubRenderer renderer;
+    filemanager::test::StubRenderer renderer;
     Flex root;
     Flex rebuiltRoot;
     root.setAlign(FlexAlign::Stretch);
@@ -636,7 +522,7 @@ public:
     manager.m_tabs.findTab(pane2)->session.navigateLocation(dirB, false);
     waitLoaded(*manager.m_tabs.findTab(pane2));
 
-    StubRenderer renderer;
+    filemanager::test::StubRenderer renderer;
     Flex root;
     root.setAlign(FlexAlign::Stretch);
     manager.m_workspace.buildSplitWorkspace(root);
@@ -903,7 +789,7 @@ public:
     FileManager manager(FileManager::StartupOptions{.explicitPath = dirA});
     const auto pane1 = manager.m_tabs.activeTabId();
 
-    StubRenderer renderer;
+    filemanager::test::StubRenderer renderer;
     Flex root;
     root.setAlign(FlexAlign::Stretch);
     manager.m_workspace.buildSplitWorkspace(root);
@@ -1060,7 +946,7 @@ public:
     tab.session.enumerate(level2);
     waitLoaded();
 
-    StubRenderer renderer;
+    filemanager::test::StubRenderer renderer;
     Flex root;
     root.setAlign(FlexAlign::Stretch);
     manager.m_workspace.buildSplitWorkspace(root);
@@ -1384,7 +1270,7 @@ public:
         == filemanager::BrowseViewMode::List
     );
 
-    StubRenderer renderer;
+    filemanager::test::StubRenderer renderer;
     Flex root;
     root.setAlign(FlexAlign::Stretch);
     manager.m_workspace.buildSplitWorkspace(root);

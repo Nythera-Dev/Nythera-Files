@@ -36,10 +36,6 @@ void setFileOperationSymlinkAtHookForTesting(std::function<int(const char*, cons
 void setFileOperationDirectoryRenameHookForTesting(
     std::function<int(const char*, const char*)> hook
 );
-void setWastebinAvailableSpaceHookForTesting(
-    std::function<std::optional<std::uint64_t>(const char*)> hook
-);
-void setFileOperationTrashHookForTesting(std::function<int(const char*)> hook);
 
 class FileOperationManagerTestAccess {
 public:
@@ -309,8 +305,6 @@ namespace {
       setFileOperationLinkAtHookForTesting({});
       setFileOperationSymlinkAtHookForTesting({});
       setFileOperationDirectoryRenameHookForTesting({});
-      setWastebinAvailableSpaceHookForTesting({});
-      setFileOperationTrashHookForTesting({});
     });
     {
       GError* busError = nullptr;
@@ -3597,7 +3591,15 @@ namespace {
       std::filesystem::create_directories(isolatedXdgData);
       nythera::test::ScopedEnvVar isolatedXdgDataGuard("XDG_DATA_HOME", isolatedXdgData.string());
 
-      FileOperationManager nfsMgr([](const FileOperationManager::Operation&) {});
+      std::function<int(const char*)> trashFailure;
+      FileOperationManager::WastebinBackend nfsWastebinBackend;
+      nfsWastebinBackend.trashError = [&](const char* path) {
+        return trashFailure ? trashFailure(path) : 0;
+      };
+      FileOperationManager nfsMgr(
+          [](const FileOperationManager::Operation&) {},
+          nfsWastebinBackend
+      );
 
       // 1. Create folder, empty file, template file, and symlink on NFS primary.
       const auto nfsFolder = nfs1 / "created-folder";
@@ -3755,11 +3757,10 @@ namespace {
       const auto trashTarget = nfs1 / "Borderless Test Item.exe";
       write(trashTarget, "NFS-WASTEBIN-FALLBACK-PAYLOAD");
       {
-        const auto trashHookGuard =
-            nythera::test::makeScopeExit([] { setFileOperationTrashHookForTesting({}); });
-        setFileOperationTrashHookForTesting([&](const char* path) -> int {
+        const auto trashHookGuard = nythera::test::makeScopeExit([&] { trashFailure = {}; });
+        trashFailure = [&](const char* path) -> int {
           return path != nullptr && std::string(path) == trashTarget.string() ? EOPNOTSUPP : 0;
-        });
+        };
         TEST_CHECK(!waitFor(nfsMgr, nfsMgr.trash({trashTarget.string()})));
       }
       const auto& failedTrashOp = nfsMgr.operations().back();

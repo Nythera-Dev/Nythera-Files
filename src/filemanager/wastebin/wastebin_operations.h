@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -24,6 +25,9 @@ namespace filemanager::wastebin_operations {
   struct Backend {
     std::function<bool(GCancellable*, std::vector<std::string>&, std::string&)> enumerateTopLevel;
     std::function<bool(const std::string&, GCancellable*, std::string&, std::string&)> originalPath;
+    std::function<std::optional<std::uint64_t>(const char*)> availableSpace;
+    // Return a filesystem error to reject this path, or zero to proceed with GIO.
+    std::function<int(const char*)> trashError;
   };
 
   struct Result : file_operation_engine::Result {

@@ -15,6 +15,8 @@
 #include "render/scene/input_area.h"
 #include "render/scene/rect_node.h"
 #include "test_isolation.h"
+#include "test_main_context.h"
+#include "test_renderer_stub.h"
 #include "ui/controls/box.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
@@ -57,6 +59,9 @@
 namespace {
 
   using namespace filemanager;
+  using filemanager::test::StubRenderer;
+  using nythera::test::drainMainContext;
+  using nythera::test::pumpUntil;
   using namespace filemanager::menu_id;
 
   struct TempDir {
@@ -72,149 +77,6 @@ namespace {
     out.flush();
     TEST_CHECK(out.good());
   }
-
-  template <typename Predicate>
-  void pumpUntil(
-      Predicate&& predicate,
-      int timeoutMs = 5000,
-      std::source_location caller = std::source_location::current()
-  ) {
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
-    while (!predicate() && std::chrono::steady_clock::now() < deadline) {
-      if (!g_main_context_iteration(nullptr, FALSE))
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
-    if (!predicate())
-      g_printerr("Timed out at %s:%u\n", caller.file_name(), caller.line());
-    TEST_CHECK(predicate());
-    while (g_main_context_iteration(nullptr, FALSE)) {
-    }
-  }
-
-  void drainMainContext(int rounds = 10) {
-    for (int i = 0; i < rounds; ++i) {
-      while (g_main_context_iteration(nullptr, FALSE)) {
-      }
-      std::this_thread::sleep_for(std::chrono::milliseconds(2));
-    }
-    while (g_main_context_iteration(nullptr, FALSE)) {
-    }
-  }
-
-  class StubTextures final : public TextureManager {
-  public:
-    TextureHandle loadFromFile(const std::string&, int, bool) override { return {}; }
-    TextureHandle loadFromEncodedBytes(const std::uint8_t*, std::size_t, bool) override {
-      return {};
-    }
-    TextureHandle loadFromRgba(const std::uint8_t*, int, int, bool) override { return {}; }
-    TextureHandle
-    loadFromRaw(const std::uint8_t*, std::size_t, int, int, int, PixmapFormat, bool) override {
-      return {};
-    }
-    TextureHandle
-    loadFromPixels(const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
-      return {};
-    }
-    TextureHandle createEmpty(int, int, TextureDataFormat, TextureFilter) override { return {}; }
-    bool replace(
-        TextureHandle&,
-        const std::uint8_t*,
-        int,
-        int,
-        TextureDataFormat,
-        TextureFilter,
-        bool
-    ) override {
-      return false;
-    }
-    bool updateSubImage(
-        TextureHandle&,
-        const std::uint8_t*,
-        int,
-        int,
-        int,
-        int,
-        TextureDataFormat
-    ) override {
-      return false;
-    }
-    void unload(TextureHandle& handle) override { handle = {}; }
-    void cleanup() override {}
-    void abandonGpuResources() noexcept override {}
-    void probeExtensions() override {}
-  };
-
-  class StubRenderer final : public Renderer {
-  public:
-    TextMetrics measureText(
-        std::string_view text,
-        float fontSize,
-        const TextFont&,
-        float maxWidth,
-        int,
-        TextAlign,
-        TextEllipsize,
-        bool
-    ) override {
-      const float natural = static_cast<float>(text.size()) * fontSize * 0.5F;
-      const float w = maxWidth > 0.0F ? std::min(natural, maxWidth) : natural;
-      return TextMetrics{
-          .width = w,
-          .right = w,
-          .bottom = fontSize,
-          .inkBottom = fontSize,
-          .inkRight = w,
-          .capHeight = fontSize * 0.72F,
-          .lineCount = text.empty() ? 0 : 1,
-      };
-    }
-    TextMetrics measureFont(float fontSize, const TextFont&) override {
-      return TextMetrics{
-          .width = fontSize,
-          .right = fontSize,
-          .bottom = fontSize,
-          .inkBottom = fontSize,
-          .inkRight = fontSize,
-          .capHeight = fontSize * 0.72F,
-      };
-    }
-    void measureTextCursorStops(
-        std::string_view text,
-        float fontSize,
-        const std::vector<std::size_t>& byteOffsets,
-        std::vector<float>& outStops,
-        const TextFont&
-    ) override {
-      (void)text;
-      outStops.clear();
-      for (std::size_t offset : byteOffsets)
-        outStops.push_back(static_cast<float>(offset) * fontSize * 0.5F);
-    }
-    void measureTextCursorStopsWrapped(
-        std::string_view,
-        float,
-        const std::vector<std::size_t>& byteOffsets,
-        float,
-        std::vector<TextCursorStop>& outStops,
-        const TextFont&
-    ) override {
-      outStops.assign(byteOffsets.size(), TextCursorStop{});
-    }
-    TextMetrics measureGlyph(char32_t, float fontSize) override {
-      return TextMetrics{
-          .width = fontSize,
-          .right = fontSize,
-          .bottom = fontSize,
-          .capHeight = fontSize
-      };
-    }
-    TextureManager& textureManager() override { return m_textures; }
-    float renderScale() const noexcept override { return 1.0F; }
-
-  private:
-    StubTextures m_textures;
-  };
 
   void
   dispatchClick(InputDispatcher& dispatcher, const Node* node, std::uint32_t button = BTN_LEFT) {
@@ -1128,8 +990,7 @@ private:
     TEST_CHECK(caps.canCopyItems);
 
     // Select regFile and check menu entries.
-    tab.m_selectedPath = regFile;
-    tab.m_selectedPaths = {regFile.string()};
+    tab.selectSingle(regFile, false);
 
     const auto fileMenu = manager.fileMenuEntries();
     for (int id :
@@ -1608,7 +1469,7 @@ private:
     manager.m_adminMode.finishAdministratorMode(tabId, "Exited Administrator Mode.");
     TEST_CHECK(manager.activeSession().entries().empty());
     TEST_CHECK(
-        manager.activeTab().m_selectedPaths.empty() && !manager.activeTab().freeSpaceBytes()
+        manager.activeTab().selectedPaths().empty() && !manager.activeTab().freeSpaceBytes()
     );
     TEST_CHECK(manager.activeTab().adminSession.status().helperPid == 0);
     pumpUntil([&] { return !manager.activeSession().loading(); });

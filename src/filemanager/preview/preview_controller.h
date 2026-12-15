@@ -14,7 +14,6 @@
 #include <string>
 #include <string_view>
 
-class FileManagerTestAccess;
 class Renderer;
 class ToplevelSurface;
 class RenderContext;
@@ -105,8 +104,6 @@ namespace filemanager {
     void onSurfaceDestroyed();
 
   private:
-    friend class ::FileManagerTestAccess;
-
     FileManagerSettings& m_settings;
     FilesRuntimeState& m_runtimeState;
     TabManager& m_tabs;

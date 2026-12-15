@@ -234,12 +234,12 @@ public:
       );
     };
     const auto selected = [&](std::size_t index) {
-      return manager.activeTab().m_selectedPaths.contains(
+      return manager.activeTab().selectedPaths().contains(
           session.entries()[index].absPath.string()
       );
     };
     const auto selectedName = [&] {
-      return manager.activeTab().m_selectedPath.value_or(std::filesystem::path{}).filename();
+      return manager.activeTab().selectedPath().value_or(std::filesystem::path{}).filename();
     };
 
     key(XKB_KEY_Home);
@@ -254,9 +254,24 @@ public:
     TEST_CHECK(manager.m_input.hasActiveGesture() && !manager.m_input.hasActiveGesture(false));
     key(XKB_KEY_Escape);
     TEST_CHECK(!manager.m_status.resizing() && selected(0));
-    manager.m_preview.m_previewResize = 320.0F;
-    key(XKB_KEY_Escape);
-    TEST_CHECK(!manager.m_preview.resizing() && selected(0));
+    {
+      const auto previous = manager.m_settings.previewMode();
+      TEST_CHECK(manager.m_settings.setPreviewMode(filemanager::PreviewMode::Information));
+      Flex host;
+      manager.m_preview.attachPreviewPane(host, 4.0F, clearColorSpec());
+      manager.m_preview.layoutPreviewPane(1000.0F, 4.0F);
+      TEST_CHECK(manager.m_preview.dividerVisible());
+      TEST_CHECK(manager.m_preview.handlePreviewDivider(
+          {.type = PointerEvent::Type::Button, .button = BTN_LEFT, .pressed = true},
+          0.0F,
+          0.0F
+      ));
+      TEST_CHECK(manager.m_preview.resizing());
+      key(XKB_KEY_Escape);
+      TEST_CHECK(!manager.m_preview.resizing() && selected(0));
+      manager.m_preview.onSurfaceDestroyed();
+      TEST_CHECK(manager.m_settings.setPreviewMode(previous));
+    }
     key(XKB_KEY_Right);
     TEST_CHECK(view->selectedIndex() == 1 && selected(1) && !selected(0));
     key(XKB_KEY_Down, KeyMod::Ctrl, true);
@@ -270,7 +285,7 @@ public:
     key(XKB_KEY_Left, KeyMod::Ctrl | KeyMod::Shift);
     TEST_CHECK(view->selectedIndex() == 4 && selected(4) && selected(5));
     key(XKB_KEY_space);
-    TEST_CHECK(manager.activeTab().m_selectedPaths.size() == 1 && selected(4));
+    TEST_CHECK(manager.activeTab().selectedPaths().size() == 1 && selected(4));
     key(XKB_KEY_End);
     TEST_CHECK(view->selectedIndex() == 11 && selected(11));
     key(XKB_KEY_Home);

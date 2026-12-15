@@ -1172,7 +1172,8 @@ namespace filemanager::wastebin_operations {
         fail("Could not prepare Home Wastebin directories.");
       }
       if (result.message.empty()) {
-        if (const auto available = wastebin_fallback::queryAvailableBytes(filesDir);
+        if (const auto available =
+                wastebin_fallback::queryAvailableBytes(filesDir, backend.availableSpace);
             available.has_value() && *available < result.totalMeasure.bytes) {
           result.ok = false;
           result.message = fs_compat::formatInsufficientSpaceMessage(
@@ -1266,7 +1267,8 @@ namespace filemanager::wastebin_operations {
         }
 
         if (!committedToHomeTrash && result.message.empty()) {
-          if (const auto available = wastebin_fallback::queryAvailableBytes(filesDir);
+          if (const auto available =
+                  wastebin_fallback::queryAvailableBytes(filesDir, backend.availableSpace);
               available.has_value() && *available < measures[i].bytes) {
             result.ok = false;
             result.message = fs_compat::formatInsufficientSpaceMessage(
@@ -1357,7 +1359,8 @@ namespace filemanager::wastebin_operations {
             if (!result.ok
                 && error != nullptr
                 && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NO_SPACE)) {
-              const auto available = wastebin_fallback::queryAvailableBytes(filesDir);
+              const auto available =
+                  wastebin_fallback::queryAvailableBytes(filesDir, backend.availableSpace);
               result.message = fs_compat::formatInsufficientSpaceMessage(
                   measures[i].bytes,
                   available,
@@ -1437,14 +1440,14 @@ namespace filemanager::wastebin_operations {
         }
         const auto& sourcePath = sources[i];
         GFile* source = g_file_new_for_path(sourcePath.c_str());
-        if (const int injectedErrno = wastebin_fallback::invokeTrashHook(sourcePath.c_str());
-            injectedErrno != 0) {
+        if (const int trashErrno = backend.trashError ? backend.trashError(sourcePath.c_str()) : 0;
+            trashErrno != 0) {
           result.ok = false;
           g_set_error_literal(
               &error,
               G_IO_ERROR,
-              g_io_error_from_errno(injectedErrno),
-              g_strerror(injectedErrno)
+              g_io_error_from_errno(trashErrno),
+              g_strerror(trashErrno)
           );
         } else if (
             std::string isolationError; wastebin_fallback::productionWastebinForbidden()

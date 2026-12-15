@@ -23,9 +23,6 @@
 
 namespace {
 
-  std::function<std::optional<std::uint64_t>(const char*)> g_availableSpaceTestHook;
-  std::function<int(const char*)> g_trashTestHook;
-
   bool isUnescapedTrashUriByte(unsigned char ch) noexcept {
     if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'))
       return true;
@@ -865,9 +862,12 @@ namespace filemanager::wastebin_fallback {
     return true;
   }
 
-  std::optional<std::uint64_t> queryAvailableBytes(const std::filesystem::path& path) {
-    if (g_availableSpaceTestHook)
-      return g_availableSpaceTestHook(path.c_str());
+  std::optional<std::uint64_t> queryAvailableBytes(
+      const std::filesystem::path& path,
+      const std::function<std::optional<std::uint64_t>(const char*)>& availableSpace
+  ) {
+    if (availableSpace)
+      return availableSpace(path.c_str());
     return fs_compat::queryAvailableBytes(path);
   }
 
@@ -875,20 +875,4 @@ namespace filemanager::wastebin_fallback {
     return filemanager::formatAdaptiveBinaryByteSize(bytes);
   }
 
-  int invokeTrashHook(const char* sourcePath) noexcept {
-    if (!g_trashTestHook)
-      return 0;
-    return g_trashTestHook(sourcePath);
-  }
-
 } // namespace filemanager::wastebin_fallback
-
-void setWastebinAvailableSpaceHookForTesting(
-    std::function<std::optional<std::uint64_t>(const char*)> hook
-) {
-  g_availableSpaceTestHook = std::move(hook);
-}
-
-void setFileOperationTrashHookForTesting(std::function<int(const char*)> hook) {
-  g_trashTestHook = std::move(hook);
-}

@@ -17,6 +17,8 @@
 #include "render/scene/glyph_node.h"
 #include "render/scene/input_area.h"
 #include "test_isolation.h"
+#include "test_main_context.h"
+#include "test_renderer_stub.h"
 #include "ui/controls/box.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
@@ -59,6 +61,9 @@
 namespace {
 
   using namespace filemanager;
+  using filemanager::test::StubRenderer;
+  using nythera::test::drainMainContext;
+  using nythera::test::pumpUntil;
   using namespace filemanager::menu_id;
 
   struct TempDir {
@@ -80,149 +85,6 @@ namespace {
     TEST_CHECK(in.good());
     return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
   }
-
-  template <typename Predicate>
-  void pumpUntil(
-      Predicate&& predicate,
-      int timeoutMs = 5000,
-      std::source_location caller = std::source_location::current()
-  ) {
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
-    while (!predicate() && std::chrono::steady_clock::now() < deadline) {
-      if (!g_main_context_iteration(nullptr, FALSE))
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
-    if (!predicate())
-      g_printerr("Timed out at %s:%u\n", caller.file_name(), caller.line());
-    TEST_CHECK(predicate());
-    while (g_main_context_iteration(nullptr, FALSE)) {
-    }
-  }
-
-  void drainMainContext(int rounds = 10) {
-    for (int i = 0; i < rounds; ++i) {
-      while (g_main_context_iteration(nullptr, FALSE)) {
-      }
-      std::this_thread::sleep_for(std::chrono::milliseconds(2));
-    }
-    while (g_main_context_iteration(nullptr, FALSE)) {
-    }
-  }
-
-  class StubTextures final : public TextureManager {
-  public:
-    TextureHandle loadFromFile(const std::string&, int, bool) override { return {}; }
-    TextureHandle loadFromEncodedBytes(const std::uint8_t*, std::size_t, bool) override {
-      return {};
-    }
-    TextureHandle loadFromRgba(const std::uint8_t*, int, int, bool) override { return {}; }
-    TextureHandle
-    loadFromRaw(const std::uint8_t*, std::size_t, int, int, int, PixmapFormat, bool) override {
-      return {};
-    }
-    TextureHandle
-    loadFromPixels(const std::uint8_t*, int, int, TextureDataFormat, TextureFilter, bool) override {
-      return {};
-    }
-    TextureHandle createEmpty(int, int, TextureDataFormat, TextureFilter) override { return {}; }
-    bool replace(
-        TextureHandle&,
-        const std::uint8_t*,
-        int,
-        int,
-        TextureDataFormat,
-        TextureFilter,
-        bool
-    ) override {
-      return false;
-    }
-    bool updateSubImage(
-        TextureHandle&,
-        const std::uint8_t*,
-        int,
-        int,
-        int,
-        int,
-        TextureDataFormat
-    ) override {
-      return false;
-    }
-    void unload(TextureHandle& handle) override { handle = {}; }
-    void cleanup() override {}
-    void abandonGpuResources() noexcept override {}
-    void probeExtensions() override {}
-  };
-
-  class StubRenderer final : public Renderer {
-  public:
-    TextMetrics measureText(
-        std::string_view text,
-        float fontSize,
-        const TextFont&,
-        float maxWidth,
-        int,
-        TextAlign,
-        TextEllipsize,
-        bool
-    ) override {
-      const float natural = static_cast<float>(text.size()) * fontSize * 0.5F;
-      const float w = maxWidth > 0.0F ? std::min(natural, maxWidth) : natural;
-      return TextMetrics{
-          .width = w,
-          .right = w,
-          .bottom = fontSize,
-          .inkBottom = fontSize,
-          .inkRight = w,
-          .capHeight = fontSize * 0.72F,
-          .lineCount = text.empty() ? 0 : 1,
-      };
-    }
-    TextMetrics measureFont(float fontSize, const TextFont&) override {
-      return TextMetrics{
-          .width = fontSize,
-          .right = fontSize,
-          .bottom = fontSize,
-          .inkBottom = fontSize,
-          .inkRight = fontSize,
-          .capHeight = fontSize * 0.72F,
-      };
-    }
-    void measureTextCursorStops(
-        std::string_view text,
-        float fontSize,
-        const std::vector<std::size_t>& byteOffsets,
-        std::vector<float>& outStops,
-        const TextFont&
-    ) override {
-      (void)text;
-      outStops.clear();
-      for (std::size_t offset : byteOffsets)
-        outStops.push_back(static_cast<float>(offset) * fontSize * 0.5F);
-    }
-    void measureTextCursorStopsWrapped(
-        std::string_view,
-        float,
-        const std::vector<std::size_t>& byteOffsets,
-        float,
-        std::vector<TextCursorStop>& outStops,
-        const TextFont&
-    ) override {
-      outStops.assign(byteOffsets.size(), TextCursorStop{});
-    }
-    TextMetrics measureGlyph(char32_t, float fontSize) override {
-      return TextMetrics{
-          .width = fontSize,
-          .right = fontSize,
-          .bottom = fontSize,
-          .capHeight = fontSize
-      };
-    }
-    TextureManager& textureManager() override { return m_textures; }
-    float renderScale() const noexcept override { return 1.0F; }
-
-  private:
-    StubTextures m_textures;
-  };
 
   void
   dispatchClick(InputDispatcher& dispatcher, const Node* node, std::uint32_t button = BTN_LEFT) {
@@ -425,7 +287,7 @@ public:
       const auto& tab = manager.activeTab();
       if (index >= tab.session.entries().size())
         return false;
-      return tab.m_selectedPaths.contains(tab.session.entries()[index].absPath.string());
+      return tab.selectedPaths().contains(tab.session.entries()[index].absPath.string());
     }
 
     [[nodiscard]] std::unique_ptr<Node> createTile() override {
@@ -502,13 +364,9 @@ public:
         auto& tab = manager.activeTab();
         const auto& entries = tab.session.entries();
         if (index.has_value() && *index < entries.size()) {
-          tab.m_selectedPath = entries[*index].absPath;
-          tab.m_selectedPaths = {entries[*index].absPath.string()};
-          tab.m_selectionAnchor = entries[*index].absPath;
+          tab.selectSingle(entries[*index].absPath);
         } else {
-          tab.m_selectedPath.reset();
-          tab.m_selectedPaths.clear();
-          tab.m_selectionAnchor.reset();
+          tab.clearSelection();
         }
       });
       manager.m_workspace.m_paneSlots[0].grid = grid;
@@ -848,7 +706,7 @@ private:
     TEST_CHECK(
         !manager.m_operations.canUndo() && readFile(target / source.filename()) == "paste contents"
     );
-    TEST_CHECK(manager.activeTab().m_selectedPath == target / source.filename());
+    TEST_CHECK(manager.activeTab().selectedPath() == target / source.filename());
 
     using DialogKind = filemanager::ConflictDialogKind;
     manager.m_modalDialog.m_conflictController->m_conflictDialogHook =
@@ -902,8 +760,8 @@ private:
     TEST_CHECK(
         operations.back().processedFiles == 2 && operations.back().completedEntries.size() == 2
     );
-    TEST_CHECK(manager.activeTab().m_selectedPaths.contains((target / tree.filename()).string()));
-    TEST_CHECK(manager.activeTab().m_selectedPaths.contains((target / empty.filename()).string()));
+    TEST_CHECK(manager.activeTab().selectedPaths().contains((target / tree.filename()).string()));
+    TEST_CHECK(manager.activeTab().selectedPaths().contains((target / empty.filename()).string()));
     TEST_CHECK(readFile(target / tree.filename() / "sub" / "child") == "mixed paste");
     TEST_CHECK(std::filesystem::file_size(target / empty.filename()) == 0);
 
@@ -1212,8 +1070,7 @@ private:
     // Start inline rename before simulating a helper disconnect.
     Stage3Scene scene(manager, 960.0F, 640.0F);
     Input::setValidateKeyMatcher({});
-    manager.activeTab().m_selectedPath = dir / "initial.txt";
-    manager.activeTab().m_selectedPaths = {(dir / "initial.txt").string()};
+    manager.activeTab().selectSingle(dir / "initial.txt", false);
     manager.m_inlineEdit.beginRename();
     TEST_CHECK(manager.m_inlineEdit.m_renamePath == dir / "initial.txt");
     TEST_CHECK(manager.m_inlineEdit.m_inlineEditArea != nullptr);
@@ -1287,7 +1144,11 @@ private:
     TEST_CHECK(manager.m_operations.operations().size() == opsBefore + 2);
     TEST_CHECK(manager.m_operations.canUndo());
 
-    manager.activeTab().m_selectedPaths = {(normalDir / "normal.txt").string()};
+    manager.activeTab().setSelection(
+        {(normalDir / "normal.txt").string()},
+        manager.activeTab().selectedPath(),
+        manager.activeTab().selectionAnchor()
+    );
     manager.m_modalDialog.m_presentToplevelForTest = [](auto&, auto*, auto) {};
     manager.m_input.handleWindowKeyEvent(
         KeyboardEvent{.sym = XKB_KEY_Delete, .modifiers = KeyMod::Shift, .pressed = true}
@@ -1375,8 +1236,7 @@ private:
 
     // 2. Verify the shared mutations are enabled alongside the existing restricted actions.
     {
-      manager.activeTab().m_selectedPath = writableDir / "alpha.txt";
-      manager.activeTab().m_selectedPaths = {(writableDir / "alpha.txt").string()};
+      manager.activeTab().selectSingle(writableDir / "alpha.txt", false);
       const auto fileMenu = manager.fileMenuEntries();
       const auto* createMenu = findEntryById(fileMenu, 110);
       TEST_CHECK(createMenu != nullptr && createMenu->enabled);
@@ -1412,7 +1272,7 @@ private:
     if (manager.activeSession().loading())
       TEST_CHECK(manager.m_inlineEdit.m_pendingInlineRenamePath == writableDir / "New File");
     pumpUntil([&] { return !manager.activeSession().loading(); });
-    TEST_CHECK(manager.activeTab().m_selectedPath == writableDir / "New File");
+    TEST_CHECK(manager.activeTab().selectedPath() == writableDir / "New File");
     scene.relayout(manager, 1120.0F, 760.0F);
     TEST_CHECK(manager.m_inlineEdit.m_renamePath == writableDir / "New File");
     TEST_CHECK(manager.m_inlineEdit.m_inlineEditArea != nullptr);
@@ -1425,9 +1285,9 @@ private:
           && !manager.activeSession().loading();
     });
     TEST_CHECK(!std::filesystem::exists(writableDir / "New File"));
-    TEST_CHECK(manager.activeTab().m_selectedPath == writableDir / "created_doc.txt");
+    TEST_CHECK(manager.activeTab().selectedPath() == writableDir / "created_doc.txt");
     TEST_CHECK(
-        manager.activeTab().m_selectedPaths
+        manager.activeTab().selectedPaths()
         == std::unordered_set<std::string>{(writableDir / "created_doc.txt").string()}
     );
     scene.relayout(manager, 1120.0F, 760.0F);
@@ -1440,7 +1300,7 @@ private:
           && !manager.m_operations.active()
           && !manager.activeSession().loading();
     });
-    TEST_CHECK(manager.activeTab().m_selectedPath == writableDir / "New Folder");
+    TEST_CHECK(manager.activeTab().selectedPath() == writableDir / "New Folder");
     scene.relayout(manager, 1120.0F, 760.0F);
     TEST_CHECK(manager.m_inlineEdit.m_renamePath == writableDir / "New Folder");
     manager.m_inlineEdit.cancelRename();
@@ -1454,7 +1314,7 @@ private:
           && !manager.m_operations.active()
           && !manager.activeSession().loading();
     });
-    TEST_CHECK(manager.activeTab().m_selectedPath == writableDir / "New Folder 2");
+    TEST_CHECK(manager.activeTab().selectedPath() == writableDir / "New Folder 2");
     scene.relayout(manager, 1120.0F, 760.0F);
     TEST_CHECK(manager.m_inlineEdit.m_renamePath == writableDir / "New Folder 2");
     typeInlineTextAndSubmit(manager.m_dispatcher, "renamed_folder");
@@ -1476,7 +1336,7 @@ private:
         static_cast<std::size_t>(alphaIt - manager.activeSession().entries().begin()),
         false
     );
-    TEST_CHECK(manager.activeTab().m_selectedPath == alphaPath);
+    TEST_CHECK(manager.activeTab().selectedPath() == alphaPath);
     manager.m_input.handleWindowKeyEvent(KeyboardEvent{.sym = XKB_KEY_F2, .pressed = true});
     TEST_CHECK(
         manager.m_inlineEdit.m_renamePath == alphaPath
@@ -1509,7 +1369,7 @@ private:
     });
     TEST_CHECK(!std::filesystem::exists(alphaPath));
     TEST_CHECK(readFile(writableDir / "beta.txt") == "alpha");
-    TEST_CHECK(manager.activeTab().m_selectedPath == writableDir / "beta.txt");
+    TEST_CHECK(manager.activeTab().selectedPath() == writableDir / "beta.txt");
 
     // 6. Text creation, duplicate, selection symlink and multi-item delete use the shared
     // transport.
@@ -1517,20 +1377,32 @@ private:
     pumpUntil([&] { return !manager.m_operations.active() && !manager.activeSession().loading(); });
     TEST_CHECK(std::filesystem::is_regular_file(writableDir / "New File.txt"));
     manager.m_inlineEdit.m_pendingInlineRenamePath.reset();
-    manager.activeTab().m_selectedPaths = {(writableDir / "beta.txt").string()};
+    manager.activeTab().setSelection(
+        {(writableDir / "beta.txt").string()},
+        manager.activeTab().selectedPath(),
+        manager.activeTab().selectionAnchor()
+    );
     manager.activateContextMenuEntry(ContextMenuControlEntry{.id = kDuplicate});
     pumpUntil([&] { return !manager.m_operations.active() && !manager.activeSession().loading(); });
     const auto duplicate = writableDir / "beta (copy).txt";
     TEST_CHECK(readFile(duplicate) == "alpha");
 
-    manager.activeTab().m_selectedPaths = {(writableDir / "beta.txt").string()};
+    manager.activeTab().setSelection(
+        {(writableDir / "beta.txt").string()},
+        manager.activeTab().selectedPath(),
+        manager.activeTab().selectionAnchor()
+    );
     manager.activateContextMenuEntry(ContextMenuControlEntry{.id = kSelectionSymlink});
     pumpUntil([&] { return !manager.m_operations.active() && !manager.activeSession().loading(); });
     const auto link = writableDir / "beta-link.txt";
     TEST_CHECK(std::filesystem::read_symlink(link) == writableDir / "beta.txt");
 
     const auto beforeDeletion = manager.m_operations.operations().size();
-    manager.activeTab().m_selectedPaths = {duplicate.string(), link.string()};
+    manager.activeTab().setSelection(
+        {duplicate.string(), link.string()},
+        manager.activeTab().selectedPath(),
+        manager.activeTab().selectionAnchor()
+    );
     manager.m_modalDialog.m_presentToplevelForTest = [](auto&, auto*, auto) {};
     manager.m_input.handleWindowKeyEvent(
         KeyboardEvent{.sym = XKB_KEY_Delete, .pressed = true, .repeat = true}
@@ -1577,8 +1449,7 @@ private:
     });
     TEST_CHECK(!manager.activeTab().capabilities().canCreateBasic);
     TEST_CHECK(!manager.activeTab().capabilities().canRename);
-    manager.activeTab().m_selectedPath = readOnlyDir / "locked.txt";
-    manager.activeTab().m_selectedPaths = {(readOnlyDir / "locked.txt").string()};
+    manager.activeTab().selectSingle(readOnlyDir / "locked.txt", false);
     const auto roFileMenu = manager.fileMenuEntries();
     TEST_CHECK(!findEntryById(roFileMenu, 110)->enabled);
     const auto roEditMenu = manager.editMenuEntries();
@@ -1596,8 +1467,7 @@ private:
       return manager.activeSession().path() == writableDir && !manager.activeSession().loading();
     });
     scene.relayout(manager, 1120.0F, 760.0F);
-    manager.activeTab().m_selectedPath = writableDir / "beta.txt";
-    manager.activeTab().m_selectedPaths = {(writableDir / "beta.txt").string()};
+    manager.activeTab().selectSingle(writableDir / "beta.txt", false);
     manager.m_inlineEdit.beginRename();
     TEST_CHECK(manager.m_inlineEdit.m_renamePath == writableDir / "beta.txt");
     dispatchClick(manager.m_dispatcher, manager.m_window.m_adminFinishButton);

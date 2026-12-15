@@ -486,6 +486,13 @@ if build_tests
   )
   test('folder_view_preferences', folder_view_preferences_test_exe, timeout: 10, suite: 'settings')
 
+  settings_palette_colour_preference_test_exe = executable('settings_palette_colour_preference_test',
+    sources: files('tests/settings_palette_colour_preference_test.cpp'),
+    dependencies: nythera_files_test_dep,
+    override_options: ['b_ndebug=false'],
+  )
+  test('settings_palette_colour_preference', settings_palette_colour_preference_test_exe, timeout: 10, suite: 'settings')
+
   file_manager_settings_window_test_exe = executable('file_manager_settings_window_test',
     sources: files('tests/file_manager_settings_window_test.cpp'), dependencies: nythera_files_test_dep,
     cpp_args: build_archives ? ['-DNYTHERA_FILES_ARCHIVES'] : [],
@@ -493,6 +500,9 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   test('file_manager_settings_window', file_manager_settings_window_test_exe, timeout: sanitize ? 60 : 15, suite: 'settings')
+  test('settings_preferences', file_manager_settings_window_test_exe, args: ['--preferences'], timeout: sanitize ? 60 : 15, suite: 'settings')
+  test('settings_colours', file_manager_settings_window_test_exe, args: ['--colours'], timeout: sanitize ? 60 : 15, suite: 'settings')
+  test('settings_shortcuts', file_manager_settings_window_test_exe, args: ['--shortcuts'], timeout: sanitize ? 60 : 15, suite: 'settings')
   test('stage6c_cache_settings', file_manager_settings_window_test_exe, args: ['--caches'], timeout: 15, suite: 'settings')
   test('stage6c_optional_dependencies', file_manager_settings_window_test_exe, args: ['--dependencies'], timeout: 15, suite: 'settings')
   test('stage6d_logging_and_diagnostics', file_manager_settings_window_test_exe, args: ['--logging'], timeout: 15, suite: 'settings')
@@ -805,6 +815,21 @@ if build_tests
   )
   test('file_manager_help_menu', file_manager_help_menu_test_exe, timeout: 15, suite: 'ui')
 
+  address_bar_test_exe = executable('address_bar_test',
+    sources: files('tests/address_bar_test.cpp'),
+    dependencies: nythera_files_test_dep,
+    override_options: ['b_ndebug=false'],
+  )
+  test('precision_address_bar', address_bar_test_exe, timeout: 15, suite: 'navigation')
+  test('picker_address_bar', address_bar_test_exe, args: ['--picker'], timeout: 10, suite: 'picker')
+
+  pattern_selection_test_exe = executable('pattern_selection_test',
+    sources: files('tests/pattern_selection_test.cpp'),
+    dependencies: nythera_files_test_dep,
+    override_options: ['b_ndebug=false'],
+  )
+  test('pattern_selection', pattern_selection_test_exe, suite: 'navigation')
+
   file_manager_tabs_test_exe = executable('file_manager_tabs_test',
     sources: files('tests/file_manager_tabs_test.cpp'),
     cpp_args: build_archives ? ['-DNYTHERA_FILES_ARCHIVES'] : [],
@@ -812,8 +837,8 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   test('file_manager_tabs', file_manager_tabs_test_exe, timeout: 20, suite: 'navigation')
-  test('precision_address_bar', file_manager_tabs_test_exe, args: ['--address-bar'], timeout: 15, suite: 'navigation')
-  test('picker_address_bar', file_manager_tabs_test_exe, args: ['--picker-address-bar'], timeout: 10, suite: 'picker')
+  test('pattern_selection_interaction', file_manager_tabs_test_exe, args: ['--pattern-selection'], timeout: 15, suite: 'navigation')
+  test('transfer_report_actions', file_manager_tabs_test_exe, args: ['--transfer-report'], timeout: 10, suite: 'transfer')
   test('network_status', file_manager_tabs_test_exe, args: ['--network-status'], timeout: 10, suite: 'network')
 
   file_manager_split_test_exe = executable('file_manager_split_test',
