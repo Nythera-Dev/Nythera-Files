@@ -3,6 +3,7 @@
 #include "core/files/metadata/capabilities.h"
 #include "filemanager/config/file_manager_settings.h"
 #include "filemanager/interaction/file_interaction.h"
+#include "filemanager/metadata_extractors.h"
 #include "filemanager/operations/file_operation_manager.h"
 #include "filemanager/properties/properties_folder_scanner.h"
 #include "filemanager/properties/properties_model.h"
@@ -780,7 +781,8 @@ namespace filemanager {
         && !m_model.m_metadataEntry->isSymlink
         && nythera::metadata::supportsExtendedMetadata(
                m_model.m_metadataEntry->absPath,
-               m_model.m_metadataEntry->type
+               m_model.m_metadataEntry->type,
+               applicationMetadataExtractors()
         );
   }
 

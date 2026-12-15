@@ -2,6 +2,7 @@
 
 #include "filemanager/config/file_manager_settings.h"
 #include "filemanager/config/performance_policy.h"
+#include "filemanager/metadata_extractors.h"
 #include "filemanager/workspace/browser_tab.h"
 #include "ui/controls/virtual_grid_view.h"
 
@@ -19,7 +20,8 @@ namespace filemanager {
       return service;
     auto service = std::make_shared<metadata::Service>(
         std::filesystem::path(g_get_user_cache_dir()) / "nythera-files" / "metadata-v1.sqlite3",
-        filemanager::applicationWorkScheduler()
+        filemanager::applicationWorkScheduler(),
+        filemanager::applicationMetadataExtractors()
     );
     if (budgetMiB != 100)
       service->setCacheBudget(static_cast<std::int64_t>(budgetMiB) * 1024 * 1024);

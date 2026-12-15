@@ -1,3 +1,4 @@
+#include "core/files/metadata/capabilities.h"
 #include "core/files/metadata/service.h"
 #include "core/files/work_scheduler.h"
 #include "filemanager/admin/admin_helper_session.h"
@@ -282,7 +283,11 @@ namespace {
 
   void testInteractivePrioritisationAndVerification(const fs::path& root) {
     auto scheduler = std::make_shared<nythera::files::WorkScheduler>(1);
-    nythera::metadata::Service metadata(root / "metadata.sqlite3", scheduler);
+    nythera::metadata::Service metadata(
+        root / "metadata.sqlite3",
+        scheduler,
+        {nythera::metadata::documentExtractor()}
+    );
     std::vector<std::string> completionOrder;
     FileOperationManager manager(
         [&](const FileOperationManager::Operation& op) {
