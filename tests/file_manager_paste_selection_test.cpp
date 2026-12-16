@@ -749,7 +749,7 @@ public:
       TEST_CHECK(enumerator != nullptr);
       if (transientSession.m_enumerationCancellable == nullptr)
         transientSession.m_enumerationCancellable = g_cancellable_new();
-      transientSession.fetchNext(enumerator, ++transientSession.m_enumerationGeneration);
+      transientSession.fetchNext(enumerator, ++transientSession.m_enumerationGeneration, false);
       g_object_unref(enumerator);
       g_object_unref(gf);
       transient.reset();

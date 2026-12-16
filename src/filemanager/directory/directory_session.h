@@ -302,11 +302,7 @@ namespace filemanager {
     [[nodiscard]] FileSearchSession::Order fileOrder(bool search = false) const;
     void sortFileEntries(std::vector<FileEntry>& entries);
     std::string unprivilegedEnumerationError(const GError* error);
-    void fetchNext(
-        GFileEnumerator* enumerator,
-        std::uint64_t generation,
-        bool useFastContentType = false
-    );
+    void fetchNext(GFileEnumerator* enumerator, std::uint64_t generation, bool useFastContentType);
     void loadSmbWastebin(std::uint64_t generation);
     void finishEnumeration();
     void enqueueFolderCount(const std::string& path);
