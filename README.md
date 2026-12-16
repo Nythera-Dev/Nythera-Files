@@ -92,7 +92,7 @@ NytheraLib is installed automatically as a dependency.
 
 Nythera Files uses Meson and C++23 and requires a compatible installed version of NytheraLib.
 
-Fresh local debug and ASan builds configured through `just` use Clang with libstdc++. Set both `CC` and `CXX` to select another compiler pair. Meson keeps the compiler recorded in an existing build directory, so switching compilers requires a fresh configure.
+Clang with libstdc++ is the sole supported toolchain. Fresh local builds configured through `just` select Clang, and release builds use LLD. Meson caches the compiler, so use a fresh build directory when switching a tree to Clang.
 
 An Arch `PKGBUILD` is also provided in [`packaging/arch/`](packaging/arch/).
 

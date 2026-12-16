@@ -12,9 +12,8 @@ project('nythera-files', ['c', 'cpp'],
 cc  = meson.get_compiler('c')
 cpp = meson.get_compiler('cpp')
 
-# Clang requires an opt-in flag to properly use experimental C++ libraries.
-# GCC/libstdc++ doesn't need this since these libraries are unconditionally
-# exposed.
+# Clang with libc++ requires an opt-in flag to use experimental C++ libraries.
+# The supported Clang configuration uses libstdc++, which exposes them directly.
 is_libcxx = cpp.get_define('_LIBCPP_VERSION', prefix: '#include <version>' ) != ''
 if is_libcxx
   add_project_arguments('-fexperimental-library', language: 'cpp')
@@ -44,7 +43,7 @@ if get_option('buildtype') != 'release'
   endforeach
 
   _dev_linker_args = []
-  if not _user_set_linker and not (cpp.get_id() == 'gcc' and get_option('b_lto'))
+  if not _user_set_linker and (cpp.get_id() == 'clang' or not get_option('b_lto'))
     if cpp.has_link_argument('-fuse-ld=lld') and cc.has_link_argument('-fuse-ld=lld')
       _dev_linker_args = ['-fuse-ld=lld']
       add_project_link_arguments('-fuse-ld=lld', language: ['c', 'cpp'])

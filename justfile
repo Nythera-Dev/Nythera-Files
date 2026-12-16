@@ -57,8 +57,9 @@ configure m=mode install_prefix=prefix tests="auto": (_validate-mode m)
     if [[ -d "build-{{m}}" ]]; then
         meson setup "build-{{m}}" "${args[@]}" --prefix "{{install_prefix}}" --reconfigure
     else
-        if [[ "{{m}}" != "release" && -z "${CC:-}" && -z "${CXX:-}" ]]; then
-            export CC=clang CXX=clang++
+        export CC=clang CXX=clang++
+        if [[ "{{m}}" == "release" ]]; then
+            export CC_LD=lld CXX_LD=lld
         fi
         meson setup "build-{{m}}" "${args[@]}" --prefix "{{install_prefix}}"
     fi

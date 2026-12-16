@@ -35,7 +35,7 @@ optdepends=(
   'ripgrep-all: extracted content search in supported files and archives'
   'pandoc: extended document content search'
 )
-makedepends=(git meson ninja pkgconf wayland-protocols)
+makedepends=(clang git lld meson ninja pkgconf wayland-protocols)
 provides=("${_pkgname}=${pkgver}")
 conflicts=("$_pkgname")
 options=(!debug)
@@ -43,6 +43,7 @@ source=("${_pkgname}::git+${url}.git#branch=testing")
 sha256sums=(SKIP)
 
 build() {
+  export CC=clang CXX=clang++ CC_LD=lld CXX_LD=lld
   arch-meson "$srcdir/$_pkgname" "$srcdir/build" -Dtests=disabled -Darchives=enabled \
     -Djemalloc=enabled -Dnative_optimizations=false \
     -Dabout_package_version="${epoch:+$epoch:}${pkgver}-${pkgrel}" --libexecdir=lib

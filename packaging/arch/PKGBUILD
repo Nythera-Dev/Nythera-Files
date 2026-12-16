@@ -36,10 +36,11 @@ optdepends=(
   'nmap: general local network host discovery'
   'avahi: mDNS/DNS-SD service and device discovery'
 )
-makedepends=(git meson ninja pkgconf wayland-protocols)
+makedepends=(clang git lld meson ninja pkgconf wayland-protocols)
 options=(!debug)
 
 build() {
+  export CC=clang CXX=clang++ CC_LD=lld CXX_LD=lld
   arch-meson "$startdir/../.." "$srcdir/build" -Dtests=disabled -Darchives=enabled \
     -Djemalloc=enabled -Dnative_optimizations=false --libexecdir=lib
   meson compile -C "$srcdir/build"
