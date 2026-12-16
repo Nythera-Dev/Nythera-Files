@@ -57,6 +57,9 @@ configure m=mode install_prefix=prefix tests="auto": (_validate-mode m)
     if [[ -d "build-{{m}}" ]]; then
         meson setup "build-{{m}}" "${args[@]}" --prefix "{{install_prefix}}" --reconfigure
     else
+        if [[ "{{m}}" != "release" && -z "${CC:-}" && -z "${CXX:-}" ]]; then
+            export CC=clang CXX=clang++
+        fi
         meson setup "build-{{m}}" "${args[@]}" --prefix "{{install_prefix}}"
     fi
     ln -sfn "build-{{m}}/compile_commands.json" compile_commands.json
