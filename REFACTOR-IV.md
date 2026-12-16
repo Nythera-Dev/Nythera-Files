@@ -321,7 +321,7 @@ The proposed controller should own:
 
 Keep TOML parsing and storage in `FileManagerSettings`.
 
-The [agreed Column View behaviour](../nythera-knowledge-base/decisions/files.md#column-view-per-directory-view-preferences--agreed-9-december-2026) is particularly important. Single-click browsing must retain Column View without overwriting stored directory preferences.
+The [agreed Column View behaviour](../nythera-knowledge-base/files/decisions.md#column-view-per-directory-view-preferences--agreed-9-december-2026) is particularly important. Single-click browsing must retain Column View without overwriting stored directory preferences.
 
 ### 5.4 PreviewController
 
@@ -589,7 +589,7 @@ The Knowledge Base records several important accepted decisions:
 - Per-mount Wastebin behaviour.
 - The known SMB directory-symlink limitation.
 
-See [Files decisions](../nythera-knowledge-base/decisions/files.md) and [Files operations](../nythera-knowledge-base/subsystems/files-operations.md).
+See [Files decisions](../nythera-knowledge-base/files/decisions.md) and [Files operations](../nythera-knowledge-base/files/operations.md).
 
 Refactor IV should preserve these contracts. In particular, the documented SMB limitation should remain explicitly distinguished from architectural regression work.
 
@@ -896,7 +896,7 @@ The following should remain in Files:
 - Files configuration and serialization.
 - Network Explorer presentation and destination policy.
 
-This follows [Knowledge Base architecture ownership](../nythera-knowledge-base/architecture/files.md#L25-L30) and the existing standalone application requirement.
+This follows [Knowledge Base architecture ownership](../nythera-knowledge-base/files/architecture.md#important-ownership) and the existing standalone application requirement.
 
 ---
 

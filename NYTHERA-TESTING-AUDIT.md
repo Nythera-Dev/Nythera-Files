@@ -1232,7 +1232,7 @@ There is insufficient retained history to assign defensible flake rates today.
 
 ## 8.1 Proposed shared test-writing instructions
 
-**Proposed destination:** `nythera-knowledge-base/standards/testing.md`. The following wording is intended for agents implementing features, fixing defects or reviewing existing tests.
+**Proposed destination:** `nythera-knowledge-base/shared/testing.md`. The following wording is intended for agents implementing features, fixing defects or reviewing existing tests.
 
 ### Decide whether coverage needs to change
 
@@ -1272,11 +1272,11 @@ Use these questions during ordinary engineering review. Avoid quotas for test co
 
 Keep the common rules in one place. Add the following short reference to the shared rules in each repository's `AGENTS.md` after approval.
 
-> When adding, changing or retiring tests, follow the shared testing standard in `../nythera-knowledge-base/standards/testing.md`. Identify the regression at risk, inspect existing coverage and verify the selected tests actually exercise it. Reuse sufficient coverage and keep assertions tied to established behaviour.
+> When adding, changing or retiring tests, follow the shared testing standard in `../nythera-knowledge-base/shared/testing.md`. Identify the regression at risk, inspect existing coverage and verify the selected tests actually exercise it. Reuse sufficient coverage and keep assertions tied to established behaviour.
 
 | Destination | Proposed responsibility |
 |---|---|
-| `nythera-knowledge-base/standards/testing.md` | Own the decision process, review criteria and examples in §8.1. |
+| `nythera-knowledge-base/shared/testing.md` | Own the decision process, review criteria and examples in §8.1. |
 | [Engineering standards](https://github.com/Nythera-Dev/NytheraKnowledgeBase/blob/26fc69b5d252174a5a60c2ed93e78922266a80a59240af7c45f055f36a2d7106/standards/engineering.md#L26) | Retain mandatory safety, isolation and cleanup rules. Link to the test-writing standard. |
 | [Development workflow](https://github.com/Nythera-Dev/NytheraKnowledgeBase/blob/26fc69b5d252174a5a60c2ed93e78922266a80a59240af7c45f055f36a2d7106/standards/development-workflow.md#L42) | Retain the validation matrix and acceptance sequence. Reference the standard when coverage changes. |
 | [Files AGENTS.md](https://github.com/Nythera-Dev/Nythera-Files/blob/bc96c22a71d4741f207be87924ede7742ecc32c9/AGENTS.md#L32) | Retain subsystem ownership, friendship justification, Wastebin and Polkit safeguards. |
