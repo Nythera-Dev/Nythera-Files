@@ -4,6 +4,8 @@ Switch among **List**, **Grid** and **Column** views from the View menu or the t
 
 Use the column headers to sort by name, size, dates, type or available metadata. Choose which columns appear and resize or reorder them. Use Settings to save a layout for a specific folder.
 
+Symbolic link names appear in italics in all three views. A small chain badge appears at the bottom left of the file or folder icon.
+
 In Column view, drag the dividers between columns to resize them (saved per directory) and double-click a divider to reset its width. Single-clicking a folder or a symbolic link to a directory previews its contents in the next column and preserves its saved view settings. Double-clicking opens the folder using its saved view settings where available.
 
 Press `Space` to open Quick Look for the selected item. Press `Escape` to close it. Press `F8` to toggle the preview pane. The pane can show information or a fuller preview, depending on its selected mode; it can be resized. Image previews fit the available area, and supported file types may provide thumbnails.
