@@ -224,12 +224,13 @@ namespace filemanager {
     bool move(ViewColumn column, std::size_t destination) {
       auto columns = displayed();
       const auto from = std::ranges::find(columns, column);
-      if (from == columns.end()
-          || destination >= columns.size()
-          || from == columns.begin() + destination)
+      if (from == columns.end() || destination >= columns.size())
+        return false;
+      const auto offset = static_cast<decltype(columns)::difference_type>(destination);
+      if (from == columns.begin() + offset)
         return false;
       columns.erase(from);
-      columns.insert(columns.begin() + destination, column);
+      columns.insert(columns.begin() + offset, column);
       auto next = columns.begin();
       for (auto& slot : order)
         if (visible[viewColumnIndex(slot)])

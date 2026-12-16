@@ -1,5 +1,7 @@
 #include "core/files/storage_identity.h"
 #include "filemanager/directory/directory_session.h"
+#include "filemanager/directory/file_entry_info.h"
+#include "filemanager/gio_file_size.h"
 #include "test_isolation.h"
 #include "test_main_context.h"
 
@@ -29,6 +31,25 @@ namespace {
   using namespace std::string_view_literals;
   constexpr auto kPngHeader =
       "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00"sv;
+
+  void testDirectoryEntrySizeMetadata() {
+    g_autoptr(GFileInfo) info = g_file_info_new();
+    g_file_info_set_file_type(info, G_FILE_TYPE_REGULAR);
+    g_file_info_set_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_MODIFIED, 0);
+    TEST_CHECK(!filemanager::gioFileSize(info));
+    TEST_CHECK(filemanager::makeFileEntry(info, "file").size == 0);
+
+    g_file_info_set_size(info, -1);
+    TEST_CHECK(filemanager::makeFileEntry(info, "file").size == 0);
+    TEST_CHECK(!filemanager::gioFileSize(info));
+
+    g_file_info_set_size(info, 0);
+    TEST_CHECK(filemanager::gioFileSize(info) == 0);
+    TEST_CHECK(filemanager::makeFileEntry(info, "file").size == 0);
+
+    g_file_info_set_size(info, 123);
+    TEST_CHECK(filemanager::makeFileEntry(info, "file").size == 123);
+  }
 
   void testLocalRetainsContentSniffing(const fs::path& dir) {
     bool loaded = false;
@@ -287,6 +308,7 @@ namespace {
 
 int main() {
   nythera::test::ScopedTestEnv env({.prefix = "nythera-directory-session-test"});
+  testDirectoryEntrySizeMetadata();
   const auto dir = env.work() / "enum-fixture";
   fs::create_directories(dir);
   writeBytes(dir / "sample.png", kPngHeader);

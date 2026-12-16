@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/files/directory_scanner.h"
+#include "filemanager/gio_file_size.h"
 #include "ui/dialogs/file_artwork.h"
 
 #include <chrono>
@@ -18,8 +19,7 @@ namespace filemanager {
     entry.name = name ? name : path.filename().string();
     entry.absPath = path;
     entry.isDir = gFileInfoTypeOrUnknown(info) == G_FILE_TYPE_DIRECTORY;
-    if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_STANDARD_SIZE))
-      entry.size = g_file_info_get_size(info);
+    entry.size = gioFileSize(info).value_or(0);
     if (const auto* type = g_file_info_get_attribute_string(info, contentType))
       entry.type = type;
     entry.mtime = std::filesystem::file_time_type::clock::from_sys(

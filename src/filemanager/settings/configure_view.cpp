@@ -292,7 +292,7 @@ namespace filemanager {
           "Sort by",
           ui.choice(
               std::move(sorts),
-              selected - target.sortFields.begin(),
+              static_cast<std::size_t>(selected - target.sortFields.begin()),
               [fields = target.sortFields,
                set = ui.setter(&TabViewState::sortField)](std::size_t index) {
                 set(fields.at(index));

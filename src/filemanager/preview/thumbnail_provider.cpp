@@ -66,7 +66,9 @@ namespace filemanager::preview {
       return decodeRasterImage(
           bytes.data(),
           bytes.size(),
-          {.maxDimension = side, .maxDecodedBytes = 8ULL * side * side + 65536}
+          {.maxDimension = side,
+           .maxDecodedBytes =
+               8ULL * static_cast<std::uint64_t>(side) * static_cast<std::uint64_t>(side) + 65536}
       );
     }
 
@@ -373,7 +375,8 @@ namespace filemanager::preview {
       auto frame = videoThumbnail(fd, side, canceled, output, browsing);
       return frame ? std::optional(std::move(*frame)) : std::nullopt;
     }
-    const std::uint64_t outputLimit = std::max(8ULL * 1024 * 1024, 8ULL * side * side);
+    const auto sideBytes = static_cast<std::uint64_t>(side);
+    const std::uint64_t outputLimit = std::max(8ULL * 1024 * 1024, 8ULL * sideBytes * sideBytes);
     std::expected<void, std::string> result;
     if (image) {
       result = runProviderProcess(

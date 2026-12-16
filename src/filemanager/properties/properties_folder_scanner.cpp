@@ -1,5 +1,6 @@
 #include "filemanager/properties/properties_folder_scanner.h"
 
+#include "filemanager/gio_file_size.h"
 #include "filemanager/properties/property_operations.h"
 #include "filemanager/workspace/browser_tab.h"
 
@@ -216,8 +217,12 @@ namespace filemanager {
                   ++itemResult.files;
                 else
                   ++itemResult.other;
-                if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_STANDARD_SIZE))
-                  itemResult.bytes = g_file_info_get_size(info);
+                if (const auto size = gioFileSize(info))
+                  itemResult.bytes = *size;
+                else if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_STANDARD_SIZE)) {
+                  ++itemResult.errors;
+                  itemResult.reason = "File size is outside the supported range.";
+                }
                 if (g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_UNIX_BLOCKS)) {
                   const auto blocks =
                       g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_UNIX_BLOCKS);
@@ -226,7 +231,8 @@ namespace filemanager {
                   else {
                     itemResult.allocatedSizeAvailable = false;
                     ++itemResult.errors;
-                    itemResult.reason = "Allocated byte total exceeds the supported range.";
+                    if (itemResult.reason.empty())
+                      itemResult.reason = "Allocated byte total exceeds the supported range.";
                   }
                 } else
                   itemResult.allocatedSizeAvailable = false;

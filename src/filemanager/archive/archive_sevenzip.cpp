@@ -353,7 +353,7 @@ namespace filemanager::archive_backend::detail {
         );
       Entries entries;
       for (const auto& [name, member] : catalogue(listing.output, work)) {
-        if (!g_utf8_validate(name.data(), name.size(), nullptr)
+        if (!g_utf8_validate_len(name.data(), name.size(), nullptr)
             || std::ranges::any_of(name, [](char c) { return g_ascii_iscntrl(c); }))
           invalidListing();
         for (auto parent = parentName(name); !parent.empty(); parent = parentName(parent))
@@ -543,7 +543,7 @@ namespace filemanager::archive_backend::detail {
     std::vector<std::pair<fs::path, struct stat>> revisions;
     const auto snapshot = [&](const fs::path& path) {
       const auto name = path.filename().native();
-      if (!g_utf8_validate(name.data(), static_cast<gssize>(name.size()), nullptr)
+      if (!g_utf8_validate_len(name.data(), name.size(), nullptr)
           || std::ranges::any_of(name, [](char c) { return g_ascii_iscntrl(c); }))
         throwFileError(
             FileErrorKind::Unsupported,

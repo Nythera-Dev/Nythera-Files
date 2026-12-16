@@ -3,6 +3,7 @@
 #include "core/log.h"
 #include "filemanager/directory/file_entry_info.h"
 #include "filemanager/directory/file_sort.h"
+#include "filemanager/gio_file_size.h"
 #include "filemanager/search/file_search_match.h"
 
 #include <algorithm>
@@ -202,11 +203,13 @@ namespace {
         return;
       }
       const auto& filters = results.filters();
-      if (filters.size
-          && (g_file_info_get_file_type(info) != G_FILE_TYPE_REGULAR
-              || !g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_STANDARD_SIZE)
-              || !filters.size->matches(g_file_info_get_size(info))))
-        return;
+      if (filters.size) {
+        if (g_file_info_get_file_type(info) != G_FILE_TYPE_REGULAR)
+          return;
+        const auto size = filemanager::gioFileSize(info);
+        if (!size || !filters.size->matches(*size))
+          return;
+      }
       if (filters.modified
           && (!g_file_info_has_attribute(info, G_FILE_ATTRIBUTE_TIME_MODIFIED)
               || !filters.modified->matches(

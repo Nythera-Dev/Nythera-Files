@@ -2,6 +2,7 @@
 
 #include "filemanager/admin/protected_file_operations.h"
 #include "filemanager/checksum/checksum.h"
+#include "filemanager/gio_file_size.h"
 #include "filemanager/interaction/file_interaction.h"
 
 #include <algorithm>
@@ -339,7 +340,18 @@ namespace filemanager::file_operation_engine {
       return false;
     const auto type = g_file_info_get_file_type(info);
     if (type != G_FILE_TYPE_DIRECTORY) {
-      measure.bytes += g_file_info_get_size(info);
+      const auto size = gioFileSize(info).value_or(0);
+      if (size > std::numeric_limits<std::uint64_t>::max() - measure.bytes) {
+        g_set_error_literal(
+            error,
+            G_IO_ERROR,
+            G_IO_ERROR_FAILED,
+            "Transfer size exceeds the supported range"
+        );
+        g_object_unref(info);
+        return false;
+      }
+      measure.bytes += size;
       ++measure.items;
       g_object_unref(info);
       return true;
@@ -1705,6 +1717,11 @@ namespace filemanager::file_operation_engine {
           g_object_unref(source);
           if (!measured) {
             fail("Could not calculate transfer size");
+            break;
+          }
+          if (measures[i].bytes
+              > std::numeric_limits<std::uint64_t>::max() - result.totalMeasure.bytes) {
+            fail("Transfer size exceeds the supported range");
             break;
           }
           result.totalMeasure.bytes += measures[i].bytes;

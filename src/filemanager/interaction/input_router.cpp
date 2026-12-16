@@ -84,7 +84,7 @@ namespace filemanager {
     }
 
     if (isSelectionMovement(command)) {
-      constexpr std::array keys{
+      constexpr std::array<std::uint32_t, 8> keys{
           XKB_KEY_Up,
           XKB_KEY_Down,
           XKB_KEY_Left,

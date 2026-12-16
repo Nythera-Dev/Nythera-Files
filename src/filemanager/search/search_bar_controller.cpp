@@ -917,13 +917,13 @@ namespace filemanager {
     const auto& selection = session.searchSelection();
     const auto& labels = kSearchScopeLabels;
     std::vector<ContextMenuControlEntry> entries;
-    entries.reserve(static_cast<int>(SearchScope::Custom));
-    for (auto index = 0; index < static_cast<int>(SearchScope::Custom); ++index) {
+    entries.reserve(static_cast<std::size_t>(SearchScope::Custom));
+    for (std::size_t index = 0; index < static_cast<std::size_t>(SearchScope::Custom); ++index) {
       entries.push_back({
-          .id = menu_id::kFirstSearchScope + index,
+          .id = menu_id::kFirstSearchScope + static_cast<int>(index),
           .label = std::string(labels[index]),
           .radio = true,
-          .toggleState = index == static_cast<int>(selection.scope) ? 1 : 0,
+          .toggleState = index == static_cast<std::size_t>(selection.scope) ? 1 : 0,
       });
     }
     if (driveScope(selection.scope)) {

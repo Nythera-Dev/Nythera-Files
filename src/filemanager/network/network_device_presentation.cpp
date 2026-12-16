@@ -12,7 +12,8 @@ namespace filemanager::network {
     [[nodiscard]] std::string asciiLower(std::string_view text) {
       std::string out;
       out.reserve(text.size());
-      for (const unsigned char ch : text) {
+      for (const char character : text) {
+        const auto ch = static_cast<unsigned char>(character);
         out.push_back(static_cast<char>(std::tolower(ch)));
       }
       return out;

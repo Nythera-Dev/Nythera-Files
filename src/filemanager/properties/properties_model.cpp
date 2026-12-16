@@ -717,7 +717,8 @@ namespace filemanager {
       *found = std::move(details);
     else if (!details.rows.empty())
       m_details.insert(
-          m_details.begin() + std::min<std::size_t>(1, m_details.size()),
+          m_details.begin()
+              + static_cast<std::ptrdiff_t>(std::min<std::size_t>(1, m_details.size())),
           std::move(details)
       );
     if (!m_mountTarget)

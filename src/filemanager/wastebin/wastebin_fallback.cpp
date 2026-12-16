@@ -482,7 +482,8 @@ namespace filemanager::wastebin_fallback {
     std::string out;
     out.reserve(raw.size());
     constexpr char hex[] = "0123456789ABCDEF";
-    for (const unsigned char ch : raw) {
+    for (const char character : raw) {
+      const auto ch = static_cast<unsigned char>(character);
       if (isUnescapedTrashUriByte(ch)) {
         out.push_back(static_cast<char>(ch));
       } else {

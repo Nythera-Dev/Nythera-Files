@@ -26,7 +26,8 @@ namespace filemanager {
     std::string sanitizeDisplayName(std::string_view display) {
       std::string out;
       out.reserve(display.size());
-      for (const unsigned char c : display) {
+      for (const char character : display) {
+        const auto c = static_cast<unsigned char>(character);
         if ((c >= 'A' && c <= 'Z')
             || (c >= 'a' && c <= 'z')
             || (c >= '0' && c <= '9')

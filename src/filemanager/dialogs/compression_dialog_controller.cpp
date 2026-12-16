@@ -126,7 +126,9 @@ namespace filemanager {
       const auto defaultMethod = form->format == Format::Zip ? Method::Deflate : Method::Lzma2;
       const auto selected = std::ranges::find(form->methodOptions, defaultMethod);
       if (selected != form->methodOptions.end())
-        form->methodSelect->setSelectedIndexSilently(selected - form->methodOptions.begin());
+        form->methodSelect->setSelectedIndexSilently(
+            static_cast<std::size_t>(selected - form->methodOptions.begin())
+        );
       else
         form->methodSelect->clearSelection();
     };
@@ -257,7 +259,9 @@ namespace filemanager {
                   }
                   formatSelect->setOptions(std::move(options));
                   formatSelect->setSelectedIndexSilently(
-                      std::ranges::find(formats, form->format) - formats.begin()
+                      static_cast<std::size_t>(
+                          std::ranges::find(formats, form->format) - formats.begin()
+                      )
                   );
                   formatSelect->setOnSelectionChanged([form,
                                                        formats = std::move(formats),

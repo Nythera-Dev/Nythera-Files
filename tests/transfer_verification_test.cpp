@@ -5,6 +5,7 @@
 #include <atomic>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <thread>
 
 namespace {
@@ -66,6 +67,14 @@ int main() {
     const auto source = from / "file";
     const auto target = to / "file";
     write(source, "original");
+    {
+      g_autoptr(GFile) file = g_file_new_for_path(source.c_str());
+      g_autoptr(GError) error = nullptr;
+      engine::TransferMeasure measure{.bytes = std::numeric_limits<std::uint64_t>::max()};
+      TEST_CHECK(!engine::measureTree(file, nullptr, measure, &error));
+      TEST_CHECK(g_error_matches(error, G_IO_ERROR, G_IO_ERROR_FAILED));
+      TEST_CHECK(measure.bytes == std::numeric_limits<std::uint64_t>::max());
+    }
     fs::permissions(source, fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read);
     write(target, "prior destination");
     engine::Callbacks replace{

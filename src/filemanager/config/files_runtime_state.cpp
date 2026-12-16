@@ -327,7 +327,8 @@ namespace filemanager {
       return "conflict_dialog_size";
     std::string key = "dialog_size_";
     bool separator = false;
-    for (const unsigned char character : title) {
+    for (const char rawCharacter : title) {
+      const auto character = static_cast<unsigned char>(rawCharacter);
       if ((character >= 'A' && character <= 'Z')
           || (character >= 'a' && character <= 'z')
           || (character >= '0' && character <= '9')) {

@@ -724,9 +724,7 @@ namespace filemanager {
 
   const ContentSearch::Adapter* ContentSearch::adapterFor(const FileEntry& entry) const {
     auto extension = entry.absPath.extension().native();
-    std::ranges::transform(extension, extension.begin(), [](unsigned char c) {
-      return g_ascii_tolower(c);
-    });
+    std::ranges::transform(extension, extension.begin(), g_ascii_tolower);
     const auto adapter = m_adapters.find(extension);
     return adapter == m_adapters.end() ? nullptr : &adapter->second;
   }
@@ -867,9 +865,7 @@ namespace filemanager {
             return;
           }
           auto extension = candidate.entry.absPath.extension().native();
-          std::ranges::transform(extension, extension.begin(), [](unsigned char c) {
-            return g_ascii_tolower(c);
-          });
+          std::ranges::transform(extension, extension.begin(), g_ascii_tolower);
           const auto path = aliases.add(candidate, info, extension);
           const bool archive =
               adapter.name == "tar" || adapter.name == "zip" || adapter.name == "decompress";
