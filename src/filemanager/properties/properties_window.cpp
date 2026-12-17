@@ -29,6 +29,7 @@
 #include "ui/dialogs/file_dialog.h"
 #include "ui/dialogs/file_icon.h"
 #include "ui/scroll_into_view.h"
+#include "ui/settings_layout.h"
 #include "ui/style.h"
 #include "ui/tooltip/tooltip_manager.h"
 #include "util/string_utils.h"
@@ -1184,14 +1185,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
     m_root->setDirection(FlexDirection::Vertical);
     m_root->setAlign(FlexAlign::Stretch);
     m_root->setGap(10);
-    m_root->setPadding(18);
-    m_root->setFill(colorSpecFromRole(
-        ColorRole::SurfaceContainerLow,
-        detachedPanelBackgroundOpacityForTransparencyMode(m_settings.transparencyMode())
-    ));
-    m_root->setRadius(Style::scaledRadiusMd(1.0F));
-    m_root->clearBorder();
-    m_root->setClipChildren(true);
+    ui::applyDetachedWindowSurface(*m_root, m_settings.transparencyMode(), 18.0F, 1.0F);
     m_cornerArtwork.attach(*m_root);
 
     auto header = std::make_unique<Flex>();

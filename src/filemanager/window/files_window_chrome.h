@@ -88,17 +88,13 @@ namespace filemanager::chrome {
       },
   };
 
-  inline void useSubtleSelection(Button& button, bool muted = false) {
+  inline void useSubtleSelection(Button& button) {
     auto palette = Button::defaultPalette(button.variant());
     palette.selected = Button::ButtonStateColors{
         .bg = colorSpecFromRole(ColorRole::PrimaryContainer, kSelectionOverlayOpacity),
         .border = clearColorSpec(),
         .label = kFilledPrimarySelectionText,
     };
-    if (muted) {
-      for (auto* state : {&palette.normal, &palette.hover, &palette.pressed})
-        state->label = colorSpecFromRole(ColorRole::OnSurfaceVariant);
-    }
     button.setCustomPalette(palette);
   }
 

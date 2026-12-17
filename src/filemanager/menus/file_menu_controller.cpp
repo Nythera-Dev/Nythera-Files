@@ -195,23 +195,13 @@ namespace filemanager {
           && surface
           && event.surface == surface->wlSurface()
           && event.button == BTN_LEFT) {
-        for (std::size_t i = 0; i < 5; ++i) {
-          auto* button = m_applicationMenuBar->menuButton(i);
-          if (i == *m_applicationMenuOpen
-              || !button
-              || !button->containsScenePoint(
-                  static_cast<float>(event.sx),
-                  static_cast<float>(event.sy)
-              ))
-            continue;
-          float x = 0.0F;
-          float y = 0.0F;
-          Node::absolutePosition(button, x, y);
-          m_dispatcher.cancelPointerCapture();
-          m_lastInputSerial = event.serial;
-          if (openApplicationMenu(x, y + button->height(), i))
-            return true;
-          break;
+        m_dispatcher.cancelPointerCapture();
+        m_lastInputSerial = event.serial;
+        if (m_applicationMenuBar->switchMenuAtScenePoint(
+                static_cast<float>(event.sx),
+                static_cast<float>(event.sy)
+            )) {
+          return true;
         }
       }
       m_contextMenuPopup->close();

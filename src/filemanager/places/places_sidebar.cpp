@@ -38,10 +38,6 @@ namespace filemanager {
       return formatCompactByteSize(bytes, format) + " free";
     }
 
-    void useSubtleSelection(Button& button, bool muted = false) {
-      chrome::useSubtleSelection(button, muted);
-    }
-
     std::unique_ptr<Button>
     makeButton(std::string_view text, std::function<void()> action, Button** out = nullptr) {
       return chrome::makeGhostToolbarButton(text, std::move(action), out);
@@ -553,10 +549,8 @@ namespace filemanager {
       if (m_callbacks.onNavigate)
         m_callbacks.onNavigate(path, true);
     });
-    recentBtn->setContentAlign(ButtonContentAlign::Start);
-    recentBtn->setFocusHighlightEnabled(false);
+    recentBtn->useNavigationRow();
     recentBtn->setFlexGrow(1.0F);
-    useSubtleSelection(*recentBtn, false);
     recentBtn->setTooltip("Recent Files and Locations");
     auto icon = std::make_unique<FileIcon>();
     icon->setThemedIconNames({"document-open-recent", "document-open-recent-symbolic", "clock"});
@@ -865,18 +859,9 @@ namespace filemanager {
             m_callbacks.onMiddleClickPlace(networkPlace);
           }
         });
-        browseRow->setContentAlign(ButtonContentAlign::Start);
-        browseRow->setFocusHighlightEnabled(false);
-        useSubtleSelection(*browseRow, false);
-        browseRow->setTooltip("Discover and browse local network devices and shares");
-        browseRow->setGlyph("network");
-        browseRow->setVariant(ButtonVariant::Ghost);
-        browseRow->setControlHeight(32.0F);
-        browseRow->setPadding(0.0F, Style::spaceSm);
-        browseRow->setGap(Style::spaceSm);
-        browseRow->setFontSize(Style::fontSizeBody);
-        // Button::setFontSize also sets the glyph size.
+        browseRow->useNavigationRow("network");
         browseRow->setGlyphSize(chrome::kPlaceIconSize);
+        browseRow->setTooltip("Discover and browse local network devices and shares");
         group->addChild(std::move(browseRow));
         auto browseSpacer = std::make_unique<Flex>();
         browseSpacer->setMinHeight(6.0F);
@@ -927,9 +912,7 @@ namespace filemanager {
               m_callbacks.onMiddleClickPlace(place);
           });
         }
-        row->setContentAlign(ButtonContentAlign::Start);
-        row->setFocusHighlightEnabled(false);
-        useSubtleSelection(*row, !place.mounted);
+        row->useNavigationRow({}, !place.mounted);
         row->setTooltip(placeTooltip(place));
         if (!place.mounted) {
           row->label()->setFlexGrow(1.0F);
