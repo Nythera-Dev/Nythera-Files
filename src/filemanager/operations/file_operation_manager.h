@@ -69,6 +69,7 @@ public:
     std::uint64_t verificationTotal = 0;
     bool verifying = false;
     std::vector<std::string> movedSources;
+    std::vector<filemanager::file_operation_engine::CommittedPathMove> committedMoves;
     std::optional<TrashFallbackOffer> trashFallback;
     std::optional<AdminOperationOrigin> adminOrigin;
     std::size_t requestedItemCount = 0;

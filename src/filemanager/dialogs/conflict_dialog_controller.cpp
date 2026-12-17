@@ -10,6 +10,7 @@
 #include "ui/dialogs/file_icon.h"
 #include "ui/palette.h"
 #include "ui/style.h"
+#include "ui/typography.h"
 
 #include <chrono>
 #include <gio/gio.h>
@@ -361,6 +362,7 @@ namespace filemanager {
 
   void ConflictDialogController::buildFields(Flex& root, float dialogWidth, bool hasRemaining) {
     auto explanation = std::make_unique<Label>();
+    applyTypography(*explanation, TypographyRole::SupportingText);
     explanation->setText("Choose what to do with the incoming item.");
     explanation->setMaxWidth(dialogWidth - 48.0F);
     root.addChild(std::move(explanation));
@@ -377,7 +379,7 @@ namespace filemanager {
           card->setRadius(Style::scaledRadiusSm(1.0F));
           auto headingLabel = std::make_unique<Label>();
           headingLabel->setText(sectionTitle);
-          headingLabel->setFontWeight(FontWeight::SemiBold);
+          applyTypography(*headingLabel, TypographyRole::SectionHeading);
           headingLabel->setColor(colorSpecFromRole(ColorRole::Primary));
           card->addChild(std::move(headingLabel));
           auto itemRow = std::make_unique<Flex>();
@@ -385,9 +387,10 @@ namespace filemanager {
           itemRow->setAlign(FlexAlign::Center);
           itemRow->setGap(10.0F);
           auto icon = std::make_unique<FileIcon>();
-          icon->setAllowFilesystemQueries(
-              m_data->pathAccess == ConflictPathAccess::Local && item.path.is_absolute()
-          );
+          const bool localArtwork =
+              m_data->pathAccess == ConflictPathAccess::Local && item.path.is_absolute();
+          icon->setAllowFilesystemQueries(localArtwork);
+          icon->setDirectoryIconLookupEnabled(localArtwork);
           // Pass the exact unmodified filesystem path and directory flag to FileIcon.
           icon->setFile(item.path, item.isDirectory);
           icon->setGlyphSize(28.0F);
@@ -404,6 +407,7 @@ namespace filemanager {
           itemRow->addChild(std::move(details));
           card->addChild(std::move(itemRow));
           auto path = std::make_unique<Label>();
+          applyTypography(*path, TypographyRole::SupportingText);
           path->setText(displayPath);
           path->setMaxWidth(dialogWidth - 56.0F);
           path->setMaxLines(2);
@@ -415,6 +419,7 @@ namespace filemanager {
     addComparisonCard(m_data->existing, "EXISTING DESTINATION");
     if (!m_data->comparisonSummary.empty()) {
       auto summary = std::make_unique<Label>();
+      applyTypography(*summary, TypographyRole::SupportingText);
       summary->setText(m_data->comparisonSummary);
       summary->setMaxWidth(dialogWidth - 48.0F);
       summary->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
@@ -429,6 +434,7 @@ namespace filemanager {
       checkbox->setOnChange([this](bool checked) { m_applyToAllChecked = checked; });
       applyRow->addChild(std::move(checkbox));
       auto label = std::make_unique<Label>();
+      applyTypography(*label, TypographyRole::Body);
       label->setText("Apply this decision to remaining conflicts");
       label->setMaxWidth(dialogWidth - 80.0F);
       applyRow->addChild(std::move(label));

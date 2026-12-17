@@ -13,6 +13,7 @@
 #include "ui/controls/separator.h"
 #include "ui/palette.h"
 #include "ui/style.h"
+#include "ui/typography.h"
 #include "wayland/wayland_connection.h"
 
 #include <algorithm>
@@ -333,8 +334,7 @@ namespace filemanager {
 
       auto heading = std::make_unique<Label>();
       heading->setText(group.title);
-      heading->setFontSize(Style::fontSizeCaption);
-      heading->setFontWeight(FontWeight::SemiBold);
+      applyTypography(*heading, TypographyRole::SectionHeading);
       heading->setColor(colorSpecFromRole(ColorRole::Primary));
       card->addChild(std::move(heading));
 
@@ -352,7 +352,7 @@ namespace filemanager {
 
         auto action = std::make_unique<Label>();
         action->setText(entry.action);
-        action->setFontSize(Style::fontSizeCaption);
+        applyTypography(*action, TypographyRole::Body);
         action->setColor(colorSpecFromRole(ColorRole::OnSurface));
         action->setFlexGrow(1.0F);
         action->setMaxLines(1);
@@ -465,7 +465,7 @@ namespace filemanager {
 
     auto description = std::make_unique<Label>();
     description->setText(info.description);
-    description->setFontSize(Style::fontSizeCaption);
+    applyTypography(*description, TypographyRole::SupportingText);
     description->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
     description->setMaxWidth(std::max(1.0F, width - 136.0F));
     description->setMaxLines(4);
@@ -486,8 +486,7 @@ namespace filemanager {
       auto keyLabel = std::make_unique<Label>();
       keyLabel->setText(key);
       keyLabel->setMinWidth(84.0F);
-      keyLabel->setFontSize(Style::fontSizeCaption);
-      keyLabel->setFontWeight(FontWeight::SemiBold);
+      applyTypography(*keyLabel, TypographyRole::Body);
       keyLabel->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
       row->addChild(std::move(keyLabel));
 

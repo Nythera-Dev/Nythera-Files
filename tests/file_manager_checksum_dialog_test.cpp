@@ -325,6 +325,7 @@ public:
       TEST_CHECK(
           host.m_titleLabel->text() == "Checksum"
           && host.m_titleLabel->fontSize() == Style::fontSizeHeader
+          && host.m_titleLabel->font().weight == FontWeight::Bold
       );
       TEST_CHECK(
           !findButton("Close")

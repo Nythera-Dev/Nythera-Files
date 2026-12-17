@@ -14,6 +14,7 @@
 #include "ui/dialogs/file_entry_row.h"
 #include "ui/dialogs/file_icon.h"
 #include "ui/style.h"
+#include "ui/typography.h"
 
 #include <algorithm>
 #include <cmath>
@@ -70,8 +71,7 @@ namespace filemanager {
       header->setMaxHeight(headerHeight);
       header->setGap(Style::spaceSm);
       auto* heading = addLabel(*header, "Preview");
-      heading->setFontWeight(FontWeight::SemiBold);
-      heading->setFontSize(Style::fontSizeCaption);
+      applyTypography(*heading, TypographyRole::SectionHeading);
       heading->setFlexGrow(1.0F);
       auto button = std::make_unique<Button>();
       button->setGlyph("x");
@@ -117,8 +117,7 @@ namespace filemanager {
       detailsHost = m_summary;
 
       m_name = addLabel(*m_summary);
-      m_name->setFontWeight(FontWeight::SemiBold);
-      m_name->setFontSize(Style::fontSizeBody + 2.0F);
+      applyTypography(*m_name, TypographyRole::SectionHeading);
       m_name->setTextAlign(TextAlign::Start);
       m_name->setMaxLines(2);
       m_name->setEllipsize(TextEllipsize::End);
@@ -393,6 +392,7 @@ namespace filemanager {
       if (m_image->hasImage())
         m_image->clear(renderer);
       if (fallback) {
+        m_icon->setDirectoryIconLookupEnabled(!m_request->protectedCopy);
         m_icon->setFile(entry->absPath, entry->isDir);
         m_icon->setSymlinkState(entry->isSymlink);
       }

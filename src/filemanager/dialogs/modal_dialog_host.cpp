@@ -25,6 +25,7 @@
 #include "ui/scroll_into_view.h"
 #include "ui/style.h"
 #include "ui/tooltip/tooltip_manager.h"
+#include "ui/typography.h"
 #include "wayland/wayland_connection.h"
 
 #include <algorithm>
@@ -92,6 +93,7 @@ namespace filemanager {
       cancel();
     if (hoverTooltipsEnabled())
       TooltipManager::instance().forceDestroy();
+    m_pointerInside = false;
     savePendingDialogSize();
     cancelInitialLayout();
     cancelDialogHeightAnimation();
@@ -779,6 +781,7 @@ namespace filemanager {
     }
     if (hoverTooltipsEnabled())
       TooltipManager::instance().forceDestroy();
+    m_pointerInside = false;
     m_closeQueued = true;
     if (m_selectDropdown)
       m_selectDropdown->closeSelectDropdown();
@@ -854,10 +857,35 @@ namespace filemanager {
             || (m_selectDropdown && surface == m_selectDropdown->wlSurface()));
   }
 
+  bool ModalDialogHost::hoverTooltipsEnabled() const noexcept {
+    return m_surface
+        && !m_closeQueued
+        && m_customContent
+        && m_customContent->hoverTooltips
+        && !(m_selectDropdown && m_selectDropdown->isSelectDropdownOpen());
+  }
+
+  void ModalDialogHost::syncTooltipHover() {
+    if (!m_pointerInside || !m_surface || m_closeQueued)
+      return;
+    m_dispatcher.syncPointerHover();
+    if (!hoverTooltipsEnabled())
+      return;
+    auto& tooltip = TooltipManager::instance();
+    tooltip.setPointerPosition(m_pointerX, m_pointerY);
+    tooltip.onHoverChange(
+        m_dispatcher.hoveredArea(),
+        m_surface->xdgSurface(),
+        m_wayland.outputForSurface(m_surface->wlSurface())
+    );
+  }
+
   void ModalDialogHost::handlePointer(const PointerEvent& event) {
     if (!m_surface || m_closeQueued)
       return;
     if (m_selectDropdown && m_selectDropdown->isSelectDropdownOpen()) {
+      if (m_customContent && m_customContent->hoverTooltips)
+        TooltipManager::instance().forceDestroy();
       if (m_selectDropdown->onPointerEvent(event))
         return;
       if (event.type == PointerEvent::Type::Button && event.pressed) {
@@ -877,12 +905,19 @@ namespace filemanager {
       tooltip.forceDestroy();
     switch (event.type) {
     case PointerEvent::Type::Enter:
+      m_pointerInside = true;
+      m_pointerX = x;
+      m_pointerY = y;
       m_dispatcher.pointerEnter(x, y, event.serial);
       break;
     case PointerEvent::Type::Leave:
+      m_pointerInside = false;
       m_dispatcher.pointerLeave();
       break;
     case PointerEvent::Type::Motion:
+      m_pointerInside = true;
+      m_pointerX = x;
+      m_pointerY = y;
       m_dispatcher.pointerMotion(x, y, event.serial);
       break;
     case PointerEvent::Type::Button:
@@ -891,6 +926,8 @@ namespace filemanager {
             .pointerButton(x, y, event.button, event.pressed, event.serial, event.time, false);
       break;
     case PointerEvent::Type::Axis:
+      m_pointerX = x;
+      m_pointerY = y;
       m_dispatcher.pointerAxis(
           x,
           y,
@@ -994,13 +1031,13 @@ namespace filemanager {
       text->setFlexGrow(1.0F);
       auto heading = std::make_unique<Label>();
       heading->setText(m_title);
-      heading->setFontSize(Style::fontSizeTitle);
-      heading->setFontWeight(FontWeight::SemiBold);
+      applyTypography(*heading, TypographyRole::DialogueTitle);
       heading->setColor(colorSpecFromRole(ColorRole::Primary));
       heading->setMaxLines(2);
       text->addChild(std::move(heading));
       auto message = std::make_unique<Label>();
       message->setText(m_message);
+      applyTypography(*message, TypographyRole::SupportingText);
       message->setMaxWidth(std::max(1.0F, dialogWidth - 122.0F));
       message->setMaxLines(6);
       text->addChild(std::move(message));
@@ -1027,9 +1064,7 @@ namespace filemanager {
       heading->setMaxLines(headerClose ? 1 : 2);
       if (headerClose)
         heading->setEllipsize(TextEllipsize::End);
-      if (m_customContent && m_customContent->titleFontSize)
-        heading->setFontSize(*m_customContent->titleFontSize);
-      heading->setFontWeight(FontWeight::SemiBold);
+      applyTypography(*heading, TypographyRole::DialogueTitle);
       heading->setColor(colorSpecFromRole(ColorRole::Primary));
       if (m_resizable || headerClose) {
         auto titleRow = std::make_unique<Flex>();
@@ -1051,7 +1086,7 @@ namespace filemanager {
           titleRow->setGap(Style::spaceSm);
           auto close = std::make_unique<Button>();
           close->useDialogCloseAction();
-          close->setTooltip("Close Quick Look");
+          close->setTooltip("Close " + m_title);
           close->setOnClick([this] { closeDialog(0); });
           if (m_customContent->configureHeaderCloseButton)
             m_customContent->configureHeaderCloseButton(*close);
@@ -1065,6 +1100,7 @@ namespace filemanager {
     if (m_style != DialogStyle::Warning && !m_message.empty()) {
       auto message = std::make_unique<Label>();
       message->setText(m_message);
+      applyTypography(*message, TypographyRole::SupportingText);
       message->setMaxWidth(dialogWidth - 48.0F);
       message->setMaxLines(14);
       m_root->addChild(std::move(message));
@@ -1265,6 +1301,7 @@ namespace filemanager {
           m_resizeEdges[i]->layout(renderer);
         }
       }
+      syncTooltipHover();
     }
   }
 

@@ -12,6 +12,7 @@
 #include "ui/controls/label.h"
 #include "ui/palette.h"
 #include "ui/style.h"
+#include "ui/typography.h"
 #include "wayland/wayland_connection.h"
 
 #include <algorithm>
@@ -188,13 +189,14 @@ namespace filemanager {
       m_root->setRadius(Style::scaledRadiusMd(1.0F));
       auto heading = std::make_unique<Label>();
       heading->setText("FILE OPERATIONS");
-      heading->setFontWeight(FontWeight::SemiBold);
+      applyTypography(*heading, TypographyRole::PageHeading);
       heading->setColor(colorSpecFromRole(ColorRole::Primary));
       m_moveHandle = static_cast<InputArea*>(
           heading->addChild(makeWindowMoveArea(m_dispatcher, m_surface, m_wayland))
       );
       m_root->addChild(std::move(heading));
       auto label = std::make_unique<Label>();
+      applyTypography(*label, TypographyRole::SupportingText);
       label->setText(progressSummary(m_operations.operations()));
       label->setMaxWidth(600.0F);
       label->setMaxLines(12);

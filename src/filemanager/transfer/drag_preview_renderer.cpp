@@ -162,6 +162,7 @@ namespace filemanager {
       m_dragPreview = static_cast<Flex*>(root->addChild(std::move(preview)));
     }
     m_dragPreviewIcon->setAllowFilesystemQueries(state.allowFilesystemQueries);
+    m_dragPreviewIcon->setDirectoryIconLookupEnabled(state.allowFilesystemQueries);
     m_dragPreviewIcon->setFile(state.primaryPath, state.primaryIsDir);
     m_dragPreviewLabel->setText(
         state.itemCount == 1 ? sanitizeFilenameForDisplay(state.primaryPath.filename().string())

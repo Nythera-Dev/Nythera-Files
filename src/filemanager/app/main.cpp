@@ -5,14 +5,41 @@
 #include "filemanager/app/files_identity.h"
 #include "filemanager/app/startup_path.h"
 #include "filemanager/config/files_runtime_state.h"
+#include "filemanager/directory/folder_icon_service.h"
 #include "filemanager/picker/service.h"
 #include "filemanager/preview/thumbnail_provider.h"
 #include "net/http_client.h"
+#include "ui/dialogs/file_icon.h"
 #include "ui/style.h"
 
 #include <cstdlib>
 #include <exception>
 #include <string_view>
+
+namespace {
+  auto setupFolderIcons(const std::filesystem::path& stateDir) {
+    auto service = std::make_shared<filemanager::folder_icons::FolderIconService>(
+        stateDir / "databases" / "folder-icons.sqlite3",
+        [] { FileIcon::invalidateDirectoryMetadata(); }
+    );
+    FileIcon::setDirectoryIconProvider(
+        [weak = std::weak_ptr(service)](const auto& path, std::uint64_t, auto completed) {
+          if (auto icons = weak.lock()) {
+            icons->resolve(path, [completed = std::move(completed)](auto associations) {
+              std::vector<std::string> candidates;
+              candidates.reserve(associations.size());
+              for (auto& association : associations)
+                candidates.push_back(std::move(association.icon));
+              completed(std::move(candidates));
+            });
+          } else {
+            completed({});
+          }
+        }
+    );
+    return service;
+  }
+} // namespace
 
 int main(int argc, char** argv) {
   Style::setEmbeddedControls(true);
@@ -35,8 +62,10 @@ int main(int argc, char** argv) {
     paths::setInstallPaths(NYTHERA_INSTALL_PREFIX, NYTHERA_INSTALL_DATADIR);
     setApplicationRuntimeIdentity(filesApplicationIdentity());
     HttpClient::setUserAgent("nythera/" NYTHERA_VERSION);
-    if (argc == 2 && std::string_view(argv[1]) == "--file-chooser-service")
+    if (argc == 2 && std::string_view(argv[1]) == "--file-chooser-service") {
+      const auto folderIcons = setupFolderIcons(stateDir);
       return filemanager::picker::runService();
+    }
 
     FileManager::StartupOptions options;
     if (argc == 2 && std::string_view(argv[1]) == "--file-manager-service") {
@@ -83,7 +112,7 @@ int main(int argc, char** argv) {
         return 0;
       }
     }
-    FileManager manager(std::move(options));
+    FileManager manager(std::move(options), setupFolderIcons(stateDir));
     return manager.run();
   } catch (const std::exception& error) {
     Logger("files").error("Startup or runtime failure: {}", error.what());

@@ -106,6 +106,9 @@ namespace filemanager {
 namespace filemanager::network {
   class NetworkExplorerView;
 } // namespace filemanager::network
+namespace filemanager::folder_icons {
+  class FolderIconService;
+}
 class FileManager {
 public:
   struct StartupOptions {
@@ -115,7 +118,10 @@ public:
   };
 
   explicit FileManager(std::string initialPath);
-  explicit FileManager(StartupOptions options);
+  explicit FileManager(
+      StartupOptions options,
+      std::shared_ptr<filemanager::folder_icons::FolderIconService> folderIcons = {}
+  );
   ~FileManager();
   int run();
 
@@ -186,6 +192,7 @@ private:
   void changeSelection(SelectionChange change) { m_selection.changeSelection(change); }
   void activateSelected();
   void openProperties(const std::filesystem::path& path);
+  PropertiesWindow& propertiesWindow();
   filemanager::SettingsWindow& settingsWindow();
   void openPreferences();
   void openOptionalDependencies();
@@ -276,6 +283,7 @@ private:
   filemanager::InheritedPreferences m_inheritedPreferences;
   filemanager::FileManagerSettings m_settings{m_inheritedPreferences};
   filemanager::FilesRuntimeState m_runtimeState;
+  std::shared_ptr<filemanager::folder_icons::FolderIconService> m_folderIcons;
   filemanager::RecentActivityStore m_recentActivity;
   filemanager::SearchHistoryStore m_searchHistory;
   HttpClient m_httpClient;

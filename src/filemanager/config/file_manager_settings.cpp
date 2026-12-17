@@ -6,6 +6,7 @@
 #include "config/toml_persistence.h"
 #include "core/log.h"
 #include "filemanager/checksum/checksum.h"
+#include "filemanager/directory/folder_icon_store.h"
 #include "filemanager/views/file_column_serialization.h"
 #include "render/core/color.h"
 #include "ui/palette.h"
@@ -1248,6 +1249,25 @@ namespace filemanager {
 
   bool FileManagerSettings::setAutoSaveFolderView(bool enabled) {
     return save({{{"files", "auto_save_folder_view"}, literal(enabled)}});
+  }
+
+  folder_icons::StoragePreference FileManagerSettings::folderIconStorage() const {
+    using enum folder_icons::StoragePreference;
+    return m_preferences["files"]["folder_icon_storage"].value_or<std::string_view>("local")
+            == "directory"
+        ? Directory
+        : Local;
+  }
+
+  bool FileManagerSettings::setFolderIconStorage(folder_icons::StoragePreference preference) {
+    return save(
+        {{{"files", "folder_icon_storage"},
+          literal(
+              std::string(
+                  preference == folder_icons::StoragePreference::Directory ? "directory" : "local"
+              )
+          )}}
+    );
   }
 
   bool FileManagerSettings::showApplicationMenuBar() const {

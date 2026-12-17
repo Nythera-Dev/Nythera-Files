@@ -118,6 +118,8 @@ namespace filemanager {
     m_filesystemId.clear();
     m_loading = true;
     m_directory = false;
+    m_symlink = false;
+    m_symlinkToDirectory = false;
     m_preferredWidth = 500;
     m_preferredHeight = 620;
     m_permissionEditable = false;
@@ -339,6 +341,8 @@ namespace filemanager {
       bool& outReplaced
   ) {
     m_loading = false;
+    m_symlink = false;
+    m_symlinkToDirectory = false;
     outReplaced = info
         && refreshing
         && (g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_UNIX_INODE) != m_inode
@@ -374,6 +378,9 @@ namespace filemanager {
     if (name)
       m_displayName = name;
     const bool link = g_file_info_get_is_symlink(info);
+    m_symlink = link;
+    if (!link)
+      m_symlinkToDirectory = false;
     const auto type = g_file_info_get_file_type(info);
     m_directory = type == G_FILE_TYPE_DIRECTORY;
     PropertySection identity{PropertySectionId::Identity, "Identity", {}};

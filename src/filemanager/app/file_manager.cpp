@@ -23,6 +23,7 @@
 #include "filemanager/dialogs/progress_window.h"
 #include "filemanager/dialogs/symlink_dialog_controller.h"
 #include "filemanager/directory/file_sort.h"
+#include "filemanager/directory/folder_icon_service.h"
 #include "filemanager/directory/folder_size.h"
 #include "filemanager/interaction/file_interaction.h"
 #include "filemanager/menus/file_view_menu.h"
@@ -363,6 +364,11 @@ filemanager::TabManager::Callbacks FileManager::makeTabManagerCallbacks() {
             if ((active || grid) && m_window.surface())
               m_window.surface()->requestLayout();
           },
+      .onConfirmedRename =
+          [this](const auto& from, const auto& to) {
+            if (m_folderIcons)
+              m_folderIcons->remap(from, to);
+          },
       .onEntriesChanged =
           [this](filemanager::BrowserTab& tab, bool isActive) {
             if (!isActive) {
@@ -584,19 +590,7 @@ filemanager::FileMenuController::Callbacks FileManager::makeMenuCallbacks() {
           .openProperties = [this](const std::filesystem::path& path) { openProperties(path); },
           .openVolumeProperties =
               [this](const filemanager::Place& place) {
-                if (!m_propertiesWindow)
-                  m_propertiesWindow = std::make_unique<PropertiesWindow>(
-                      m_wayland,
-                      m_renderContext,
-                      m_settings,
-                      m_runtimeState,
-                      m_operations,
-                      m_pickerThumbnails,
-                      [this](std::string text) {
-                        writeDesktopClipboard(std::move(text), "text/plain;charset=utf-8");
-                      }
-                  );
-                if (!m_propertiesWindow->openVolume(place, m_window.surface()))
+                if (!propertiesWindow().openVolume(place, m_window.surface()))
                   setStatus("Could not open Properties window");
               },
           .requestQuit = [this] { m_session.requestQuit(m_window.surface()); },
@@ -746,8 +740,12 @@ FileManager::FileManager(std::string initialPath)
           }
       ) {}
 
-FileManager::FileManager(StartupOptions options)
-    : m_themeService(
+FileManager::FileManager(
+    StartupOptions options,
+    std::shared_ptr<filemanager::folder_icons::FolderIconService> folderIcons
+)
+    : m_folderIcons(std::move(folderIcons)),
+      m_themeService(
           m_inheritedPreferences,
           m_httpClient.downloader(),
           nythera::theme::decodeWallpaperPalette
@@ -1640,6 +1638,10 @@ void FileManager::initializeHistory() {
 }
 
 void FileManager::onOperationChanged(const FileOperationManager::Operation& operation) {
+  if (operation.finished && m_folderIcons) {
+    for (const auto& move : operation.committedMoves)
+      m_folderIcons->remap(move.source, move.destination);
+  }
   if (operation.adminOrigin) {
     const auto& origin = *operation.adminOrigin;
     auto* tab = m_tabs.findTab(origin.tabId);
@@ -2143,10 +2145,8 @@ int FileManager::run() {
               self->m_dispatcher.setSceneRoot(nullptr);
               self->m_search.releaseSearchThumbnails();
               self->m_preview.onSurfaceDestroyed();
-              if (self->m_window.surface()) {
+              if (self->m_window.surface())
                 self->m_window.surface()->setSceneRoot(nullptr);
-                self->m_window.destroySurface();
-              }
               self->m_workspace.detachSplitWorkspace();
               self->m_places.detachUi();
               self->m_menus.detachUi();
@@ -2159,6 +2159,8 @@ int FileManager::run() {
               self->m_navigation.detachUi();
               self->m_root.reset();
               self->m_patternDropdown.reset();
+              // Textured scene nodes release their textures through the surface renderer.
+              self->m_window.destroySurface();
               self->syncProgressWindow();
               self->m_window.detachUi();
 
@@ -2682,16 +2684,37 @@ void FileManager::openOptionalDependencies() {
     setStatus("Could not open Settings window");
 }
 
-void FileManager::openProperties(const std::filesystem::path& path) {
-  if (activeSession().browsingArchive()) {
-    m_archive.showArchiveMemberProperties(path);
-    return;
-  }
-  if (!activeTab().capabilities().canOpenProperties) {
-    setStatus("Properties is unavailable in Administrator Mode");
-    return;
-  }
-  if (!m_propertiesWindow)
+PropertiesWindow& FileManager::propertiesWindow() {
+  if (!m_propertiesWindow) {
+    std::optional<PropertiesWindow::IconDependencies> icons;
+    if (m_folderIcons) {
+      icons.emplace(
+          PropertiesWindow::IconDependencies{
+              .modalDialog = m_modalDialog,
+              .read =
+                  [this](const auto& path, auto completed) {
+                    m_folderIcons->resolve(
+                        path,
+                        [completed = std::move(completed)](auto candidates) {
+                          std::optional<filemanager::folder_icons::IconAssociation> first;
+                          if (!candidates.empty())
+                            first = std::move(candidates.front());
+                          completed(std::move(first), std::string{});
+                        }
+                    );
+                  },
+              .write =
+                  [this](const auto& path, auto association, auto completed) {
+                    m_folderIcons->apply(
+                        path,
+                        std::move(association),
+                        m_settings.folderIconStorage(),
+                        std::move(completed)
+                    );
+                  },
+          }
+      );
+    }
     m_propertiesWindow = std::make_unique<PropertiesWindow>(
         m_wayland,
         m_renderContext,
@@ -2701,8 +2724,23 @@ void FileManager::openProperties(const std::filesystem::path& path) {
         m_pickerThumbnails,
         [this](std::string text) {
           writeDesktopClipboard(std::move(text), "text/plain;charset=utf-8");
-        }
+        },
+        std::move(icons)
     );
+  }
+  return *m_propertiesWindow;
+}
+
+void FileManager::openProperties(const std::filesystem::path& path) {
+  if (activeSession().browsingArchive()) {
+    m_archive.showArchiveMemberProperties(path);
+    return;
+  }
+  if (!activeTab().capabilities().canOpenProperties) {
+    setStatus("Properties is unavailable in Administrator Mode");
+    return;
+  }
+  auto& window = propertiesWindow();
   PropertiesWindow::AdministratorTab administrator;
   if (activeTab().administratorBrowsing && !activeTab().session.usesUserMount())
     administrator = [this, id = activeTab().id] { return m_tabs.findTab(id); };
@@ -2712,8 +2750,8 @@ void FileManager::openProperties(const std::filesystem::path& path) {
   for (const auto& item : selected)
     selection.emplace_back(item);
   const bool opened = selection.size() > 1
-      ? m_propertiesWindow->openSelection(selection, m_window.surface(), std::move(administrator))
-      : m_propertiesWindow->open(path, m_window.surface(), std::move(administrator));
+      ? window.openSelection(selection, m_window.surface(), std::move(administrator))
+      : window.open(path, m_window.surface(), std::move(administrator));
   if (!opened)
     setStatus("Could not open Properties window");
 }

@@ -18,6 +18,7 @@
 #include "ui/controls/spinner.h"
 #include "ui/dialogs/file_icon.h"
 #include "ui/style.h"
+#include "ui/typography.h"
 
 #include <algorithm>
 #include <ranges>
@@ -26,6 +27,58 @@
 
 namespace filemanager {
   namespace {
+    constexpr float kPropertiesPencilSize = 24.0F;
+
+    std::unique_ptr<Button> propertyPencil(const char* tooltip, const char* focusKey) {
+      auto button = std::make_unique<Button>();
+      button->setGlyph("pencil");
+      button->setGlyphSize(14.0F);
+      button->setVariant(ButtonVariant::Ghost);
+      button->useForegroundHover();
+      button->setControlHeight(kPropertiesPencilSize);
+      button->setPadding(4.0F);
+      button->setTooltip(tooltip);
+      button->inputArea()->setTabFocusKey(focusKey);
+      return button;
+    }
+
+    class PropertiesArtwork final : public Node {
+    public:
+      PropertiesArtwork(
+          std::unique_ptr<FileIcon> icon,
+          std::unique_ptr<Image> thumbnail,
+          std::unique_ptr<Button> edit
+      )
+          : m_icon(addChild(std::move(icon))),
+            m_thumbnail(addChild(std::move(thumbnail))),
+            m_edit(edit ? addChild(std::move(edit)) : nullptr) {}
+
+    private:
+      LayoutSize doMeasure(Renderer&, const LayoutConstraints& constraints) override {
+        const float extent = m_edit ? kEditOffset + kPropertiesPencilSize : kArtworkSize;
+        return constraints.constrain({extent, extent});
+      }
+
+      void doLayout(Renderer& renderer) override {
+        const LayoutRect artwork{0, 0, kArtworkSize, kArtworkSize};
+        if (m_icon->visible())
+          m_icon->arrange(renderer, artwork);
+        if (m_thumbnail->visible())
+          m_thumbnail->arrange(renderer, artwork);
+        if (m_edit)
+          m_edit->arrange(
+              renderer,
+              {kEditOffset, kEditOffset, kPropertiesPencilSize, kPropertiesPencilSize}
+          );
+      }
+
+      static constexpr float kArtworkSize = 52.0F;
+      static constexpr float kEditOffset = 36.0F;
+      Node* m_icon;
+      Node* m_thumbnail;
+      Node* m_edit;
+    };
+
     std::unique_ptr<Flex> makePropertySection(const std::string& text) {
       auto result = std::make_unique<Flex>();
       result->setDirection(FlexDirection::Vertical);
@@ -33,7 +86,7 @@ namespace filemanager {
       result->setGap(7.0F);
       result->setPadding(3.0F, 2.0F);
       auto title = PropertiesTabBuilder::makePropertyLabel(text);
-      title->setFontWeight(FontWeight::SemiBold);
+      applyTypography(*title, TypographyRole::SectionHeading);
       title->setColor(colorSpecFromRole(ColorRole::Primary));
       result->addChild(std::move(title));
       result->addChild(std::make_unique<Separator>());
@@ -138,8 +191,9 @@ namespace filemanager {
     editor->setValue(model.m_nameDraft);
     editor->setInvalid(!validFileName(model.m_nameDraft));
     editor->inputArea()->setTabFocusKey("properties-filename");
-    editor->setFontSize(Style::fontSizeTitle);
-    editor->setFontWeight(FontWeight::SemiBold);
+    const auto nameStyle = typographyStyle(TypographyRole::SectionHeading);
+    editor->setFontSize(nameStyle.fontSize);
+    editor->setFontWeight(nameStyle.fontWeight);
     editor->setControlHeight(Style::controlHeightSm);
     editor->setMinLayoutWidth(0.0F);
     editor->setEnabled(
@@ -182,7 +236,7 @@ namespace filemanager {
   PropertiesTabBuilder::makePropertyLabel(const std::string& text, bool subdued) {
     auto result = std::make_unique<Label>();
     result->setText(text);
-    result->setFontSize(Style::fontSizeBody * 0.92F);
+    applyTypography(*result, subdued ? TypographyRole::SupportingText : TypographyRole::Body);
     if (subdued)
       result->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
     return result;
@@ -219,26 +273,38 @@ namespace filemanager {
         if (generalSelection) {
           icon->setFallbackGlyph("copy");
         } else {
-          if (!model.m_volumeOnly)
-            icon->setFile(model.m_path, model.m_directory);
-          icon->setThemedIconNames(model.m_iconNames);
+          if (state.folderIconStaged)
+            icon->setDirectoryIconLookupEnabled(false);
+          if (!model.m_volumeOnly) {
+            icon->setFile(model.m_path, model.m_directory || model.m_symlinkToDirectory);
+            if (model.m_symlink)
+              icon->setSymlinkState(true);
+          }
+          auto names = model.m_iconNames;
+          if (state.folderIconStaged && state.folderIconPreview)
+            names.insert(names.begin(), state.folderIconPreview->icon);
+          icon->setThemedIconNames(std::move(names));
         }
         icon->setGlyphSize(52.0F);
         widgets.icon = icon.get();
-        auto artwork = std::make_unique<Flex>();
-        artwork->setAlign(FlexAlign::Center);
-        artwork->setMinWidth(52.0F);
-        artwork->setMaxWidth(52.0F);
-        artwork->setMinHeight(52.0F);
-        artwork->setMaxHeight(52.0F);
-        artwork->addChild(std::move(icon));
         auto thumbnail = std::make_unique<Image>();
         thumbnail->setFit(ImageFit::Contain);
-        thumbnail->setSize(52.0F, 52.0F);
         thumbnail->setVisible(false);
-        thumbnail->setParticipatesInLayout(false);
-        widgets.headerThumbnail = static_cast<Image*>(artwork->addChild(std::move(thumbnail)));
-        identity->addChild(std::move(artwork));
+        widgets.headerThumbnail = thumbnail.get();
+        std::unique_ptr<Button> editIcon;
+        if (generalIdentity && state.folderIconEditable) {
+          editIcon = propertyPencil("Change folder icon", "properties-folder-icon");
+          editIcon->setEnabled(!state.folderIconBusy);
+          editIcon->setZIndex(2);
+          editIcon->setOnClick(callbacks.onChooseFolderIcon);
+        }
+        identity->addChild(
+            std::make_unique<PropertiesArtwork>(
+                std::move(icon),
+                std::move(thumbnail),
+                std::move(editIcon)
+            )
+        );
         const auto name =
             std::ranges::find(sectionData.rows, PropertyRowId::Name, &PropertyRow::id);
         const bool editable = generalIdentity
@@ -259,22 +325,13 @@ namespace filemanager {
           const auto displayText =
               generalSelection ? model.m_displayName : sanitizeFilenameForDisplay(name->value);
           auto displayName = makePropertyLabel(displayText);
-          displayName->setFontSize(Style::fontSizeTitle);
-          displayName->setFontWeight(FontWeight::SemiBold);
+          applyTypography(*displayName, TypographyRole::SectionHeading);
           displayName->setMaxLines(1);
           displayName->setTooltip(displayText);
           widgets.filenameLabel = displayName.get();
           nameRow->addChild(std::move(displayName));
           if (editable && model.m_itemAvailable && !state.applying && !state.refreshing) {
-            auto pencil = std::make_unique<Button>();
-            pencil->setGlyph("pencil");
-            pencil->setGlyphSize(14.0F);
-            pencil->setVariant(ButtonVariant::Ghost);
-            pencil->useForegroundHover();
-            pencil->setControlHeight(24.0F);
-            pencil->setPadding(4.0F);
-            pencil->setTooltip("Rename");
-            pencil->inputArea()->setTabFocusKey("properties-filename");
+            auto pencil = propertyPencil("Rename", "properties-filename");
             pencil->setOnClick([callbacks] {
               if (callbacks.onStartRename)
                 callbacks.onStartRename();
@@ -305,7 +362,7 @@ namespace filemanager {
         heading->setAlign(FlexAlign::Center);
         heading->setGap(4.0F);
         auto title = makePropertyLabel(sectionTitle);
-        title->setFontWeight(FontWeight::SemiBold);
+        applyTypography(*title, TypographyRole::SectionHeading);
         title->setColor(colorSpecFromRole(ColorRole::Primary));
         // The section stretches this row to its full width; let the title absorb
         // the remaining space so the scan controls stay at the far right.
@@ -514,6 +571,12 @@ namespace filemanager {
         group->addChild(std::move(capacity));
       }
       body.addChild(std::move(group));
+    }
+    if (!state.folderIconError.empty()) {
+      auto error = makePropertyLabel(state.folderIconError);
+      error->setColor(colorSpecFromRole(ColorRole::Error));
+      error->setMaxLines(0);
+      body.addChild(std::move(error));
     }
   }
 

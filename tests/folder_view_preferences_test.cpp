@@ -1,6 +1,7 @@
 #include "filemanager/config/file_manager_settings.h"
 #include "filemanager/config/files_runtime_state.h"
 #include "filemanager/config/inherited_preferences.h"
+#include "filemanager/directory/folder_icon_store.h"
 #include "filemanager/settings/settings_category.h"
 #include "test_isolation.h"
 
@@ -61,6 +62,13 @@ namespace {
 
     filemanager::InheritedPreferences shell;
     FileManagerSettings settings(shell);
+    using enum filemanager::folder_icons::StoragePreference;
+    const nythera::config::ConfigKeyPath iconStorage{"files", "folder_icon_storage"};
+    TEST_CHECK(settings.folderIconStorage() == Local);
+    TEST_CHECK(settings.setFolderIconStorage(Directory));
+    TEST_CHECK(settings.folderIconStorage() == Directory && settings.hasPreferenceKey(iconStorage));
+    TEST_CHECK(settings.reset(iconStorage));
+    TEST_CHECK(settings.folderIconStorage() == Local && !settings.hasPreferenceKey(iconStorage));
     filemanager::FilesRuntimeState runtime(state);
     const auto resolve = [&](const fs::path& path) {
       return FileManagerSettings::resolveDirectoryView(

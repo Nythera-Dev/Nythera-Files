@@ -14,6 +14,7 @@
 #include "ui/controls/label.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/style.h"
+#include "ui/typography.h"
 
 #include <algorithm>
 #include <fstream>
@@ -68,10 +69,16 @@ namespace filemanager {
       return result;
     }
 
+    std::unique_ptr<Label> bodyLabel(std::string text) {
+      auto label = ui::label({.text = std::move(text)});
+      applyTypography(*label, TypographyRole::Body);
+      return label;
+    }
+
     std::unique_ptr<Label> detail(std::string text) {
       return ui::label(
           {.text = std::move(text),
-           .fontSize = Style::fontSizeCaption,
+           .fontSize = typographyStyle(TypographyRole::SupportingText).fontSize,
            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
            .maxLines = 2}
       );
@@ -291,7 +298,7 @@ namespace filemanager {
                           {.align = FlexAlign::Center, .gap = Style::spaceSm},
                           ui::label(
                               {.out = &view->summary,
-                               .fontSize = Style::fontSizeCaption,
+                               .fontSize = typographyStyle(TypographyRole::SupportingText).fontSize,
                                .flexGrow = 1.F}
                           ),
                           ui::button(
@@ -410,7 +417,7 @@ namespace filemanager {
               {.align = FlexAlign::Center, .gap = Style::spaceSm},
               ui::column(
                   {.align = FlexAlign::Stretch, .flexGrow = 1.F},
-                  ui::label({.text = type.description + " (" + mime + ")"}),
+                  bodyLabel(type.description + " (" + mime + ")"),
                   detail("System default: " + appName(type.systemApp)),
                   detail("Files override: " + overrideName(id))
               ),
@@ -434,7 +441,7 @@ namespace filemanager {
                 {.align = FlexAlign::Center, .gap = Style::spaceSm},
                 ui::column(
                     {.align = FlexAlign::Stretch, .flexGrow = 1.F},
-                    ui::label({.text = appName(app)}),
+                    bodyLabel(appName(app)),
                     detail(
                         choice->compatible ? "Compatible with this file type"
                                            : "Installed application"
@@ -506,7 +513,7 @@ namespace filemanager {
                 {.align = FlexAlign::Center, .gap = Style::spaceSm},
                 ui::column(
                     {.align = FlexAlign::Stretch, .flexGrow = 1.F},
-                    ui::label({.text = type.description}),
+                    bodyLabel(type.description),
                     detail(type.extensions.empty() ? mime : mime + "  ·  " + type.extensions),
                     detail(
                         "System default: "

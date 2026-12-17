@@ -12,6 +12,7 @@
 #include "filemanager/properties/property_operations.h"
 #include "filemanager/ui/byte_size_format.h"
 #include "filemanager/workspace/browser_tab.h"
+#include "ui/dialogs/file_artwork.h"
 
 #include <algorithm>
 #include <chrono>
@@ -411,6 +412,40 @@ namespace filemanager {
       m_scanner.cancel();
     } else {
       const bool link = g_file_info_get_is_symlink(info);
+      if (link) {
+        auto* targetFile = PropertiesModel::fileForPath(m_model.m_path);
+        g_file_query_info_async(
+            targetFile,
+            G_FILE_ATTRIBUTE_STANDARD_TYPE "," G_FILE_ATTRIBUTE_STANDARD_ICON,
+            G_FILE_QUERY_INFO_NONE,
+            G_PRIORITY_DEFAULT,
+            nullptr,
+            [](GObject* source, GAsyncResult* result, gpointer data) {
+              std::unique_ptr<SessionQueryData> request(static_cast<SessionQueryData*>(data));
+              g_autoptr(GError) error = nullptr;
+              g_autoptr(GFileInfo) targetInfo =
+                  g_file_query_info_finish(G_FILE(source), result, &error);
+              const auto alive = request->alive.lock();
+              auto* controller = request->controller;
+              if (!alive
+                  || !*alive
+                  || request->generation != controller->m_generation
+                  || request->path != controller->m_model.m_path
+                  || !controller->m_model.m_symlink)
+                return;
+              controller->m_model.m_symlinkToDirectory =
+                  targetInfo && g_file_info_get_file_type(targetInfo) == G_FILE_TYPE_DIRECTORY;
+              // Only artwork follows the target. Identity and editable metadata remain link-local.
+              if (controller->m_model.m_symlinkToDirectory)
+                controller->m_model.m_iconNames =
+                    artworkFromFileInfo(targetInfo, request->path, true, true, false).names;
+              if (controller->m_host.markDirtyAndRequestLayout)
+                controller->m_host.markDirtyAndRequestLayout();
+            },
+            new SessionQueryData{this, m_alive, m_generation, m_model.m_path}
+        );
+        g_object_unref(targetFile);
+      }
       if (m_administratorTab && !link && g_file_info_get_file_type(info) == G_FILE_TYPE_REGULAR)
         queryUserFileInfo();
       if (!link)
@@ -486,7 +521,10 @@ namespace filemanager {
       queryReady(nullptr, "The originating Administrator session has ended.");
       return;
     }
-    m_continueAfterRename = applyOtherChanges && m_model.permissionsPending();
+    m_continueAfterRename = applyOtherChanges
+        && (m_model.permissionsPending()
+            || m_model.m_pendingApplication
+            || (m_host.hasPendingAdditionalChanges && m_host.hasPendingAdditionalChanges()));
     m_model.m_applySummary.clear();
     m_renaming = m_applying = true;
     const auto alive = std::weak_ptr<bool>(m_alive);
@@ -552,8 +590,14 @@ namespace filemanager {
   }
 
   void PropertiesSessionController::applyPermissions() {
-    if (m_applying || m_refreshing || !m_model.permissionsPending())
+    if (m_applying || m_refreshing)
       return;
+    // Icon-only edits also reach this step after a successful rename.
+    if (!m_model.permissionsPending()) {
+      if (m_host.hasPendingAdditionalChanges && m_host.hasPendingAdditionalChanges())
+        finishAdditionalChanges();
+      return;
+    }
     const bool filesystemChange =
         (m_model.m_multipleSelection
              ? m_model.m_selectionTouchedMode != 0
@@ -617,7 +661,7 @@ namespace filemanager {
             applyDefaultApplication();
             return;
           }
-          finishChanges(!result.ok());
+          finishAdditionalChanges(!result.ok());
         },
         adminOperationContext(administrator)
     );
@@ -712,7 +756,7 @@ namespace filemanager {
 
   void PropertiesSessionController::applyDefaultApplication() {
     if (!m_model.m_pendingApplication || m_model.m_mime.empty()) {
-      finishChanges();
+      finishAdditionalChanges();
       return;
     }
     struct ApplicationChange {
@@ -743,7 +787,7 @@ namespace filemanager {
                   + "Could not save default application: "
                   + (error ? error->message : "Unknown error");
             }
-            controller->finishChanges();
+            controller->finishAdditionalChanges(!ok);
           }
           g_clear_error(&error);
         },
@@ -802,6 +846,26 @@ namespace filemanager {
     refreshMetadata();
     if (m_host.updatePermissionControls)
       m_host.updatePermissionControls();
+  }
+
+  void PropertiesSessionController::finishAdditionalChanges(bool retainPending) {
+    if (!m_host.hasPendingAdditionalChanges
+        || !m_host.hasPendingAdditionalChanges()
+        || !m_host.applyAdditionalChanges) {
+      finishChanges(retainPending);
+      return;
+    }
+    m_applying = true;
+    if (m_host.updatePermissionControls)
+      m_host.updatePermissionControls();
+    const auto alive = std::weak_ptr<bool>(m_alive);
+    const auto generation = m_generation;
+    m_host.applyAdditionalChanges([this, alive, generation, retainPending](bool success) {
+      const auto token = alive.lock();
+      if (!token || !*token || generation != m_generation)
+        return;
+      finishChanges(retainPending || !success);
+    });
   }
 
   bool PropertiesSessionController::metadataTabAvailable() const {
@@ -901,7 +965,9 @@ namespace filemanager {
         m_host.updatePermissionControls();
       return false;
     }
-    if ((m_model.permissionsPending() || m_model.m_nameDraft != m_model.m_path.filename().string())
+    if ((m_model.permissionsPending()
+         || m_model.m_nameDraft != m_model.m_path.filename().string()
+         || (m_host.hasPendingAdditionalChanges && m_host.hasPendingAdditionalChanges()))
         && !discard) {
       outDiscardRequested = true;
       if (m_host.updateFooter)

@@ -113,10 +113,7 @@ namespace filemanager {
     return m_workspace.activeListHeader();
   }
 
-  FileMenuController::~FileMenuController() {
-    m_menuAnimations.cancel(m_menuUnderlineAnimation);
-    closeAll();
-  }
+  FileMenuController::~FileMenuController() { closeAll(); }
 
   void FileMenuController::loadInitialPreference() {
     m_showApplicationMenuBar = m_settings.showApplicationMenuBar();
@@ -139,130 +136,28 @@ namespace filemanager {
         activateEntry(entry);
       });
       m_applicationMenuOpen.reset();
-      m_applicationMenuHovered.reset();
-      for (std::size_t i = 0; i < m_applicationMenuButtons.size(); ++i) {
-        if (m_applicationMenuButtons[i] && m_applicationMenuButtons[i]->hovered()) {
-          m_applicationMenuHovered = i;
-          break;
-        }
-      }
-      updateApplicationMenuUnderline();
+      if (m_applicationMenuBar)
+        m_applicationMenuBar->setActiveMenu(std::nullopt);
     });
   }
 
   void FileMenuController::attachMenuBarUi(Flex& appBar, float toolbarHeight) {
-    auto menuItems = std::make_unique<Flex>();
-    menuItems->setAlign(FlexAlign::Center);
-    menuItems->setGap(Style::spaceXs);
-    m_appMenuItems = menuItems.get();
-
-    auto fileMenu = std::make_unique<Button>();
-    fileMenu->setText("File");
-    fileMenu->setVariant(ButtonVariant::Tab);
-    fileMenu->setControlHeight(toolbarHeight);
-    fileMenu->setPadding(0.0F, Style::spaceSm);
-    m_fileMenuButton = fileMenu.get();
-    fileMenu->setOnClick([this] {
-      float x = 0, y = 0;
-      Node::absolutePosition(m_fileMenuButton, x, y);
-      const bool fromKeyboard = m_wayland.lastInputSource() == WaylandSeat::InputSource::Keyboard;
-      openApplicationMenu(x, y + m_fileMenuButton->height(), 0, fromKeyboard);
-    });
-    m_applicationMenuButtons[0] = m_fileMenuButton;
-    m_fileMenuButton->setOnEnter([this] {
-      m_applicationMenuHovered = 0;
-      updateApplicationMenuUnderline();
-    });
-    m_fileMenuButton->setOnLeave([this] {
-      if (!m_applicationMenuOpen && m_applicationMenuHovered == 0) {
-        m_applicationMenuHovered.reset();
-        updateApplicationMenuUnderline();
-      }
-    });
-    menuItems->addChild(std::move(fileMenu));
-
-    const std::array<const char*, 4> menuNames{"Edit", "View", "Tools", "Help"};
-    for (std::size_t i = 0; i < menuNames.size(); ++i) {
-      const auto menuIndex = i + 1;
-      auto item = std::make_unique<Button>();
-      item->setText(menuNames[i]);
-      item->setVariant(ButtonVariant::Tab);
-      item->setFontSize(Style::fontSizeCaption);
-      item->setControlHeight(toolbarHeight);
-      item->setPadding(0.0F, Style::spaceSm);
-      m_applicationMenuButtons[menuIndex] = item.get();
-      if (menuIndex <= menu_id::kHelpMenuIndex) {
-        item->setOnClick([this, index = menuIndex] {
-          const auto* menu = m_applicationMenuButtons[index];
-          float x = 0, y = 0;
-          Node::absolutePosition(menu, x, y);
-          const bool fromKeyboard =
-              m_wayland.lastInputSource() == WaylandSeat::InputSource::Keyboard;
-          openApplicationMenu(x, y + menu->height(), index, fromKeyboard);
-        });
-      } else {
-        item->setOnClick([] {});
-      }
-      item->setOnEnter([this, index = menuIndex] {
-        m_applicationMenuHovered = index;
-        updateApplicationMenuUnderline();
-      });
-      item->setOnLeave([this, index = menuIndex] {
-        if (!m_applicationMenuOpen && m_applicationMenuHovered == index) {
-          m_applicationMenuHovered.reset();
-          updateApplicationMenuUnderline();
+    m_applicationMenuBar = std::make_unique<ApplicationMenuBar>(m_wayland, m_menuAnimations);
+    m_applicationMenuBar->attach(
+        appBar,
+        toolbarHeight,
+        {"File", "Edit", "View", "Tools", "Help"},
+        [this](std::size_t index, float x, float y, bool fromKeyboard) {
+          openApplicationMenu(x, y, index, fromKeyboard);
         }
-      });
-      menuItems->addChild(std::move(item));
-    }
-
-    auto underline = std::make_unique<Box>();
-    underline->setFill(colorSpecFromRole(ColorRole::Primary));
-    underline->setRadius(1.0F);
-    underline->setFrameSize(0.0F, 2.0F);
-    underline->setOpacity(0.0F);
-    underline->setHitTestVisible(false);
-    underline->setParticipatesInLayout(false);
-    underline->setZIndex(1);
-    m_applicationMenuUnderline = underline.get();
-    menuItems->addChild(std::move(underline));
-    appBar.addChild(std::move(menuItems));
-
-    auto compactMenu = std::make_unique<Button>();
-    compactMenu->setVariant(ButtonVariant::Ghost);
-    compactMenu->useForegroundHover();
-    compactMenu->setControlHeight(toolbarHeight);
-    compactMenu->setPadding(5.0F);
-    compactMenu->setGlyph("menu-2");
-    compactMenu->setTooltip("Open application menu");
-    m_compactMenuButton = compactMenu.get();
-    compactMenu->setOnClick([this] {
-      float x = 0, y = 0;
-      Node::absolutePosition(m_compactMenuButton, x, y);
-      const bool fromKeyboard = m_wayland.lastInputSource() == WaylandSeat::InputSource::Keyboard;
-      openApplicationMenu(x, y + m_compactMenuButton->height(), 0, fromKeyboard);
-    });
-    appBar.addChild(std::move(compactMenu));
-
-    if (m_showApplicationMenuBar) {
-      m_compactMenuButton->setVisible(false);
-      m_compactMenuButton->setParticipatesInLayout(false);
-    } else {
-      m_appMenuItems->setVisible(false);
-      m_appMenuItems->setParticipatesInLayout(false);
-    }
+    );
+    m_applicationMenuBar->setVisible(m_showApplicationMenuBar);
   }
 
   void FileMenuController::detachUi() {
-    m_menuAnimations.cancel(m_menuUnderlineAnimation);
-    m_menuUnderlineAnimation = 0;
-    m_appMenuItems = nullptr;
-    m_fileMenuButton = nullptr;
-    m_applicationMenuButtons.fill(nullptr);
-    m_applicationMenuUnderline = nullptr;
-    m_compactMenuButton = nullptr;
+    if (m_applicationMenuBar)
+      m_applicationMenuBar->detach();
     m_applicationMenuOpen.reset();
-    m_applicationMenuHovered.reset();
   }
 
   void FileMenuController::closeAll() {
@@ -294,13 +189,14 @@ namespace filemanager {
         && event.pressed
         && !m_contextMenuPopup->ownsSurface(event.surface)) {
       if (m_applicationMenuOpen
-          && !m_applicationMenuCollapsed
+          && m_applicationMenuBar
+          && !m_applicationMenuBar->collapsed()
           && !modalOpen
           && surface
           && event.surface == surface->wlSurface()
           && event.button == BTN_LEFT) {
-        for (std::size_t i = 0; i < m_applicationMenuButtons.size(); ++i) {
-          auto* button = m_applicationMenuButtons[i];
+        for (std::size_t i = 0; i < 5; ++i) {
+          auto* button = m_applicationMenuBar->menuButton(i);
           if (i == *m_applicationMenuOpen
               || !button
               || !button->containsScenePoint(
@@ -338,23 +234,19 @@ namespace filemanager {
   }
 
   void FileMenuController::syncResponsiveMenuBar(int surfaceWidth) {
-    if (m_appMenuItems && m_compactMenuButton) {
-      const bool collapse = !m_showApplicationMenuBar || surfaceWidth < 640;
-      if (collapse != m_applicationMenuCollapsed) {
-        m_applicationMenuCollapsed = collapse;
-        m_appMenuItems->setVisible(!collapse);
-        m_appMenuItems->setParticipatesInLayout(!collapse);
-        m_compactMenuButton->setVisible(collapse);
-        m_compactMenuButton->setParticipatesInLayout(collapse);
-        updateApplicationMenuUnderline();
-        if (m_callbacks.application.onRequestLayout)
-          m_callbacks.application.onRequestLayout();
-      }
-    }
+    if (!m_applicationMenuBar)
+      return;
+    const bool wasCollapsed = m_applicationMenuBar->collapsed();
+    m_applicationMenuBar->syncResponsiveWidth(surfaceWidth);
+    if (wasCollapsed != m_applicationMenuBar->collapsed()
+        && m_callbacks.application.onRequestLayout)
+      m_callbacks.application.onRequestLayout();
   }
 
   void FileMenuController::toggleMenuBarVisibility() {
     m_showApplicationMenuBar = !m_showApplicationMenuBar;
+    if (m_applicationMenuBar)
+      m_applicationMenuBar->setVisible(m_showApplicationMenuBar);
     persistApplicationMenuPreference();
     if (m_callbacks.application.onRequestLayout)
       m_callbacks.application.onRequestLayout();
@@ -367,56 +259,8 @@ namespace filemanager {
   }
 
   void FileMenuController::updateApplicationMenuUnderline() {
-    if (!m_applicationMenuUnderline)
-      return;
-    std::optional<std::size_t> target;
-    if (!m_applicationMenuCollapsed) {
-      if (m_applicationMenuOpen)
-        target = m_applicationMenuOpen;
-      else
-        target = m_applicationMenuHovered;
-    }
-
-    m_menuAnimations.cancel(m_menuUnderlineAnimation);
-    m_menuUnderlineStartX = m_applicationMenuUnderline->x();
-    m_menuUnderlineStartWidth = m_applicationMenuUnderline->width();
-    const float startOpacity = m_applicationMenuUnderline->opacity();
-    float targetX = m_menuUnderlineStartX;
-    float targetWidth = m_menuUnderlineStartWidth;
-    float targetY = m_applicationMenuUnderline->y();
-    if (target && *target < m_applicationMenuButtons.size()) {
-      const Button* button = m_applicationMenuButtons[*target];
-      if (button && button->label()) {
-        targetX = button->x() + button->label()->x();
-        targetY = button->y() + button->height() - 2.0F;
-        targetWidth = button->label()->width();
-      } else {
-        target.reset();
-      }
-    }
-    const float targetOpacity = target ? 1.0F : 0.0F;
-    m_applicationMenuUnderline->setPosition(m_menuUnderlineStartX, targetY);
-    m_menuUnderlineAnimation = m_menuAnimations.animate(
-        0.0F,
-        1.0F,
-        200.0F,
-        Easing::EaseOutCubic,
-        [this, targetX, targetWidth, startOpacity, targetOpacity](float progress) {
-          if (!m_applicationMenuUnderline)
-            return;
-          m_applicationMenuUnderline->setPosition(
-              std::lerp(m_menuUnderlineStartX, targetX, progress),
-              m_applicationMenuUnderline->y()
-          );
-          m_applicationMenuUnderline->setFrameSize(
-              std::lerp(m_menuUnderlineStartWidth, targetWidth, progress),
-              2.0F
-          );
-          m_applicationMenuUnderline->setOpacity(std::lerp(startOpacity, targetOpacity, progress));
-        },
-        {},
-        this
-    );
+    if (m_applicationMenuBar)
+      m_applicationMenuBar->setActiveMenu(m_applicationMenuOpen);
   }
 
   ContextMenuControlEntry FileMenuController::newItemMenu() const {
@@ -1127,7 +971,7 @@ namespace filemanager {
     default:
       return std::nullopt;
     }
-    if (m_applicationMenuCollapsed && menuIndex == 0) {
+    if (m_applicationMenuBar && m_applicationMenuBar->collapsed() && menuIndex == 0) {
       entries.insert(
           entries.end(),
           {
@@ -1162,20 +1006,21 @@ namespace filemanager {
   }
 
   bool FileMenuController::openApplicationMenuFromKeyboard(std::size_t menuIndex) {
-    if (m_applicationMenuCollapsed || !m_showApplicationMenuBar) {
-      if (menuIndex != 0 || m_compactMenuButton == nullptr) {
+    if (!m_applicationMenuBar || m_applicationMenuBar->collapsed()) {
+      auto* compactButton =
+          m_applicationMenuBar ? m_applicationMenuBar->compactMenuButton() : nullptr;
+      if (menuIndex != 0 || compactButton == nullptr) {
         return false;
       }
       float x = 0.0F;
       float y = 0.0F;
-      Node::absolutePosition(m_compactMenuButton, x, y);
-      return openApplicationMenu(x, y + m_compactMenuButton->height(), 0, true);
+      Node::absolutePosition(compactButton, x, y);
+      return openApplicationMenu(x, y + compactButton->height(), 0, true);
     }
-    if (menuIndex >= m_applicationMenuButtons.size()
-        || m_applicationMenuButtons[menuIndex] == nullptr) {
+    auto* button = m_applicationMenuBar->menuButton(menuIndex);
+    if (!button) {
       return false;
     }
-    const auto* button = m_applicationMenuButtons[menuIndex];
     float x = 0.0F;
     float y = 0.0F;
     Node::absolutePosition(button, x, y);
@@ -1200,7 +1045,8 @@ namespace filemanager {
     m_dispatcher.pointerLeave();
     TooltipManager::instance().forceDestroy();
     m_contextMenuPopup->setHighlightOnOpen(highlightOnOpen);
-    if (!m_applicationMenuCollapsed
+    if (m_applicationMenuBar
+        && !m_applicationMenuBar->collapsed()
         && m_showApplicationMenuBar
         && menuIndex <= menu_id::kHelpMenuIndex) {
       m_contextMenuPopup->setOnBoundaryHorizontalMove([this, menuIndex](int delta) {

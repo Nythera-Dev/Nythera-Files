@@ -1073,6 +1073,7 @@ namespace filemanager {
                 return;
               tab->renameSelectedPath(oldPath, newPath);
             },
+        .onConfirmedRename = m_callbacks.onConfirmedRename,
         .onEntryMonitoredRemoved =
             [this, tabId](const std::filesystem::path& path) {
               auto* tab = findTab(tabId);

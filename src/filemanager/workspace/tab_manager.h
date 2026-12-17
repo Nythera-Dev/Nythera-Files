@@ -60,6 +60,8 @@ namespace filemanager {
           void(BrowserTab& tab, const std::filesystem::path& path, bool trash, bool active)>
           onEnumerateStarted;
       std::function<void(BrowserTab& tab, bool chooseFirst, bool active)> onEntriesLoaded;
+      std::function<void(const std::filesystem::path&, const std::filesystem::path&)>
+          onConfirmedRename;
       std::function<void(BrowserTab& tab, bool active)> onEntriesChanged;
       std::function<void(BrowserTab& tab, std::size_t index, bool active)> onEntryChangedAt;
       std::function<void(BrowserTab& tab, bool active)> onMonitorQueryCompleted;

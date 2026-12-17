@@ -1738,6 +1738,13 @@ namespace filemanager {
           self->m_folderCounts.erase(query->path.string());
           if (!query->replacedPath.empty()) {
             self->m_folderCounts.erase(query->replacedPath.string());
+            if (self->m_callbacks.onConfirmedRename
+                && replacedEntry != self->m_entries.end()
+                && replacedEntry->hasIdentity
+                && entry.hasIdentity
+                && replacedEntry->device == entry.device
+                && replacedEntry->inode == entry.inode)
+              self->m_callbacks.onConfirmedRename(query->replacedPath, query->path);
             if (!self->m_search.active() && self->m_callbacks.onEntryMonitoredRenamed)
               self->m_callbacks.onEntryMonitoredRenamed(query->replacedPath, query->path);
           }

@@ -10,6 +10,7 @@
 #include "ui/controls/label.h"
 #include "ui/palette.h"
 #include "ui/style.h"
+#include "ui/typography.h"
 
 #include <atomic>
 #include <filesystem>
@@ -154,7 +155,7 @@ namespace filemanager {
     m_dialogHost.registerCard(card.get());
 
     auto sizeLabel = std::make_unique<Label>();
-    sizeLabel->setFontSize(Style::fontSizeCaption);
+    applyTypography(*sizeLabel, TypographyRole::SupportingText);
     sizeLabel->setColor(colorSpecFromRole(ColorRole::OnSurface));
     sizeLabel->setMaxWidth(cardInnerWidth);
     sizeLabel->setMaxLines(2);
@@ -162,7 +163,7 @@ namespace filemanager {
     card->addChild(std::move(sizeLabel));
 
     auto freeLabel = std::make_unique<Label>();
-    freeLabel->setFontSize(Style::fontSizeCaption);
+    applyTypography(*freeLabel, TypographyRole::SupportingText);
     freeLabel->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
     freeLabel->setMaxWidth(cardInnerWidth);
     freeLabel->setMaxLines(2);
@@ -170,7 +171,7 @@ namespace filemanager {
     card->addChild(std::move(freeLabel));
 
     auto warnLabel = std::make_unique<Label>();
-    warnLabel->setFontSize(Style::fontSizeCaption);
+    applyTypography(*warnLabel, TypographyRole::SupportingText);
     warnLabel->setColor(colorSpecFromRole(ColorRole::Error));
     warnLabel->setMaxWidth(cardInnerWidth);
     warnLabel->setMaxLines(3);

@@ -193,6 +193,8 @@ namespace filemanager {
     std::string m_filesystemId;
     bool m_loading = true;
     bool m_directory = false;
+    bool m_symlink = false;
+    bool m_symlinkToDirectory = false;
     std::uint32_t m_preferredWidth = 500;
     std::uint32_t m_preferredHeight = 620;
     std::optional<std::uint64_t> m_createdTimeSec;

@@ -21,6 +21,7 @@
 #include "ui/dialogs/file_dialog_popup.h"
 #include "ui/palette.h"
 #include "ui/style.h"
+#include "ui/typography.h"
 #include "wayland/native_data_transfer.h"
 #include "wayland/wayland_connection.h"
 
@@ -271,7 +272,6 @@ namespace filemanager {
         {"Calculate", kCalculateChecksum},
         {"Verify", kVerifyChecksum, DialogChoiceStyle::Primary},
     };
-    custom.titleFontSize = Style::fontSizeHeader;
     custom.configureHeaderCloseButton = [this](Button& button) {
       m_dialog->close = &button;
       button.setOnClick([this] { m_dialogHost.closeDialog(kCloseChecksum); });
@@ -336,9 +336,9 @@ namespace filemanager {
       auto label = std::make_unique<Label>();
       label->setText(text);
       label->setVisible(!text.empty());
+      applyTypography(*label, secondary ? TypographyRole::SupportingText : TypographyRole::Body);
       if (secondary) {
         label->setMaxLines(0);
-        label->setFontSize(Style::fontSizeCaption);
         label->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
       }
       auto* control = label.get();
@@ -390,7 +390,10 @@ namespace filemanager {
             {.align = FlexAlign::Center,
              .justify = FlexJustify::SpaceBetween,
              .gap = Style::spaceSm},
-            ui::label({.text = "Algorithm"}),
+            ui::label(
+                {.text = "Algorithm",
+                 .configure = [](Label& label) { applyTypography(label, TypographyRole::Body); }}
+            ),
             std::move(algorithmSelect)
         )
     );

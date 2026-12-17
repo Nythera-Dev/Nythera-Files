@@ -37,6 +37,9 @@ enum class PanelTransparencyMode : std::uint8_t;
 struct Color;
 
 namespace filemanager {
+  namespace folder_icons {
+    enum class StoragePreference;
+  }
 
   struct StandardViewFolder {
     std::string_view id;
@@ -229,6 +232,8 @@ namespace filemanager {
     [[nodiscard]] bool resetFolderView(std::string_view id);
     [[nodiscard]] bool autoSaveFolderView() const;
     [[nodiscard]] bool setAutoSaveFolderView(bool enabled);
+    [[nodiscard]] folder_icons::StoragePreference folderIconStorage() const;
+    [[nodiscard]] bool setFolderIconStorage(folder_icons::StoragePreference preference);
 
     [[nodiscard]] bool showApplicationMenuBar() const;
     [[nodiscard]] bool setShowApplicationMenuBar(bool show);

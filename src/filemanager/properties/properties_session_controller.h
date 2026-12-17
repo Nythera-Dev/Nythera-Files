@@ -35,6 +35,8 @@ namespace filemanager {
       std::function<void(const std::string&)> updateTitle;
       std::function<void()> onRenameCommitted;
       std::function<void()> refreshExtendedMetadata;
+      std::function<bool()> hasPendingAdditionalChanges;
+      std::function<void(std::function<void(bool)>)> applyAdditionalChanges;
       std::function<void(bool)> updateMetadataTabButton;
       std::function<void(int)> onMetadataTabFallback;
     };
@@ -68,6 +70,7 @@ namespace filemanager {
     void applyPermissions();
     void applyNextSelectionPermission();
     void applyDefaultApplication();
+    void finishAdditionalChanges(bool retainPending = false);
     void finishChanges(bool retainPending = false);
 
     [[nodiscard]] bool metadataTabAvailable() const;

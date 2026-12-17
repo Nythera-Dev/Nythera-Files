@@ -8,6 +8,7 @@
 #include "ui/controls/flex.h"
 #include "ui/controls/label.h"
 #include "ui/settings_layout.h"
+#include "ui/typography.h"
 
 #include <linux/input-event-codes.h>
 
@@ -71,8 +72,8 @@ namespace filemanager {
                 }),
                 ui::label({
                     .text = std::string(title),
-                    .fontSize = kPreferenceCardTitleSize * scale,
-                    .fontWeight = FontWeight::Bold,
+                    .fontSize = typographyStyle(TypographyRole::SectionHeading, scale).fontSize,
+                    .fontWeight = typographyStyle(TypographyRole::SectionHeading, scale).fontWeight,
                     .color = colorSpecFromRole(ColorRole::Primary),
                 })
             ),
@@ -134,7 +135,7 @@ namespace filemanager {
       row->addChild(
           ui::label({
               .text = std::string(options.title),
-              .fontSize = kPreferenceCardTitleSize * scale,
+              .fontSize = typographyStyle(TypographyRole::SectionHeading, scale).fontSize,
               .fontWeight = options.fontWeight,
               .color = options.textColor,
               .flexGrow = 1.0F,
@@ -230,7 +231,7 @@ namespace filemanager {
   ) {
     if (ctx.modifiedOnly && !props.showReset && !modifiedWithoutReset)
       return;
-    props.titleWeight = FontWeight::Bold;
+    props.titleWeight = typographyStyle(TypographyRole::Body, props.scale).fontWeight;
     props.justify = FlexJustify::SpaceBetween;
     props.labelIndent = labelIndent;
     props.textGap = Style::spaceXs;

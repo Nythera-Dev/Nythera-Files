@@ -1,6 +1,7 @@
 #pragma once
 
 #include "filemanager/dialogs/dialog_corner_artwork.h"
+#include "filemanager/directory/folder_icon_store.h"
 #include "filemanager/properties/properties_folder_scanner.h"
 #include "filemanager/properties/properties_model.h"
 #include "filemanager/properties/properties_session_controller.h"
@@ -28,7 +29,8 @@ class Flex;
 class InputArea;
 class Label;
 class Node;
-class PropertiesSurface;
+class IconPicker;
+struct IconCatalogueEntry;
 class Renderer;
 class ScrollView;
 class SelectDropdownPopup;
@@ -38,11 +40,27 @@ namespace filemanager {
   class BrowserTab;
   class FileManagerSettings;
   class FilesRuntimeState;
+  class ModalDialogHost;
   struct Place;
 } // namespace filemanager
 
 class PropertiesWindow {
 public:
+  struct IconDependencies {
+    filemanager::ModalDialogHost& modalDialog;
+    std::function<void(
+        const std::filesystem::path&,
+        std::function<void(std::optional<filemanager::folder_icons::IconAssociation>, std::string)>
+    )>
+        read;
+    std::function<void(
+        const std::filesystem::path&,
+        std::optional<filemanager::folder_icons::IconAssociation>,
+        std::function<void(bool, std::string)>
+    )>
+        write;
+  };
+
   PropertiesWindow(
       WaylandConnection& wayland,
       RenderContext& renderer,
@@ -50,7 +68,8 @@ public:
       filemanager::FilesRuntimeState& runtimeState,
       FileOperationManager& operations,
       ThumbnailService& thumbnails,
-      std::function<void(std::string)> copyText
+      std::function<void(std::string)> copyText,
+      std::optional<IconDependencies> iconDependencies = std::nullopt
   );
   ~PropertiesWindow();
   using AdministratorTab = std::function<filemanager::BrowserTab*()>;
@@ -79,6 +98,14 @@ public:
 
 private:
   friend class FileManagerTestAccess;
+
+  // Properties can defer a compositor close request while confirming staged edits.
+  // Keep this policy local rather than changing other native window hosts.
+  class PropertiesSurface final : public ToplevelSurface {
+  public:
+    using ToplevelSurface::ToplevelSurface;
+    void keepOpen() { setRunning(true); }
+  };
   using PropertySectionId = filemanager::PropertySectionId;
   using PropertyRowId = filemanager::PropertyRowId;
   using PropertyRow = filemanager::PropertyRow;
@@ -99,6 +126,18 @@ private:
   void updateHeaderThumbnail(Renderer& renderer);
   void cancelNameEdit();
   void chooseApplication(Button* anchor);
+  void chooseFolderIcon();
+  void showFolderIconPicker(
+      const std::filesystem::path& path,
+      std::uint64_t generation,
+      const std::optional<filemanager::folder_icons::IconAssociation>& association,
+      const std::string& error,
+      std::vector<IconCatalogueEntry> icons
+  );
+  void browseFolderIconImage();
+  void applyStagedFolderIcon(std::function<void(bool)> completion);
+  void clearFolderIconStage();
+  [[nodiscard]] bool folderIconPending() const noexcept { return m_folderIconStaged; }
   void deferClose(bool discard = false);
   void updatePermissionControls();
   void updateFooter();
@@ -111,6 +150,16 @@ private:
   std::function<void(std::string)> m_copyText;
   ThumbnailService& m_thumbnails;
   filemanager::SearchThumbnails m_propertyThumbnail;
+  std::optional<IconDependencies> m_iconDependencies;
+  std::optional<filemanager::folder_icons::IconAssociation> m_pendingFolderIcon;
+  std::optional<filemanager::folder_icons::IconAssociation> m_originalFolderIcon;
+  bool m_originalFolderIconLoaded = false;
+  bool m_folderIconStaged = false;
+  bool m_folderIconLoading = false;
+  bool m_folderIconPickerOpen = false;
+  bool m_folderIconPickerBrowsePending = false;
+  IconPicker* m_activeIconPicker = nullptr;
+  std::string m_folderIconError;
 
   filemanager::PropertiesModel m_model;
   filemanager::PropertiesFolderScanner m_scanner;

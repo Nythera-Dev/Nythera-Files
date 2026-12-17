@@ -1590,6 +1590,8 @@ namespace filemanager::file_operation_engine {
         );
         result.ok = outcome.ok;
         result.mutated |= outcome.destinationCommitted;
+        if (outcome.ok && targetPath)
+          result.committedMoves.push_back({sourcePath, targetPath});
         if (!outcome.ok) {
           if (outcome.splitState) {
             preserveBackup = backup.has_value();
@@ -1699,7 +1701,7 @@ namespace filemanager::file_operation_engine {
         result.message = "Invalid retry destinations";
         return result;
       }
-      std::vector<std::string> mergedMoveDirectories;
+      std::vector<CommittedPathMove> mergedMoveDirectories;
       std::vector<std::size_t> mergedMoveRoots;
       std::optional<ConflictAction> applyConflictToAll;
       std::optional<GFileType> applyConflictItemType;
@@ -1995,14 +1997,14 @@ namespace filemanager::file_operation_engine {
               if (!measured)
                 break;
             }
-            g_free(destinationPath);
             g_object_unref(entries);
             if (error != nullptr)
               fail("Could not enumerate directory for merging");
             else if (request.kind == Kind::Move) {
-              mergedMoveDirectories.push_back(request.sources[i]);
+              mergedMoveDirectories.push_back({sourcePath, destinationPath});
               mergedMoveRoots.push_back(reportRoot);
             }
+            g_free(destinationPath);
             count = request.sources.size();
           }
           if (!result.message.empty())
@@ -2085,6 +2087,8 @@ namespace filemanager::file_operation_engine {
                 result.ok = outcome.ok;
                 result.mutated |= outcome.destinationCommitted;
                 if (outcome.ok) {
+                  if (plannedPath)
+                    result.committedMoves.push_back({sourcePath, plannedPath});
                   needStagedTransfer = false;
                   if (i == reportRoot && sourceBefore && plannedPath != nullptr) {
                     const auto& committedPath = reportPaths[reportRoot];
@@ -2153,6 +2157,8 @@ namespace filemanager::file_operation_engine {
                 result.ok = outcome.ok;
                 result.mutated |= outcome.destinationCommitted;
                 if (outcome.ok) {
+                  if (plannedPath)
+                    result.committedMoves.push_back({sourcePath, plannedPath});
                   needStagedTransfer = false;
                   result.ok = fs_compat::removeOrReportBackup(
                       *backup,
@@ -2431,6 +2437,8 @@ namespace filemanager::file_operation_engine {
                 } else {
                   result.ok = verification.checkSources(&error)
                       && verification.removeSources(cancellable, &error, result.mutated);
+                  if (result.ok && plannedPath)
+                    result.committedMoves.push_back({sourcePath, plannedPath});
                   result.cancelled =
                       error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
                 }
@@ -2570,11 +2578,11 @@ namespace filemanager::file_operation_engine {
         // at the source, and cancellation/failure never triggers recursive cleanup.
         for (std::size_t index = mergedMoveDirectories.size(); index > 0; --index) {
           const auto root = mergedMoveRoots[index - 1];
-          GFile* directory = g_file_new_for_path(mergedMoveDirectories[index - 1].c_str());
+          const auto& merged = mergedMoveDirectories[index - 1];
+          GFile* directory = g_file_new_for_path(merged.source.c_str());
           GError* cleanupError = nullptr;
           bool removed = false;
-          if (const int injectedErrno =
-                  fs_compat::invokeRemoveEntryHook(mergedMoveDirectories[index - 1].c_str());
+          if (const int injectedErrno = fs_compat::invokeRemoveEntryHook(merged.source.c_str());
               injectedErrno != 0) {
             g_set_error_literal(
                 &cleanupError,
@@ -2586,13 +2594,15 @@ namespace filemanager::file_operation_engine {
             removed = g_file_delete(directory, cancellable, &cleanupError);
           }
           result.mutated |= removed;
+          if (removed)
+            result.committedMoves.push_back(merged);
           if (!removed && !g_error_matches(cleanupError, G_IO_ERROR, G_IO_ERROR_NOT_EMPTY)) {
             result.ok = false;
             reportFailed[root] = true;
             const std::string& mergedDestination =
                 root < reportPaths.size() && !reportPaths[root].empty() ? reportPaths[root]
                                                                         : request.destination;
-            const std::string& remainingSource = mergedMoveDirectories[index - 1];
+            const auto& remainingSource = merged.source;
             result.cancelled |= cleanupError != nullptr
                 && g_error_matches(cleanupError, G_IO_ERROR, G_IO_ERROR_CANCELLED);
             result.message = "Merged items remain at ";

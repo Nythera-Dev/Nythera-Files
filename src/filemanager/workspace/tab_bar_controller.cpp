@@ -277,11 +277,12 @@ namespace filemanager {
       icon->setFallbackGlyph(isTrashTabPath(path) ? "trash" : "folder");
       icon->setHitTestVisible(false);
       icon->setAllowFilesystemQueries(!administrator);
+      icon->setDirectoryIconLookupEnabled(!administrator && !tabPtr->session.browsingArchive());
       const auto iconNames = tabIconNamesForPath(path, home);
+      if (path.is_absolute() || iconNames.empty())
+        icon->setFile(path, true);
       if (!iconNames.empty())
         icon->setThemedIconNames(iconNames);
-      else
-        icon->setFile(path, true);
       auto* iconPtr = static_cast<FileIcon*>(slotNode->addChild(std::move(icon)));
       auto spinner = std::make_unique<Spinner>();
       spinner->setSpinnerSize(kIconSize);

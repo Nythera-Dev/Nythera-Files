@@ -66,6 +66,11 @@ namespace filemanager::file_operation_engine {
     std::uint64_t inode = 0;
   };
 
+  struct CommittedPathMove {
+    std::string source;
+    std::string destination;
+  };
+
   using FileIdentity = std::pair<std::uint64_t, std::uint64_t>;
 
   struct Revision {
@@ -174,6 +179,7 @@ namespace filemanager::file_operation_engine {
     std::string customDescription;
     std::vector<CompletedEntry> completedEntries;
     std::vector<std::string> movedSources;
+    std::vector<CommittedPathMove> committedMoves;
     TransferMeasure totalMeasure;
     TransferMeasure completedMeasure;
     std::size_t skippedTransferEntries = 0;

@@ -7,6 +7,7 @@
 #include "filemanager/network/network_radial_canvas.h"
 #include "filemanager/network/network_radial_layout.h"
 #include "filemanager/views/file_view_zoom.h"
+#include "ui/typography.h"
 
 #include <algorithm>
 #include <array>
@@ -404,8 +405,7 @@ namespace filemanager::network {
 
     auto title = std::make_unique<Label>();
     title->setText("Network");
-    title->setFontSize(20.25F);
-    title->setFontWeight(FontWeight::SemiBold);
+    applyTypography(*title, TypographyRole::PageHeading);
     title->setUseMarkup(false);
     title->setColor(colorSpecFromRole(ColorRole::OnSurface));
     toolbar->addChild(std::move(title));

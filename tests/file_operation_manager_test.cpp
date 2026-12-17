@@ -1121,6 +1121,9 @@ namespace {
     TEST_CHECK(explicitMove != manager.operations().end());
     TEST_CHECK(explicitMove->completedEntries.size() == 1);
     assertCompletedEntry(*explicitMove, 0, explicitParent / "tree");
+    TEST_CHECK(std::ranges::any_of(explicitMove->committedMoves, [&](const auto& move) {
+      return move.source == explicitSource && move.destination == explicitParent / "tree";
+    }));
 
     // Cancellation after a directory merge decision must be reported as cancelled,
     // retain the source and leave an existing nested destination untouched.
@@ -1203,6 +1206,11 @@ namespace {
         std::ranges::find(manager.operations(), moveMergeId, &FileOperationManager::Operation::id);
     TEST_CHECK(moveMergeOperation->completedEntries.size() == 1);
     assertCompletedEntry(*moveMergeOperation, 0, mergeTarget);
+    TEST_CHECK(moveMergeOperation->committedMoves.size() == 1);
+    TEST_CHECK(moveMergeOperation->committedMoves.front().source == moveMerge / "move-only.txt");
+    TEST_CHECK(
+        moveMergeOperation->committedMoves.front().destination == mergeTarget / "move-only.txt"
+    );
     TEST_CHECK(read(moveMerge / "only-destination.txt") == "skip payload");
     TEST_CHECK(read(mergeTarget / "only-destination.txt") == "destination");
     const auto moveSource = root / "move-source.txt";
@@ -1332,6 +1340,10 @@ namespace {
     TEST_CHECK(
         !std::filesystem::exists(inlineSource) && read(inlineTarget / "child.txt") == "retained"
     );
+    const auto& renamed = manager.operations().back();
+    TEST_CHECK(renamed.committedMoves.size() == 1);
+    TEST_CHECK(renamed.committedMoves.front().source == inlineSource);
+    TEST_CHECK(renamed.committedMoves.front().destination == inlineTarget);
 
     // Properties jobs share cancellation/progress infrastructure and reject duplicate identities.
     const auto metadataFile = root / "metadata-fixture";

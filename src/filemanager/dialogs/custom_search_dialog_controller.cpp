@@ -18,6 +18,7 @@
 #include "ui/palette.h"
 #include "ui/style.h"
 #include "ui/tooltip/tooltip_manager.h"
+#include "ui/typography.h"
 #include "wayland/wayland_connection.h"
 
 #include <algorithm>
@@ -31,10 +32,10 @@ namespace filemanager {
 
   namespace {
 
-    Label* addLabel(Flex& parent, std::string_view text, float size) {
+    Label* addLabel(Flex& parent, std::string_view text, TypographyRole role) {
       auto label = std::make_unique<Label>();
       label->setText(text);
-      label->setFontSize(size);
+      applyTypography(*label, role);
       return static_cast<Label*>(parent.addChild(std::move(label)));
     }
 
@@ -198,8 +199,8 @@ namespace filemanager {
         details->setAlign(FlexAlign::Stretch);
         details->setGap(Style::spaceXs);
         details->setFlexGrow(1.0F);
-        m_title = addLabel(*details, sanitizeFilenameForDisplay(profile.name), Style::fontSizeBody);
-        m_title->setFontWeight(FontWeight::Medium);
+        m_title =
+            addLabel(*details, sanitizeFilenameForDisplay(profile.name), TypographyRole::Body);
         m_title->setMaxLines(1);
         m_title->setEllipsize(TextEllipsize::End);
 
@@ -210,7 +211,7 @@ namespace filemanager {
           auto* path = addLabel(
               *locations,
               sanitizeFilenameForDisplay(profile.included.front().native()),
-              Style::fontSizeCaption
+              TypographyRole::SupportingText
           );
           path->setMaxLines(1);
           path->setEllipsize(TextEllipsize::Middle);
@@ -220,14 +221,14 @@ namespace filemanager {
             auto* remaining = addLabel(
                 *locations,
                 "+" + std::to_string(profile.included.size() - 1) + " more",
-                Style::fontSizeCaption
+                TypographyRole::SupportingText
             );
             m_secondary.push_back(remaining);
           }
           details->addChild(std::move(locations));
         }
 
-        auto* summary = addLabel(*details, profileSummary(profile), Style::fontSizeCaption);
+        auto* summary = addLabel(*details, profileSummary(profile), TypographyRole::SupportingText);
         summary->setMaxLines(1);
         summary->setEllipsize(TextEllipsize::End);
         m_secondary.push_back(summary);
@@ -422,7 +423,7 @@ namespace filemanager {
                 container->setDirection(FlexDirection::Vertical);
                 container->setAlign(FlexAlign::Stretch);
                 container->setGap(Style::spaceXs);
-                addLabel(*container, label, Style::fontSizeBody);
+                addLabel(*container, label, TypographyRole::Body);
                 return static_cast<Flex*>(root.addChild(std::move(container)));
               };
               auto* nameField = field("Search name");
@@ -486,7 +487,7 @@ namespace filemanager {
                 auto checkbox = std::make_unique<Checkbox>();
                 checkbox->setChecked(checked);
                 auto* control = static_cast<Checkbox*>(row->addChild(std::move(checkbox)));
-                addLabel(*row, label, Style::fontSizeBody);
+                addLabel(*row, label, TypographyRole::Body);
                 preferences->addChild(std::move(row));
                 return control;
               };
@@ -508,7 +509,7 @@ namespace filemanager {
               checkbox->setChecked(profile && profile->includeMounts);
               checkbox->setOnChange([refresh](bool) { refresh(); });
               row->addChild(std::move(checkbox));
-              addLabel(*row, "Include mounted filesystems", Style::fontSizeBody);
+              addLabel(*row, "Include mounted filesystems", TypographyRole::Body);
               option->addChild(std::move(row));
               auto notice = std::make_unique<Flex>();
               notice->setAlign(FlexAlign::Start);
@@ -519,14 +520,14 @@ namespace filemanager {
               icon->setGlyphSize(Style::fontSizeTitle);
               icon->setColor(warningColor);
               notice->addChild(std::move(icon));
-              editor->warning = addLabel(*notice, "", Style::fontSizeBody);
+              editor->warning = addLabel(*notice, "", TypographyRole::Body);
               editor->warning->setFlexGrow(1.0F);
               editor->warning->setColor(warningColor);
               option->addChild(std::move(notice));
               root.addChild(std::move(option));
               addPaths("Additional exclusions", true);
-              addLabel(root, "Global search exclusions also apply.", Style::fontSizeBody);
-              editor->error = addLabel(root, "", Style::fontSizeBody);
+              addLabel(root, "Global search exclusions also apply.", TypographyRole::Body);
+              editor->error = addLabel(root, "", TypographyRole::Body);
               editor->error->setColor(colorSpecFromRole(ColorRole::Error));
               editor->error->setMaxLines(2);
               dialog.addChild(std::move(scroll));
@@ -621,7 +622,7 @@ namespace filemanager {
       const auto& profiles = m_settings.searchSettings().profiles;
       list->count->setText(countLabel(profiles.size(), "saved profile", "saved profiles"));
       if (profiles.empty())
-        addLabel(content, "There are no saved custom searches.", Style::fontSizeBody)
+        addLabel(content, "There are no saved custom searches.", TypographyRole::Body)
             ->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
       for (const auto& profile : profiles) {
         auto row = std::make_unique<SearchProfileRow>(
@@ -669,8 +670,8 @@ namespace filemanager {
               auto heading = std::make_unique<Flex>();
               heading->setAlign(FlexAlign::Center);
               heading->setGap(Style::spaceSm);
-              auto* label = addLabel(*heading, "Saved search profiles", Style::fontSizeBody);
-              label->setFontWeight(FontWeight::Medium);
+              auto* label =
+                  addLabel(*heading, "Saved search profiles", TypographyRole::SectionHeading);
               label->setFlexGrow(1.0F);
               auto create = std::make_unique<Button>();
               create->setVariant(ButtonVariant::Outline);
@@ -696,7 +697,7 @@ namespace filemanager {
               list->scroll = scroll.get();
               root.addChild(std::move(scroll));
 
-              list->count = addLabel(root, "", Style::fontSizeCaption);
+              list->count = addLabel(root, "", TypographyRole::SupportingText);
               list->count->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
             },
         .interceptResponse = [this](int) { return m_customSearchChild.isOpen(); },

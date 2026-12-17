@@ -1,5 +1,6 @@
 #pragma once
 
+#include "filemanager/directory/folder_icon_store.h"
 #include "filemanager/properties/properties_model.h"
 #include "filemanager/views/column_metadata.h"
 
@@ -67,6 +68,7 @@ namespace filemanager {
     std::function<void()> onRefreshSize;
     std::function<void()> onStopSize;
     std::function<void()> onRequestExtendedMetadata;
+    std::function<void()> onChooseFolderIcon;
   };
 
   struct PropertiesTabState {
@@ -78,6 +80,11 @@ namespace filemanager {
     const FolderSizeResult& folderResult;
     const std::optional<MetadataValues>& extendedMetadata;
     const FileManagerSettings& settings;
+    bool folderIconEditable = false;
+    bool folderIconBusy = false;
+    bool folderIconStaged = false;
+    std::optional<filemanager::folder_icons::IconAssociation> folderIconPreview;
+    std::string folderIconError;
   };
 
   class PropertiesTabBuilder {

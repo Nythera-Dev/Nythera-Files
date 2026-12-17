@@ -22,6 +22,7 @@
 #include "ui/dialogs/file_entry_tile.h"
 #include "ui/dialogs/file_icon.h"
 #include "ui/tooltip/tooltip_manager.h"
+#include "ui/typography.h"
 #include "wayland/wayland_extension.h"
 #include "xdg-foreign-unstable-v2-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
@@ -405,8 +406,7 @@ namespace filemanager::picker {
     auto titleLabel = std::make_unique<Label>();
     titleLabel->setHitTestVisible(false);
     titleLabel->setText(m_request.title.empty() ? m_acceptLabel : m_request.title);
-    titleLabel->setFontSize(Style::fontSizeBody);
-    titleLabel->setFontWeight(FontWeight::SemiBold);
+    applyTypography(*titleLabel, TypographyRole::DialogueTitle);
     titleLabel->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
     titleLabel->setMaxLines(1);
     titleLabel->setFlexGrow(1.0F);

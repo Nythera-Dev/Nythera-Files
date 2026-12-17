@@ -103,7 +103,6 @@ namespace filemanager {
       bool selectDropdowns = false;
       bool rememberSize = true;
       bool sizeToContent = false;
-      std::optional<float> titleFontSize;
       std::uint32_t preferredWidth = 0;
       std::uint32_t preferredHeight = 0;
       std::uint32_t minWidth = 0;
@@ -186,9 +185,7 @@ namespace filemanager {
     [[nodiscard]] bool isOpen() const noexcept {
       return m_surface != nullptr || m_pendingPresentation.has_value();
     }
-    [[nodiscard]] bool hoverTooltipsEnabled() const noexcept {
-      return m_surface && !m_closeQueued && m_customContent && m_customContent->hoverTooltips;
-    }
+    [[nodiscard]] bool hoverTooltipsEnabled() const noexcept;
     [[nodiscard]] bool pointerCaptured() const noexcept { return m_dispatcher.pointerCaptured(); }
     [[nodiscard]] bool closeQueued() const noexcept { return m_closeQueued; }
     [[nodiscard]] bool backgroundConflictPending() const noexcept;
@@ -221,6 +218,7 @@ namespace filemanager {
     void animateDialogHeight(std::uint32_t width, std::uint32_t height);
     void cancelDialogHeightAnimation();
     void prepareFrame(bool needsUpdate, bool needsLayout);
+    void syncTooltipHover();
 
     WaylandConnection& m_wayland;
     RenderContext& m_renderContext;
@@ -284,6 +282,9 @@ namespace filemanager {
     std::unique_ptr<ConflictDialogController> m_conflictController;
     std::unique_ptr<SymlinkDialogController> m_symlinkController;
     std::optional<CustomContent> m_customContent;
+    bool m_pointerInside = false;
+    float m_pointerX = 0.0F;
+    float m_pointerY = 0.0F;
     int m_resultPending = -1;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
   };

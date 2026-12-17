@@ -67,6 +67,8 @@ namespace filemanager {
       std::function<
           void(const std::filesystem::path& oldPath, const std::filesystem::path& newPath)>
           onEntryMonitoredRenamed;
+      std::function<void(const std::filesystem::path&, const std::filesystem::path&)>
+          onConfirmedRename;
       std::function<void(const std::filesystem::path& path)> onEntryMonitoredRemoved;
       std::function<void()> onEntriesChanged;
       std::function<void(std::size_t index)> onEntryChangedAt;

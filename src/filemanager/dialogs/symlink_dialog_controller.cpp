@@ -12,6 +12,7 @@
 #include "ui/controls/scroll_view.h"
 #include "ui/dialogs/file_dialog_popup.h"
 #include "ui/palette.h"
+#include "ui/typography.h"
 
 #include <glib.h>
 #include <utility>
@@ -262,7 +263,7 @@ namespace filemanager {
       field->setGap(4.0F);
       auto label = std::make_unique<Label>();
       label->setText(text);
-      label->setFontWeight(FontWeight::SemiBold);
+      applyTypography(*label, TypographyRole::Body);
       field->addChild(std::move(label));
       return field;
     };

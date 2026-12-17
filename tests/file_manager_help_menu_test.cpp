@@ -11,6 +11,7 @@
 #include "render/scene/rect_node.h"
 #include "test_isolation.h"
 #include "test_wrapping_renderer.h"
+#include "ui/controls/application_menu_bar.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/image.h"
@@ -473,21 +474,13 @@ public:
       }
       TEST_CHECK(dispatcher.inputAreaAt(width / 2.0F, height / 2.0F) == nullptr);
     };
-    TEST_CHECK(
-        manager.m_menus.m_applicationMenuButtons[filemanager::menu_id::kHelpMenuIndex] != nullptr
-    );
-    TEST_CHECK(
-        manager.m_menus.m_applicationMenuButtons[filemanager::menu_id::kHelpMenuIndex]->label()
-        != nullptr
-    );
-    TEST_CHECK(
-        manager.m_menus.m_applicationMenuButtons[filemanager::menu_id::kHelpMenuIndex]
-            ->label()
-            ->text()
-        == "Help"
-    );
-    TEST_CHECK(manager.m_menus.m_appMenuItems != nullptr);
-    TEST_CHECK(manager.m_menus.m_compactMenuButton != nullptr);
+    const auto& bar = manager.m_menus.m_applicationMenuBar;
+    TEST_CHECK(bar);
+    const auto* helpButton = bar->menuButton(filemanager::menu_id::kHelpMenuIndex);
+    TEST_CHECK(helpButton && helpButton->label() && helpButton->label()->text() == "Help");
+    const auto* items = helpButton->parent();
+    const auto* compact = bar->compactMenuButton();
+    TEST_CHECK(items && compact);
 
     manager.m_menus.syncResponsiveMenuBar(1120);
     layoutWindow(1120.0F, 760.0F);
@@ -495,11 +488,9 @@ public:
         areaAtCenter(manager.m_window.m_appBrandContainer) == manager.m_window.m_windowMoveArea
     );
     TEST_CHECK(dispatcher.inputAreaAt(12.0F, 12.0F) == manager.m_window.m_windowMoveArea);
-    const auto* helpButton =
-        manager.m_menus.m_applicationMenuButtons[filemanager::menu_id::kHelpMenuIndex];
     TEST_CHECK(areaAtCenter(helpButton) == helpButton->inputArea());
-    TEST_CHECK(manager.m_menus.m_appMenuItems->visible());
-    TEST_CHECK(!manager.m_menus.m_compactMenuButton->visible());
+    TEST_CHECK(items->visible());
+    TEST_CHECK(!compact->visible());
 
     const auto directHelp =
         manager.m_menus.applicationMenuEntries(filemanager::menu_id::kHelpMenuIndex);
@@ -515,12 +506,9 @@ public:
     // Narrow width collapse exposes Help in the hamburger menu.
     manager.m_menus.syncResponsiveMenuBar(500);
     layoutWindow(560.0F, 380.0F);
-    TEST_CHECK(
-        areaAtCenter(manager.m_menus.m_compactMenuButton)
-        == manager.m_menus.m_compactMenuButton->inputArea()
-    );
-    TEST_CHECK(!manager.m_menus.m_appMenuItems->visible());
-    TEST_CHECK(manager.m_menus.m_compactMenuButton->visible());
+    TEST_CHECK(areaAtCenter(compact) == compact->inputArea());
+    TEST_CHECK(!items->visible());
+    TEST_CHECK(compact->visible());
     const auto collapsedByWidth = manager.m_menus.applicationMenuEntries(0);
     TEST_CHECK(collapsedByWidth.has_value());
     const auto compactHelpIt = std::ranges::find_if(*collapsedByWidth, [](const auto& entry) {
@@ -546,8 +534,8 @@ public:
     manager.activateContextMenuEntry({.id = filemanager::menu_id::kShowMenuBar});
     TEST_CHECK(!manager.m_menus.m_showApplicationMenuBar);
     manager.m_menus.syncResponsiveMenuBar(1120);
-    TEST_CHECK(!manager.m_menus.m_appMenuItems->visible());
-    TEST_CHECK(manager.m_menus.m_compactMenuButton->visible());
+    TEST_CHECK(!items->visible());
+    TEST_CHECK(compact->visible());
     const auto collapsedByPref = manager.m_menus.applicationMenuEntries(0);
     TEST_CHECK(collapsedByPref.has_value());
     const auto compactPrefHelp = std::ranges::find_if(*collapsedByPref, [](const auto& entry) {
@@ -560,7 +548,7 @@ public:
     manager.activateContextMenuEntry({.id = filemanager::menu_id::kShowMenuBar});
     TEST_CHECK(manager.m_menus.m_showApplicationMenuBar);
     manager.m_menus.syncResponsiveMenuBar(1120);
-    TEST_CHECK(manager.m_menus.m_appMenuItems->visible());
+    TEST_CHECK(items->visible());
 
     TEST_CHECK(!manager.m_workspace.activeListHeader().gridMode());
     manager.activateContextMenuEntry({.id = filemanager::menu_id::kGridView});

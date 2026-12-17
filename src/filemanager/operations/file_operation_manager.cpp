@@ -1499,6 +1499,14 @@ void FileOperationManager::worker(
     if (!result->ok) {
       result->historyBlocked = g_error_matches(error, G_IO_ERROR, G_IO_ERROR_WRONG_ETAG);
       fail("Could not replay this operation.");
+    } else if (
+        const auto& entry = *data->replayEntry;
+        entry.kind == Kind::Move || entry.kind == Kind::Rename
+    ) {
+      if (data->kind == Kind::Undo)
+        result->committedMoves.push_back({entry.destination, entry.source});
+      else
+        result->committedMoves.push_back({entry.source, entry.destination});
     }
     g_task_return_pointer(task, result, [](gpointer value) { delete static_cast<Result*>(value); });
     return;
@@ -1841,8 +1849,11 @@ void FileOperationManager::completed(GObject*, GAsyncResult* asyncResult, gpoint
         operation->destination = data->destination;
       if (result) {
         operation->movedSources = std::move(result->movedSources);
+        operation->committedMoves = std::move(result->committedMoves);
         operation->trashFallback = std::move(result->trashFallback);
       }
+      if (operation->adminOrigin && operation->succeeded && data->kind == Kind::Rename)
+        operation->committedMoves.push_back({operation->source, operation->destination});
       if (result
           && (isTransfer(data->kind) || isArchive(data->kind) || data->kind == Kind::CreateSymlink))
         operation->completedEntries = std::move(result->completedEntries);

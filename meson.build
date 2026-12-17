@@ -82,7 +82,7 @@ nythera_lib_theme_dep = dependency('nythera-theme', method: 'pkg-config',
 nythera_lib_gui_dep = dependency('nythera-gui', method: 'pkg-config',
   version: '>=0.7.0', static: false, allow_fallback: false)
 nythera_lib_widgets_dep = dependency('nythera-widgets', method: 'pkg-config',
-  version: '>=0.7.0', static: false, allow_fallback: false)
+  version: '>=0.8.0', static: false, allow_fallback: false)
 nythera_lib_filedialogs_dep = dependency('nythera-filedialogs', method: 'pkg-config',
   version: '>=0.7.0', static: false, allow_fallback: false)
 nythera_lib_filesystem_dep = dependency('nythera-filesystem', method: 'pkg-config',
@@ -443,6 +443,14 @@ if build_tests
     include_directories: include_directories('src'), override_options: ['b_ndebug=false'])
   test('directory_metadata', directory_metadata_test_exe, timeout: 10, suite: 'directory')
 
+  folder_icon_store_test_exe = executable('folder_icon_store_test',
+    sources: files('tests/folder_icon_store_test.cpp',
+      'src/filemanager/directory/folder_icon_store.cpp'),
+    dependencies: [gio_dep, dependency('sqlite3'), nythera_lib_core_dep],
+    include_directories: include_directories('src'),
+    override_options: ['b_ndebug=false'])
+  test('folder_icon_store', folder_icon_store_test_exe, timeout: 15, suite: 'directory')
+
   folder_size_test_exe = executable('folder_size_test',
     sources: files('tests/folder_size_test.cpp'),
     objects: [
@@ -593,6 +601,11 @@ if build_tests
     sources: files('tests/file_manager_sort_test.cpp'), dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'])
   test('file_manager_sort', file_manager_sort_test_exe, timeout: 15, suite: 'directory')
+
+  properties_folder_icon_test_exe = executable('properties_folder_icon_test',
+    sources: files('tests/properties_folder_icon_test.cpp'), dependencies: nythera_files_test_dep,
+    override_options: ['b_ndebug=false'])
+  test('properties_folder_icon', properties_folder_icon_test_exe, timeout: 15, suite: 'properties')
 
   properties_extended_metadata_test_exe = executable('properties_extended_metadata_test',
     sources: files('tests/properties_extended_metadata_test.cpp'), dependencies: nythera_files_test_dep,

@@ -45,7 +45,7 @@ src/
 | `window` | Main surface, chrome, status and decorations | File and directory operations |
 | `workspace` | Tabs, pane topology, focus and visual bindings | Enumeration and operation execution |
 | `navigation` | Location intent, history controls and navigation policy | Directory loading |
-| `directory` | Enumeration, monitoring, entries, sorting and directory queries | Window presentation |
+| `directory` | Enumeration, monitoring, entries, sorting, directory queries and folder icon associations | Window presentation |
 | `places` | Sidebar model, bookmarks, mounts and capacity | Network discovery |
 | `views` | List, Grid, Column, visual metadata and view preferences | Directory ownership |
 | `interaction` | Selection, inline editing, patterns and input routing | Backend mutation |
@@ -103,7 +103,7 @@ The table below reflects the actual source layout under `src/filemanager/`. Wher
 | `window` | `MainWindowController`, `StatusBarController`, `FilesAppearanceController`, `files_window_chrome`, `window_decorations` |
 | `workspace` | `TabManager`, `WorkspaceController`, `TabBarController`, `BrowserTab`, `PaneViewAdapter`, `split_layout` |
 | `navigation` | `NavigationController`, `AddressBarMenuController`, `address_bar`, `file_breadcrumbs`, `path_autocomplete` |
-| `directory` | `DirectorySession`, `PathResolutionCache`, `file_entry_info`, `file_sort`, `folder_size` |
+| `directory` | `DirectorySession`, `PathResolutionCache`, `file_entry_info`, `file_sort`, `folder_size`, `FolderIconStore`, `FolderIconService` |
 | `places` | `PlacesSidebarController`, `PlacesModel`, `mount_backends` (`ManagedMount`), `mount_prompt_helper` (dialog UI physically in `dialogs/mount_prompt_dialog.*`) |
 | `views` | `ViewPreferencesController`, `ColumnMetadataController`, `FileListHeaderController`, `FolderColumns`, `ViewColumns` |
 | `interaction` | `FileSelectionController`, `InlineEditController`, `InputRouter`, `PatternSelection`, `application_shortcuts` |

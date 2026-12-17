@@ -15,6 +15,7 @@
 #include "filemanager/workspace/tab_manager.h"
 #include "render/animation/animation_manager.h"
 #include "render/scene/input_dispatcher.h"
+#include "ui/controls/application_menu_bar.h"
 #include "ui/controls/context_menu_popup.h"
 #include "wayland/native_data_transfer.h"
 #include "wayland/toplevel_surface.h"
@@ -232,7 +233,7 @@ namespace filemanager {
       m_nextPlacesHighlightOnOpen = highlight;
     }
     [[nodiscard]] bool applicationMenuCollapsed() const noexcept {
-      return m_applicationMenuCollapsed;
+      return m_applicationMenuBar && m_applicationMenuBar->collapsed();
     }
 
     [[nodiscard]] ContextMenuControlEntry newItemMenu() const;
@@ -306,18 +307,9 @@ namespace filemanager {
     std::unique_ptr<ContextMenuPopup> m_contextMenuPopup;
     bool m_addressBarMenuOpen = false;
 
-    Flex* m_appMenuItems = nullptr;
-    Button* m_fileMenuButton = nullptr;
-    std::array<Button*, 5> m_applicationMenuButtons{};
-    Box* m_applicationMenuUnderline = nullptr;
-    AnimationManager::Id m_menuUnderlineAnimation = 0;
-    float m_menuUnderlineStartX = 0.0F;
-    float m_menuUnderlineStartWidth = 0.0F;
+    std::unique_ptr<ApplicationMenuBar> m_applicationMenuBar;
     std::optional<std::size_t> m_applicationMenuOpen;
-    std::optional<std::size_t> m_applicationMenuHovered;
-    Button* m_compactMenuButton = nullptr;
     bool m_showApplicationMenuBar = true;
-    bool m_applicationMenuCollapsed = false;
     bool m_nextPlacesHighlightOnOpen = false;
 
     mutable std::vector<document_templates::Entry> m_userTemplates;

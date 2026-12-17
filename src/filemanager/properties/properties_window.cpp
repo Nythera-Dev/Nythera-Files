@@ -4,15 +4,19 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "filemanager/config/file_manager_settings.h"
 #include "filemanager/config/files_runtime_state.h"
+#include "filemanager/dialogs/modal_dialog_host.h"
+#include "filemanager/interaction/file_interaction.h"
 #include "filemanager/places/places_model.h"
 #include "filemanager/properties/property_metadata.h"
 #include "filemanager/properties/property_scan_presentation.h"
 #include "filemanager/workspace/browser_tab.h"
 #include "render/scene/input_area.h"
+#include "system/icon_resolver.h"
 #include "ui/controls/box.h"
 #include "ui/controls/button.h"
 #include "ui/controls/checkbox.h"
 #include "ui/controls/flex.h"
+#include "ui/controls/icon_picker.h"
 #include "ui/controls/image.h"
 #include "ui/controls/input.h"
 #include "ui/controls/joined_action_row.h"
@@ -22,10 +26,12 @@
 #include "ui/controls/select_dropdown_popup.h"
 #include "ui/controls/separator.h"
 #include "ui/controls/spinner.h"
+#include "ui/dialogs/file_dialog.h"
 #include "ui/dialogs/file_icon.h"
 #include "ui/scroll_into_view.h"
 #include "ui/style.h"
 #include "ui/tooltip/tooltip_manager.h"
+#include "util/string_utils.h"
 #include "wayland/wayland_connection.h"
 #include "xdg-shell-client-protocol.h"
 
@@ -33,16 +39,9 @@
 #include <array>
 #include <cmath>
 #include <linux/input-event-codes.h>
+#include <map>
 #include <ranges>
 #include <xkbcommon/xkbcommon-keysyms.h>
-
-// Properties can defer a compositor close request while confirming staged edits.
-// Keep this policy local rather than changing other native window hosts.
-class PropertiesSurface final : public ToplevelSurface {
-public:
-  using ToplevelSurface::ToplevelSurface;
-  void keepOpen() { setRunning(true); }
-};
 
 namespace {
   struct DeferredWindowCall {
@@ -50,6 +49,15 @@ namespace {
     std::weak_ptr<bool> alive;
     std::uint64_t generation;
     std::filesystem::path path;
+  };
+
+  struct IconPickerLoadData {
+    PropertiesWindow* window;
+    std::weak_ptr<bool> alive;
+    std::uint64_t generation;
+    std::filesystem::path path;
+    std::optional<filemanager::folder_icons::IconAssociation> association;
+    std::string error;
   };
 } // namespace
 
@@ -60,7 +68,8 @@ PropertiesWindow::PropertiesWindow(
     filemanager::FilesRuntimeState& runtimeState,
     FileOperationManager& operations,
     ThumbnailService& thumbnails,
-    std::function<void(std::string)> copyText
+    std::function<void(std::string)> copyText,
+    std::optional<IconDependencies> iconDependencies
 )
     : m_wayland(wayland),
       m_renderer(renderer),
@@ -69,6 +78,7 @@ PropertiesWindow::PropertiesWindow(
       m_copyText(std::move(copyText)),
       m_thumbnails(thumbnails),
       m_propertyThumbnail(thumbnails, [this] { requestThumbnailUpdate(); }),
+      m_iconDependencies(std::move(iconDependencies)),
       m_scanner(
           filemanager::PropertiesFolderScanner::Callbacks{
               .hasAdministratorTab = [this] { return m_session.hasAdministratorTab(); },
@@ -156,6 +166,10 @@ PropertiesWindow::PropertiesWindow(
                     }
                   },
               .refreshExtendedMetadata = [this] { refreshExtendedMetadata(); },
+              .hasPendingAdditionalChanges = [this] { return folderIconPending(); },
+              .applyAdditionalChanges = [this](
+                                            std::function<void(bool)> completion
+                                        ) { applyStagedFolderIcon(std::move(completion)); },
               .updateMetadataTabButton =
                   [this](bool available) {
                     if (auto* button = m_tabButtons[kMetadataTab]) {
@@ -232,6 +246,14 @@ bool PropertiesWindow::openTarget(
   const auto* tab = administratorTab ? administratorTab() : nullptr;
   m_session.beginTarget(std::move(administratorTab));
   const auto generation = m_session.generation();
+  m_pendingFolderIcon.reset();
+  m_originalFolderIcon.reset();
+  m_originalFolderIconLoaded = false;
+  m_folderIconStaged = false;
+  m_folderIconLoading = false;
+  m_folderIconError.clear();
+  m_folderIconPickerBrowsePending = false;
+  m_folderIconPickerOpen = false;
   m_model.resetForTarget(path, volume, tab, m_runtimeState.loadPropertiesSize());
 
   m_editingName = m_focusNameEditor = m_cancelNameOnRelease = false;
@@ -338,6 +360,370 @@ void PropertiesWindow::cancelNameEdit() {
     m_surface->requestLayout();
 }
 
+void PropertiesWindow::chooseFolderIcon() {
+  if (!m_iconDependencies
+      || !m_surface
+      || m_model.m_multipleSelection
+      || m_model.m_volumeOnly
+      || (!m_model.m_directory && !m_model.m_symlinkToDirectory)
+      || m_session.applying()
+      || m_session.refreshing()
+      || m_folderIconLoading
+      || m_iconDependencies->modalDialog.isOpen())
+    return;
+  const auto path = m_model.m_path;
+  const auto generation = m_session.generation();
+  const auto alive = std::weak_ptr<bool>(m_alive);
+  m_folderIconLoading = true;
+  m_contentDirty = true;
+  if (m_surface)
+    m_surface->requestLayout();
+  m_iconDependencies->read(
+      path,
+      [this, alive, generation, path](
+          std::optional<filemanager::folder_icons::IconAssociation> association,
+          std::string error
+      ) {
+        const auto token = alive.lock();
+        if (!token
+            || !*token
+            || generation != m_session.generation()
+            || path != m_model.m_path
+            || !m_surface)
+          return;
+        if (!m_folderIconStaged || !m_originalFolderIconLoaded) {
+          m_originalFolderIcon = association;
+          m_originalFolderIconLoaded = true;
+        }
+        auto* task = g_task_new(
+            nullptr,
+            nullptr,
+            [](GObject*, GAsyncResult* result, gpointer data) {
+              std::unique_ptr<IconPickerLoadData> request(static_cast<IconPickerLoadData*>(data));
+              GError* taskError = nullptr;
+              std::unique_ptr<std::vector<IconCatalogueEntry>> iconNames(
+                  static_cast<std::vector<IconCatalogueEntry>*>(
+                      g_task_propagate_pointer(G_TASK(result), &taskError)
+                  )
+              );
+              const auto alive = request->alive.lock();
+              if (alive
+                  && *alive
+                  && request->generation == request->window->m_session.generation()
+                  && request->path == request->window->m_model.m_path
+                  && request->window->m_surface) {
+                auto* window = request->window;
+                window->m_folderIconLoading = false;
+                window->showFolderIconPicker(
+                    request->path,
+                    request->generation,
+                    request->association,
+                    request->error,
+                    iconNames ? std::move(*iconNames) : std::vector<IconCatalogueEntry>{}
+                );
+                if (taskError) {
+                  window->m_folderIconError = "Could not enumerate the active icon theme: "
+                      + std::string(taskError->message);
+                  window->m_contentDirty = true;
+                  window->updateFooter();
+                  if (window->m_surface)
+                    window->m_surface->requestLayout();
+                }
+              }
+              g_clear_error(&taskError);
+            },
+            new IconPickerLoadData{
+                this,
+                alive,
+                generation,
+                path,
+                std::move(association),
+                std::move(error)
+            }
+        );
+        g_task_run_in_thread(task, [](GTask* worker, gpointer, gpointer, GCancellable*) {
+          auto* names = new std::vector<IconCatalogueEntry>(IconResolver::availableIcons());
+          g_task_return_pointer(worker, names, [](gpointer value) {
+            delete static_cast<std::vector<IconCatalogueEntry>*>(value);
+          });
+        });
+        g_object_unref(task);
+      }
+  );
+}
+
+void PropertiesWindow::showFolderIconPicker(
+    const std::filesystem::path& path,
+    std::uint64_t generation,
+    const std::optional<filemanager::folder_icons::IconAssociation>& association,
+    const std::string& error,
+    std::vector<IconCatalogueEntry> allIcons
+) {
+  const auto alive = std::weak_ptr<bool>(m_alive);
+  if (!m_iconDependencies
+      || !m_surface
+      || generation != m_session.generation()
+      || path != m_model.m_path)
+    return;
+  if (!error.empty())
+    m_folderIconError = "Could not read the saved folder icon: " + error;
+  else
+    m_folderIconError.clear();
+  m_contentDirty = true;
+  if (m_surface)
+    m_surface->requestLayout();
+
+  IconPickerOptions options;
+  options.catalogue.emplace().reserve(allIcons.size());
+  std::vector<std::string> folderIcons;
+  std::map<std::string, std::vector<std::string>> groupedPacks;
+  for (auto& entry : allIcons) {
+    if (IconResolver::isFolderIcon(entry))
+      folderIcons.push_back(entry.name);
+    if (!entry.theme.empty())
+      groupedPacks[entry.theme].push_back(entry.name);
+    options.catalogue->push_back(std::move(entry.name));
+  }
+  const auto activeTheme = IconResolver::activeThemeName();
+  if (const auto it = groupedPacks.find(activeTheme); it != groupedPacks.end()) {
+    options.iconPacks.push_back({it->first, std::move(it->second)});
+    groupedPacks.erase(it);
+  }
+  std::vector<std::string> remainingPacks;
+  remainingPacks.reserve(groupedPacks.size());
+  for (const auto& [packName, _] : groupedPacks)
+    remainingPacks.push_back(packName);
+  std::ranges::sort(remainingPacks, [](const std::string& a, const std::string& b) {
+    const auto lowerA = StringUtils::toLower(a);
+    const auto lowerB = StringUtils::toLower(b);
+    return lowerA == lowerB ? a < b : lowerA < lowerB;
+  });
+  for (auto& packName : remainingPacks) {
+    auto& packIcons = groupedPacks[packName];
+    options.iconPacks.push_back({std::move(packName), std::move(packIcons)});
+  }
+  // GIO may lead with an unavailable MIME alias. Highlight its first
+  // available folder candidate instead of inventing a custom association.
+  const auto standard = std::ranges::find_if(m_model.m_iconNames, [&](const auto& name) {
+    return std::ranges::contains(folderIcons, name);
+  });
+  const std::string defaultName = standard != m_model.m_iconNames.end() ? *standard : "folder";
+  options.categories.push_back({"Folders", std::move(folderIcons)});
+  options.initialCategory = "Folders";
+  const auto selectedAssociation = m_folderIconStaged ? m_pendingFolderIcon : association;
+  if (selectedAssociation) {
+    options.initialSelection = IconPickerSelection{
+        selectedAssociation->themed ? IconPickerSelection::Kind::ThemedName
+                                    : IconPickerSelection::Kind::ImagePath,
+        selectedAssociation->icon
+    };
+  } else {
+    options.initialSelection =
+        IconPickerSelection{IconPickerSelection::Kind::ThemedName, defaultName};
+  }
+  options.onBrowse = [this, alive, generation, path] {
+    const auto token = alive.lock();
+    if (token && *token && generation == m_session.generation() && path == m_model.m_path)
+      browseFolderIconImage();
+  };
+
+  const auto stage = [this, alive, generation, path, defaultName](
+                         std::optional<filemanager::folder_icons::IconAssociation> selected
+                     ) {
+    const auto token = alive.lock();
+    if (!token
+        || !*token
+        || generation != m_session.generation()
+        || path != m_model.m_path
+        || !m_surface)
+      return;
+    if (!m_originalFolderIcon && selected && selected->themed && selected->icon == defaultName)
+      selected.reset();
+    m_folderIconStaged = selected != m_originalFolderIcon;
+    m_pendingFolderIcon = m_folderIconStaged ? std::move(selected) : std::nullopt;
+    m_folderIconError.clear();
+    m_discardRequested = false;
+    m_contentDirty = true;
+    updateFooter();
+    m_surface->requestLayout();
+  };
+  options.onRestoreDefault = [this, alive, stage] {
+    const auto token = alive.lock();
+    if (!token || !*token || !m_iconDependencies)
+      return;
+    stage(std::nullopt);
+    m_iconDependencies->modalDialog.closeDialog(0);
+  };
+  auto owner = std::make_shared<std::unique_ptr<IconPicker>>(
+      std::make_unique<IconPicker>(1.0F, std::move(options))
+  );
+  auto* pickerWidget = owner->get();
+  const auto width = static_cast<std::uint32_t>(IconPicker::preferredDialogWidth(1.0F));
+  const auto height = static_cast<std::uint32_t>(IconPicker::preferredDialogHeight(1.0F));
+  m_iconDependencies->modalDialog.showDialog(
+      "Choose Folder Icon",
+      "Browse the active icon theme or choose an image file.",
+      {{"Cancel", 0, filemanager::DialogChoiceStyle::Cancel},
+       {"Apply", 1, filemanager::DialogChoiceStyle::Primary}},
+      {},
+      m_surface.get(),
+      filemanager::ModalDialogHost::CustomContent{
+          .buildFields =
+              [this, owner](Flex& root, float) {
+                m_activeIconPicker = owner->get();
+                root.addChild(std::move(*owner));
+              },
+          .bindChoiceButton =
+              [pickerWidget](int result, Button* button) {
+                if (result == 1)
+                  pickerWidget->bindApplyButton(*button);
+              },
+          .initialFocus = [pickerWidget] { return pickerWidget->initialFocusArea(); },
+          .interceptResponse =
+              [pickerWidget, stage](int response) {
+                if (response != 1)
+                  return false;
+                const auto selection = pickerWidget->currentSelection();
+                if (!selection)
+                  return true;
+                stage(
+                    filemanager::folder_icons::IconAssociation{
+                        selection->value,
+                        selection->kind == IconPickerSelection::Kind::ThemedName
+                    }
+                );
+                return false;
+              },
+          .onDismiss =
+              [this, alive] {
+                const auto token = alive.lock();
+                if (!token || !*token)
+                  return;
+                m_folderIconPickerOpen = false;
+                m_activeIconPicker = nullptr;
+                if (m_folderIconPickerBrowsePending) {
+                  m_folderIconPickerBrowsePending = false;
+                  FileDialog::cancelIfPending();
+                }
+              },
+          .fillContent = true,
+          .hoverTooltips = true,
+          .headerCloseButton = true,
+          .selectDropdowns = true,
+          .rememberSize = false,
+          .sizeToContent = false,
+          .preferredWidth = width,
+          .preferredHeight = height,
+          .minWidth = width,
+          .minHeight = height,
+      }
+  );
+  m_folderIconPickerOpen = m_iconDependencies->modalDialog.isOpen();
+  if (!m_folderIconPickerOpen) {
+    m_folderIconError = "Could not open the folder icon picker.";
+    m_contentDirty = true;
+    updateFooter();
+    if (m_surface)
+      m_surface->requestLayout();
+  }
+}
+
+void PropertiesWindow::browseFolderIconImage() {
+  if (!m_iconDependencies
+      || !m_folderIconPickerOpen
+      || !m_activeIconPicker
+      || m_folderIconPickerBrowsePending
+      || !m_surface)
+    return;
+  FileDialogOptions options{
+      .mode = FileDialogMode::Open,
+      .startDirectory = m_model.m_path,
+      .extensions = {"png", "jpg", "jpeg", "webp", "svg", "xpm", "bmp", "gif", "ico"},
+      .title = "Choose Folder Icon Image",
+  };
+  const auto generation = m_session.generation();
+  const auto path = m_model.m_path;
+  const auto alive = std::weak_ptr<bool>(m_alive);
+  m_folderIconPickerBrowsePending = true;
+  if (!FileDialog::open(
+          std::move(options),
+          [this, alive, generation, path](std::optional<std::filesystem::path> imagePath) {
+            const auto token = alive.lock();
+            if (!token || !*token)
+              return;
+            m_folderIconPickerBrowsePending = false;
+            if (generation != m_session.generation()
+                || path != m_model.m_path
+                || !m_folderIconPickerOpen
+                || !m_activeIconPicker
+                || !imagePath)
+              return;
+            m_activeIconPicker->setSelection(
+                IconPickerSelection{IconPickerSelection::Kind::ImagePath, imagePath->string()}
+            );
+          }
+      )) {
+    m_folderIconPickerBrowsePending = false;
+    m_folderIconError = "Could not open the image picker.";
+    m_contentDirty = true;
+    updateFooter();
+    if (m_surface)
+      m_surface->requestLayout();
+  }
+}
+
+void PropertiesWindow::applyStagedFolderIcon(std::function<void(bool)> completion) {
+  if (!m_folderIconStaged) {
+    completion(true);
+    return;
+  }
+  if (!m_iconDependencies || !m_iconDependencies->write) {
+    m_folderIconError = "Folder icon storage is unavailable.";
+    m_contentDirty = true;
+    completion(false);
+    return;
+  }
+  const auto generation = m_session.generation();
+  const auto path = m_model.m_path;
+  const auto stagedIcon = m_pendingFolderIcon;
+  const auto alive = std::weak_ptr<bool>(m_alive);
+  m_iconDependencies->write(
+      path,
+      stagedIcon,
+      [this, alive, generation, path, stagedIcon, completion = std::move(completion)](
+          bool success,
+          const std::string& error
+      ) mutable {
+        const auto token = alive.lock();
+        if (!token || !*token || generation != m_session.generation() || path != m_model.m_path)
+          return;
+        if (success) {
+          m_originalFolderIcon = stagedIcon;
+          m_originalFolderIconLoaded = true;
+          m_folderIconStaged = false;
+          m_pendingFolderIcon.reset();
+          m_folderIconError.clear();
+        } else {
+          m_folderIconError = "Could not save the folder icon: "
+              + (error.empty() ? "Unknown storage error." : error);
+        }
+        m_contentDirty = true;
+        updateFooter();
+        if (m_surface)
+          m_surface->requestLayout();
+        completion(success);
+      }
+  );
+}
+
+void PropertiesWindow::clearFolderIconStage() {
+  m_pendingFolderIcon.reset();
+  m_originalFolderIcon.reset();
+  m_originalFolderIconLoaded = false;
+  m_folderIconStaged = false;
+  m_folderIconError.clear();
+}
+
 void PropertiesWindow::chooseApplication(Button* anchor) {
   if (!m_dropdown || m_session.applying() || m_session.refreshing())
     return;
@@ -387,7 +773,10 @@ void PropertiesWindow::updateFooter() {
   );
   const bool dirty = step != filemanager::PropertyApplyStep::None;
   const bool busy = m_session.applying() || m_session.continueAfterRename();
-  m_footerApplies = m_editingName || dirty || (m_session.applying() && m_session.refreshing());
+  m_footerApplies = m_editingName
+      || dirty
+      || folderIconPending()
+      || (m_session.applying() && m_session.refreshing());
   m_cancelButton->setText(m_discardRequested && !busy ? "Discard & Close" : "Cancel");
   if (m_footerStatus)
     m_footerStatus->setText(
@@ -407,11 +796,13 @@ void PropertiesWindow::updateFooter() {
   m_primaryFooterButton->setEnabled(
       !busy
       && (!m_footerApplies
-          || (dirty
+          || ((dirty || folderIconPending())
               && !m_session.refreshing()
               && (step == filemanager::PropertyApplyStep::Rename
                       ? m_model.m_itemAvailable
-                      : (m_model.m_permissionEditable || m_model.m_pendingApplication != nullptr))))
+                      : (m_model.m_permissionEditable
+                         || m_model.m_pendingApplication != nullptr
+                         || folderIconPending()))))
   );
 }
 
@@ -448,6 +839,16 @@ void PropertiesWindow::updatePermissionControls() {
 }
 
 void PropertiesWindow::close(bool finishOperation) {
+  if (m_folderIconPickerBrowsePending) {
+    m_folderIconPickerBrowsePending = false;
+    FileDialog::cancelIfPending();
+  }
+  if (m_folderIconPickerOpen && m_iconDependencies && m_iconDependencies->modalDialog.isOpen())
+    m_iconDependencies->modalDialog.closeDialog(0);
+  m_folderIconPickerOpen = false;
+  m_folderIconLoading = false;
+  m_activeIconPicker = nullptr;
+  clearFolderIconStage();
   m_model.m_metadataEntry.reset();
   refreshExtendedMetadata();
   m_propertyThumbnail.clear();
@@ -605,6 +1006,7 @@ filemanager::PropertiesTabCallbacks PropertiesWindow::tabCallbacks() {
           },
       .onStopSize = [this] { m_scanner.requestStop(); },
       .onRequestExtendedMetadata = [this] { m_session.requestExtendedMetadata(m_tab); },
+      .onChooseFolderIcon = [this] { chooseFolderIcon(); },
   };
 }
 
@@ -699,6 +1101,14 @@ void PropertiesWindow::rebuildTab() {
       .folderResult = m_scanner.result(),
       .extendedMetadata = m_session.extendedMetadata(),
       .settings = m_settings,
+      .folderIconEditable = !m_model.m_volumeOnly
+          && !m_model.m_multipleSelection
+          && (m_model.m_directory || m_model.m_symlinkToDirectory)
+          && m_model.m_itemAvailable,
+      .folderIconBusy = m_folderIconLoading || m_session.applying() || m_session.refreshing(),
+      .folderIconStaged = m_folderIconStaged,
+      .folderIconPreview = m_pendingFolderIcon,
+      .folderIconError = m_folderIconError,
   };
   const auto callbacks = tabCallbacks();
   if (m_model.m_loading) {

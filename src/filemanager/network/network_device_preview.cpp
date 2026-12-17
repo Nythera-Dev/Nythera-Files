@@ -3,6 +3,7 @@
 #include "filemanager/network/network_device_interaction.h"
 #include "filemanager/network/network_device_presentation.h"
 #include "filemanager/network/network_radial_layout.h"
+#include "ui/typography.h"
 
 #include <algorithm>
 #include <string_view>
@@ -20,24 +21,18 @@ namespace filemanager::network {
 
     constexpr float kSectionInset = Style::spaceMd;
 
-    Label* appendLabel(
-        Flex& box,
-        std::string_view text,
-        float fontSize,
-        FontWeight weight,
-        ColorRole role
-    ) {
+    Label*
+    appendLabel(Flex& box, std::string_view text, TypographyRole typography, ColorRole role) {
       auto label = std::make_unique<Label>();
       label->setText(text);
       label->setUseMarkup(false);
-      label->setFontSize(fontSize);
-      label->setFontWeight(weight);
+      applyTypography(*label, typography);
       label->setColor(colorSpecFromRole(role));
       return static_cast<Label*>(box.addChild(std::move(label)));
     }
 
     Flex& appendSectionContent(Flex& box, std::string_view title) {
-      appendLabel(box, title, Style::fontSizeBody, FontWeight::SemiBold, ColorRole::OnSurface);
+      appendLabel(box, title, TypographyRole::SectionHeading, ColorRole::OnSurface);
       auto content = std::make_unique<Flex>();
       content->setDirection(FlexDirection::Vertical);
       content->setAlign(FlexAlign::Stretch);
@@ -56,7 +51,7 @@ namespace filemanager::network {
       row->setPadding(4.0F, 0.0F, 4.0F, 0.0F);
 
       auto& content = appendSectionContent(*row, title);
-      auto* val = appendLabel(content, value, 12.0F, FontWeight::Normal, ColorRole::OnSurface);
+      auto* val = appendLabel(content, value, TypographyRole::SupportingText, ColorRole::OnSurface);
       val->setEllipsize(TextEllipsize::End);
       box.addChild(std::move(row));
     }
@@ -113,13 +108,8 @@ namespace filemanager::network {
       header->setMaxHeight(headerHeight);
       header->setGap(Style::spaceSm);
 
-      auto* heading = appendLabel(
-          *header,
-          "Device",
-          Style::fontSizeTitle,
-          FontWeight::SemiBold,
-          ColorRole::OnSurface
-      );
+      auto* heading =
+          appendLabel(*header, "Device", TypographyRole::SectionHeading, ColorRole::OnSurface);
       heading->setFlexGrow(1.0F);
 
       auto button = std::make_unique<Button>();
@@ -180,8 +170,7 @@ namespace filemanager::network {
       auto* empty = appendLabel(
           *m_body,
           "Select a network device to inspect",
-          Style::fontSizeBody,
-          FontWeight::Normal,
+          TypographyRole::SupportingText,
           ColorRole::OnSurfaceVariant
       );
       empty->setTextAlign(TextAlign::Center);
@@ -221,8 +210,7 @@ namespace filemanager::network {
     auto* title = appendLabel(
         *titleCol,
         dev.displayName.empty() ? dev.id : dev.displayName,
-        14.0F,
-        FontWeight::SemiBold,
+        TypographyRole::Body,
         ColorRole::OnSurface
     );
     title->setEllipsize(TextEllipsize::End);
@@ -234,8 +222,7 @@ namespace filemanager::network {
     auto* subtitle = appendLabel(
         *titleCol,
         subtitleText,
-        11.0F,
-        FontWeight::Normal,
+        TypographyRole::SupportingText,
         ColorRole::OnSurfaceVariant
     );
     subtitle->setEllipsize(TextEllipsize::End);
@@ -296,15 +283,14 @@ namespace filemanager::network {
         auto* label = appendLabel(
             *col,
             dest.label.empty() ? dest.uri : dest.label,
-            12.5F,
-            FontWeight::Medium,
+            TypographyRole::Body,
             ColorRole::OnSurface
         );
         label->setEllipsize(TextEllipsize::End);
         const std::string sub =
             dest.mountedPath.empty() ? dest.uri : ("Mounted: " + dest.mountedPath);
         auto* subLabel =
-            appendLabel(*col, sub, 10.5F, FontWeight::Normal, ColorRole::OnSurfaceVariant);
+            appendLabel(*col, sub, TypographyRole::SupportingText, ColorRole::OnSurfaceVariant);
         subLabel->setEllipsize(TextEllipsize::End);
         row->addChild(std::move(col));
 
@@ -335,8 +321,7 @@ namespace filemanager::network {
       auto* status = appendLabel(
           *m_body,
           m_statusMessage,
-          11.0F,
-          FontWeight::Normal,
+          TypographyRole::SupportingText,
           ColorRole::OnSurfaceVariant
       );
       status->setEllipsize(TextEllipsize::End);

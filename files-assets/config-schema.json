@@ -313,6 +313,12 @@
           "default": true,
           "category": "files_and_folders"
         },
+        "folder_icon_storage": {
+          "type": "enum",
+          "values": ["local", "directory"],
+          "default": "local",
+          "category": "files_and_folders"
+        },
         "folder_views": {
           "type": "table_map",
           "key_rule": "literal_or_normalized_absolute_path",

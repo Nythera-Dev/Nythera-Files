@@ -1,3 +1,4 @@
+#include "filemanager/directory/folder_icon_store.h"
 #include "filemanager/settings/configure_view.h"
 #include "filemanager/settings/preference_rows.h"
 #include "filemanager/settings/settings_presentation.h"
@@ -238,6 +239,39 @@ namespace filemanager {
       );
     }
     addFolderViews(parent, ctx);
+
+    const nythera::config::ConfigKeyPath storageKey{"files", "folder_icon_storage"};
+    const bool storageModified = ctx.settings.hasPreferenceKey(storageKey);
+    if (!ctx.modifiedOnly || storageModified) {
+      using enum folder_icons::StoragePreference;
+      auto& card = *addPreferenceCard(parent, "Folder Icons", "folder", ctx);
+      addPreferenceRow(
+          card,
+          ctx,
+          {
+              .title = "Custom icon storage",
+              .subtitle = "Store choices locally or write them to each folder’s .directory file.",
+              .control = ui::select({
+                  .options = std::vector<std::string>{"Local", "Directory"},
+                  .selectedIndex = ctx.settings.folderIconStorage() == Directory ? 1U : 0U,
+                  .fontSize = Style::fontSizeCaption * ctx.scale,
+                  .controlHeight = Style::controlHeightSm * ctx.scale,
+                  .width = 180.0F * ctx.scale,
+                  .onSelectionChanged =
+                      [mutate = ctx.mutate](std::size_t index, std::string_view) {
+                        mutate([index](FileManagerSettings& settings) {
+                          return settings.setFolderIconStorage(index == 0 ? Local : Directory);
+                        });
+                      },
+              }),
+              .scale = ctx.scale,
+              .showReset = storageModified,
+              .onReset = [mutate = ctx.mutate, storageKey] {
+                mutate([&](FileManagerSettings& settings) { return settings.reset(storageKey); });
+              },
+          }
+      );
+    }
 
     const bool showPreviewCard = !ctx.modifiedOnly
         || ctx.settings.hasPreferenceKey({"files", "preview_mode"})

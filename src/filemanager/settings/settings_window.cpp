@@ -22,6 +22,7 @@
 #include "ui/settings_layout.h"
 #include "ui/style.h"
 #include "ui/tooltip/tooltip_manager.h"
+#include "ui/typography.h"
 #include "wayland/wayland_connection.h"
 #include "xdg-shell-client-protocol.h"
 
@@ -657,8 +658,8 @@ namespace filemanager {
     sidebar->addChild(
         ui::label({
             .text = "Settings",
-            .fontSize = Style::fontSizeTitle * scale,
-            .fontWeight = FontWeight::Bold,
+            .fontSize = typographyStyle(TypographyRole::SectionHeading, scale).fontSize,
+            .fontWeight = typographyStyle(TypographyRole::SectionHeading, scale).fontWeight,
             .color = colorSpecFromRole(ColorRole::OnSurface),
         })
     );
@@ -790,8 +791,8 @@ namespace filemanager {
         }),
         ui::label({
             .text = m_folder ? "Configure View" : std::string(currentDesc.label),
-            .fontSize = Style::fontSizeHeader * scale,
-            .fontWeight = FontWeight::Bold,
+            .fontSize = typographyStyle(TypographyRole::PageHeading, scale).fontSize,
+            .fontWeight = typographyStyle(TypographyRole::PageHeading, scale).fontWeight,
             .color = colorSpecFromRole(ColorRole::Primary),
             .flexGrow = 1.0F,
             .configure = [](Label& label) { label.setHitTestVisible(false); },
@@ -856,8 +857,8 @@ namespace filemanager {
               {.align = FlexAlign::Stretch, .gap = Style::spaceXs * scale},
               ui::label(
                   {.text = m_folder->name,
-                   .fontSize = Style::fontSizeTitle * scale,
-                   .fontWeight = FontWeight::Bold}
+                   .fontSize = typographyStyle(TypographyRole::SectionHeading, scale).fontSize,
+                   .fontWeight = typographyStyle(TypographyRole::SectionHeading, scale).fontWeight}
               ),
               ui::label({
                   .text = m_folder->path.empty()

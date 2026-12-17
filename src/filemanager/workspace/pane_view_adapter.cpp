@@ -72,6 +72,9 @@ namespace filemanager {
         searchResult ? filemanager::searchLocationText(entry.absPath) : std::string{};
     // Search provides viewport thumbnails separately from the shared artwork lookup.
     const bool allowThumbnails = !searchResult && tab.capabilities().canGenerateThumbnails;
+    const bool allowFolderIcons = !session.browsingArchive()
+        && !session.browsingTrash()
+        && (!tab.hasActiveAdminSession() || session.usesUserMount());
     const auto useListingArtwork =
         [&entry, searchResult, archive = session.browsingArchive()](FileIcon* icon) {
           if (!searchResult && !archive)
@@ -108,6 +111,7 @@ namespace filemanager {
         && m_callbacks.dropIndex() == index;
     if (listHeader.gridMode()) {
       auto& tileNode = static_cast<FileEntryTile&>(tile);
+      tileNode.fileIcon()->setDirectoryIconLookupEnabled(allowFolderIcons);
       tileNode.setAllowThumbnailsAndMetadata(allowThumbnails);
       tileNode.setManageThumbnail(manageThumbnail);
       tileNode.bind(
@@ -128,6 +132,7 @@ namespace filemanager {
       useListingArtwork(tileNode.fileIcon());
     } else {
       auto& row = static_cast<FileEntryRow&>(tile);
+      row.fileIcon()->setDirectoryIconLookupEnabled(allowFolderIcons);
       row.setAllowThumbnailsAndMetadata(allowThumbnails);
       row.setManageThumbnail(manageThumbnail);
       if (listHeader.columnMode()) {

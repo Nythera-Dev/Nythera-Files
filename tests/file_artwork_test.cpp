@@ -18,6 +18,9 @@ public:
   static const std::vector<std::string>& baseIconNames(const FileIcon& icon) {
     return icon.m_baseIconNames;
   }
+  static const std::vector<std::string>& iconNames(const FileIcon& icon) {
+    return icon.m_iconNames;
+  }
   static void setArtworkQueryHook(
       std::function<bool(const std::filesystem::path&, bool, std::function<void(FileArtwork)>)> hook
   ) {
@@ -243,5 +246,35 @@ int main() {
     // Presentation queries must leave both the links and the target untouched.
     TEST_CHECK(std::filesystem::is_symlink(std::filesystem::symlink_status(root / "folder-link")));
     TEST_CHECK(std::filesystem::exists(root / "target/readme.txt"));
+
+    std::vector<FileIcon::DirectoryIconCompletion> requests;
+    const auto providerGuard =
+        nythera::test::makeScopeExit([] { FileIcon::setDirectoryIconProvider({}); });
+    FileIcon::setDirectoryIconProvider([&](const auto&, std::uint64_t, auto completed) {
+      requests.push_back(std::move(completed));
+    });
+    FileIcon custom;
+    custom.setAllowFilesystemQueries(false);
+    custom.setFile(root / "target", true);
+    custom.setFile(root / "folder-link", true);
+    custom.setThemedIconNames({"standard-folder"});
+    TEST_CHECK(requests.size() == 2);
+    requests.front()({"stale-target"});
+    while (g_main_context_iteration(nullptr, false)) {
+    }
+    TEST_CHECK(
+        FileIconTestAccess::iconNames(custom) == std::vector<std::string>{"standard-folder"}
+    );
+    requests.back()({"independent-icon", "target-icon"});
+    while (g_main_context_iteration(nullptr, false)) {
+    }
+    TEST_CHECK(
+        (FileIconTestAccess::iconNames(custom)
+         == std::vector<std::string>{"independent-icon", "target-icon", "standard-folder"})
+    );
+    custom.setDirectoryIconLookupEnabled(false);
+    TEST_CHECK(
+        FileIconTestAccess::iconNames(custom) == std::vector<std::string>{"standard-folder"}
+    );
   });
 }
