@@ -26,6 +26,7 @@
 #include "ui/controls/context_menu_popup.h"
 #include "ui/controls/select_dropdown_popup.h"
 #include "ui/controls/virtual_grid_view.h"
+#include "ui/views/view_selection.h"
 #include "wayland/text_input_service.h"
 #include "wayland/toplevel_surface.h"
 #include "wayland/wayland_connection.h"
@@ -145,6 +146,7 @@ namespace filemanager::picker {
     void revisit(bool forward);
     void search(const std::string& query);
     void select(std::optional<std::size_t> index);
+    void syncTabSelectionFromView();
     void activate(std::size_t index);
     void selectionChanged();
     void setView(BrowseViewMode mode);
@@ -190,6 +192,7 @@ namespace filemanager::picker {
     ContextMenuPopup m_addressBarPopup;
     AddressBarMenuController m_addressBarMenu;
     FileListHeaderController m_listHeader;
+    ui::ViewSelectionController m_selection;
     FilePreview m_preview;
     ModalDialogHost m_previewDialog;
     FilePreview m_quickLook;
@@ -247,6 +250,7 @@ namespace filemanager::picker {
     std::optional<std::string> m_nativeName;
     bool m_busy = false;
     bool m_pointerSelection = false;
+    bool m_syncingGridSelection = false;
     bool m_showAllFiles = false;
     std::string m_acceptLabel;
   };

@@ -10,6 +10,10 @@
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/select_dropdown_popup.h"
 #include "ui/palette.h"
+#include "ui/settings/settings_disclosure.h"
+#include "ui/settings/settings_frame.h"
+#include "ui/settings/settings_navigation.h"
+#include "ui/settings/settings_search.h"
 #include "wayland/toplevel_surface.h"
 
 #include <array>
@@ -18,6 +22,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 class Box;
 class FileManagerTestAccess;
@@ -103,9 +109,14 @@ namespace filemanager {
     void requestRebuild();
     void updateScene(Renderer& renderer, std::uint32_t width, std::uint32_t height);
     void layoutScene(Flex& root, Renderer& renderer, float width, float height);
-    void addSidebar(Flex& root, float scale, PanelTransparencyMode mode, float bgOpacity);
     void buildScene(Renderer& renderer, std::uint32_t width, std::uint32_t height);
     void buildSceneForTesting(Renderer& renderer, std::uint32_t width, std::uint32_t height);
+    void buildCategoryPage(SettingsCategory category, Flex& parent, const SettingsPageContext& ctx);
+    void onSearchQueryChanged(std::string_view query);
+    void rebuildSearchIndexIfNeeded();
+    void buildSearchResults(Flex& parent, float scale);
+    void navigateToSearchResult(const ui::SettingsSearchEntry& entry);
+    void persistCollapsedSections();
     [[nodiscard]] bool mutatePreferences(const std::function<bool(FileManagerSettings&)>& fn);
     [[nodiscard]] bool mutateSearchPreferences(const std::function<bool(FileManagerSettings&)>& fn);
     [[nodiscard]] bool currentPageHasOverrides() const;
@@ -132,7 +143,7 @@ namespace filemanager {
     std::unique_ptr<ToplevelSurface> m_surface;
     std::unique_ptr<SelectDropdownPopup> m_dropdown;
     std::unique_ptr<Flex> m_root;
-    Box* m_background = nullptr;
+    ui::SettingsFrame m_frame;
     Flex* m_sidebar = nullptr;
     RovingListNavHost* m_sidebarNav = nullptr;
     ScrollView* m_contentScroll = nullptr;
@@ -140,11 +151,15 @@ namespace filemanager {
     Flex* m_headerRow = nullptr;
     Flex* m_modifiedFilter = nullptr;
     Flex* m_statusBanner = nullptr;
-    Label* m_statusMessageLabel = nullptr;
     std::array<InputArea*, 8> m_resizeEdges{};
 
     ScrollViewState m_sidebarScrollState;
     ScrollViewState m_contentScrollState;
+    ui::SettingsDisclosureState m_disclosure{ui::SettingsDisclosureState::Mode::DefaultExpanded};
+    ui::SettingsSearchIndex m_searchIndex;
+    ui::SettingsNavigationController m_nav;
+    std::string m_searchQuery;
+    bool m_searchIndexDirty = true;
     SettingsCategory m_selectedCategory = SettingsCategory::General;
     bool m_modifiedOnly = false;
     ShortcutEditorState m_shortcutEditor;
@@ -159,8 +174,9 @@ namespace filemanager {
     void manageCaches(std::optional<FilesCache> cache, bool clear);
     void refreshDependencies();
     void toggleSection(std::string sectionKey);
-    std::set<std::string> m_collapsedSections;
     std::vector<std::pair<Flex*, InputArea*>> m_sectionHeaders;
+    std::vector<ui::SettingsCollapsibleCard> m_collapsibleCards;
+    std::unordered_map<std::string, Node*> m_scrollTargets;
     std::optional<OptionalDependencyStatus> m_dependencyStatus;
     bool m_dependencyRefreshPending = false;
     bool m_scrollToDependencies = false;
@@ -170,6 +186,8 @@ namespace filemanager {
     bool m_statusIsError = false;
     std::uint32_t m_preferredWidth = 860;
     std::uint32_t m_preferredHeight = 620;
+    float m_sidebarWidth = ui::kSettingsSidebarDefaultWidth;
+    std::uint32_t m_pointerSerial = 0;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
   };
 

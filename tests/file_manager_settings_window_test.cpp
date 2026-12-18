@@ -520,13 +520,13 @@ public:
       }
       // Collapse Primary colour override group and verify it persists across rebuilds.
       const std::string primaryKey = "appearance:Colour overrides:Primary";
-      TEST_CHECK(!win.m_collapsedSections.contains(primaryKey));
+      TEST_CHECK(win.m_disclosure.isExpanded({}, primaryKey));
       win.toggleSection(primaryKey);
-      TEST_CHECK(win.m_collapsedSections.contains(primaryKey));
+      TEST_CHECK(!win.m_disclosure.isExpanded({}, primaryKey));
       win.buildSceneForTesting(renderer, 860, 620);
-      TEST_CHECK(win.m_collapsedSections.contains(primaryKey));
+      TEST_CHECK(!win.m_disclosure.isExpanded({}, primaryKey));
       win.toggleSection(primaryKey);
-      TEST_CHECK(!win.m_collapsedSections.contains(primaryKey));
+      TEST_CHECK(win.m_disclosure.isExpanded({}, primaryKey));
     }
   }
 
@@ -554,20 +554,20 @@ public:
       });
     };
     const auto checkEmptyState = [&] {
-      TEST_CHECK(window.m_contentScroll == nullptr);
+      TEST_CHECK(window.m_contentScroll == nullptr || !window.m_contentScroll->visible());
       TEST_CHECK(window.m_sectionHeaders.empty());
       std::vector<const Label*> labels;
       collectNodes(window.m_root.get(), labels);
+      const auto title = std::ranges::find_if(labels, [](const Label* label) {
+        return label->text() == "No settings modified";
+      });
       const auto message = std::ranges::find_if(labels, [](const Label* label) {
         return label->text() == "No settings have been modified in this category.";
       });
+      TEST_CHECK(title != labels.end());
       TEST_CHECK(message != labels.end());
-      const Label& label = **message;
-      const Node& body = *label.parent();
-      TEST_CHECK(label.fontSize() > Style::fontSizeBody);
-      TEST_CHECK(label.textAlign() == TextAlign::Center);
-      TEST_CHECK(std::abs(label.width() - body.width()) < 1.0F);
-      TEST_CHECK(std::abs(label.y() + label.height() * .5F - body.height() * .5F) < 1.0F);
+      TEST_CHECK((*title)->fontSize() >= Style::fontSizeBody);
+      TEST_CHECK((*message)->textAlign() == TextAlign::Center);
     };
     const auto toggleFilter = [&] {
       std::vector<const InputArea*> inputs;
@@ -620,7 +620,11 @@ public:
     rebuild();
     std::vector<const Node*> liveNodes;
     collectNodes(window.m_root.get(), liveNodes);
-    TEST_CHECK(!window.m_sectionHeaders.empty());
+    TEST_CHECK(!window.m_collapsibleCards.empty());
+    for (const auto& card : window.m_collapsibleCards) {
+      TEST_CHECK(std::ranges::contains(liveNodes, card.header));
+      TEST_CHECK(std::ranges::contains(liveNodes, card.headerHitArea));
+    }
     for (const auto& [header, hit] : window.m_sectionHeaders) {
       TEST_CHECK(std::ranges::contains(liveNodes, header));
       TEST_CHECK(std::ranges::contains(liveNodes, hit));
@@ -1581,6 +1585,112 @@ public:
     }
     TEST_CHECK(applied.has_value() && nearColor(*applied, hex("#336699CC")));
   }
+
+  static void runGlobalSearchTests() {
+    const nythera::test::ScopedTestEnv env({.prefix = "files-settings-search"});
+    filemanager::InheritedPreferences shellConfig;
+    FileManagerSettings settings(shellConfig);
+    FilesRuntimeState runtimeState;
+    WaylandConnection wayland;
+    RenderContext renderContext;
+    WrappingRenderer renderer;
+
+    // FolderViewTarget mode omits sidebar and search input.
+    {
+      SettingsWindow folderWin(
+          wayland,
+          renderContext,
+          shellConfig,
+          settings,
+          runtimeState,
+          {},
+          FolderViewTarget{.id = "downloads", .name = "Downloads", .path = "/tmp"}
+      );
+      folderWin.buildSceneForTesting(renderer, 660, 520);
+      TEST_CHECK(folderWin.m_frame.sidebar() == nullptr);
+      TEST_CHECK(folderWin.m_frame.searchInput() == nullptr);
+    }
+
+    SettingsWindow win(wayland, renderContext, shellConfig, settings, runtimeState, {});
+    win.buildSceneForTesting(renderer, 860, 420);
+    TEST_CHECK(win.m_frame.searchInput() != nullptr);
+    TEST_CHECK(win.selectedCategory() == SettingsCategory::General);
+
+    // Collapse Wastebin card in Files & Folders before searching for a Wastebin setting.
+    win.m_disclosure.setExpanded("files_and_folders", "Wastebin", false);
+    TEST_CHECK(!win.m_disclosure.isExpanded("files_and_folders", "Wastebin"));
+
+    // Search for "Wastebin" across all categories.
+    win.onSearchQueryChanged("Wastebin");
+    win.buildSceneForTesting(renderer, 860, 420);
+    TEST_CHECK(!win.m_searchIndex.entries().empty());
+
+    // Verify all 11 categories are indexed.
+    for (const auto& desc : kSettingsCategories) {
+      TEST_CHECK(std::ranges::any_of(win.m_searchIndex.entries(), [&](const auto& entry) {
+        return entry.categoryId == desc.id;
+      }));
+    }
+
+    std::vector<const Button*> resultButtons;
+    collectNodes(win.m_contentScroll, resultButtons);
+    const auto wastebinResult = std::ranges::find_if(resultButtons, [](const Button* b) {
+      return b->inputArea() != nullptr
+          && b->inputArea()->tabFocusKey().starts_with("search-result:")
+          && b->label() != nullptr
+          && b->label()->text().find("Wastebin") != std::string::npos;
+    });
+    TEST_CHECK(wastebinResult != resultButtons.end());
+
+    // Modified-only filter hides unmodified search results.
+    win.m_modifiedOnly = true;
+    win.buildSceneForTesting(renderer, 860, 420);
+    std::vector<const Button*> modifiedButtons;
+    collectNodes(win.m_contentScroll, modifiedButtons);
+    TEST_CHECK(std::ranges::none_of(modifiedButtons, [](const Button* b) {
+      return b->inputArea() != nullptr
+          && b->inputArea()->tabFocusKey().starts_with("search-result:");
+    }));
+
+    // Clearing modifiedOnly restores search results, and clearing search restores category view.
+    win.m_modifiedOnly = false;
+    win.buildSceneForTesting(renderer, 860, 420);
+    resultButtons.clear();
+    collectNodes(win.m_contentScroll, resultButtons);
+    const auto targetResult = std::ranges::find_if(resultButtons, [](const Button* b) {
+      return b->inputArea() != nullptr
+          && b->inputArea()->tabFocusKey().starts_with("search-result:files.")
+          && b->label() != nullptr
+          && b->label()->text().find("Wastebin") != std::string::npos;
+    });
+    TEST_CHECK(targetResult != resultButtons.end());
+
+    // Click the search result to navigate to Files & Folders, expand Wastebin, clear search, and scroll.
+    float rx = 0.0F;
+    float ry = 0.0F;
+    Node::absolutePosition(*targetResult, rx, ry);
+    rx += (*targetResult)->width() * 0.5F;
+    ry += (*targetResult)->height() * 0.5F;
+    win.m_input.pointerEnter(rx, ry, 1);
+    TEST_CHECK(win.m_input.pointerButton(rx, ry, BTN_LEFT, true, 1, 1, false));
+    TEST_CHECK(win.m_input.pointerButton(rx, ry, BTN_LEFT, false, 2, 2, false));
+
+    win.buildSceneForTesting(renderer, 860, 420);
+    TEST_CHECK(win.selectedCategory() == SettingsCategory::FilesAndFolders);
+    TEST_CHECK(win.m_searchQuery.empty());
+    TEST_CHECK(win.m_disclosure.isExpanded("files_and_folders", "Wastebin"));
+    TEST_CHECK(win.m_nav.pendingScrollTargetKey().empty());
+    TEST_CHECK(win.m_contentScrollState.offset > 0.0F);
+
+    // Clearing search manually restores the active category view.
+    win.onSearchQueryChanged("Menu bar");
+    win.buildSceneForTesting(renderer, 860, 420);
+    TEST_CHECK(!win.m_searchQuery.empty());
+    win.onSearchQueryChanged("");
+    win.buildSceneForTesting(renderer, 860, 420);
+    TEST_CHECK(win.m_searchQuery.empty());
+    TEST_CHECK(win.selectedCategory() == SettingsCategory::FilesAndFolders);
+  }
 };
 
 int main(int argc, char** argv) {
@@ -1592,6 +1702,7 @@ int main(int argc, char** argv) {
     if (argc == 1) {
       Tests::runWindowAndCategoryTests();
       Tests::runModifiedFilterTests();
+      Tests::runGlobalSearchTests();
     } else if (part == "--preferences") {
       Tests::runResetWithIncludesAndSymlinksTest();
       Tests::runStage3BFilesAndFoldersPageTest();

@@ -93,6 +93,12 @@ src/
 
 Nythera Files remains a standalone application with no build-time or mandatory runtime dependency on Nythera Shell. Generic Wayland, rendering, input, tooltip, metadata, thumbnail, and display-formatting infrastructure lives in **NytheraLib**. Application-specific navigation, File Picker policy, pane/workspace state, file operation semantics, Administrator Mode, configuration persistence, and Files-specific chrome/artwork remain in Files.
 
+Files Properties and Settings consume NytheraLib’s detached window host. Files persists each role in its existing runtime state and owns the scene content, file mutations, tab and focus state and deferred close decisions.
+
+Files browser infrastructure (`PlacesSidebarController`, `PickerWindow`, `FileListHeaderController`, `MainWindowController` / `PreviewController` dividers, `FilePreview`, and `NetworkDevicePreview`) delegates generic sidebar sections/navigation rows, sortable/resizable/reorderable table headers, split-pane dividers, view selection, and docked preview framing to NytheraLib `ui/views/*.h`, while keeping `VirtualGridView`, `PlacesModel`, `ViewColumns`, `ThumbnailService`, Quick Look, and portal policy in Files.
+
+Files `SettingsWindow` and `settings_presentation.h` delegate two-pane framing, global Settings search, collapsible card disclosure, and navigation/scroll targeting to NytheraLib `ui/settings/*.h`, while keeping `SettingsCategory`, `filesConfigSchema()` resets, `FolderViewTarget` Configure View, and `FileManagerSettings` persistence in Files.
+
 ## Principal component ownership
 
 The table below reflects the actual source layout under `src/filemanager/`. Where a component's physical location differs from the subsystem that logically owns or presents it, both are noted.

@@ -21,11 +21,13 @@ Before editing, check `git status --short` and inspect the owning code and relev
 - Preserve Polkit action IDs (`data/polkit/dev.nythera.Files.*.policy.in`), helper IPC contracts, and root-ownership security checks. Do not run privileged installs (`sudo just install`, `makepkg -si`), modify host Polkit files, or mix `/usr/local/libexec/` and `/usr/lib/` helper prefixes without explicit authorisation.
 - **Dev validation:** Leave launches and visual previews for acceptance to the maintainer. Use the normal Dev build and applicable automated tests, then report what ran and whether the Dev launcher points to the rebuilt executable. Any launch or restart for another purpose still requires explicit authorisation and a successful build and applicable tests.
 
+Use the [shared detached window host and size contract](../nythera-knowledge-base/shared/ui-controls.md#detached-windows) for secondary native windows. Keep content, persistence keys and close policy in the owning application.
+
 ### Architectural guardrails
 
 Follow the mandatory [shared architectural guardrails](../nythera-knowledge-base/shared/engineering.md#architectural-guardrails) for new features and extensions to existing features. Use the [Files architecture map](docs/ARCHITECTURE.md) to identify the owning subsystem and its boundaries.
 
-Before implementing or modifying UI, identify the applicable shared control role, presentation, sizing and interaction conventions. Verify the application's shared UI initialisation and use the approved control construction path. Explain intentional departures and report incomplete shared support. Leave visual acceptance to the maintainer.
+Follow the [shared UI consolidation plan](../nythera-knowledge-base/shared/ui-consolidation.md) for complete component ownership, reference consumers, intrinsic behaviour and per-stage documentation. Use [surface inheritance and shared control APIs](../nythera-knowledge-base/shared/ui-controls.md#scene-binding-and-motion) without application-local animation setup. Before implementing or modifying UI, identify the applicable shared control role, presentation, sizing and interaction conventions. Verify the application's shared UI initialisation and use the approved control construction path. Explain intentional departures and report incomplete shared support. Leave visual acceptance to the maintainer.
 
 - **`FileManager` boundaries:** `FileManager` owns application composition, event-loop coordination and application-wide lifecycle. Avoid expanding transitive includes in `file_manager.h`.
 - **Dialogs and menus:** Build specialised dialogs as controllers using `ModalDialogHost::CustomContent`. Centralise Files menu action IDs.

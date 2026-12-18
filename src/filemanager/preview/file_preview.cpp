@@ -51,10 +51,20 @@ namespace filemanager {
       std::function<void()> openWith,
       float headerHeight
   ) {
-    auto root = std::make_unique<Flex>();
-    root->setDirection(FlexDirection::Vertical);
-    root->setAlign(FlexAlign::Stretch);
-    root->setGap(Style::spaceSm);
+    const bool docked = static_cast<bool>(close);
+    auto root = m_frame.build({
+        .title = "Preview",
+        .closeTooltip = "Hide Preview Pane (F8)",
+        .headerHeight = headerHeight,
+        .bodyGap = Style::spaceSm,
+        .includeEmptyLabel = true,
+        .includeFooter = false,
+        .styleAsPane = false,
+        .onClose = std::move(close),
+    });
+    m_frame.setEmptyMessage("Select an item to preview");
+    if (!docked && m_frame.header())
+      root->removeChild(m_frame.header());
 
     auto addLabel = [](Flex& box, std::string_view text = "") {
       auto label = std::make_unique<Label>();
@@ -63,38 +73,8 @@ namespace filemanager {
       label->setColor(colorSpecFromRole(ColorRole::OnSurface));
       return static_cast<Label*>(box.addChild(std::move(label)));
     };
-    const bool docked = static_cast<bool>(close);
-    if (docked) {
-      auto header = std::make_unique<Flex>();
-      header->setAlign(FlexAlign::Center);
-      header->setMinHeight(headerHeight);
-      header->setMaxHeight(headerHeight);
-      header->setGap(Style::spaceSm);
-      auto* heading = addLabel(*header, "Preview");
-      applyTypography(*heading, TypographyRole::SectionHeading);
-      heading->setFlexGrow(1.0F);
-      auto button = std::make_unique<Button>();
-      button->setGlyph("x");
-      button->setVariant(ButtonVariant::Ghost);
-      button->useForegroundHover();
-      button->setControlHeight(Style::controlHeightSm);
-      button->setTooltip("Hide Preview Pane (F8)");
-      button->setOnClick(std::move(close));
-      header->addChild(std::move(button));
-      root->addChild(std::move(header));
-    }
-
-    auto scroll = std::make_unique<ScrollView>();
-    scroll->setFlexGrow(1.0F);
-    scroll->setViewportPaddingH(0.0F);
-    scroll->setViewportPaddingV(0.0F);
-    auto& body = *scroll->content();
+    auto& body = *m_frame.body();
     body.setAlign(FlexAlign::Stretch);
-    body.setGap(Style::spaceSm);
-    m_scroll = scroll.get();
-    m_empty = addLabel(body, "Select an item to preview");
-    m_empty->setTextAlign(TextAlign::Center);
-    m_empty->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
 
     auto imageFrame = std::make_unique<Flex>();
     imageFrame->setClipChildren(true);
@@ -147,7 +127,6 @@ namespace filemanager {
     m_text->setFontFamily("monospace");
     m_text->setFontSize(Style::fontSizeCaption);
     m_text->setMaxLines(0);
-    root->addChild(std::move(scroll));
 
     if (docked) {
       auto actions = std::make_unique<JoinedActionRow>();
@@ -172,10 +151,11 @@ namespace filemanager {
 
   void FilePreview::setActionsEnabled(bool open, bool openWith) {
     if (m_open)
-      m_open->setEnabled(open);
+      JoinedActionRow::setActionAvailability(
+          *m_open, open ? JoinedActionRow::Availability::Enabled : JoinedActionRow::Availability::Disabled);
     if (m_openWith) {
-      m_openWith->setEnabled(openWith);
-      JoinedActionRow::setLeadingActionRevealed(*m_openWith, openWith);
+      JoinedActionRow::setActionAvailability(
+          *m_openWith, openWith ? JoinedActionRow::Availability::Enabled : JoinedActionRow::Availability::Hidden);
     }
   }
 
@@ -202,13 +182,13 @@ namespace filemanager {
 
   void FilePreview::detach() {
     clear();
-    m_name = m_empty = m_notice = m_text = nullptr;
+    m_name = m_notice = m_text = nullptr;
     m_summary = m_details = nullptr;
     m_textDivider = nullptr;
     m_open = m_openWith = nullptr;
     m_fields.clear();
     m_fieldsWidth = 0;
-    m_scroll = nullptr;
+    m_frame.detach();
     m_imageFrame = nullptr;
     m_image = nullptr;
     m_icon = nullptr;
@@ -248,8 +228,8 @@ namespace filemanager {
         side,
         displayFormat
     });
-    if (m_scroll)
-      m_scroll->requestScrollToOffset(0.0F);
+    if (auto* scroll = m_frame.scrollView())
+      scroll->requestScrollToOffset(0.0F);
     start();
   }
 
@@ -298,7 +278,8 @@ namespace filemanager {
   }
 
   FilePreview::Layout FilePreview::render(Renderer& renderer, Flex& root, bool initialLayout) {
-    if (!m_scroll || root.width() <= 0.0F)
+    auto* scroll = m_frame.scrollView();
+    if (!scroll || root.width() <= 0.0F)
       return {.pending = true};
     const FileEntry* entry = m_request ? &m_request->entry : nullptr;
     if (m_content
@@ -342,7 +323,7 @@ namespace filemanager {
                 && !m_thumbnails.failed(m_imagePath, m_imageSide, m_diskCache)));
     if (initialLayout && (pending || !centeredSummary))
       return {.pending = pending};
-    setShown(*m_empty, !entry);
+    m_frame.showEmpty(!entry);
     setShown(*m_imageFrame, handle.valid() || fallback);
     m_image->setVisible(handle.valid());
     m_icon->setVisible(fallback);
@@ -381,8 +362,8 @@ namespace filemanager {
       );
     }
     setShown(*m_details, !fields.empty());
-    auto& body = *m_scroll->content();
-    const float viewportHeight = m_scroll->contentViewportHeight();
+    auto& body = *scroll->content();
+    const float viewportHeight = scroll->contentViewportHeight();
     body.setMinHeight(centeredSummary ? viewportHeight : 0.0F);
     body.setJustify(centeredSummary ? FlexJustify::Center : FlexJustify::Start);
 
@@ -463,31 +444,11 @@ namespace filemanager {
 
   void FilePreview::layoutDetails(const std::vector<preview::Detail>& fields, float width) {
     if (fields != m_fields || width != m_fieldsWidth) {
-      while (!m_details->children().empty())
-        m_details->removeChild(m_details->children().back().get());
-      const float labelWidth = std::min(140.0F, width * 0.37F);
-      for (const auto& field : fields) {
-        auto row = std::make_unique<Flex>();
-        row->setAlign(FlexAlign::Start);
-        row->setGap(Style::spaceSm);
-        auto label = std::make_unique<Label>();
-        label->setText(field.label);
-        label->setFontSize(Style::fontSizeCaption);
-        label->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
-        label->setMinWidth(labelWidth);
-        label->setMaxWidth(labelWidth);
-        label->setMaxLines(2);
-        row->addChild(std::move(label));
-        auto value = std::make_unique<Label>();
-        value->setText(field.value);
-        value->setUseMarkup(false);
-        value->setFontSize(Style::fontSizeCaption);
-        value->setMaxLines(2);
-        value->setMaxWidth(std::max(1.0F, width - labelWidth - Style::spaceSm));
-        value->setEllipsize(TextEllipsize::End);
-        row->addChild(std::move(value));
-        m_details->addChild(std::move(row));
-      }
+      std::vector<ui::PreviewDetail> details;
+      details.reserve(fields.size());
+      for (const auto& field : fields)
+        details.push_back({.label = field.label, .value = field.value});
+      ui::buildPreviewDetails(*m_details, details, width);
       m_fields = fields;
       m_fieldsWidth = width;
     }

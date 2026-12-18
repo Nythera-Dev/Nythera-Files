@@ -3,31 +3,28 @@
 #include "core/files/directory_scanner.h"
 #include "filemanager/views/view_columns.h"
 #include "filemanager/workspace/tab_presentation.h"
+#include "ui/views/table_header.h"
 #include "wayland/wayland_seat.h"
 
-#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
-#include <span>
 #include <string>
 #include <vector>
 
-class Button;
 class FileManagerTestAccess;
 class Flex;
 class InputDispatcher;
 class Renderer;
 class Separator;
-class Scrollbar;
 class VirtualGridView;
 class WaylandConnection;
 
 namespace filemanager {
-  inline constexpr float kFileListHeaderHeight = 36.0F;
+  inline constexpr float kFileListHeaderHeight = ui::kTableHeaderHeight;
 
-  std::unique_ptr<Separator> makeColumnMarker(ColorSpec color);
+  using ui::makeColumnMarker;
 
   class FileManagerSettings;
 
@@ -80,8 +77,9 @@ namespace filemanager {
     void requestFit(std::optional<ViewColumn> column);
     void applyPendingFit(Renderer& renderer);
     [[nodiscard]] std::optional<ViewColumn> columnAt(float x) const;
-    [[nodiscard]] float scrollOffset() const { return m_scrollOffset; }
-    [[nodiscard]] float contentWidth() const;
+    [[nodiscard]] float scrollOffset() const { return m_tableHeader.scrollOffset(); }
+    [[nodiscard]] float contentWidth() const { return m_tableHeader.contentWidth(); }
+    [[nodiscard]] float viewportWidth() const noexcept { return m_tableHeader.viewportWidth(); }
     [[nodiscard]] float sidePadding() const { return m_sidePadding; }
     [[nodiscard]] const ViewColumns& preferredColumns() const { return m_preferredColumns; }
     [[nodiscard]] ViewColumns previewColumnWidths() const;
@@ -107,62 +105,33 @@ namespace filemanager {
     [[nodiscard]] FileDialogSortField columnSortField(ViewColumn column) const;
     [[nodiscard]] ViewColumnLayout& columnLayout() noexcept { return m_columnLayout; }
     [[nodiscard]] const ViewColumnLayout& columnLayout() const noexcept { return m_columnLayout; }
-    [[nodiscard]] bool gestureActive() const noexcept {
-      return m_resizingColumn.has_value() || m_columnDrag.has_value();
-    }
+    [[nodiscard]] bool gestureActive() const noexcept { return m_tableHeader.gestureActive(); }
 
   private:
     friend class ::FileManagerTestAccess;
 
-    struct ColumnDrag {
-      ViewColumn column;
-      float x;
-      float y;
-      std::optional<std::size_t> destination;
-    };
-
     void saveWidths();
-    [[nodiscard]] float availableWidth() const;
-    [[nodiscard]] float stripOrigin() const;
-    void setScrollOffset(float offset);
-    struct DividerClick {
-      ViewColumn column;
-      std::uint32_t time;
-      float x;
-    };
+    void syncTableHeaderColumns();
+    void syncDisplayWidthsFromTable();
+    [[nodiscard]] std::vector<ui::TableColumnSpec> buildColumnSpecs() const;
+    [[nodiscard]] ui::TableColumnLayout buildTableLayout() const;
+    [[nodiscard]] std::unordered_map<ui::TableColumnId, float> buildPreferredWidthsMap() const;
 
     FileManagerSettings& m_settings;
     WaylandConnection& m_wayland;
     InputDispatcher& m_dispatcher;
     Callbacks m_callbacks;
 
-    Flex* m_header = nullptr;
-    Flex* m_viewport = nullptr;
-    Flex* m_strip = nullptr;
-    Flex* m_horizontalTrack = nullptr;
-    Scrollbar* m_horizontalScrollbar = nullptr;
+    ui::TableHeader m_tableHeader;
     VirtualGridView* m_grid = nullptr;
-    std::array<Button*, kViewColumns.size()> m_headers{};
-    std::array<Separator*, kViewColumns.size()> m_markers{};
-    Separator* m_dropMarker = nullptr;
+    Renderer* m_activeRenderer = nullptr;
 
-    std::optional<ViewColumn> m_resizingColumn;
-    std::optional<ViewColumn> m_hoverBoundary;
-    std::optional<DividerClick> m_dividerClick;
-    std::optional<DividerClick> m_dividerPress;
-    std::vector<ViewColumn> m_pendingFit;
-    float m_scrollOffset = 0.0F;
     std::array<float, 2> m_savedViewOffsets{};
-    float m_dragX = 0.0F;
-    ViewColumns m_columnStart;
     ViewColumns m_listColumns;
     ViewColumns m_preferredColumns;
     bool m_searchView = false;
     ViewColumnLayout m_columnLayout;
     std::vector<ViewColumn> m_visibleColumns;
-    float m_leftGutter = -1.0F;
-    float m_viewportWidth = 0.0F;
-    std::optional<ColumnDrag> m_columnDrag;
 
     FileDialogSortField m_sortField = FileDialogSortField::Name;
     FileDialogSortOrder m_sortOrder = FileDialogSortOrder::Ascending;

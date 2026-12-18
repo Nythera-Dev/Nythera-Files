@@ -574,7 +574,7 @@ public:
     TEST_CHECK(
         std::ranges::contains(slot0.listHeader->visibleColumns(), filemanager::ViewColumn::Type)
     );
-    TEST_CHECK(slot0.listHeader->contentWidth() > slot0.listHeader->m_viewportWidth);
+    TEST_CHECK(slot0.listHeader->contentWidth() > slot0.listHeader->viewportWidth());
 
     // Wide unsplit saved Name width (e.g. 727px) must compress in split panes so other configured
     // columns (Size, Modified, Type) remain visible in both panes, and restore when unsplit.
@@ -595,7 +595,7 @@ public:
     root.layout(renderer);
     manager.m_workspace.syncSplitLayout(renderer);
     for (const auto* slotPtr : {&slot0, &slot1}) {
-      const float vpW = slotPtr->listHeader->m_viewportWidth;
+      const float vpW = slotPtr->listHeader->viewportWidth();
       TEST_CHECK(vpW > 400.0F && vpW < 650.0F);
       TEST_CHECK(slotPtr->listHeader->listColumns()[filemanager::ViewColumn::Name] < vpW);
       const auto sizeBounds = filemanager::listColumnBounds(

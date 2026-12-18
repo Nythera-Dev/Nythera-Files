@@ -12,6 +12,7 @@
 #include "ui/controls/label.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/separator.h"
+#include "ui/controls/toolbar_button.h"
 #include "ui/controls/virtual_grid_view.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -46,8 +47,10 @@ namespace filemanager::chrome {
   inline constexpr float kStatusStripBorderOpacity = 0.55F;
   inline constexpr float kHeaderDividerOpacity = 0.45F;
 
-  inline constexpr float kToolbarHeight = 32.0F;
-  inline constexpr float kToolbarButtonPadding = 5.0F;
+  using ui::kToolbarButtonPadding;
+  using ui::kToolbarHeight;
+  using ui::makeGhostToolbarButton;
+  using ui::sizeSquareToolbarButton;
   inline constexpr float kWindowPadding = 8.0F;
   inline constexpr float kPaneGap = 2.0F;
   inline constexpr float kResizeDividerHoverOpacity = 0.62F;
@@ -96,28 +99,6 @@ namespace filemanager::chrome {
         .label = kFilledPrimarySelectionText,
     };
     button.setCustomPalette(palette);
-  }
-
-  inline std::unique_ptr<Button> makeGhostToolbarButton(
-      std::string_view text,
-      std::function<void()> action,
-      Button** out = nullptr
-  ) {
-    auto button = std::make_unique<Button>();
-    button->setText(text);
-    button->setVariant(ButtonVariant::Ghost);
-    button->setControlHeight(kToolbarHeight);
-    button->setPadding(kToolbarButtonPadding);
-    button->setOnClick(std::move(action));
-    if (out != nullptr)
-      *out = button.get();
-    return button;
-  }
-
-  inline void sizeSquareToolbarButton(Button& button, float size) {
-    button.setControlHeight(size);
-    button.setMinWidth(size);
-    button.setMaxWidth(size);
   }
 
   inline void styleAppBar(Flex& appBar) {
@@ -249,12 +230,6 @@ namespace filemanager::chrome {
     viewSelector->setAlign(FlexAlign::Center);
     viewSelector->setGap(Style::spaceXs);
     viewSelector->setPadding(0.0F, Style::spaceXs);
-    auto viewButtonPalette = Button::defaultPalette(ButtonVariant::Ghost);
-    viewButtonPalette.selected = Button::ButtonStateColors{
-        .bg = clearColorSpec(),
-        .border = clearColorSpec(),
-        .label = colorSpecFromRole(ColorRole::Primary),
-    };
     constexpr std::array modes{BrowseViewMode::Grid, BrowseViewMode::List, BrowseViewMode::Column};
     const std::array<std::string_view, 3> glyphs{"layout-grid", options.listGlyph, "columns-3"};
     constexpr std::array labels{"Grid view", "List view", "Column view"};
@@ -269,9 +244,8 @@ namespace filemanager::chrome {
       );
       button->setGlyph(glyphs[i]);
       button->setGlyphSize(options.glyphSizes[i]);
-      button->useForegroundHover();
+      button->useForegroundActiveToggle();
       button->setTooltip(labels[i]);
-      button->setCustomPalette(viewButtonPalette);
       sizeSquareToolbarButton(*button, options.buttonSize);
       viewSelector->addChild(std::move(button));
     }

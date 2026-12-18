@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ui/views/preview_pane_frame.h"
+
 #include <functional>
 #include <memory>
 #include <net/discovery/types.h>
@@ -47,9 +49,8 @@ namespace filemanager::network {
     bool m_enumeratingSmb{false};
     std::string m_statusMessage;
 
-    Flex* m_root{nullptr};
-    ScrollView* m_scroll{nullptr};
-    Flex* m_body{nullptr};
+    ui::PreviewPaneFrame m_frame;
+    Flex* m_content{nullptr};
   };
 
 } // namespace filemanager::network

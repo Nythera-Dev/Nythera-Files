@@ -7,6 +7,8 @@
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/label.h"
+#include "ui/settings/settings_disclosure.h"
+#include "ui/settings/settings_search.h"
 #include "ui/settings_layout.h"
 #include "ui/typography.h"
 
@@ -102,8 +104,10 @@ namespace filemanager {
   ) {
     const float scale = ctx.scale;
     const bool expanded = ctx.modifiedOnly
-        || !ctx.collapsedSections
-        || !ctx.collapsedSections->contains(std::string(options.sectionKey));
+        || (ctx.disclosure != nullptr
+                ? ctx.disclosure->isExpanded({}, options.sectionKey)
+                : (!ctx.collapsedSections
+                   || !ctx.collapsedSections->contains(std::string(options.sectionKey))));
 
     Flex* headerPtr = nullptr;
     auto hitArea = std::make_unique<InputArea>();
@@ -185,41 +189,57 @@ namespace filemanager {
       const SettingsPageContext& ctx,
       std::string_view sectionId = {}
   ) {
-    const float scale = ctx.scale;
     const auto id = sectionId.empty() ? title : sectionId;
-    const std::string sectionKey = ctx.categoryId.empty()
-        ? std::string(id)
-        : std::string(ctx.categoryId) + ":" + std::string(id);
-    const bool expanded =
-        ctx.modifiedOnly || !ctx.collapsedSections || !ctx.collapsedSections->contains(sectionKey);
+    const std::string scopeKey(ctx.categoryId);
+    const std::string groupId(id);
+    const std::string sectionKey = scopeKey.empty() ? groupId : (scopeKey + ":" + groupId);
+    const bool expanded = ctx.disclosure != nullptr
+        ? ctx.disclosure->isExpanded(scopeKey, groupId)
+        : (!ctx.collapsedSections || !ctx.collapsedSections->contains(sectionKey));
 
-    Flex* cardPtr = nullptr;
-    Flex* body = nullptr;
-    parent.addChild(
-        ui::column({
-            .out = &cardPtr,
-            .align = FlexAlign::Stretch,
-            .gap = expanded ? Style::spaceSm * scale : 0.0F,
-            .configure = [scale](Flex& card) { card.setCardStyle(scale, 0.4F); },
-        })
+    if (ctx.activeGroupId != nullptr)
+      *ctx.activeGroupId = groupId;
+    if (ctx.activeGroupLabel != nullptr)
+      *ctx.activeGroupLabel = std::string(title);
+
+    auto card = ui::addSettingsCollapsibleCard(
+        parent,
+        {
+            .scopeKey = scopeKey,
+            .groupId = groupId,
+            .title = std::string(title),
+            .glyph = std::string(glyph),
+            .scale = ctx.scale,
+            .fillOpacity = 0.4F,
+            .expanded = expanded,
+            .forceExpanded = ctx.modifiedOnly,
+            .onToggle =
+                [toggle = ctx.toggleSection, sectionKey] {
+                  if (toggle)
+                    toggle(sectionKey);
+                },
+        }
     );
-    (void)addCollapsibleHeader(
-        *cardPtr,
-        {.sectionKey = sectionKey,
-         .title = title,
-         .glyph = glyph,
-         .fontWeight = FontWeight::Bold,
-         .textColor = colorSpecFromRole(ColorRole::Primary)},
-        ctx
-    );
-    cardPtr->addChild(
-        ui::column({.out = &body, .align = FlexAlign::Stretch, .gap = Style::spaceSm * scale})
-    );
-    body->setVisible(expanded);
-    body->setParticipatesInLayout(expanded);
     if (ctx.cards != nullptr)
-      ctx.cards->emplace_back(cardPtr, body);
-    return body;
+      ctx.cards->emplace_back(card.card, card.body);
+    if (ctx.collapsibleCards != nullptr)
+      ctx.collapsibleCards->push_back(card);
+    if (ctx.scrollTargets != nullptr && card.card != nullptr)
+      (*ctx.scrollTargets)[groupId] = card.card;
+    if (ctx.searchEntries != nullptr) {
+      ctx.searchEntries->push_back({
+          .categoryId = scopeKey,
+          .categoryLabel = std::string(ctx.categoryLabel),
+          .groupId = groupId,
+          .groupLabel = std::string(title),
+          .settingKey = groupId,
+          .title = std::string(title),
+          .keywords = std::string(ctx.categoryLabel),
+          .advanced = ctx.categoryId == "advanced",
+          .modified = false,
+      });
+    }
+    return card.body;
   }
 
   inline void addPreferenceRow(
@@ -227,8 +247,30 @@ namespace filemanager {
       const SettingsPageContext& ctx,
       ui::SettingsRowProps props,
       float labelIndent = 0.F,
-      bool modifiedWithoutReset = false
+      bool modifiedWithoutReset = false,
+      std::string_view settingKey = {}
   ) {
+    const std::string resolvedKey = !settingKey.empty()
+        ? std::string(settingKey)
+        : (std::string(ctx.categoryId)
+           + ":"
+           + (ctx.activeGroupId != nullptr ? *ctx.activeGroupId : std::string{})
+           + ":"
+           + props.title);
+    if (ctx.searchEntries != nullptr && !props.title.empty()) {
+      ctx.searchEntries->push_back({
+          .categoryId = std::string(ctx.categoryId),
+          .categoryLabel = std::string(ctx.categoryLabel),
+          .groupId = ctx.activeGroupId != nullptr ? *ctx.activeGroupId : std::string{},
+          .groupLabel = ctx.activeGroupLabel != nullptr ? *ctx.activeGroupLabel : std::string{},
+          .settingKey = resolvedKey,
+          .title = props.title,
+          .subtitle = props.subtitle,
+          .keywords = std::string(ctx.categoryLabel),
+          .advanced = ctx.categoryId == "advanced",
+          .modified = props.showReset || modifiedWithoutReset,
+      });
+    }
     if (ctx.modifiedOnly && !props.showReset && !modifiedWithoutReset)
       return;
     props.titleWeight = typographyStyle(TypographyRole::Body, props.scale).fontWeight;
@@ -239,7 +281,10 @@ namespace filemanager {
     props.rowGap = Style::spaceXs;
     props.paddingV = 2.0F;
     props.minHeight = Style::controlHeight;
-    (void)ui::makeSettingsRow(parent, std::move(props));
+    if (Flex* row = ui::makeSettingsRow(parent, std::move(props));
+        row != nullptr && ctx.scrollTargets != nullptr && !resolvedKey.empty()) {
+      (*ctx.scrollTargets)[resolvedKey] = row;
+    }
   }
 
 } // namespace filemanager

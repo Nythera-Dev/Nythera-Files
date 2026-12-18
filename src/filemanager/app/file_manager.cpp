@@ -3188,7 +3188,6 @@ void FileManager::prepareFrame(bool needsUpdate, bool needsLayout) {
     m_window.addWindowResizeAreas(*m_root);
     m_dispatcher.setSceneRoot(m_root.get());
     m_dispatcher.setFocus(m_workspace.activeGrid()->focusArea());
-    m_root->setAnimationManager(&m_menuAnimations);
     m_window.surface()->setSceneRoot(m_root.get());
     m_navigation.rebuildBreadcrumbs();
     updateNavigationControls();

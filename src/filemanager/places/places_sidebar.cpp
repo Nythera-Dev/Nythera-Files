@@ -18,6 +18,7 @@
 #include "ui/dialogs/file_icon.h"
 #include "ui/palette.h"
 #include "ui/style.h"
+#include "ui/views/sidebar_pane.h"
 #include "wayland/wayland_connection.h"
 
 #include <algorithm>
@@ -36,11 +37,6 @@ namespace filemanager {
 
     std::string compactFreeSpace(std::uint64_t bytes, SizeFormat format) {
       return formatCompactByteSize(bytes, format) + " free";
-    }
-
-    std::unique_ptr<Button>
-    makeButton(std::string_view text, std::function<void()> action, Button** out = nullptr) {
-      return chrome::makeGhostToolbarButton(text, std::move(action), out);
     }
 
     struct CapacityQuery {
@@ -545,19 +541,22 @@ namespace filemanager {
     recentRow->setAlign(FlexAlign::Center);
     recentRow->setGap(2.0F);
 
-    auto recentBtn = makeButton("Recent", [this, path = place.path] {
-      if (m_callbacks.onNavigate)
-        m_callbacks.onNavigate(path, true);
-    });
-    recentBtn->useNavigationRow();
-    recentBtn->setFlexGrow(1.0F);
-    recentBtn->setTooltip("Recent Files and Locations");
     auto icon = std::make_unique<FileIcon>();
     icon->setThemedIconNames({"document-open-recent", "document-open-recent-symbolic", "clock"});
     icon->setGlyphSize(chrome::kRecentIconSize);
-    recentBtn->setLeadingIcon(std::move(icon), chrome::kRecentIconSize);
-    if (auto* area = recentBtn->inputArea())
-      area->setTabFocusKey("place:" + place.identity);
+    auto recentBtn = ui::makeSidebarNavRow({
+        .label = "Recent",
+        .leadingNode = std::move(icon),
+        .leadingWidth = chrome::kRecentIconSize,
+        .tabFocusKey = "place:" + place.identity,
+        .tooltip = "Recent Files and Locations",
+        .onClick =
+            [this, path = place.path] {
+              if (m_callbacks.onNavigate)
+                m_callbacks.onNavigate(path, true);
+            },
+    });
+    recentBtn->setFlexGrow(1.0F);
     auto* recentBtnPtr = static_cast<Button*>(recentRow->addChild(std::move(recentBtn)));
     m_placeButtons.emplace_back(recentBtnPtr, place.path);
     m_placeRows.emplace_back(recentBtnPtr, place);
@@ -775,52 +774,40 @@ namespace filemanager {
                           const std::string& name,
                           const std::string& key,
                           bool subsection = false) {
-      const bool expanded = m_runtimeState.placesSectionExpanded(key);
-      auto group = std::make_unique<Flex>();
-      auto* groupPtr = group.get();
-      auto heading = makeButton(name, {});
-      auto* headingPtr = heading.get();
-      headingPtr->setOnClick([this, key, groupPtr, headingPtr] {
-        const bool expand = !m_runtimeState.placesSectionExpanded(key);
-        (void)m_runtimeState.setPlacesSectionExpanded(key, expand);
-        groupPtr->setVisible(expand);
-        groupPtr->setParticipatesInLayout(expand);
-        headingPtr->setGlyph(expand ? "chevron-down" : "chevron-right");
-        if (m_callbacks.onRequestLayout)
-          m_callbacks.onRequestLayout();
+      auto section = ui::makeSidebarSection({
+          .title = name,
+          .expanded = m_runtimeState.placesSectionExpanded(key),
+          .subsection = subsection,
+          .rowIndent = 12.0F,
+          .rowGap = 2.0F,
+          .tabFocusKey = "place-group:" + key,
+          .onToggle =
+              [this, key](bool expand) {
+                (void)m_runtimeState.setPlacesSectionExpanded(key, expand);
+                if (m_callbacks.onRequestLayout)
+                  m_callbacks.onRequestLayout();
+              },
+          .onRightClick =
+              name != "Personal"
+              ? std::function<void(float, float)>{[this](float x, float y) {
+                  openPlacesVisibilityMenu(x, y);
+                }}
+              : nullptr,
       });
-      if (auto* area = headingPtr->inputArea())
-        area->setTabFocusKey("place-group:" + key);
-      headingPtr->setGlyph(expanded ? "chevron-down" : "chevron-right");
-      headingPtr->setVariant(ButtonVariant::Ghost);
-      headingPtr->setContentAlign(ButtonContentAlign::Start);
-      headingPtr->setFontSize(Style::fontSizeBody * (subsection ? 1.0F : 1.15F));
-      headingPtr->setControlHeight(subsection ? 28.0F : 32.0F);
-      if (auto* headingLabel = headingPtr->label())
-        headingLabel->setFontWeight(FontWeight::SemiBold);
-      if (name != "Personal")
-        headingPtr->setOnRightClickWithPointer(
+      if (name != "Personal" && m_callbacks.onInputSerial && section.header) {
+        section.header->setOnRightClickWithPointer(
             [this](float x, float y, std::uint32_t serial, std::uint32_t) {
-              if (m_callbacks.onInputSerial)
-                m_callbacks.onInputSerial(serial);
+              m_callbacks.onInputSerial(serial);
               openPlacesVisibilityMenu(x, y);
             }
         );
-      group->setDirection(FlexDirection::Vertical);
-      group->setAlign(FlexAlign::Stretch);
-      group->setGap(2.0F);
-      group->setPadding(0.0F, 0.0F, 0.0F, 12.0F);
-      group->setVisible(expanded);
-      group->setParticipatesInLayout(expanded);
-      parent.addChild(std::move(heading));
-      parent.addChild(std::move(group));
-      return groupPtr;
+      }
+      Flex* body = section.body;
+      parent.addChild(std::move(section.root));
+      return body;
     };
     auto insertionLine = [&](Flex& parent, std::string identity) {
-      auto line = std::make_unique<Flex>();
-      line->setMinHeight(2);
-      line->setMaxHeight(2);
-      line->setFill(clearColorSpec());
+      auto line = ui::makeSidebarInsertionLine(2.0F);
       m_insertionLines.emplace_back(std::move(identity), line.get());
       parent.addChild(std::move(line));
     };
@@ -845,23 +832,28 @@ namespace filemanager {
       firstSection = false;
       auto* group = addSection(*m_content, name, keyRaw);
       if (name == "Network") {
-        auto browseRow = makeButton("Browse Network", [this] {
-          if (m_callbacks.onNavigate)
-            m_callbacks.onNavigate(std::filesystem::path("network:/"), true);
+        auto browseRow = ui::makeSidebarNavRow({
+            .label = "Browse Network",
+            .icon = "network",
+            .tooltip = "Discover and browse local network devices and shares",
+            .onClick =
+                [this] {
+                  if (m_callbacks.onNavigate)
+                    m_callbacks.onNavigate(std::filesystem::path("network:/"), true);
+                },
+            .onMiddleClick =
+                [this] {
+                  if (m_callbacks.onMiddleClickPlace) {
+                    Place networkPlace;
+                    networkPlace.label = "Network";
+                    networkPlace.identity = "network:browse";
+                    networkPlace.path = std::filesystem::path("network:/");
+                    networkPlace.network = true;
+                    m_callbacks.onMiddleClickPlace(networkPlace);
+                  }
+                },
         });
-        browseRow->setOnMiddleClick([this] {
-          if (m_callbacks.onMiddleClickPlace) {
-            Place networkPlace;
-            networkPlace.label = "Network";
-            networkPlace.identity = "network:browse";
-            networkPlace.path = std::filesystem::path("network:/");
-            networkPlace.network = true;
-            m_callbacks.onMiddleClickPlace(networkPlace);
-          }
-        });
-        browseRow->useNavigationRow("network");
         browseRow->setGlyphSize(chrome::kPlaceIconSize);
-        browseRow->setTooltip("Discover and browse local network devices and shares");
         group->addChild(std::move(browseRow));
         auto browseSpacer = std::make_unique<Flex>();
         browseSpacer->setMinHeight(6.0F);
@@ -895,44 +887,55 @@ namespace filemanager {
           rows.addChild(buildRecentRow(place));
           continue;
         }
-        auto row = makeButton(caption, [this, place] {
-          if (place.mounted && m_callbacks.onNavigate)
-            m_callbacks.onNavigate(place.path, true);
-        });
-        row->setOnRightClickWithPointer(
-            [this, place](float x, float y, std::uint32_t serial, std::uint32_t) {
-              if (m_callbacks.onInputSerial)
-                m_callbacks.onInputSerial(serial);
-              openPlaceMenu(place, x, y);
-            }
-        );
-        if (place.mounted && !place.path.empty()) {
-          row->setOnMiddleClick([this, place] {
-            if (m_callbacks.onMiddleClickPlace)
-              m_callbacks.onMiddleClickPlace(place);
-          });
+        std::unique_ptr<FileIcon> leadingIcon;
+        if (!place.iconNames.empty()) {
+          leadingIcon = std::make_unique<FileIcon>();
+          leadingIcon->setFile(place.path, true);
+          leadingIcon->setThemedIconNames(place.iconNames);
+          leadingIcon->setGlyphSize(chrome::kPlaceIconSize);
         }
-        row->useNavigationRow({}, !place.mounted);
-        row->setTooltip(placeTooltip(place));
+        std::unique_ptr<FileIcon> disconnected;
         if (!place.mounted) {
-          row->label()->setFlexGrow(1.0F);
-          auto disconnected = std::make_unique<FileIcon>();
+          disconnected = std::make_unique<FileIcon>();
           disconnected->setThemedIconNames({"network-offline-symbolic", "network-offline"});
           disconnected->setGlyphSize(14.0F);
-          row->addChild(std::move(disconnected));
         }
-        if (!place.iconNames.empty()) {
-          auto icon = std::make_unique<FileIcon>();
-          icon->setFile(place.path, true);
-          icon->setThemedIconNames(place.iconNames);
-          icon->setGlyphSize(chrome::kPlaceIconSize);
-          row->setLeadingIcon(std::move(icon), chrome::kPlaceIconSize);
+        auto row = ui::makeSidebarNavRow({
+            .label = std::move(caption),
+            .leadingNode = std::move(leadingIcon),
+            .leadingWidth = leadingIcon ? chrome::kPlaceIconSize : 0.0F,
+            .trailingNode = std::move(disconnected),
+            .tabFocusKey = "place:" + place.identity,
+            .tooltip = placeTooltip(place),
+            .muted = !place.mounted,
+            .onClick =
+                [this, place] {
+                  if (place.mounted && m_callbacks.onNavigate)
+                    m_callbacks.onNavigate(place.path, true);
+                },
+            .onMiddleClick =
+                (place.mounted && !place.path.empty())
+                ? std::function<void()>{[this, place] {
+                    if (m_callbacks.onMiddleClickPlace)
+                      m_callbacks.onMiddleClickPlace(place);
+                  }}
+                : nullptr,
+            .onRightClick =
+                [this, place](float x, float y) { openPlaceMenu(place, x, y); },
+        });
+        if (m_callbacks.onInputSerial) {
+          row->setOnRightClickWithPointer(
+              [this, place](float x, float y, std::uint32_t serial, std::uint32_t) {
+                m_callbacks.onInputSerial(serial);
+                openPlaceMenu(place, x, y);
+              }
+          );
         }
+        if (!place.mounted && row->label())
+          row->label()->setFlexGrow(1.0F);
         if (place.mounted)
           m_placeButtons.emplace_back(row.get(), place.path);
         auto* rowPtr = static_cast<Button*>(rows.addChild(std::move(row)));
-        if (auto* area = rowPtr->inputArea())
-          area->setTabFocusKey("place:" + place.identity);
         m_placeRows.emplace_back(rowPtr, place);
         if (showCapacity && place.mounted && !place.personal) {
           rowPtr->setClipChildren(true);

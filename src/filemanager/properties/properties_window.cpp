@@ -1,3 +1,4 @@
+#include "ui/window/properties_presentation.h"
 #include "filemanager/properties/properties_window.h"
 
 #include "core/ui_phase.h"
@@ -264,13 +265,8 @@ bool PropertiesWindow::openTarget(
   m_contentDirty = true;
   m_discardRequested = false;
 
-  m_surface = std::make_unique<PropertiesSurface>(m_wayland);
-  m_surface->setRenderContext(&m_renderer);
+  m_surface = std::make_unique<PropertiesSurface>(m_wayland, m_renderer, m_animations);
   m_surface->setHazeProfile("");
-  m_surface->setAnimationManager(&m_animations);
-  m_surface->setConfigureCallback([this](std::uint32_t, std::uint32_t) {
-    m_surface->requestLayout();
-  });
   m_surface->setPrepareFrameCallback([this](bool update, bool layout) {
     prepareFrame(update, layout);
   });
@@ -295,36 +291,17 @@ bool PropertiesWindow::openTarget(
         pending
     );
   });
-  auto* const parentOutput = parent ? m_wayland.outputForSurface(parent->wlSurface()) : nullptr;
-  const auto foundOutput =
-      std::ranges::find(m_wayland.outputs(), parentOutput, &WaylandOutput::output);
-  const auto* outputInfo = foundOutput != m_wayland.outputs().end() ? &*foundOutput
-      : m_wayland.outputs().empty()                                 ? nullptr
-                                                                    : &m_wayland.outputs().front();
-  wl_output* output = outputInfo ? outputInfo->output : nullptr;
-  const auto outputWidth =
-      outputInfo && outputInfo->logicalWidth > 0 ? outputInfo->logicalWidth : 500;
-  const auto outputHeight =
-      outputInfo && outputInfo->logicalHeight > 0 ? outputInfo->logicalHeight : 620;
-  const auto minWidth = static_cast<std::uint32_t>(std::min(440, outputWidth));
-  const auto minHeight = static_cast<std::uint32_t>(std::min(400, outputHeight));
   ToplevelSurfaceConfig config{
-      .width =
-          std::clamp(m_model.m_preferredWidth, minWidth, static_cast<std::uint32_t>(outputWidth)),
-      .height = std::clamp(
-          m_model.m_preferredHeight,
-          minHeight,
-          static_cast<std::uint32_t>(outputHeight)
-      ),
-      .minWidth = minWidth,
-      .minHeight = minHeight,
-      .parent = parent ? parent->xdgToplevel() : nullptr,
+      .width = m_model.m_preferredWidth,
+      .height = m_model.m_preferredHeight,
+      .minWidth = 440,
+      .minHeight = 400,
       .title = m_model.m_multipleSelection
           ? "Properties — " + std::to_string(m_model.m_selectionPaths.size()) + " items"
           : "Properties — " + (volume ? volume->label : path.filename().string()),
       .appId = "dev.nythera.FileManager.Properties"
   };
-  if (!m_surface->initialize(output, config)) {
+  if (!m_surface->open(parent, config, 500, 620)) {
     m_surface.reset();
     return false;
   }
@@ -786,8 +763,12 @@ void PropertiesWindow::updateFooter() {
             : dirty              ? "Unapplied changes"
                                  : ""
     );
-  m_cancelButton->setEnabled(m_footerApplies && !busy);
-  JoinedActionRow::setLeadingActionRevealed(*m_cancelButton, m_footerApplies);
+  JoinedActionRow::setActionAvailability(
+      *m_cancelButton,
+      m_footerApplies ? (busy ? JoinedActionRow::Availability::Disabled
+                              : JoinedActionRow::Availability::Enabled)
+                      : JoinedActionRow::Availability::Hidden
+  );
   m_primaryFooterButton->setText(m_footerApplies ? "Apply" : "Close");
   m_primaryFooterButton->setTooltip(
       m_model.permissionsPending() && step == filemanager::PropertyApplyStep::Rename
@@ -936,26 +917,14 @@ void PropertiesWindow::createTabScroll() {
 }
 
 void PropertiesWindow::positionTabTransition() {
-  constexpr float slideDistance = 24.0F;
-  constexpr float underlineHeight = 2.0F;
-  // The input handler can queue another tab before its content is rebuilt.
+  // Rendering may lag the requested tab during rapid navigation.
   const auto* button = m_tabButtons[static_cast<std::size_t>(m_renderedTab)];
   const auto* label = button->label();
-  const float targetX = button->x() + label->x();
-  m_tabUnderline->setPosition(
-      std::lerp(m_underlineStartX, targetX, m_tabProgress),
-      button->y() + button->height() - underlineHeight
+  ui::PropertiesPageTransition::position(
+      *m_scroll, m_outgoingScroll, *m_tabUnderline, m_slideDirection, m_tabProgress,
+      m_underlineStartX, m_underlineStartWidth,
+      button->x() + label->x(), label->width(), button->y() + button->height()
   );
-  m_tabUnderline->setFrameSize(
-      std::lerp(m_underlineStartWidth, label->width(), m_tabProgress),
-      underlineHeight
-  );
-  if (m_outgoingScroll) {
-    m_outgoingScroll->setPosition(-m_slideDirection * slideDistance * m_tabProgress, 0.0F);
-    m_outgoingScroll->setOpacity(1.0F - m_tabProgress);
-  }
-  m_scroll->setPosition(m_slideDirection * slideDistance * (1.0F - m_tabProgress), 0.0F);
-  m_scroll->setOpacity(m_tabProgress);
 }
 
 filemanager::PropertiesTabCallbacks PropertiesWindow::tabCallbacks() {
@@ -1075,8 +1044,8 @@ void PropertiesWindow::rebuildTab() {
     m_tabAnimation = m_animations.animate(
         0.0F,
         1.0F,
-        200.0F,
-        Easing::EaseOutCubic,
+        ui::PropertiesPageTransition::durationMs,
+        ui::PropertiesPageTransition::easing,
         [this](float progress) {
           m_tabProgress = progress;
           positionTabTransition();
@@ -1185,7 +1154,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
     m_root->setDirection(FlexDirection::Vertical);
     m_root->setAlign(FlexAlign::Stretch);
     m_root->setGap(10);
-    ui::applyDetachedWindowSurface(*m_root, m_settings.transparencyMode(), 18.0F, 1.0F);
+    ui::applyPropertiesWindowSurface(*m_root, m_settings.transparencyMode());
     m_cornerArtwork.attach(*m_root);
 
     auto header = std::make_unique<Flex>();
@@ -1284,38 +1253,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
     footer->addChild(std::move(footerActions));
     updateFooter();
     m_root->addChild(std::move(footer));
-    const std::array<std::uint32_t, 8> edges{
-        XDG_TOPLEVEL_RESIZE_EDGE_TOP,
-        XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM,
-        XDG_TOPLEVEL_RESIZE_EDGE_LEFT,
-        XDG_TOPLEVEL_RESIZE_EDGE_RIGHT,
-        XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT,
-        XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT,
-        XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT,
-        XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT
-    };
-    const std::array<std::uint32_t, 8> cursors{
-        WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NS_RESIZE,
-        WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NS_RESIZE,
-        WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE,
-        WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE,
-        WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE,
-        WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE,
-        WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE,
-        WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE
-    };
-    for (std::size_t i = 0; i < edges.size(); ++i) {
-      auto edge = std::make_unique<InputArea>();
-      edge->setParticipatesInLayout(false);
-      edge->setAcceptedButtons(InputArea::buttonMask(BTN_LEFT));
-      edge->setCursorShape(cursors[i]);
-      edge->setOnPress([this, side = edges[i]](const InputArea::PointerData& data) {
-        if (data.pressed && m_surface)
-          xdg_toplevel_resize(m_surface->xdgToplevel(), m_wayland.seat(), data.serial, side);
-      });
-      m_resizeEdges[i] = edge.get();
-      m_root->addChild(std::move(edge));
-    }
+    m_resizeEdges = m_surface->addResizeEdges(*m_root);
     m_input.setTextInputContext(m_surface->wlSurface(), m_wayland.textInputService());
     m_input.setFocusChangeCallback([](InputArea*, InputArea* next) {
       if (next == nullptr)
@@ -1341,7 +1279,6 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
             m_wayland.outputForSurface(m_surface->wlSurface())
         );
     });
-    m_root->setAnimationManager(&m_animations);
     m_surface->setSceneRoot(m_root.get());
     needsLayout = true;
   }
@@ -1364,21 +1301,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
     m_root->layout(renderer);
     positionTabTransition();
     m_cornerArtwork.layout(renderer, *m_root, m_footerSeparator->y());
-    const std::array<LayoutRect, 8> bounds{
-        {{10, 0, w - 20, 5},
-         {10, h - 5, w - 20, 5},
-         {0, 10, 5, h - 20},
-         {w - 5, 10, 5, h - 20},
-         {0, 0, 10, 10},
-         {w - 10, 0, 10, 10},
-         {0, h - 10, 10, 10},
-         {w - 10, h - 10, 10, 10}}
-    };
-    for (std::size_t i = 0; i < bounds.size(); ++i) {
-      m_resizeEdges[i]->setPosition(bounds[i].x, bounds[i].y);
-      m_resizeEdges[i]->setSize(bounds[i].width, bounds[i].height);
-      m_resizeEdges[i]->layout(renderer);
-    }
+    ui::DetachedWindowHost::layoutResizeEdges(m_resizeEdges, w, h);
   }
 }
 

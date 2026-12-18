@@ -3,6 +3,8 @@
 #include "filemanager/config/file_manager_settings.h"
 #include "filemanager/settings/optional_dependencies.h"
 #include "ui/dialogs/file_dialog.h"
+#include "ui/settings/settings_disclosure.h"
+#include "ui/settings/settings_search.h"
 
 #include <array>
 #include <functional>
@@ -10,11 +12,13 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
 class Flex;
 class InputArea;
+class Node;
 
 namespace filemanager {
 
@@ -74,9 +78,16 @@ namespace filemanager {
     ShortcutEditorState* shortcutEditor = nullptr;
     std::set<std::string_view>* expandedColumnCategories = nullptr;
     std::string_view categoryId;
+    std::string_view categoryLabel;
+    const ui::SettingsDisclosureState* disclosure = nullptr;
     const std::set<std::string>* collapsedSections = nullptr;
     std::function<void(std::string)> toggleSection;
     std::vector<std::pair<Flex*, InputArea*>>* sectionHeaders = nullptr;
+    std::vector<ui::SettingsCollapsibleCard>* collapsibleCards = nullptr;
+    std::string* activeGroupId = nullptr;
+    std::string* activeGroupLabel = nullptr;
+    std::unordered_map<std::string, Node*>* scrollTargets = nullptr;
+    std::vector<ui::SettingsSearchEntry>* searchEntries = nullptr;
     std::function<void()> rebuild;
   };
 

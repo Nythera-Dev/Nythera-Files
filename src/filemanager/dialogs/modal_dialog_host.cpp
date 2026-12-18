@@ -1,3 +1,4 @@
+#include "ui/window/detached_window_host.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
 
 #include "config/appearance.h"
@@ -708,8 +709,9 @@ namespace filemanager {
 
   void
   ModalDialogHost::presentDialog(ToplevelSurface* parent, const ToplevelSurfaceConfig& requested) {
-    auto surface = std::make_unique<ToplevelSurface>(m_wayland);
-    surface->setRenderContext(&m_renderContext);
+    auto surface = std::make_unique<ui::DetachedWindowHost>(
+        m_wayland, m_renderContext, m_dialogHeightAnimation
+    );
     surface->setHazeProfile("");
     surface->setConfigureCallback([this](std::uint32_t width, std::uint32_t height) {
       recordConfiguredSize(width, height);
@@ -720,10 +722,9 @@ namespace filemanager {
     surface->setPrepareFrameCallback([this](bool update, bool layout) {
       prepareFrame(update, layout);
     });
-    if (m_normalDialogSize || m_fitScroll || Style::embeddedControls())
-      surface->setAnimationManager(&m_dialogHeightAnimation);
-    if (Style::embeddedControls())
-      m_root->setAnimationManager(&m_dialogHeightAnimation);
+    if (!m_normalDialogSize && !m_fitScroll && !Style::embeddedControls())
+      surface->setAnimationManager(nullptr);
+    surface->setSceneRoot(m_root.get());
     if (m_presentToplevelForTest) {
       m_surface = std::move(surface);
       m_presentToplevelForTest(*m_surface, parent, {requested.width, requested.height});
@@ -744,7 +745,6 @@ namespace filemanager {
       }
       m_wayland.stopKeyRepeat();
       m_surface = std::move(surface);
-      m_surface->setSceneRoot(m_root.get());
       if (m_customContent && m_customContent->selectDropdowns) {
         m_selectDropdown = std::make_unique<SelectDropdownPopup>(m_wayland, m_renderContext);
         m_selectDropdown->setParent(m_surface->xdgSurface(), m_surface->wlSurface(), output);

@@ -1,3 +1,4 @@
+#include "ui/window/detached_window_host.h"
 #include "filemanager/settings/settings_window.h"
 
 #include "core/ui_phase.h"
@@ -13,6 +14,8 @@
 #include "ui/controls/box.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
+#include "ui/controls/glyph.h"
+#include "ui/controls/input.h"
 #include "ui/controls/label.h"
 #include "ui/controls/roving_list_nav.h"
 #include "ui/controls/scroll_view.h"
@@ -35,7 +38,6 @@
 namespace filemanager {
 
   namespace {
-    constexpr float kSidebarWidth = 210.0F;
     constexpr float kResizeEdgeThickness = 6.0F;
     constexpr float kCornerResizeSize = 12.0F;
 
@@ -73,6 +75,7 @@ namespace filemanager {
       m_selectedCategory = SettingsCategory::FilesAndFolders;
       m_preferredWidth = 660;
     }
+    m_nav.setActiveCategoryAndSection(std::string(categoryDescriptor(m_selectedCategory).id));
   }
 
   SettingsWindow::~SettingsWindow() {
@@ -103,9 +106,13 @@ namespace filemanager {
         m_preferredHeight = saved->second;
       }
       m_modifiedOnly = false;
+      m_searchQuery.clear();
+      m_searchIndexDirty = true;
       m_shortcutEditor = {};
       const auto collapsed = m_runtimeState.loadCollapsedSettingsSections();
-      m_collapsedSections = std::set<std::string>(collapsed.begin(), collapsed.end());
+      m_disclosure.loadCollapsedKeys(
+          std::unordered_set<std::string>(collapsed.begin(), collapsed.end())
+      );
       if (m_selectedCategory == SettingsCategory::Integrations)
         refreshDependencies();
     }
@@ -115,50 +122,34 @@ namespace filemanager {
     m_confirmingGlobalReset = false;
     m_contentDirty = true;
 
-    m_surface = std::make_unique<ToplevelSurface>(m_wayland);
-    m_surface->setRenderContext(&m_renderContext);
-    m_surface->setAnimationManager(&m_animations);
-    m_surface->setHazeProfile("");
-    m_surface->setConfigureCallback([this](std::uint32_t, std::uint32_t) {
-      if (m_surface)
-        m_surface->requestLayout();
-    });
+    auto host = std::make_unique<ui::DetachedWindowHost>(m_wayland, m_renderContext, m_animations);
+    host->setHazeProfile("");
+    auto* detached = host.get();
+    m_surface = std::move(host);
     m_surface->setPrepareFrameCallback([this](bool update, bool layout) {
       prepareFrame(update, layout);
     });
     m_surface->setClosedCallback([this] { deferClose(); });
 
-    auto* const parentOutput = parent ? m_wayland.outputForSurface(parent->wlSurface()) : nullptr;
-    const auto foundOutput =
-        std::ranges::find(m_wayland.outputs(), parentOutput, &WaylandOutput::output);
-    const auto* outputInfo = foundOutput != m_wayland.outputs().end() ? &*foundOutput
-        : m_wayland.outputs().empty()                                 ? nullptr
-                                      : &m_wayland.outputs().front();
-    wl_output* output = outputInfo ? outputInfo->output : nullptr;
-    const auto outputWidth =
-        outputInfo && outputInfo->logicalWidth > 0 ? outputInfo->logicalWidth : 1280;
-    const auto outputHeight =
-        outputInfo && outputInfo->logicalHeight > 0 ? outputInfo->logicalHeight : 800;
-    const auto minWidth = static_cast<std::uint32_t>(std::min(640, outputWidth));
-    const auto minHeight = static_cast<std::uint32_t>(std::min(420, outputHeight));
     ToplevelSurfaceConfig config{
-        .width = std::clamp(m_preferredWidth, minWidth, static_cast<std::uint32_t>(outputWidth)),
-        .height =
-            std::clamp(m_preferredHeight, minHeight, static_cast<std::uint32_t>(outputHeight)),
-        .minWidth = minWidth,
-        .minHeight = minHeight,
-        .parent = parent ? parent->xdgToplevel() : nullptr,
+        .width = m_preferredWidth,
+        .height = m_preferredHeight,
+        .minWidth = 640,
+        .minHeight = 420,
         .title = m_folder ? "Configure View — " + m_folder->name : "Settings — Nythera Files",
         .appId = "dev.nythera.FileManager",
     };
-    if (!m_surface->initialize(output, config)) {
+    if (!detached->open(parent, config, 1280, 800)) {
       m_surface.reset();
       return false;
     }
     m_wayland.stopKeyRepeat();
     m_dropdown = std::make_unique<SelectDropdownPopup>(m_wayland, m_renderContext);
     m_dropdown->setShadowConfig(m_inheritedPreferences.shadowConfig());
-    m_dropdown->setParent(m_surface->xdgSurface(), m_surface->wlSurface(), output);
+    m_dropdown->setParent(
+        m_surface->xdgSurface(), m_surface->wlSurface(),
+        m_wayland.outputForSurface(m_surface->wlSurface())
+    );
     m_input.setTextInputContext(m_surface->wlSurface(), m_wayland.textInputService());
     m_input.setCursorShapeCallback([this](std::uint32_t serial, std::uint32_t shape) {
       m_wayland.setCursorShape(serial, static_cast<wp_cursor_shape_device_v1_shape>(shape));
@@ -238,7 +229,7 @@ namespace filemanager {
     m_input.setTextInputContext(nullptr, nullptr);
     m_input.pointerLeave();
     m_input.setSceneRoot(nullptr);
-    m_background = nullptr;
+    m_frame.detach();
     m_sidebar = nullptr;
     m_sidebarNav = nullptr;
     m_contentScroll = nullptr;
@@ -246,8 +237,9 @@ namespace filemanager {
     m_headerRow = nullptr;
     m_modifiedFilter = nullptr;
     m_statusBanner = nullptr;
-    m_statusMessageLabel = nullptr;
     m_sectionHeaders.clear();
+    m_collapsibleCards.clear();
+    m_scrollTargets.clear();
     m_resizeEdges.fill(nullptr);
     m_root.reset();
     if (m_surface) {
@@ -263,10 +255,13 @@ namespace filemanager {
   }
 
   void SettingsWindow::selectCategory(SettingsCategory category) {
-    if (m_selectedCategory == category)
+    const bool clearingSearch = !m_searchQuery.empty();
+    if (m_selectedCategory == category && !clearingSearch)
       return;
+    m_searchQuery.clear();
     m_shortcutEditor.pending.reset();
     m_selectedCategory = category;
+    m_nav.setActiveCategoryAndSection(std::string(categoryDescriptor(category).id));
     if (category != SettingsCategory::Integrations)
       m_scrollToDependencies = false;
     else if (m_surface && !m_dependencyStatus)
@@ -294,6 +289,7 @@ namespace filemanager {
     m_shortcutEditor.pending.reset();
     m_confirmingPageReset = false;
     m_confirmingGlobalReset = false;
+    m_searchIndexDirty = true;
     requestRebuild();
   }
 
@@ -303,6 +299,7 @@ namespace filemanager {
     const bool ok = fn(m_settings);
     m_suppressExternalReload = false;
     if (ok) {
+      m_searchIndexDirty = true;
       if (m_statusIsError)
         dismissStatus();
       if (m_callbacks.onPreferencesChanged && m_settings.preferences() != previous)
@@ -325,6 +322,7 @@ namespace filemanager {
     const bool ok = fn(m_settings);
     m_suppressExternalReload = false;
     if (ok) {
+      m_searchIndexDirty = true;
       if (m_statusIsError)
         dismissStatus();
       if (m_callbacks.onSearchSettingsChanged && m_settings.searchSettings() != previous)
@@ -401,14 +399,7 @@ namespace filemanager {
   void SettingsWindow::showStatus(std::string message, bool isError) {
     m_statusMessage = std::move(message);
     m_statusIsError = isError;
-    if (m_statusBanner != nullptr && m_statusMessageLabel != nullptr) {
-      ui::updateSettingsStatusBanner(
-          *m_statusBanner,
-          *m_statusMessageLabel,
-          m_statusMessage,
-          m_statusIsError
-      );
-    }
+    m_frame.setStatusMessage(m_statusMessage, m_statusIsError);
     if (m_surface)
       m_surface->requestLayout();
   }
@@ -416,19 +407,24 @@ namespace filemanager {
   void SettingsWindow::dismissStatus() {
     m_statusMessage.clear();
     m_statusIsError = false;
-    if (m_statusBanner != nullptr && m_statusMessageLabel != nullptr)
-      ui::updateSettingsStatusBanner(*m_statusBanner, *m_statusMessageLabel, "", false);
+    m_frame.clearStatusMessage();
     if (m_surface)
       m_surface->requestLayout();
+  }
+
+  void SettingsWindow::persistCollapsedSections() {
+    const auto& keys = m_disclosure.collapsedKeys();
+    (void)m_runtimeState.saveCollapsedSettingsSections(
+        std::vector<std::string>(keys.begin(), keys.end())
+    );
   }
 
   void SettingsWindow::showOptionalDependencies() {
     m_modifiedOnly = false;
     m_scrollToDependencies = true;
-    if (m_collapsedSections.erase("integrations:Optional Dependencies") > 0) {
-      (void)m_runtimeState.saveCollapsedSettingsSections(
-          std::vector<std::string>(m_collapsedSections.begin(), m_collapsedSections.end())
-      );
+    if (!m_disclosure.isExpanded("integrations", "Optional Dependencies")) {
+      m_disclosure.setExpanded("integrations", "Optional Dependencies", true);
+      persistCollapsedSections();
     }
     selectCategory(SettingsCategory::Integrations);
     if (!m_dependencyStatus)
@@ -437,11 +433,8 @@ namespace filemanager {
   }
 
   void SettingsWindow::toggleSection(std::string sectionKey) {
-    if (!m_collapsedSections.erase(sectionKey))
-      m_collapsedSections.insert(std::move(sectionKey));
-    (void)m_runtimeState.saveCollapsedSettingsSections(
-        std::vector<std::string>(m_collapsedSections.begin(), m_collapsedSections.end())
-    );
+    (void)m_disclosure.toggle("", sectionKey);
+    persistCollapsedSections();
     requestRebuild();
   }
 
@@ -638,95 +631,225 @@ namespace filemanager {
     buildScene(renderer, width, height);
   }
 
-  void
-  SettingsWindow::addSidebar(Flex& root, float scale, PanelTransparencyMode mode, float bgOpacity) {
-    // Full-height left sidebar
-    auto sidebar = ui::column({
-        .out = &m_sidebar,
-        .align = FlexAlign::Stretch,
-        .gap = Style::spaceSm * scale,
-        .padding = Style::spaceMd * scale,
-        .fill = colorSpecFromRole(
-            ColorRole::SurfaceContainerLow,
-            panelCardOpacityForTransparencyMode(mode, bgOpacity)
-        ),
-        .minWidth = kSidebarWidth * scale,
-        .maxWidth = kSidebarWidth * scale,
-        .fillHeight = true,
-        .width = kSidebarWidth * scale,
-    });
-    sidebar->addChild(
-        ui::label({
-            .text = "Settings",
-            .fontSize = typographyStyle(TypographyRole::SectionHeading, scale).fontSize,
-            .fontWeight = typographyStyle(TypographyRole::SectionHeading, scale).fontWeight,
-            .color = colorSpecFromRole(ColorRole::OnSurface),
-        })
-    );
-
-    auto sidebarScroll = ui::scrollView({
-        .state = &m_sidebarScrollState,
-        .contentScale = scale,
-        .scrollbarVisible = true,
-        .viewportPaddingH = 0.0F,
-        .viewportPaddingV = 0.0F,
-        .flexGrow = 1.0F,
-        .configure = [](ScrollView& scroll) {
-          scroll.clearFill();
-          scroll.clearBorder();
-        },
-    });
-    auto nav = std::make_unique<RovingListNavHost>(RovingListNavController::Options{
-        .axis = RovingListNavAxis::Vertical,
-        .mode = RovingListNavMode::FollowFocus,
-        .keepItemsInTabOrder = false,
-        .scrollIntoView = {},
-        .syncIndexFromSelection = {},
-    });
-    nav->setGap(2.0F * scale);
-    nav->setTabFocusKey("settings-categories");
-    m_sidebarNav = nav.get();
-    for (const auto& descriptor : kSettingsCategories) {
-      const bool selected = descriptor.category == m_selectedCategory;
-      auto onClick = [this, category = descriptor.category] { selectCategory(category); };
-      auto button = ui::makeSettingsSidebarNavButton(
-          descriptor.glyph,
-          std::string(descriptor.label),
-          scale,
-          selected,
-          onClick
-      );
-      nav->registerItem(button.get(), std::move(onClick));
-      nav->addChild(std::move(button));
+  void SettingsWindow::buildCategoryPage(
+      SettingsCategory category,
+      Flex& parent,
+      const SettingsPageContext& ctx
+  ) {
+    switch (category) {
+    case SettingsCategory::General:
+      buildGeneralSettingsPage(parent, ctx);
+      break;
+    case SettingsCategory::Appearance:
+      buildAppearanceSettingsPage(parent, ctx);
+      break;
+    case SettingsCategory::Navigation:
+      buildNavigationSettingsPage(parent, ctx);
+      break;
+    case SettingsCategory::FilesAndFolders:
+      buildFilesFoldersSettingsPage(parent, ctx);
+      break;
+    case SettingsCategory::FilePicker:
+      buildFilePickerSettingsPage(parent, ctx);
+      break;
+    case SettingsCategory::Search:
+      buildSearchSettingsPage(parent, ctx);
+      break;
+    case SettingsCategory::Integrations:
+      buildIntegrationsSettingsPage(parent, ctx);
+      break;
+    case SettingsCategory::Customisation:
+      buildCustomisationSettingsPage(parent, ctx);
+      break;
+    case SettingsCategory::Shortcuts:
+      buildShortcutsSettingsPage(parent, ctx);
+      break;
+    case SettingsCategory::Advanced:
+      buildAdvancedSettingsPage(parent, ctx);
+      break;
+    case SettingsCategory::MaintenanceAndDiagnostics:
+      buildMaintenanceSettingsPage(parent, ctx);
+      break;
     }
-    sidebarScroll->content()->setDirection(FlexDirection::Vertical);
-    sidebarScroll->content()->setAlign(FlexAlign::Stretch);
-    sidebarScroll->content()->addChild(std::move(nav));
-    sidebar->addChild(std::move(sidebarScroll));
+  }
 
-    const bool hasAnyOverrides = anySettingsHasOverrides();
-    sidebar->addChild(std::make_unique<Separator>());
-    sidebar->addChild(
-        ui::button({
-            .text = m_confirmingGlobalReset ? "Confirm Reset All" : "Reset All Settings",
-            .glyph = "refresh",
-            .fontSize = Style::fontSizeCaption * scale,
-            .glyphSize = Style::fontSizeCaption * scale,
-            .enabled = hasAnyOverrides,
-            .variant =
-                m_confirmingGlobalReset ? ButtonVariant::Destructive : ButtonVariant::Embedded,
-            .minHeight = Style::controlHeightSm * scale,
-            .paddingV = Style::spaceXs * scale,
-            .paddingH = Style::spaceSm * scale,
-            .radius = Style::scaledRadiusSm(scale),
-            .onClick = [this] { resetAllPreferences(); },
-        })
+  void SettingsWindow::onSearchQueryChanged(std::string_view query) {
+    m_searchQuery = std::string(query);
+    m_confirmingPageReset = false;
+    m_contentScrollState.offset = 0.0F;
+    requestRebuild();
+  }
+
+  void SettingsWindow::rebuildSearchIndexIfNeeded() {
+    if (!m_searchIndexDirty)
+      return;
+    Flex dummyRoot;
+    ShortcutEditorState dummyShortcutEditor;
+    std::set<std::string_view> dummyColumnCategories;
+    std::string activeGroupId;
+    std::string activeGroupLabel;
+    std::vector<ui::SettingsSearchEntry> entries;
+
+    auto ctx = makePageContext();
+    ctx.modifiedOnly = false;
+    ctx.shortcutEditor = &dummyShortcutEditor;
+    ctx.expandedColumnCategories = &dummyColumnCategories;
+    ctx.disclosure = &m_disclosure;
+    ctx.activeGroupId = &activeGroupId;
+    ctx.activeGroupLabel = &activeGroupLabel;
+    ctx.searchEntries = &entries;
+
+    for (const auto& descriptor : kSettingsCategories) {
+      activeGroupId.clear();
+      activeGroupLabel.clear();
+      ctx.categoryId = descriptor.id;
+      ctx.categoryLabel = descriptor.label;
+      buildCategoryPage(descriptor.category, dummyRoot, ctx);
+      while (!dummyRoot.children().empty())
+        (void)dummyRoot.removeChild(dummyRoot.children().back().get());
+    }
+
+    m_searchIndex.setEntries(std::move(entries));
+    m_searchIndexDirty = false;
+  }
+
+  void SettingsWindow::navigateToSearchResult(const ui::SettingsSearchEntry& entry) {
+    const auto categoryIt = std::ranges::find_if(kSettingsCategories, [&](const auto& desc) {
+      return desc.id == entry.categoryId;
+    });
+    if (categoryIt == kSettingsCategories.end())
+      return;
+
+    const bool wasExpanded =
+        entry.groupId.empty() || m_disclosure.isExpanded(entry.categoryId, entry.groupId);
+    m_nav.navigateTo(
+        {
+            .categoryId = entry.categoryId,
+            .sectionId = entry.sectionId,
+            .groupId = entry.groupId,
+            .settingKey = entry.settingKey,
+            .requiresAdvanced = entry.advanced,
+        },
+        &m_disclosure
     );
-    root.addChild(std::move(sidebar));
+    if (!wasExpanded)
+      persistCollapsedSections();
 
-    auto sidebarSeparator = std::make_unique<Separator>();
-    sidebarSeparator->setOrientation(SeparatorOrientation::VerticalRule);
-    root.addChild(std::move(sidebarSeparator));
+    m_selectedCategory = categoryIt->category;
+    m_searchQuery.clear();
+    m_confirmingPageReset = false;
+    m_contentScrollState.offset = 0.0F;
+    if (m_selectedCategory != SettingsCategory::Integrations)
+      m_scrollToDependencies = false;
+    else if (m_surface && !m_dependencyStatus)
+      refreshDependencies();
+    requestRebuild();
+  }
+
+  void SettingsWindow::buildSearchResults(Flex& parent, float scale) {
+    rebuildSearchIndexIfNeeded();
+    const auto results = m_searchIndex.search(
+        m_searchQuery,
+        {.showAdvanced = true, .modifiedOnly = m_modifiedOnly, .maxResults = 50}
+    );
+    if (results.empty()) {
+      m_frame.setEmptyState(
+          "No matching settings",
+          m_modifiedOnly ? "No modified settings match \"" + m_searchQuery + "\"."
+                         : "No settings match \"" + m_searchQuery + "\"."
+      );
+      m_frame.showEmptyState(true);
+      return;
+    }
+
+    struct CategoryGroup {
+      const SettingsCategoryDescriptor* descriptor = nullptr;
+      std::vector<const ui::SettingsSearchEntry*> entries;
+    };
+    std::vector<CategoryGroup> groups;
+    for (const auto& result : results) {
+      if (result.entry == nullptr)
+        continue;
+      const auto descIt = std::ranges::find_if(kSettingsCategories, [&](const auto& desc) {
+        return desc.id == result.entry->categoryId;
+      });
+      if (descIt == kSettingsCategories.end())
+        continue;
+      auto groupIt = std::ranges::find_if(groups, [&](const CategoryGroup& g) {
+        return g.descriptor == &(*descIt);
+      });
+      if (groupIt == groups.end()) {
+        groups.push_back({.descriptor = &(*descIt), .entries = {result.entry}});
+      } else {
+        groupIt->entries.push_back(result.entry);
+      }
+    }
+
+    for (const auto& group : groups) {
+      Flex* body = nullptr;
+      parent.addChild(
+          ui::column(
+              {.align = FlexAlign::Stretch,
+               .gap = Style::spaceSm * scale,
+               .configure = [scale](Flex& card) { card.setCardStyle(scale, 0.4F); }},
+              ui::row(
+                  {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
+                  ui::glyph({
+                      .glyph = std::string(group.descriptor->glyph),
+                      .glyphSize = Style::fontSizeTitle * scale,
+                      .color = colorSpecFromRole(ColorRole::Primary),
+                  }),
+                  ui::label({
+                      .text = std::string(group.descriptor->label),
+                      .fontSize = typographyStyle(TypographyRole::SectionHeading, scale).fontSize,
+                      .fontWeight =
+                          typographyStyle(TypographyRole::SectionHeading, scale).fontWeight,
+                      .color = colorSpecFromRole(ColorRole::Primary),
+                  })
+              ),
+              ui::column({.out = &body, .align = FlexAlign::Stretch, .gap = Style::spaceXs * scale})
+          )
+      );
+
+      for (const auto* entry : group.entries) {
+        const std::string label =
+            entry->groupLabel.empty() || entry->groupLabel == entry->title
+            ? entry->title
+            : (entry->groupLabel + " — " + entry->title);
+        auto rowCol = ui::column({.align = FlexAlign::Stretch, .gap = 2.0F * scale});
+        rowCol->addChild(
+            ui::button({
+                .text = label,
+                .glyph = "arrow-up-right",
+                .fontSize = Style::fontSizeBody * scale,
+                .glyphSize = Style::fontSizeBody * scale,
+                .controlHeight = Style::controlHeightSm * scale,
+                .contentAlign = ButtonContentAlign::Start,
+                .variant = ButtonVariant::Embedded,
+                .paddingV = Style::spaceXs * scale,
+                .paddingH = Style::spaceSm * scale,
+                .radius = Style::scaledRadiusSm(scale),
+                .onClick = [this, target = *entry] { navigateToSearchResult(target); },
+                .configure =
+                    [key = "search-result:" + entry->settingKey](Button& button) {
+                      if (button.inputArea() != nullptr)
+                        button.inputArea()->setTabFocusKey(key);
+                    },
+            })
+        );
+        if (!entry->subtitle.empty()) {
+          rowCol->addChild(
+              ui::label({
+                  .text = entry->subtitle,
+                  .fontSize = Style::fontSizeCaption * scale,
+                  .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                  .maxLines = 0,
+              })
+          );
+        }
+        body->addChild(std::move(rowCol));
+      }
+    }
   }
 
   void SettingsWindow::buildScene(Renderer& renderer, std::uint32_t width, std::uint32_t height) {
@@ -738,7 +861,7 @@ namespace filemanager {
       m_dropdown->closeSelectDropdown();
     auto focus = m_input.captureTabFocus();
     m_input.setSceneRoot(nullptr);
-    m_background = nullptr;
+    m_frame.detach();
     m_sidebar = nullptr;
     m_sidebarNav = nullptr;
     m_contentScroll = nullptr;
@@ -746,15 +869,56 @@ namespace filemanager {
     m_headerRow = nullptr;
     m_modifiedFilter = nullptr;
     m_statusBanner = nullptr;
-    m_statusMessageLabel = nullptr;
     m_sectionHeaders.clear();
+    m_collapsibleCards.clear();
+    m_scrollTargets.clear();
     m_resizeEdges.fill(nullptr);
 
-    auto root = std::make_unique<Flex>();
-    root->setDirection(FlexDirection::Horizontal);
-    root->setAlign(FlexAlign::Stretch);
+    const auto& currentDesc = categoryDescriptor(m_selectedCategory);
+    const bool searchActive = !m_folder && !m_searchQuery.empty();
+    const std::string headerTitle = m_folder
+        ? std::string("Configure View")
+        : (searchActive ? std::string("Search Results") : std::string(currentDesc.label));
+    const std::string headerGlyph = m_folder
+        ? std::string("folder")
+        : (searchActive ? std::string("search") : std::string(currentDesc.glyph));
+
+    auto root = m_frame.build({
+        .scale = scale,
+        .sidebarWidth = m_sidebarWidth,
+        .showSidebar = !m_folder,
+        .sidebarTitle = "Settings",
+        .showSearch = !m_folder,
+        .searchPlaceholder = "Search settings...",
+        .searchQuery = m_searchQuery,
+        .headerTitle = headerTitle,
+        .headerGlyph = headerGlyph,
+        .showCloseButton = true,
+        .sidebarScrollState = &m_sidebarScrollState,
+        .contentScrollState = &m_contentScrollState,
+        .onSearchChanged = [this](std::string_view query) { onSearchQueryChanged(query); },
+        .onClose = [this] { deferClose(); },
+        .onSidebarWidthChanged = [this](float width) { m_sidebarWidth = width; },
+        .onSidebarWidthCommitted = [this](float width) { m_sidebarWidth = width; },
+        .onSetCursorShape =
+            [this](std::uint32_t shape) {
+              if (m_pointerSerial != 0U)
+                m_wayland.setCursorShape(m_pointerSerial, shape);
+            },
+        .onCancelPointerCapture = [this] { m_input.cancelPointerCapture(); },
+        .onPointerLeave = [this] { m_input.pointerLeave(); },
+        .onRequestLayout =
+            [this] {
+              if (m_surface)
+                m_surface->requestLayout();
+            },
+        .onRequestRedraw =
+            [this] {
+              if (m_surface)
+                m_surface->requestRedraw();
+            },
+    });
     root->setSize(w, h);
-    root->setAnimationManager(&m_animations);
     if (m_dropdown)
       root->setPopupContext(m_dropdown.get());
 
@@ -764,95 +928,115 @@ namespace filemanager {
     root->setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
     root->setRadius(Style::scaledRadiusMd(scale));
 
-    if (!m_folder)
-      addSidebar(*root, scale, mode, bgOpacity);
+    if (!m_folder) {
+      if (auto* sidebar = m_frame.sidebar()) {
+        sidebar->setFill(
+            colorSpecFromRole(
+                ColorRole::SurfaceContainerLow,
+                panelCardOpacityForTransparencyMode(mode, bgOpacity)
+            )
+        );
+        sidebar->setFillHeight(true);
+      }
 
-    // Right content column: header stops at the sidebar boundary
-    auto contentCol = ui::column({
-        .align = FlexAlign::Stretch,
-        .gap = Style::spaceMd * scale,
-        .padding = Style::spaceLg * scale,
-        .fillHeight = true,
-        .flexGrow = 1.0F,
-    });
+      std::vector<ui::SettingsSidebarItem> sidebarItems;
+      sidebarItems.reserve(kSettingsCategories.size());
+      for (const auto& descriptor : kSettingsCategories) {
+        sidebarItems.push_back({
+            .id = std::string(descriptor.id),
+            .label = std::string(descriptor.label),
+            .glyph = std::string(descriptor.glyph),
+            .selected = !searchActive && descriptor.category == m_selectedCategory,
+            .onSelect =
+                [this, category = descriptor.category] {
+                  selectCategory(category);
+                },
+        });
+      }
+      m_frame.setSidebarItems(sidebarItems);
 
-    const auto& currentDesc = categoryDescriptor(m_selectedCategory);
-    auto headerRow = ui::row(
-        {
-            .out = &m_headerRow,
-            .align = FlexAlign::Center,
-            .gap = Style::spaceSm * scale,
-        },
-        ui::glyph({
-            .glyph = m_folder ? "folder" : std::string(currentDesc.glyph),
-            .glyphSize = Style::fontSizeHeader * scale,
-            .color = colorSpecFromRole(ColorRole::Primary),
-            .configure = [](Glyph& glyph) { glyph.setHitTestVisible(false); },
-        }),
-        ui::label({
-            .text = m_folder ? "Configure View" : std::string(currentDesc.label),
-            .fontSize = typographyStyle(TypographyRole::PageHeading, scale).fontSize,
-            .fontWeight = typographyStyle(TypographyRole::PageHeading, scale).fontWeight,
-            .color = colorSpecFromRole(ColorRole::Primary),
-            .flexGrow = 1.0F,
-            .configure = [](Label& label) { label.setHitTestVisible(false); },
-        })
-    );
-    auto modifiedFilter = makeStandardToggle({
-        .checked = m_modifiedOnly,
-        .size = StandardToggleSize::Compact,
-        .label = "Modified",
-        .onChange =
-            [this](bool checked) {
-              m_modifiedOnly = checked;
-              m_confirmingPageReset = false;
-              m_confirmingGlobalReset = false;
-              m_contentScrollState.offset = 0.0F;
-              requestRebuild();
-            },
-        .tabFocusKey = "preferences:modified-only",
-        .tooltip = "Show modified settings only.",
-    });
-    m_modifiedFilter = modifiedFilter.get();
-    headerRow->addChild(std::move(modifiedFilter));
-    if (currentPageHasOverrides()) {
-      headerRow->addChild(
-          ui::button({
-              .text = m_folder
-                  ? (m_confirmingPageReset ? "Confirm Reset Folder" : "Reset Folder View")
-                  : (m_confirmingPageReset ? "Confirm Reset Page" : "Reset Page"),
-              .fontSize = Style::fontSizeCaption * scale,
-              .variant =
-                  m_confirmingPageReset ? ButtonVariant::Destructive : ButtonVariant::Embedded,
-              .minHeight = Style::controlHeightSm * scale,
-              .paddingV = Style::spaceXs * scale,
-              .paddingH = Style::spaceSm * scale,
-              .radius = Style::scaledRadiusMd(scale),
-              .onClick = [this] { resetCurrentPage(); },
-          })
+      if (auto* footer = m_frame.sidebarFooter()) {
+        footer->setVisible(true);
+        footer->setParticipatesInLayout(true);
+        footer->addChild(std::make_unique<Separator>());
+        const bool hasAnyOverrides = anySettingsHasOverrides();
+        footer->addChild(
+            ui::button({
+                .text = m_confirmingGlobalReset ? "Confirm Reset All" : "Reset All Settings",
+                .glyph = "refresh",
+                .fontSize = Style::fontSizeCaption * scale,
+                .glyphSize = Style::fontSizeCaption * scale,
+                .enabled = hasAnyOverrides,
+                .variant =
+                    m_confirmingGlobalReset ? ButtonVariant::Destructive : ButtonVariant::Embedded,
+                .minHeight = Style::controlHeightSm * scale,
+                .paddingV = Style::spaceXs * scale,
+                .paddingH = Style::spaceSm * scale,
+                .radius = Style::scaledRadiusSm(scale),
+                .onClick = [this] { resetAllPreferences(); },
+            })
+        );
+      }
+    }
+
+    if (auto* headerActions = m_frame.headerActions()) {
+      auto modifiedFilter = makeStandardToggle({
+          .checked = m_modifiedOnly,
+          .size = StandardToggleSize::Compact,
+          .label = "Modified",
+          .onChange =
+              [this](bool checked) {
+                m_modifiedOnly = checked;
+                m_confirmingPageReset = false;
+                m_confirmingGlobalReset = false;
+                m_contentScrollState.offset = 0.0F;
+                requestRebuild();
+              },
+          .tabFocusKey = "preferences:modified-only",
+          .tooltip = "Show modified settings only.",
+      });
+      m_modifiedFilter = modifiedFilter.get();
+      headerActions->addChild(std::move(modifiedFilter));
+      if (!searchActive && currentPageHasOverrides()) {
+        headerActions->addChild(
+            ui::button({
+                .text = m_folder
+                    ? (m_confirmingPageReset ? "Confirm Reset Folder" : "Reset Folder View")
+                    : (m_confirmingPageReset ? "Confirm Reset Page" : "Reset Page"),
+                .fontSize = Style::fontSizeCaption * scale,
+                .variant =
+                    m_confirmingPageReset ? ButtonVariant::Destructive : ButtonVariant::Embedded,
+                .minHeight = Style::controlHeightSm * scale,
+                .paddingV = Style::spaceXs * scale,
+                .paddingH = Style::spaceSm * scale,
+                .radius = Style::scaledRadiusMd(scale),
+                .onClick = [this] { resetCurrentPage(); },
+            })
+        );
+      }
+    }
+
+    if (auto* headerRow = m_frame.headerRow()) {
+      m_moveHandle = static_cast<InputArea*>(
+          headerRow->insertChildAt(0, makeWindowMoveArea(m_input, m_surface, m_wayland))
       );
     }
-    headerRow->addChild(
-        ui::button({
-            .glyph = "close",
-            .glyphSize = Style::fontSizeBody * scale,
-            .variant = ButtonVariant::Ghost,
-            .tooltip = m_folder ? "Close Configure View" : "Close Settings",
-            .minWidth = Style::controlHeightSm * scale,
-            .minHeight = Style::controlHeightSm * scale,
-            .padding = Style::spaceXs * scale,
-            .radius = Style::scaledRadiusSm(scale),
-            .onClick = [this] { deferClose(); },
-            .configure = &Button::useForegroundHover,
-        })
-    );
-    m_moveHandle = static_cast<InputArea*>(
-        headerRow->insertChildAt(0, makeWindowMoveArea(m_input, m_surface, m_wayland))
-    );
-    contentCol->addChild(std::move(headerRow));
+
+    if (!m_statusMessage.empty())
+      m_frame.setStatusMessage(m_statusMessage, m_statusIsError);
+
+    m_sidebar = m_frame.sidebar();
+    m_sidebarNav = m_frame.sidebarNav();
+    m_headerRow = m_frame.headerRow();
+    m_statusBanner = m_frame.statusBanner();
+    m_contentScroll = m_frame.contentScroll();
+
+    auto* pageBody = m_frame.contentBody();
+    std::vector<std::pair<Flex*, Flex*>> cards;
+    m_optionalDependenciesSection = nullptr;
 
     if (m_folder) {
-      contentCol->addChild(
+      pageBody->addChild(
           ui::column(
               {.align = FlexAlign::Stretch, .gap = Style::spaceXs * scale},
               ui::label(
@@ -870,90 +1054,43 @@ namespace filemanager {
               })
           )
       );
-    }
-
-    contentCol->addChild(
-        ui::makeSettingsStatusBanner({
-            .message = m_statusMessage,
-            .error = m_statusIsError,
-            .scale = scale,
-            .onDismiss = [this] { dismissStatus(); },
-            .out = &m_statusBanner,
-            .messageOut = &m_statusMessageLabel,
-        })
-    );
-
-    auto contentScroll = ui::scrollView({
-        .state = &m_contentScrollState,
-        .contentScale = scale,
-        .scrollbarVisible = true,
-        .viewportPaddingH = 0.0F,
-        .viewportPaddingV = 0.0F,
-        .flexGrow = 1.0F,
-        .configure = [](ScrollView& scroll) {
-          scroll.clearFill();
-          scroll.clearBorder();
-        },
-    });
-    auto* pageBody = contentScroll->content();
-    pageBody->setDirection(FlexDirection::Vertical);
-    pageBody->setAlign(FlexAlign::Stretch);
-    pageBody->setGap(Style::spaceMd * scale);
-
-    std::vector<std::pair<Flex*, Flex*>> cards;
-    m_optionalDependenciesSection = nullptr;
-    auto ctx = makePageContext();
-    ctx.cards = &cards;
-    ctx.shortcutEditor = &m_shortcutEditor;
-    ctx.expandedColumnCategories = m_selectedCategory == SettingsCategory::Search
-        ? &m_expandedSearchColumnCategories
-        : &m_expandedColumnCategories;
-    ctx.categoryId = categoryDescriptor(m_selectedCategory).id;
-    ctx.collapsedSections = &m_collapsedSections;
-    ctx.toggleSection = [this](std::string key) { toggleSection(std::move(key)); };
-    ctx.sectionHeaders = &m_sectionHeaders;
-    ctx.rebuild = [this] { requestRebuild(); };
-    if (m_folder) {
+      auto ctx = makePageContext();
+      ctx.cards = &cards;
+      ctx.collapsibleCards = &m_collapsibleCards;
+      ctx.scrollTargets = &m_scrollTargets;
+      ctx.expandedColumnCategories = &m_expandedColumnCategories;
+      ctx.categoryId = currentDesc.id;
+      ctx.categoryLabel = currentDesc.label;
+      ctx.disclosure = &m_disclosure;
+      ctx.toggleSection = [this](std::string key) { toggleSection(std::move(key)); };
+      ctx.sectionHeaders = &m_sectionHeaders;
+      ctx.rebuild = [this] { requestRebuild(); };
       buildFolderViewEditor(*pageBody, ctx, *m_folder);
+    } else if (searchActive) {
+      buildSearchResults(*pageBody, scale);
     } else {
-      switch (m_selectedCategory) {
-      case SettingsCategory::General:
-        buildGeneralSettingsPage(*pageBody, ctx);
-        break;
-      case SettingsCategory::Appearance:
-        buildAppearanceSettingsPage(*pageBody, ctx);
-        break;
-      case SettingsCategory::Navigation:
-        buildNavigationSettingsPage(*pageBody, ctx);
-        break;
-      case SettingsCategory::FilesAndFolders:
-        buildFilesFoldersSettingsPage(*pageBody, ctx);
-        break;
-      case SettingsCategory::FilePicker:
-        buildFilePickerSettingsPage(*pageBody, ctx);
-        break;
-      case SettingsCategory::Search:
-        buildSearchSettingsPage(*pageBody, ctx);
-        break;
-      case SettingsCategory::Integrations:
-        buildIntegrationsSettingsPage(*pageBody, ctx);
-        break;
-      case SettingsCategory::Customisation:
-        buildCustomisationSettingsPage(*pageBody, ctx);
-        break;
-      case SettingsCategory::Shortcuts:
-        buildShortcutsSettingsPage(*pageBody, ctx);
-        break;
-      case SettingsCategory::Advanced:
-        buildAdvancedSettingsPage(*pageBody, ctx);
-        break;
-      case SettingsCategory::MaintenanceAndDiagnostics:
-        buildMaintenanceSettingsPage(*pageBody, ctx);
-        break;
-      }
+      std::string activeGroupId;
+      std::string activeGroupLabel;
+      auto ctx = makePageContext();
+      ctx.cards = &cards;
+      ctx.collapsibleCards = &m_collapsibleCards;
+      ctx.scrollTargets = &m_scrollTargets;
+      ctx.shortcutEditor = &m_shortcutEditor;
+      ctx.expandedColumnCategories = m_selectedCategory == SettingsCategory::Search
+          ? &m_expandedSearchColumnCategories
+          : &m_expandedColumnCategories;
+      ctx.categoryId = currentDesc.id;
+      ctx.categoryLabel = currentDesc.label;
+      ctx.disclosure = &m_disclosure;
+      ctx.activeGroupId = &activeGroupId;
+      ctx.activeGroupLabel = &activeGroupLabel;
+      ctx.toggleSection = [this](std::string key) { toggleSection(std::move(key)); };
+      ctx.sectionHeaders = &m_sectionHeaders;
+      ctx.rebuild = [this] { requestRebuild(); };
+      buildCategoryPage(m_selectedCategory, *pageBody, ctx);
     }
 
-    if (m_modifiedOnly) {
+    if (!searchActive && m_modifiedOnly) {
       for (const auto& [card, body] : cards) {
         if (card == nullptr || body == nullptr || !body->children().empty())
           continue;
@@ -969,27 +1106,16 @@ namespace filemanager {
           }
           return false;
         });
+        std::erase_if(m_collapsibleCards, [card](const auto& c) { return c.card == card; });
       }
     }
-    if (m_modifiedOnly && pageBody->children().empty()) {
-      contentCol->addChild(
-          ui::column(
-              {.align = FlexAlign::Stretch, .justify = FlexJustify::Center, .flexGrow = 1.0F},
-              ui::label({
-                  .text = "No settings have been modified in this category.",
-                  .fontSize = Style::fontSizeHeader * scale,
-                  .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-                  .maxLines = 0,
-                  .textAlign = TextAlign::Center,
-              })
-          )
+    if (!searchActive && m_modifiedOnly && pageBody->children().empty()) {
+      m_frame.setEmptyState(
+          "No settings modified",
+          "No settings have been modified in this category."
       );
-    } else {
-      m_contentScroll = contentScroll.get();
-      contentCol->addChild(std::move(contentScroll));
+      m_frame.showEmptyState(true);
     }
-
-    root->addChild(std::move(contentCol));
 
     addResizeEdges(*root);
 
@@ -1004,19 +1130,29 @@ namespace filemanager {
 
   void SettingsWindow::layoutScene(Flex& root, Renderer& renderer, float width, float height) {
     root.arrange(renderer, {0.0F, 0.0F, width, height});
+    if (!m_nav.pendingScrollTargetKey().empty() || !m_nav.pendingScrollGroupId().empty()) {
+      Node* target = nullptr;
+      if (const auto it = m_scrollTargets.find(m_nav.pendingScrollTargetKey());
+          it != m_scrollTargets.end()) {
+        target = it->second;
+      } else if (const auto groupIt = m_scrollTargets.find(m_nav.pendingScrollGroupId());
+                 groupIt != m_scrollTargets.end()) {
+        target = groupIt->second;
+      }
+      if (target != nullptr)
+        m_frame.scrollToTarget(target, Style::spaceMd);
+      m_nav.clearPendingScrollTarget();
+    }
     if (m_scrollToDependencies && m_optionalDependenciesSection) {
       m_scrollToDependencies = false;
-      scrollNodeIntoScrollView(
-          *m_contentScroll,
-          &m_contentScrollState,
-          *m_optionalDependenciesSection,
-          0.0F
-      );
+      m_frame.scrollToTarget(m_optionalDependenciesSection, 0.0F);
     }
     if (m_moveHandle && m_headerRow) {
       m_moveHandle->setPosition(0.0F, 0.0F);
       m_moveHandle->setSize(m_headerRow->width(), m_headerRow->height());
     }
+    for (const auto& card : m_collapsibleCards)
+      card.syncHeaderHitArea();
     for (const auto& [header, hit] : m_sectionHeaders) {
       if (header != nullptr && hit != nullptr) {
         hit->setPosition(0.0F, 0.0F);
@@ -1053,6 +1189,12 @@ namespace filemanager {
       return false;
     const auto x = static_cast<float>(event.sx);
     const auto y = static_cast<float>(event.sy);
+    if (event.serial != 0U)
+      m_pointerSerial = event.serial;
+    if (!m_folder && m_frame.handlePointer(event, x, y)) {
+      m_surface->requestUpdate();
+      return true;
+    }
     if (event.type == PointerEvent::Type::Enter || event.type == PointerEvent::Type::Motion)
       TooltipManager::instance().setPointerPosition(x, y);
     switch (event.type) {
@@ -1114,6 +1256,12 @@ namespace filemanager {
       if (m_confirmingPageReset || m_confirmingGlobalReset) {
         m_confirmingPageReset = false;
         m_confirmingGlobalReset = false;
+        requestRebuild();
+        return;
+      }
+      if (!m_searchQuery.empty()) {
+        m_searchQuery.clear();
+        m_contentScrollState.offset = 0.0F;
         requestRebuild();
         return;
       }

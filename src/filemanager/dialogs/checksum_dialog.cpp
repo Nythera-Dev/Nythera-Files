@@ -873,12 +873,15 @@ namespace filemanager {
     const bool hasResult = !dialog.calculated->value().empty();
     dialog.progress->setVisible(busy || hasResult);
     const bool copyEnabled = !busy && hasResult;
-    dialog.copy->setEnabled(copyEnabled);
+    JoinedActionRow::setActionAvailability(
+        *dialog.copy,
+        copyEnabled ? JoinedActionRow::Availability::Enabled : JoinedActionRow::Availability::Hidden
+    );
     const bool saveEnabled = !busy && dialog.canSave;
-    dialog.save->setEnabled(saveEnabled);
-    dialog.saveOptions->setEnabled(saveEnabled);
-    JoinedActionRow::setLeadingActionRevealed(*dialog.copy, copyEnabled);
-    JoinedActionRow::setLeadingActionRevealed(*dialog.save->parent(), saveEnabled);
+    JoinedActionRow::setActionAvailability(
+        *dialog.save,
+        saveEnabled ? JoinedActionRow::Availability::Enabled : JoinedActionRow::Availability::Hidden
+    );
     dialog.close->setTooltip(busy ? "Cancel checksum" : "Close Checksum");
     dialog.close->setEnabled(!busy || !g_cancellable_is_cancelled(dialog.job->cancel.get()));
     m_dialogHost.requestLayout();

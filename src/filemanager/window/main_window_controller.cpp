@@ -25,6 +25,7 @@
 #include "ui/controls/scroll_view.h"
 #include "ui/palette.h"
 #include "ui/style.h"
+#include "ui/views/sidebar_pane.h"
 #include "wayland/wayland_connection.h"
 
 #include <algorithm>
@@ -317,13 +318,23 @@ namespace filemanager {
     m_adminHeaderLabel = nullptr;
     m_adminFinishButton = nullptr;
     m_appBrandNythera = m_appBrandFiles = nullptr;
-    m_sidebar = m_sidebarDivider = nullptr;
-    cancelSidebarResize();
+    m_sidebar = nullptr;
+    m_places = nullptr;
+    if (m_sidebarDivider)
+      m_sidebarDivider->detachNode();
   }
 
   void MainWindowController::buildSidebar(Flex& contentRow, PlacesSidebarController& places) {
+    m_places = &places;
     auto sidebar = std::make_unique<Flex>();
-    filemanager::chrome::styleSidebar(*sidebar);
+    ui::styleSidebarPane(
+        *sidebar,
+        {
+            .fillOpacity = filemanager::chrome::kSidebarOpacity,
+            .borderOpacity = filemanager::chrome::kSidebarBorderOpacity,
+            .radius = Style::scaledRadiusMd(1.0F),
+        }
+    );
     m_sidebarWidth =
         m_runtimeState.loadSidebarWidth(m_sidebarWidth, kSidebarMinWidth, kSidebarMaxWidth);
     sidebar->setMinWidth(m_sidebarWidth);
@@ -339,12 +350,54 @@ namespace filemanager {
     places.rebuild();
     m_sidebar = static_cast<Flex*>(contentRow.addChild(std::move(sidebar)));
 
-    auto divider = std::make_unique<Flex>();
-    divider->setMinWidth(kSidebarDividerWidth);
-    divider->setMaxWidth(kSidebarDividerWidth);
-    divider->setFill(clearColorSpec());
+    m_sidebarDivider = std::make_unique<ui::PaneDivider>(ui::PaneDividerOptions{
+        .trailing = false,
+        .width = kSidebarDividerWidth,
+        .hitSlop = ui::kPaneDividerHitSlop,
+        .hoverOpacity = kResizeDividerHoverOpacity,
+        .clampWidth =
+            [this](float proposed) {
+              const float surfaceWidth = m_surface ? static_cast<float>(m_surface->width()) : 0.0F;
+              const float maxWidth =
+                  std::min(kSidebarMaxWidth, std::max(kSidebarMinWidth, surfaceWidth - 300.0F));
+              return std::clamp(proposed, kSidebarMinWidth, maxWidth);
+            },
+        .onWidthChanged =
+            [this](float width) {
+              m_sidebarWidth = width;
+              if (m_sidebar) {
+                m_sidebar->setMinWidth(width);
+                m_sidebar->setMaxWidth(width);
+              }
+              if (m_places)
+                m_places->updateCapacityBarWidths(width);
+            },
+        .onCommitWidth =
+            [this](float width) {
+              m_sidebarWidth = width;
+              (void)m_runtimeState.saveSidebarWidth(m_sidebarWidth);
+            },
+        .onSetCursor =
+            [this](std::uint32_t shape) {
+              if (m_sidebarPointerSerial != 0U)
+                m_wayland.setCursorShape(m_sidebarPointerSerial, shape);
+            },
+        .onCancelPointerCapture = [this] { m_dispatcher.cancelPointerCapture(); },
+        .onPointerLeave = [this] { m_dispatcher.pointerLeave(); },
+        .onRequestLayout =
+            [this] {
+              if (m_surface)
+                m_surface->requestLayout();
+            },
+        .onRequestRedraw =
+            [this] {
+              if (m_surface)
+                m_surface->requestRedraw();
+            },
+    });
+    auto divider = m_sidebarDivider->buildNode();
     divider->setHitTestVisible(true);
-    m_sidebarDivider = static_cast<Flex*>(contentRow.addChild(std::move(divider)));
+    contentRow.addChild(std::move(divider));
   }
 
   float MainWindowController::layoutSidebar(PlacesSidebarController& places, bool showSidebar) {
@@ -360,8 +413,8 @@ namespace filemanager {
     places.updateCapacityBarWidths(effectiveSidebar);
     m_sidebar->setVisible(showSidebar);
     m_sidebar->setParticipatesInLayout(showSidebar);
-    m_sidebarDivider->setVisible(showSidebar);
-    m_sidebarDivider->setParticipatesInLayout(showSidebar);
+    if (m_sidebarDivider)
+      m_sidebarDivider->setVisible(showSidebar);
     return effectiveSidebar;
   }
 
@@ -372,78 +425,11 @@ namespace filemanager {
       std::uint32_t pointerSerial,
       PlacesSidebarController& places
   ) {
-    if (m_sidebarDivider != nullptr && m_sidebar != nullptr && m_sidebarDivider->visible()) {
-      float dividerX = 0, dividerY = 0;
-      Node::absolutePosition(m_sidebarDivider, dividerX, dividerY);
-      const bool overDivider = x >= dividerX - 2.0F
-          && x <= dividerX + m_sidebarDivider->width() + 2.0F
-          && y >= dividerY
-          && y <= dividerY + m_sidebarDivider->height();
-      const bool feedback = overDivider || m_resizingSidebar;
-      if (overDivider
-          && !m_resizingSidebar
-          && (event.type == PointerEvent::Type::Motion
-              || event.type == PointerEvent::Type::Enter)) {
-        m_dispatcher.pointerLeave();
-        m_sidebarDivider->setFill(
-            colorSpecFromRole(ColorRole::Primary, kResizeDividerHoverOpacity)
-        );
-        if (pointerSerial)
-          m_wayland.setCursorShape(pointerSerial, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE);
-        m_surface->requestRedraw();
-        return true;
-      }
-      m_sidebarDivider->setFill(
-          feedback ? colorSpecFromRole(
-                         ColorRole::Primary,
-                         m_resizingSidebar ? 1.0F : kResizeDividerHoverOpacity
-                     )
-                   : clearColorSpec()
-      );
-      if (m_resizingSidebar || overDivider) {
-        m_sidebarDivider->setFill(colorSpecFromRole(
-            ColorRole::Primary,
-            m_resizingSidebar ? 1.0F : kResizeDividerHoverOpacity
-        ));
-        if (pointerSerial)
-          m_wayland.setCursorShape(pointerSerial, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE);
-      }
-      if (event.type == PointerEvent::Type::Button
-          && event.button == BTN_LEFT
-          && event.pressed
-          && overDivider) {
-        m_dispatcher.cancelPointerCapture();
-        m_resizingSidebar = true;
-        m_sidebarDragOffset = x;
-        m_sidebarDragWidth = m_sidebar->width();
-        return true;
-      }
-      if (m_resizingSidebar && event.type == PointerEvent::Type::Motion) {
-        const float maxWidth = std::min(
-            kSidebarMaxWidth,
-            std::max(kSidebarMinWidth, static_cast<float>(m_surface->width()) - 300)
-        );
-        // Both coordinates are surface-local logical pixels. Apply one delta from
-        // the press, independent of layout origin, render scale and intermediate clamps.
-        m_sidebarWidth =
-            std::clamp(m_sidebarDragWidth + x - m_sidebarDragOffset, kSidebarMinWidth, maxWidth);
-        m_sidebar->setMinWidth(m_sidebarWidth);
-        m_sidebar->setMaxWidth(m_sidebarWidth);
-        places.updateCapacityBarWidths(m_sidebarWidth);
-        m_surface->requestLayout();
-        return true;
-      }
-      if (m_resizingSidebar
-          && event.type == PointerEvent::Type::Button
-          && event.button == BTN_LEFT
-          && !event.pressed) {
-        m_resizingSidebar = false;
-        (void)m_runtimeState.saveSidebarWidth(m_sidebarWidth);
-        m_dispatcher.cancelPointerCapture();
-        return true;
-      }
-    }
-    return false;
+    m_places = &places;
+    m_sidebarPointerSerial = pointerSerial;
+    if (!m_sidebarDivider || !m_sidebar)
+      return false;
+    return m_sidebarDivider->handlePointer(event, x, y, m_sidebar->width());
   }
 
   void MainWindowController::updateWindowTitle() {

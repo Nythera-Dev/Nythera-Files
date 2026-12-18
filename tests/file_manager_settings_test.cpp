@@ -4,6 +4,7 @@
 #include "filemanager/config/file_manager_settings.h"
 #include "filemanager/config/files_runtime_state.h"
 #include "filemanager/config/inherited_preferences.h"
+#include "filemanager/directory/folder_icon_store.h"
 #include "filemanager/settings/settings_category.h"
 #include "filemanager/views/file_column_serialization.h"
 #include "render/core/color.h"
@@ -952,6 +953,12 @@ list_column_widths = "0,110,150,144,152,152"
         &FileManagerSettings::undoHistoryLimit,
         64
     );
+    roundTrip(
+        {"files", "folder_icon_storage"},
+        &FileManagerSettings::setFolderIconStorage,
+        &FileManagerSettings::folderIconStorage,
+        folder_icons::StoragePreference::Directory
+    );
     const auto directoryViewRoundTrip =
         [&](std::string key, float TabViewState::* member, float value) {
           const auto previous = settings.loadDirectoryView();
@@ -1529,9 +1536,11 @@ list_column_widths = "0,110,150,144,152,152"
   }
 } // namespace
 
-int main() {
-  return nythera::test::runTest([] {
+int main(int argc, char** argv) {
+  return nythera::test::runTest([&] {
     separationAndInheritance();
+    if (argc == 2 && std::string_view(argv[1]) == "--runtime-state")
+      return;
     includesAndLiveUpdates();
     shortcutProfiles();
     validatesWholeCandidate();

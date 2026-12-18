@@ -521,6 +521,7 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   test('file_manager_settings', file_manager_settings_test_exe, timeout: 10, suite: 'settings')
+  test('file_manager_runtime_state', file_manager_settings_test_exe, args: ['--runtime-state'], timeout: 10, suite: 'settings')
   window_decorations_test_exe = executable('window_decorations_test',
     sources: files('tests/window_decorations_test.cpp'), dependencies: nythera_files_test_dep,
     override_options: ['b_ndebug=false'],

@@ -4,6 +4,7 @@
 #include "filemanager/config/runtime_file_lock.h"
 #include "filemanager/navigation/location_path.h"
 #include "filemanager/views/file_view_zoom.h"
+#include "ui/window/window_size.h"
 
 #include <algorithm>
 #include <array>
@@ -352,26 +353,7 @@ namespace filemanager {
       std::uint32_t minHeight
   ) const {
     const auto saved = m_state.stringValue(kOwner, key);
-    if (!saved)
-      return std::nullopt;
-    const auto separator = saved->find('x');
-    if (separator == std::string::npos)
-      return std::nullopt;
-    std::uint32_t savedWidth = 0;
-    std::uint32_t savedHeight = 0;
-    const auto [widthEnd, widthError] =
-        std::from_chars(saved->data(), saved->data() + separator, savedWidth);
-    const auto [heightEnd, heightError] =
-        std::from_chars(saved->data() + separator + 1, saved->data() + saved->size(), savedHeight);
-    if (widthError == std::errc{}
-        && widthEnd == saved->data() + separator
-        && heightError == std::errc{}
-        && heightEnd == saved->data() + saved->size()
-        && savedWidth >= minWidth
-        && savedHeight >= minHeight) {
-      return std::pair{savedWidth, savedHeight};
-    }
-    return std::nullopt;
+    return saved ? ui::parseWindowSize(*saved, minWidth, minHeight) : std::nullopt;
   }
 
   bool FilesRuntimeState::saveDialogSize(
@@ -379,7 +361,7 @@ namespace filemanager {
       std::uint32_t width,
       std::uint32_t height
   ) {
-    const auto size = std::to_string(width) + "x" + std::to_string(height);
+    const auto size = ui::serializeWindowSize(width, height);
     return updateRuntimeState([&] { return m_state.setString(kOwner, key, size); });
   }
 

@@ -41,21 +41,6 @@ namespace filemanager::network {
       return *static_cast<Flex*>(box.addChild(std::move(content)));
     }
 
-    void appendDetailRow(Flex& box, std::string_view title, const std::string& value) {
-      if (value.empty())
-        return;
-      auto row = std::make_unique<Flex>();
-      row->setDirection(FlexDirection::Vertical);
-      row->setAlign(FlexAlign::Stretch);
-      row->setGap(1.0F);
-      row->setPadding(4.0F, 0.0F, 4.0F, 0.0F);
-
-      auto& content = appendSectionContent(*row, title);
-      auto* val = appendLabel(content, value, TypographyRole::SupportingText, ColorRole::OnSurface);
-      val->setEllipsize(TextEllipsize::End);
-      box.addChild(std::move(row));
-    }
-
     [[nodiscard]] std::string
     joinStrings(const std::vector<std::string>& values, std::string_view sep = ", ") {
       std::string out;
@@ -94,55 +79,38 @@ namespace filemanager::network {
   std::unique_ptr<Flex> NetworkDevicePreview::build(Callbacks callbacks, float headerHeight) {
     m_callbacks = std::move(callbacks);
 
-    auto root = std::make_unique<Flex>();
-    root->setDirection(FlexDirection::Vertical);
-    root->setAlign(FlexAlign::Stretch);
-    root->setGap(Style::spaceSm);
-    root->setFlexGrow(1.0F);
-    m_root = root.get();
-
-    if (m_callbacks.close) {
-      auto header = std::make_unique<Flex>();
-      header->setAlign(FlexAlign::Center);
-      header->setMinHeight(headerHeight);
-      header->setMaxHeight(headerHeight);
-      header->setGap(Style::spaceSm);
-
-      auto* heading =
-          appendLabel(*header, "Device", TypographyRole::SectionHeading, ColorRole::OnSurface);
-      heading->setFlexGrow(1.0F);
-
-      auto button = std::make_unique<Button>();
-      button->setGlyph("x");
-      button->setVariant(ButtonVariant::Ghost);
-      button->useForegroundHover();
-      button->setControlHeight(Style::controlHeightSm);
-      button->setTooltip("Hide Preview Pane (F8)");
-      button->setOnClick(m_callbacks.close);
-      header->addChild(std::move(button));
-      root->addChild(std::move(header));
+    auto root = m_frame.build({
+        .title = "Device",
+        .closeTooltip = "Hide Preview Pane (F8)",
+        .headerHeight = headerHeight,
+        .bodyGap = Style::spaceSm,
+        .includeEmptyLabel = true,
+        .includeFooter = false,
+        .styleAsPane = false,
+        .onClose = m_callbacks.close,
+    });
+    m_frame.setEmptyMessage("Select a network device to inspect");
+    if (!m_callbacks.close && m_frame.header()) {
+      m_frame.header()->setVisible(false);
+      m_frame.header()->setParticipatesInLayout(false);
     }
-
-    auto scroll = std::make_unique<ScrollView>();
-    scroll->setFlexGrow(1.0F);
-    scroll->setViewportPaddingH(0.0F);
-    scroll->setViewportPaddingV(0.0F);
-    auto* body = scroll->content();
-    body->setDirection(FlexDirection::Vertical);
-    body->setAlign(FlexAlign::Stretch);
-    body->setGap(Style::spaceSm);
-    m_scroll = scroll.get();
-    m_body = body;
-    root->addChild(std::move(scroll));
+    root->setFlexGrow(1.0F);
+    if (auto* body = m_frame.body()) {
+      body->setAlign(FlexAlign::Stretch);
+      auto content = std::make_unique<Flex>();
+      content->setDirection(FlexDirection::Vertical);
+      content->setAlign(FlexAlign::Stretch);
+      content->setGap(Style::spaceSm);
+      m_content = static_cast<Flex*>(body->addChild(std::move(content)));
+    }
 
     rebuildBody();
     return root;
   }
 
   void NetworkDevicePreview::detach() {
-    m_root = nullptr;
-    m_scroll = nullptr;
-    m_body = nullptr;
+    m_frame.detach();
+    m_content = nullptr;
   }
 
   void NetworkDevicePreview::setDevice(
@@ -159,22 +127,19 @@ namespace filemanager::network {
   }
 
   void NetworkDevicePreview::rebuildBody() {
-    if (m_body == nullptr)
+    if (m_content == nullptr)
       return;
 
-    while (!m_body->children().empty()) {
-      m_body->removeChild(m_body->children().back().get());
+    while (!m_content->children().empty()) {
+      m_content->removeChild(m_content->children().back().get());
     }
 
-    if (!m_device.has_value()) {
-      auto* empty = appendLabel(
-          *m_body,
-          "Select a network device to inspect",
-          TypographyRole::SupportingText,
-          ColorRole::OnSurfaceVariant
-      );
-      empty->setTextAlign(TextAlign::Center);
-      m_body->markLayoutDirty();
+    const bool hasDevice = m_device.has_value();
+    m_frame.showEmpty(!hasDevice);
+    m_content->setVisible(hasDevice);
+    m_content->setParticipatesInLayout(hasDevice);
+    if (!hasDevice) {
+      m_content->markLayoutDirty();
       return;
     }
 
@@ -229,7 +194,7 @@ namespace filemanager::network {
 
     titleRow->addChild(std::move(titleCol));
     summary->addChild(std::move(titleRow));
-    m_body->addChild(std::move(summary));
+    m_content->addChild(std::move(summary));
 
     // Management page action for identified infrastructure
     if (dev.managementUrl.has_value() && !dev.managementUrl->empty()) {
@@ -243,7 +208,7 @@ namespace filemanager::network {
         if (m_callbacks.openManagementUrl)
           m_callbacks.openManagementUrl(url);
       });
-      m_body->addChild(std::move(mgmtBtn));
+      m_content->addChild(std::move(mgmtBtn));
     }
 
     // Filesystem destinations
@@ -254,7 +219,7 @@ namespace filemanager::network {
         && canBrowseSmbShares(dev)
         && (!dev.ipv4Addresses.empty() || !dev.hostnames.empty());
     if (!dev.destinations.empty() || canBrowseSmb) {
-      auto& content = appendSectionContent(*m_body, "Destinations");
+      auto& content = appendSectionContent(*m_content, "Destinations");
       for (const auto& dest : dev.destinations) {
         auto destBtn = std::make_unique<Button>();
         destBtn->setVariant(ButtonVariant::Outline);
@@ -319,7 +284,7 @@ namespace filemanager::network {
 
     if (!m_statusMessage.empty()) {
       auto* status = appendLabel(
-          *m_body,
+          *m_content,
           m_statusMessage,
           TypographyRole::SupportingText,
           ColorRole::OnSurfaceVariant
@@ -328,18 +293,32 @@ namespace filemanager::network {
     }
 
     // Metadata details
-    appendDetailRow(*m_body, "Hostnames", joinStrings(dev.hostnames));
-    appendDetailRow(*m_body, "IPv4 Addresses", joinStrings(dev.ipv4Addresses));
-    appendDetailRow(*m_body, "IPv6 Addresses", joinStrings(dev.ipv6Addresses));
-    appendDetailRow(*m_body, "MAC Addresses", joinStrings(dev.macAddresses));
-    appendDetailRow(*m_body, "Adapters", joinStrings(dev.adapters));
-    appendDetailRow(*m_body, "Services", joinStrings(dev.avahiServices));
-    appendDetailRow(*m_body, "Ports", joinPorts(dev.openPorts));
-    appendDetailRow(*m_body, "Notes", joinStrings(dev.metadataNotes));
+    std::vector<ui::PreviewDetail> details;
+    const auto addDetail = [&](std::string label, std::string value) {
+      if (!value.empty())
+        details.push_back({.label = std::move(label), .value = std::move(value)});
+    };
+    addDetail("Hostnames", joinStrings(dev.hostnames));
+    addDetail("IPv4 Addresses", joinStrings(dev.ipv4Addresses));
+    addDetail("IPv6 Addresses", joinStrings(dev.ipv6Addresses));
+    addDetail("MAC Addresses", joinStrings(dev.macAddresses));
+    addDetail("Adapters", joinStrings(dev.adapters));
+    addDetail("Services", joinStrings(dev.avahiServices));
+    addDetail("Ports", joinPorts(dev.openPorts));
+    addDetail("Notes", joinStrings(dev.metadataNotes));
+    if (!details.empty()) {
+      auto detailsBox = std::make_unique<Flex>();
+      detailsBox->setDirection(FlexDirection::Vertical);
+      detailsBox->setAlign(FlexAlign::Stretch);
+      detailsBox->setGap(Style::spaceXs);
+      const float width = m_content->width() > 0.0F ? m_content->width() : 280.0F;
+      ui::buildPreviewDetails(*detailsBox, details, width);
+      m_content->addChild(std::move(detailsBox));
+    }
 
-    m_body->markLayoutDirty();
-    if (m_scroll != nullptr) {
-      m_scroll->markLayoutDirty();
+    m_content->markLayoutDirty();
+    if (auto* scroll = m_frame.scrollView()) {
+      scroll->markLayoutDirty();
     }
   }
 

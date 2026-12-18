@@ -297,6 +297,113 @@ public:
     );
     TEST_CHECK(!m.activeSession().m_foldersFirst && !m.activeSession().m_hiddenLast);
   }
+
+  static void verifyHeaderDragAndAlignment(FileManager& manager) {
+    ScaledRenderer renderer(manager.m_renderContext, 1.0F);
+    auto& header = manager.m_workspace.activeListHeader();
+    header.detachUi();
+
+    Flex host;
+    host.setDirection(FlexDirection::Vertical);
+    host.setAlign(FlexAlign::Stretch);
+    auto headerNode = header.buildHeader();
+    auto* headerPtr = static_cast<Flex*>(host.addChild(std::move(headerNode)));
+    auto grid = std::make_unique<VirtualGridView>();
+    grid->setFlexGrow(1.0F);
+    grid->setColumns(1);
+    grid->setCellHeight(28.0F);
+    auto* gridPtr = static_cast<VirtualGridView*>(host.addChild(std::move(grid)));
+    auto scrollbar = header.buildHorizontalScrollbar();
+    auto* scrollbarPtr = static_cast<Flex*>(host.addChild(std::move(scrollbar)));
+    header.attachGrid(gridPtr);
+
+    const auto layoutHost = [&] {
+      host.setFrameSize(480.0F, 240.0F);
+      host.layout(renderer);
+      header.applyColumnWidths();
+      host.layout(renderer);
+      header.arrangeAfterWidthChange(renderer);
+      header.positionColumnMarkers();
+      header.layoutVisibleMarkers(renderer);
+    };
+    layoutHost();
+
+    const auto initialSort = header.sortField();
+    const auto initialOrder = header.sortOrder();
+    const auto sizeBounds = header.m_tableHeader.columnBounds(
+        static_cast<ui::TableColumnId>(filemanager::viewColumnIndex(filemanager::ViewColumn::Size)),
+        true
+    );
+    const auto nameBounds = header.m_tableHeader.columnBounds(
+        static_cast<ui::TableColumnId>(filemanager::viewColumnIndex(filemanager::ViewColumn::Name)),
+        true
+    );
+    float hx = 0.0F, hy = 0.0F;
+    Node::absolutePosition(headerPtr, hx, hy);
+    const float startX = hx + (sizeBounds.left + sizeBounds.right) * 0.5F;
+    const float startY = hy + headerPtr->height() * 0.5F;
+    const float destX = hx + nameBounds.left + 4.0F;
+
+    // Drag Size before Name: must reorder without triggering sort.
+    header.handlePointer(
+        {.type = PointerEvent::Type::Button, .button = BTN_LEFT, .pressed = true},
+        startX,
+        startY
+    );
+    TEST_CHECK(header.handlePointer(
+        {.type = PointerEvent::Type::Motion},
+        destX,
+        startY
+    ));
+    TEST_CHECK(header.handlePointer(
+        {.type = PointerEvent::Type::Button, .button = BTN_LEFT, .pressed = false},
+        destX,
+        startY
+    ));
+    TEST_CHECK(header.sortField() == initialSort && header.sortOrder() == initialOrder);
+    TEST_CHECK(
+        header.visibleColumns().size() >= 2
+        && header.visibleColumns()[0] == filemanager::ViewColumn::Size
+    );
+    layoutHost();
+
+    // Resize Size wide enough to overflow 480px and verify horizontal scrollbar + alignment.
+    const auto updatedSizeBounds = header.m_tableHeader.columnBounds(
+        static_cast<ui::TableColumnId>(filemanager::viewColumnIndex(filemanager::ViewColumn::Size)),
+        true
+    );
+    const float edgeX = hx + updatedSizeBounds.right + Style::spaceSm * 0.5F;
+    TEST_CHECK(header.handlePointer(
+        {.type = PointerEvent::Type::Button, .button = BTN_LEFT, .pressed = true},
+        edgeX,
+        startY
+    ));
+    TEST_CHECK(header.handlePointer(
+        {.type = PointerEvent::Type::Motion},
+        edgeX + 360.0F,
+        startY
+    ));
+    TEST_CHECK(header.handlePointer(
+        {.type = PointerEvent::Type::Button, .button = BTN_LEFT, .pressed = false},
+        edgeX + 360.0F,
+        startY
+    ));
+    layoutHost();
+    TEST_CHECK(header.contentWidth() > header.viewportWidth());
+    TEST_CHECK(scrollbarPtr->visible());
+    TEST_CHECK(header.scrollHorizontally(40.0F));
+    layoutHost();
+    TEST_CHECK(header.scrollOffset() > 0.0F);
+
+    // Visibility toggle keeps displayed columns aligned.
+    header.columnLayout().visible[filemanager::viewColumnIndex(filemanager::ViewColumn::Type)] =
+        true;
+    header.updateColumnHeaders();
+    layoutHost();
+    TEST_CHECK(std::ranges::contains(header.visibleColumns(), filemanager::ViewColumn::Type));
+
+    header.detachUi();
+  }
 };
 
 int main() {
@@ -326,5 +433,6 @@ int main() {
     std::ofstream(metadataDir / "b-few.txt") << "one two";
     FileManager metadataManager(metadataDir.string());
     FileManagerTestAccess::verifyMetadataSort(metadataManager, metadataDir);
+    FileManagerTestAccess::verifyHeaderDragAndAlignment(metadataManager);
   });
 }

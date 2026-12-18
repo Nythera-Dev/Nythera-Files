@@ -15,6 +15,16 @@
 namespace filemanager {
   using PreferencePath = nythera::config::ConfigKeyPath;
 
+  inline std::string joinPreferenceKey(const PreferencePath& key) {
+    std::string joined;
+    for (const auto& segment : key) {
+      if (!joined.empty())
+        joined.push_back('.');
+      joined.append(segment);
+    }
+    return joined;
+  }
+
   inline void preferenceRow(
       Flex& card,
       const SettingsPageContext& ctx,
@@ -41,7 +51,8 @@ namespace filemanager {
                 },
         },
         labelIndent,
-        modified
+        modified,
+        joinPreferenceKey(key)
     );
   }
 

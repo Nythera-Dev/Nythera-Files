@@ -245,11 +245,28 @@ public:
     key(XKB_KEY_Home);
     TEST_CHECK(view->selectedIndex() == 0 && selected(0));
     // A divider gesture consumes Escape before the grid can clear its selection.
-    manager.m_window.m_resizingSidebar = true;
-    key(XKB_KEY_Escape, 0, true);
-    TEST_CHECK(manager.m_input.hasActiveGesture());
-    key(XKB_KEY_Escape);
-    TEST_CHECK(!manager.m_window.resizingSidebar() && selected(0));
+    {
+      Flex dummySidebar;
+      dummySidebar.setFrameSize(200.0F, 200.0F);
+      manager.m_window.m_sidebar = &dummySidebar;
+      manager.m_window.m_sidebarDivider = std::make_unique<ui::PaneDivider>();
+      auto dividerNode = manager.m_window.m_sidebarDivider->buildNode();
+      dividerNode->setFrameSize(4.0F, 200.0F);
+      TEST_CHECK(manager.m_window.handleSidebarDivider(
+          {.type = PointerEvent::Type::Button, .button = BTN_LEFT, .pressed = true},
+          1.0F,
+          10.0F,
+          0U,
+          manager.m_places
+      ));
+      TEST_CHECK(manager.m_window.resizingSidebar());
+      key(XKB_KEY_Escape, 0, true);
+      TEST_CHECK(manager.m_input.hasActiveGesture());
+      key(XKB_KEY_Escape);
+      TEST_CHECK(!manager.m_window.resizingSidebar() && selected(0));
+      manager.m_window.detachUi();
+      manager.m_window.m_sidebarDivider.reset();
+    }
     manager.m_status.m_resizingStatus = true;
     TEST_CHECK(manager.m_input.hasActiveGesture() && !manager.m_input.hasActiveGesture(false));
     key(XKB_KEY_Escape);
@@ -260,6 +277,7 @@ public:
       Flex host;
       manager.m_preview.attachPreviewPane(host, 4.0F, clearColorSpec());
       manager.m_preview.layoutPreviewPane(1000.0F, 4.0F);
+      host.children().front()->setFrameSize(4.0F, 200.0F);
       TEST_CHECK(manager.m_preview.dividerVisible());
       TEST_CHECK(manager.m_preview.handlePreviewDivider(
           {.type = PointerEvent::Type::Button, .button = BTN_LEFT, .pressed = true},

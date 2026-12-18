@@ -240,8 +240,8 @@ namespace filemanager {
 
     if (auto* move = m_state->moveButton) {
       const bool canMove = m_state->calculated && m_state->sufficientSpace;
-      move->setEnabled(canMove);
-      JoinedActionRow::setLeadingActionRevealed(*move, canMove);
+      JoinedActionRow::setActionAvailability(
+          *move, canMove ? JoinedActionRow::Availability::Enabled : JoinedActionRow::Availability::Hidden);
     }
   }
 

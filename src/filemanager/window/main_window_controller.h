@@ -1,6 +1,7 @@
 #pragma once
 
 #include "filemanager/window/window_decorations.h"
+#include "ui/views/pane_divider.h"
 #include "wayland/toplevel_surface.h"
 
 #include <array>
@@ -91,8 +92,13 @@ namespace filemanager {
         PlacesSidebarController& places
     );
     [[nodiscard]] Flex* sidebar() const { return m_sidebar; }
-    [[nodiscard]] bool resizingSidebar() const { return m_resizingSidebar; }
-    void cancelSidebarResize() { m_resizingSidebar = false; }
+    [[nodiscard]] bool resizingSidebar() const {
+      return m_sidebarDivider && m_sidebarDivider->resizing();
+    }
+    void cancelSidebarResize() {
+      if (m_sidebarDivider)
+        m_sidebarDivider->cancel();
+    }
     void updateWindowTitle();
     [[nodiscard]] std::unique_ptr<Flex> buildHeaderAppBar();
     [[nodiscard]] std::unique_ptr<Flex> buildWindowDecorationStrip();
@@ -140,11 +146,10 @@ namespace filemanager {
     std::array<Button*, 3> m_viewButtons{};
     int m_lastHeaderWidth = 1120;
     Flex* m_sidebar = nullptr;
-    Flex* m_sidebarDivider = nullptr;
+    std::unique_ptr<ui::PaneDivider> m_sidebarDivider;
+    PlacesSidebarController* m_places = nullptr;
+    std::uint32_t m_sidebarPointerSerial = 0;
     float m_sidebarWidth = 220.0F;
-    bool m_resizingSidebar = false;
-    float m_sidebarDragOffset = 0.0F;
-    float m_sidebarDragWidth = 0.0F;
     std::string m_windowTitle = "Nythera Files";
     Label* m_appBrandNythera = nullptr;
     Label* m_appBrandFiles = nullptr;

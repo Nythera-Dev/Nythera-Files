@@ -11,7 +11,7 @@
 #include "render/render_context.h"
 #include "render/scene/input_dispatcher.h"
 #include "ui/controls/context_menu_popup.h"
-#include "wayland/toplevel_surface.h"
+#include "ui/window/detached_window_host.h"
 #include "wayland/wayland_seat.h"
 
 #include <array>
@@ -101,9 +101,9 @@ private:
 
   // Properties can defer a compositor close request while confirming staged edits.
   // Keep this policy local rather than changing other native window hosts.
-  class PropertiesSurface final : public ToplevelSurface {
+  class PropertiesSurface final : public ui::DetachedWindowHost {
   public:
-    using ToplevelSurface::ToplevelSurface;
+    using DetachedWindowHost::DetachedWindowHost;
     void keepOpen() { setRunning(true); }
   };
   using PropertySectionId = filemanager::PropertySectionId;

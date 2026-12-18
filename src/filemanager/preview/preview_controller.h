@@ -7,6 +7,7 @@
 #include "ui/controls/flex.h"
 #include "ui/palette.h"
 #include "ui/style.h"
+#include "ui/views/pane_divider.h"
 
 #include <filesystem>
 #include <functional>
@@ -79,7 +80,9 @@ namespace filemanager {
     void syncPreviewPaneMode();
 
     [[nodiscard]] bool quickLookOpen() const noexcept { return m_quickLookOpen; }
-    [[nodiscard]] bool resizing() const noexcept { return m_previewResize.has_value(); }
+    [[nodiscard]] bool resizing() const noexcept {
+      return m_previewDivider && m_previewDivider->resizing();
+    }
     [[nodiscard]] bool paneVisible() const noexcept {
       return m_previewPane && m_previewPane->visible();
     }
@@ -94,7 +97,10 @@ namespace filemanager {
       if (mode != PreviewMode::Hidden)
         m_lastVisiblePreviewMode = mode;
     }
-    void cancelResize() noexcept { m_previewResize.reset(); }
+    void cancelResize() noexcept {
+      if (m_previewDivider)
+        m_previewDivider->cancel();
+    }
     void subscribeToThumbnails(std::function<void()> updateProperties);
     void applyThumbnailLimits();
     void setThumbnailPolicy(ThumbnailPolicy policy);
@@ -121,12 +127,11 @@ namespace filemanager {
     Flex* m_previewPane = nullptr;
     Flex* m_filePreviewRoot = nullptr;
     Flex* m_networkPreviewRoot = nullptr;
-    Flex* m_previewDivider = nullptr;
+    std::unique_ptr<ui::PaneDivider> m_previewDivider;
     Flex* m_quickLookContent = nullptr;
     PreviewMode m_lastVisiblePreviewMode = PreviewMode::Full;
     float m_previewWidth = 320.0F;
     float m_previewWidthLimit = 800.0F;
-    std::optional<float> m_previewResize;
     bool m_quickLookOpen = false;
     ThumbnailService::Subscription m_thumbnailPendingSub;
   };

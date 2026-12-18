@@ -52,6 +52,14 @@ configure m=mode install_prefix=prefix tests="auto": (_validate-mode m)
         export PKG_CONFIG_PATH="$resolved_pkg_config_path"
     fi
     args=(--buildtype={{ if m == "release" { "release" } else if m == "asan" { "debug" } else { debug-buildtype } }} -Dcpp_std={{cpp-std}} -Dtests={{tests}})
+    resolver="${NYTHERA_LIB_DIR:-../nythera-lib}/tools/dev-pkg-config.py"
+    if [[ "{{m}}" == debug && -f "$resolver" && -f "${resolver%/tools/*}/build-debug/build.ninja" ]]; then
+        shared_pc="$(python3 "$resolver" "build-{{m}}")"
+        if [[ -n "$shared_pc" ]]; then
+            args+=("-Dpkg_config_path=$shared_pc")
+            [[ ! -f "build-{{m}}/build.ninja" ]] || args+=(--clearcache)
+        fi
+    fi
     [[ "{{m}}" == "release" ]] && args+=(-Db_lto=true)
     [[ "{{m}}" == "asan"    ]] && args+=(-Db_sanitize=address,undefined)
     if [[ -d "build-{{m}}" ]]; then
@@ -104,6 +112,14 @@ _ensure-configured m=mode tests="auto": (_validate-mode m)
     current_buildtype="$(awk '$1 == "buildtype" { print $2; found=1 } END { if (!found) exit 1 }' <<<"$configure_output")"
     desired_buildtype="{{ if m == "release" { "release" } else if m == "asan" { "debug" } else { debug-buildtype } }}"
     args=()
+    resolver="${NYTHERA_LIB_DIR:-../nythera-lib}/tools/dev-pkg-config.py"
+    if [[ "{{m}}" == debug && -f "$resolver" && -f "${resolver%/tools/*}/build-debug/build.ninja" ]]; then
+        shared_pc="$(python3 "$resolver" "build-{{m}}")"
+        if [[ -n "$shared_pc" ]]; then
+            args+=("-Dpkg_config_path=$shared_pc")
+            [[ ! -f "build-{{m}}/build.ninja" ]] || args+=(--clearcache)
+        fi
+    fi
     [[ "$current_buildtype" != "$desired_buildtype" ]] && args+=(-Dbuildtype="$desired_buildtype")
     [[ "$current_cpp_std" != "{{cpp-std}}" ]] && args+=(-Dcpp_std={{cpp-std}})
     [[ "$current_tests" != "{{tests}}" ]] && args+=(-Dtests={{tests}})

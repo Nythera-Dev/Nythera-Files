@@ -173,10 +173,46 @@ namespace filemanager {
   }
 
   void PreviewController::attachPreviewPane(Flex& host, float dividerWidth, const ColorSpec& fill) {
-    auto previewDivider = std::make_unique<Flex>();
-    previewDivider->setMinWidth(dividerWidth);
-    previewDivider->setMaxWidth(dividerWidth);
-    m_previewDivider = static_cast<Flex*>(host.addChild(std::move(previewDivider)));
+    m_previewDivider = std::make_unique<ui::PaneDivider>(ui::PaneDividerOptions{
+        .trailing = true,
+        .width = dividerWidth,
+        .hitSlop = ui::kPaneDividerHitSlop,
+        .hoverOpacity = 1.0F,
+        .clampWidth =
+            [this](float proposed) { return std::clamp(proposed, 208.0F, m_previewWidthLimit); },
+        .onWidthChanged = [this](float width) { m_previewWidth = width; },
+        .onCommitWidth =
+            [this](float width) {
+              m_previewWidth = width;
+              (void)m_runtimeState.savePreviewWidth(m_previewWidth);
+            },
+        .onSetCursor =
+            [this](std::uint32_t) {
+              if (m_callbacks.setResizeCursor)
+                m_callbacks.setResizeCursor();
+            },
+        .onCancelPointerCapture =
+            [this] {
+              if (m_callbacks.cancelPointerCapture)
+                m_callbacks.cancelPointerCapture();
+            },
+        .onPointerLeave =
+            [this] {
+              if (m_callbacks.pointerLeave)
+                m_callbacks.pointerLeave();
+            },
+        .onRequestLayout =
+            [this] {
+              if (m_callbacks.requestLayout)
+                m_callbacks.requestLayout();
+            },
+        .onRequestRedraw =
+            [this] {
+              if (m_callbacks.requestRedraw)
+                m_callbacks.requestRedraw();
+            },
+    });
+    host.addChild(m_previewDivider->buildNode());
     auto previewPane = std::make_unique<Flex>();
     previewPane->setDirection(FlexDirection::Vertical);
     previewPane->setAlign(FlexAlign::Stretch);
@@ -232,8 +268,8 @@ namespace filemanager {
     const bool showPreview = !m_tabs.activeTab().session.browsingArchive()
         && m_settings.previewMode() != PreviewMode::Hidden
         && previewBudget >= 208.0F;
-    m_previewDivider->setVisible(showPreview);
-    m_previewDivider->setParticipatesInLayout(showPreview);
+    if (m_previewDivider)
+      m_previewDivider->setVisible(showPreview);
     m_previewPane->setVisible(showPreview);
     m_previewPane->setParticipatesInLayout(showPreview);
     const float previewSpace = showPreview ? std::min(m_previewWidth, previewBudget) : 0.0F;
@@ -241,8 +277,6 @@ namespace filemanager {
       m_previewWidthLimit = previewBudget;
       m_previewPane->setMinWidth(previewSpace);
       m_previewPane->setMaxWidth(previewSpace);
-    } else {
-      m_previewResize.reset();
     }
   }
 
@@ -273,48 +307,9 @@ namespace filemanager {
   }
 
   bool PreviewController::handlePreviewDivider(const PointerEvent& event, float x, float y) {
-    if (!m_previewDivider || !m_previewDivider->visible())
+    if (!m_previewDivider || !m_previewPane)
       return false;
-    float dividerX = 0;
-    float dividerY = 0;
-    Node::absolutePosition(m_previewDivider, dividerX, dividerY);
-    const bool hovered = x >= dividerX - 2.0F
-        && x <= dividerX + m_previewDivider->width() + 2.0F
-        && y >= dividerY
-        && y <= dividerY + m_previewDivider->height();
-    m_previewDivider->setFill(
-        hovered || m_previewResize ? colorSpecFromRole(ColorRole::Primary) : clearColorSpec()
-    );
-    if (event.type == PointerEvent::Type::Button && event.button == BTN_LEFT) {
-      if (event.pressed && hovered) {
-        if (m_callbacks.cancelPointerCapture)
-          m_callbacks.cancelPointerCapture();
-        m_previewResize = m_previewPane->width() + x;
-        return true;
-      }
-      if (!event.pressed && m_previewResize) {
-        m_previewResize.reset();
-        (void)m_runtimeState.savePreviewWidth(m_previewWidth);
-        return true;
-      }
-    }
-    if (event.type == PointerEvent::Type::Motion || event.type == PointerEvent::Type::Enter) {
-      if (m_previewResize) {
-        m_previewWidth = std::clamp(*m_previewResize - x, 208.0F, m_previewWidthLimit);
-        if (m_callbacks.requestLayout)
-          m_callbacks.requestLayout();
-      }
-      if (hovered || m_previewResize) {
-        if (m_callbacks.pointerLeave)
-          m_callbacks.pointerLeave();
-        if (m_callbacks.setResizeCursor)
-          m_callbacks.setResizeCursor();
-        if (m_callbacks.requestRedraw)
-          m_callbacks.requestRedraw();
-        return true;
-      }
-    }
-    return m_previewResize.has_value();
+    return m_previewDivider->handlePointer(event, x, y, m_previewPane->width());
   }
 
   void PreviewController::syncPreviewPaneMode() {
@@ -489,9 +484,9 @@ namespace filemanager {
     m_filePreviewRoot = nullptr;
     m_networkPreviewRoot = nullptr;
     m_previewPane = nullptr;
-    m_previewDivider = nullptr;
+    if (m_previewDivider)
+      m_previewDivider->detachNode();
     m_quickLookContent = nullptr;
-    m_previewResize.reset();
     m_quickLookOpen = false;
   }
 

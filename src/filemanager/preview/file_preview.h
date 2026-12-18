@@ -4,6 +4,7 @@
 #include "core/files/file_display_format.h"
 #include "filemanager/preview/preview_options.h"
 #include "render/core/thumbnail_service.h"
+#include "ui/views/preview_pane_frame.h"
 
 #include <functional>
 #include <gio/gio.h>
@@ -84,11 +85,10 @@ namespace filemanager {
     float m_fieldsWidth = 0.0F;
     Button* m_open = nullptr;
     Button* m_openWith = nullptr;
-    ScrollView* m_scroll = nullptr;
+    ui::PreviewPaneFrame m_frame;
     Flex* m_imageFrame = nullptr;
     Image* m_image = nullptr;
     FileIcon* m_icon = nullptr;
-    Label* m_empty = nullptr;
     Label* m_notice = nullptr;
     Label* m_text = nullptr;
     Node* m_textDivider = nullptr;

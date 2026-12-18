@@ -23,6 +23,7 @@
 #include "ui/dialogs/file_icon.h"
 #include "ui/tooltip/tooltip_manager.h"
 #include "ui/typography.h"
+#include "ui/views/sidebar_pane.h"
 #include "wayland/wayland_extension.h"
 #include "xdg-foreign-unstable-v2-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
@@ -693,7 +694,7 @@ namespace filemanager::picker {
     m_listHeader.attachGrid(m_grid);
     chrome::styleFileGrid(*grid);
     grid->setOnSelectionChanged([this](auto index) {
-      if (!m_pointerSelection)
+      if (!m_pointerSelection && !m_syncingGridSelection)
         select(index);
     });
     viewContent->addChild(std::move(grid));
@@ -851,7 +852,6 @@ namespace filemanager::picker {
     addWindowResizeAreas(*m_root);
     m_root->setPopupContext(&m_dropdown);
     m_input.setSceneRoot(m_root.get());
-    m_root->setAnimationManager(&m_animations);
     m_surface.setSceneRoot(m_root.get());
     m_input.setFocus(m_name ? m_name->inputArea() : m_grid->focusArea());
     if (m_name) {
@@ -943,63 +943,54 @@ namespace filemanager::picker {
       if (groupPlaces.empty())
         continue;
 
-      const bool expanded = m_env.state.placesSectionExpanded(key);
-      auto group = std::make_unique<Flex>();
-      group->setDirection(FlexDirection::Vertical);
-      group->setAlign(FlexAlign::Stretch);
-      group->setGap(2.0F);
-      showNode(*group, expanded);
-      Flex* groupPtr = group.get();
-      auto headingPtr = std::make_shared<Button*>(nullptr);
-      auto heading = makeToolbarButton(
-          name,
-          expanded ? "chevron-down" : "chevron-right",
-          "",
-          [this, key, groupPtr, headingPtr] {
-            const bool expand = !m_env.state.placesSectionExpanded(key);
-            static_cast<void>(m_env.state.setPlacesSectionExpanded(key, expand));
-            showNode(*groupPtr, expand);
-            if (*headingPtr)
-              (*headingPtr)->setGlyph(expand ? "chevron-down" : "chevron-right");
-            m_surface.requestLayout();
-          },
-          headingPtr.get()
-      );
-      heading->setContentAlign(ButtonContentAlign::Start);
-      heading->setFontSize(Style::fontSizeBody * 1.02F);
-      heading->setControlHeight(30.0F);
-      m_places->addChild(std::move(heading));
+      auto section = ui::makeSidebarSection({
+          .title = name,
+          .expanded = m_env.state.placesSectionExpanded(key),
+          .subsection = false,
+          .rowIndent = 12.0F,
+          .rowGap = 2.0F,
+          .tabFocusKey = "place-group:" + key,
+          .onToggle =
+              [this, key](bool expand) {
+                static_cast<void>(m_env.state.setPlacesSectionExpanded(key, expand));
+                m_surface.requestLayout();
+              },
+      });
+      Flex* groupPtr = section.body;
+      m_places->addChild(std::move(section.root));
 
       for (const auto* place : groupPlaces) {
-        auto row = makeToolbarButton(
-            place->label,
-            "",
-            place->identity == "personal:recent" ? "Recent files" : place->path.string(),
-            [this, path = place->path] { navigate(path); }
-        );
-        row->setContentAlign(ButtonContentAlign::Start);
-        row->setFocusHighlightEnabled(false);
-        chrome::useSubtleSelection(*row);
+        std::unique_ptr<FileIcon> leadingIcon;
+        float leadingWidth = 0.0F;
+        std::string fallbackIcon;
         if (place->identity == "personal:recent") {
-          auto icon = std::make_unique<FileIcon>();
-          icon->setThemedIconNames(
+          leadingIcon = std::make_unique<FileIcon>();
+          leadingIcon->setThemedIconNames(
               {"document-open-recent", "document-open-recent-symbolic", "clock"}
           );
-          icon->setGlyphSize(chrome::kRecentIconSize);
-          row->setLeadingIcon(std::move(icon), chrome::kRecentIconSize);
+          leadingIcon->setGlyphSize(chrome::kRecentIconSize);
+          leadingWidth = chrome::kRecentIconSize;
         } else if (!place->iconNames.empty()) {
-          auto icon = std::make_unique<FileIcon>();
-          icon->setFile(place->path, true);
-          icon->setThemedIconNames(place->iconNames);
-          icon->setGlyphSize(chrome::kPlaceIconSize);
-          row->setLeadingIcon(std::move(icon), chrome::kPlaceIconSize);
+          leadingIcon = std::make_unique<FileIcon>();
+          leadingIcon->setFile(place->path, true);
+          leadingIcon->setThemedIconNames(place->iconNames);
+          leadingIcon->setGlyphSize(chrome::kPlaceIconSize);
+          leadingWidth = chrome::kPlaceIconSize;
         } else {
-          row->setGlyph("folder");
+          fallbackIcon = "folder";
         }
+        auto row = ui::makeSidebarNavRow({
+            .label = place->label,
+            .icon = std::move(fallbackIcon),
+            .leadingNode = std::move(leadingIcon),
+            .leadingWidth = leadingWidth,
+            .tabFocusKey = "place:" + place->identity,
+            .tooltip = place->identity == "personal:recent" ? "Recent files" : place->path.string(),
+            .onClick = [this, path = place->path] { navigate(path); },
+        });
         m_placeButtons.emplace_back(row.get(), place->path);
-        group->addChild(std::move(row));
+        groupPtr->addChild(std::move(row));
       }
-      m_places->addChild(std::move(group));
     }
     updatePlacesSelection();
   }
@@ -1277,6 +1268,7 @@ namespace filemanager::picker {
     }
     m_addressBarMenu.close();
     m_confirm.reset();
+    m_selection.clear();
     m_tab.clearSelection();
     m_grid->setSelectedIndex(std::nullopt, false);
     m_lastClickPath.reset();
@@ -1311,6 +1303,7 @@ namespace filemanager::picker {
   }
 
   void PickerWindow::search(const std::string& query) {
+    m_selection.clear();
     m_tab.clearSelection();
     m_confirm.reset();
     if (query.empty()) {
@@ -1351,6 +1344,7 @@ namespace filemanager::picker {
   void PickerWindow::setFilter(std::size_t index) {
     m_activeFilter = index;
     m_columns->refreshFilter();
+    m_selection.clear();
     m_tab.clearSelection();
     m_lastClickPath.reset();
     m_confirm.reset();
@@ -1372,6 +1366,7 @@ namespace filemanager::picker {
       return;
     m_showAllFiles = show;
     m_columns->refreshFilter();
+    m_selection.clear();
     m_tab.clearSelection();
     m_lastClickPath.reset();
     m_confirm.reset();
@@ -1419,37 +1414,38 @@ namespace filemanager::picker {
     }
   }
 
+  void PickerWindow::syncTabSelectionFromView() {
+    std::unordered_set<std::string> paths;
+    for (const std::size_t idx : m_selection.indices()) {
+      if (idx < m_visible.size())
+        paths.insert(entry(idx).absPath.string());
+    }
+    const auto focusIdx = m_selection.focusIndex();
+    if (paths.empty()) {
+      m_tab.clearSelection();
+    } else {
+      std::optional<fs::path> focusPath;
+      if (focusIdx && *focusIdx < m_visible.size())
+        focusPath = entry(*focusIdx).absPath;
+      m_tab.setSelection(std::move(paths), focusPath, focusPath);
+    }
+    if (m_name && focusIdx && *focusIdx < m_visible.size() && !entry(*focusIdx).isDir) {
+      m_name->setValue(sanitizeFilenameForDisplay(entry(*focusIdx).name));
+      m_nativeName = entry(*focusIdx).name;
+    }
+    selectionChanged();
+  }
+
   void PickerWindow::select(std::optional<std::size_t> index) {
     if (!index || *index >= m_visible.size())
       return;
-    const auto path = entry(*index).absPath;
-    if (multiple() && (m_modifiers & KeyMod::Shift) && m_tab.selectionAnchor()) {
-      bool inRange = false;
-      bool finished = false;
-      std::unordered_set<std::string> paths;
-      for (const auto offset : m_visible) {
-        const auto& item = m_tab.session.entries()[offset];
-        const bool endpoint = item.absPath == path || item.absPath == *m_tab.selectionAnchor();
-        if (!finished && (endpoint || inRange))
-          paths.insert(item.absPath.string());
-        if (endpoint) {
-          finished = inRange || path == *m_tab.selectionAnchor();
-          inRange = !inRange;
-        }
-      }
-      if (finished)
-        m_tab.setSelection(std::move(paths), path, m_tab.selectionAnchor());
-      else
-        m_tab.selectSingle(path);
-    } else if (multiple() && (m_modifiers & KeyMod::Ctrl))
-      m_tab.toggleSelection(path);
-    else
-      m_tab.selectSingle(path);
-    if (m_name && !entry(*index).isDir) {
-      m_name->setValue(sanitizeFilenameForDisplay(entry(*index).name));
-      m_nativeName = entry(*index).name;
+    const std::uint32_t mods = multiple() ? m_modifiers : 0U;
+    if (m_pointerSelection) {
+      (void)m_selection.handlePointerPress(*index, m_visible.size(), BTN_LEFT, mods);
+    } else {
+      m_selection.setSelected(*index, m_visible.size());
     }
-    selectionChanged();
+    syncTabSelectionFromView();
   }
 
   void PickerWindow::selectionChanged() {
@@ -1813,11 +1809,16 @@ namespace filemanager::picker {
             && event.modifiers == KeyMod::Ctrl
             && (event.sym == XKB_KEY_a || event.sym == XKB_KEY_A)) {
           std::unordered_set<std::string> paths;
-          for (const auto offset : m_visible) {
-            const auto& item = m_tab.session.entries()[offset];
-            if (folderOnly() == item.isDir)
+          m_selection.clear();
+          for (std::size_t i = 0; i < m_visible.size(); ++i) {
+            const auto& item = entry(i);
+            if (folderOnly() == item.isDir) {
               paths.insert(item.absPath.string());
+              m_selection.selection().insert(i);
+            }
           }
+          if (old && *old < m_visible.size())
+            m_selection.setFocusIndex(*old);
           const auto focus = m_tab.selectedPath();
           m_tab.setSelection(std::move(paths), focus, focus);
           selectionChanged();
@@ -1830,21 +1831,49 @@ namespace filemanager::picker {
             accept();
           return;
         }
-        const auto delta = KeySymbol::isDown(event.sym) ? stride
-            : KeySymbol::isUp(event.sym)                ? -stride
-            : KeySymbol::isRight(event.sym)             ? 1
-            : KeySymbol::isLeft(event.sym)              ? -1
-                                                        : 0;
-        if (delta && !m_visible.empty()) {
-          m_grid->setSelectedIndex(
-              static_cast<std::size_t>(std::clamp(
+        if (!m_visible.empty()) {
+          const std::uint32_t navMods = multiple() ? event.modifiers : 0U;
+          std::optional<std::size_t> target;
+          if (stride == 1
+              || KeySymbol::isHome(event.sym)
+              || KeySymbol::isEnd(event.sym)
+              || KeySymbol::isPageUp(event.sym)
+              || KeySymbol::isPageDown(event.sym)) {
+            target = m_selection.handleKeyDown(
+                old.value_or(0),
+                m_visible.size(),
+                event.sym,
+                navMods,
+                static_cast<std::size_t>(stride == 1 ? 10 : stride)
+            );
+          }
+          if (!target && stride > 1) {
+            const auto delta = KeySymbol::isDown(event.sym) ? stride
+                : KeySymbol::isUp(event.sym)                ? -stride
+                : KeySymbol::isRight(event.sym)             ? 1
+                : KeySymbol::isLeft(event.sym)              ? -1
+                                                            : 0;
+            if (delta != 0) {
+              const auto next = static_cast<std::size_t>(std::clamp(
                   old ? index + delta : 0,
                   std::ptrdiff_t{0},
                   static_cast<std::ptrdiff_t>(m_visible.size() - 1)
-              )),
-              true
-          );
-          return;
+              ));
+              if ((navMods & KeyMod::Shift) != 0U)
+                m_selection.selection().select(next, m_visible.size(), navMods);
+              else if ((navMods & KeyMod::Ctrl) == 0U)
+                m_selection.setSelected(next, m_visible.size());
+              m_selection.setFocusIndex(next);
+              target = next;
+            }
+          }
+          if (target) {
+            m_syncingGridSelection = true;
+            m_grid->setSelectedIndex(*target, true);
+            m_syncingGridSelection = false;
+            syncTabSelectionFromView();
+            return;
+          }
         }
       }
     }
