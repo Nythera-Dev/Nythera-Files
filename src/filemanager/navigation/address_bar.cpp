@@ -141,10 +141,8 @@ namespace filemanager {
       if (precisionCurrent) {
         auto colors = Button::defaultPalette(ButtonVariant::Ghost);
         colors.normal.label = colorSpecFromRole(ColorRole::Primary);
-        if (Style::embeddedControls()) {
-          colors.hover = {.label = colors.normal.label};
-          colors.pressed = colors.hover;
-        }
+        colors.hover = {.label = colors.normal.label};
+        colors.pressed = colors.hover;
         button.setCustomPalette(colors);
       } else if (segmented || pathlineCurrent) {
         const auto primary = colorSpecFromRole(ColorRole::Primary);

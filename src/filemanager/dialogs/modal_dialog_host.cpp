@@ -722,8 +722,6 @@ namespace filemanager {
     surface->setPrepareFrameCallback([this](bool update, bool layout) {
       prepareFrame(update, layout);
     });
-    if (!m_normalDialogSize && !m_fitScroll && !Style::embeddedControls())
-      surface->setAnimationManager(nullptr);
     surface->setSceneRoot(m_root.get());
     if (m_presentToplevelForTest) {
       m_surface = std::move(surface);

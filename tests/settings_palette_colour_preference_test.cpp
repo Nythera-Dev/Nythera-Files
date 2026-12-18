@@ -92,6 +92,5 @@ namespace {
 } // namespace
 
 int main() {
-  Style::setEmbeddedControls(true);
   return nythera::test::runTest(testPaletteColourPreference);
 }

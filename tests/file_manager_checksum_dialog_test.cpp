@@ -202,52 +202,50 @@ public:
         dynamic_cast<const Label*>(select.parent()->parent()->children().back().get());
     TEST_CHECK(description && !description->visible());
 
-    if (Style::embeddedControls()) {
-      const auto* selectFill = dynamic_cast<const RectNode*>(select.children().front().get());
-      TEST_CHECK(
-          selectFill
-          && selectFill->style().fillMode == FillMode::None
-          && selectFill->style().borderWidth == 0.0F
-      );
-      const auto labels = collect<Label>(select);
-      const auto chevrons = collect<Glyph>(select);
-      TEST_CHECK(labels.size() == 1 && chevrons.size() == 1);
-      const auto* value = labels.front();
-      const auto* chevron = chevrons.front();
-      const auto* ink = dynamic_cast<const GlyphNode*>(chevron->children().front().get());
-      TEST_CHECK(ink && value->text() == "SHA-256");
-      TEST_CHECK(chevron->width() == 20.0F && chevron->height() == 20.0F);
-      TEST_CHECK(chevron->rotation() == 0.0F);
-      const float restingY = chevron->y();
-      TEST_CHECK(std::abs(chevron->x() - value->x() - value->width() - Style::spaceXs) < 0.01F);
-      TEST_CHECK(collect<RectNode>(*trigger).empty());
-      TEST_CHECK(
-          value->color() == colorForRole(ColorRole::OnSurface)
-          && ink->color() == colorForRole(ColorRole::Primary)
-      );
-      float left = 0.0F, top = 0.0F, right = 0.0F, bottom = 0.0F;
-      Node::transformedBounds(trigger, left, top, right, bottom);
-      host.m_dispatcher.pointerEnter((left + right) / 2.0F, (top + bottom) / 2.0F, 0);
-      TEST_CHECK(host.m_dispatcher.hoveredArea() == trigger);
-      TEST_CHECK(
-          value->color() == colorForRole(ColorRole::Primary) && ink->color() == value->color()
-      );
-      TEST_CHECK(host.m_dialogHeightAnimation.hasActive());
-      std::this_thread::sleep_for(std::chrono::milliseconds(160));
-      host.m_dialogHeightAnimation.tick(0.0F);
-      TEST_CHECK(chevron->y() == restingY + 2.5F && chevron->rotation() == 0.0F);
-      arrange(size.second);
-      TEST_CHECK(chevron->y() == restingY + 2.5F);
-      host.m_dispatcher.pointerLeave();
-      TEST_CHECK(
-          value->color() == colorForRole(ColorRole::OnSurface)
-          && ink->color() == colorForRole(ColorRole::Primary)
-      );
-      TEST_CHECK(host.m_dialogHeightAnimation.hasActive());
-      std::this_thread::sleep_for(std::chrono::milliseconds(160));
-      host.m_dialogHeightAnimation.tick(0.0F);
-      TEST_CHECK(chevron->y() == restingY && chevron->rotation() == 0.0F);
-    }
+    const auto* selectFill = dynamic_cast<const RectNode*>(select.children().front().get());
+    TEST_CHECK(
+        selectFill
+        && selectFill->style().fillMode == FillMode::None
+        && selectFill->style().borderWidth == 0.0F
+    );
+    const auto labels = collect<Label>(select);
+    const auto chevrons = collect<Glyph>(select);
+    TEST_CHECK(labels.size() == 1 && chevrons.size() == 1);
+    const auto* value = labels.front();
+    const auto* chevron = chevrons.front();
+    const auto* ink = dynamic_cast<const GlyphNode*>(chevron->children().front().get());
+    TEST_CHECK(ink && value->text() == "SHA-256");
+    TEST_CHECK(chevron->width() == 20.0F && chevron->height() == 20.0F);
+    TEST_CHECK(chevron->rotation() == 0.0F);
+    const float restingY = chevron->y();
+    TEST_CHECK(std::abs(chevron->x() - value->x() - value->width() - Style::spaceXs) < 0.01F);
+    TEST_CHECK(collect<RectNode>(*trigger).empty());
+    TEST_CHECK(
+        value->color() == colorForRole(ColorRole::OnSurface)
+        && ink->color() == colorForRole(ColorRole::Primary)
+    );
+    float left = 0.0F, top = 0.0F, right = 0.0F, bottom = 0.0F;
+    Node::transformedBounds(trigger, left, top, right, bottom);
+    host.m_dispatcher.pointerEnter((left + right) / 2.0F, (top + bottom) / 2.0F, 0);
+    TEST_CHECK(host.m_dispatcher.hoveredArea() == trigger);
+    TEST_CHECK(
+        value->color() == colorForRole(ColorRole::Primary) && ink->color() == value->color()
+    );
+    TEST_CHECK(host.m_dialogHeightAnimation.hasActive());
+    std::this_thread::sleep_for(std::chrono::milliseconds(160));
+    host.m_dialogHeightAnimation.tick(0.0F);
+    TEST_CHECK(chevron->y() == restingY + 2.5F && chevron->rotation() == 0.0F);
+    arrange(size.second);
+    TEST_CHECK(chevron->y() == restingY + 2.5F);
+    host.m_dispatcher.pointerLeave();
+    TEST_CHECK(
+        value->color() == colorForRole(ColorRole::OnSurface)
+        && ink->color() == colorForRole(ColorRole::Primary)
+    );
+    TEST_CHECK(host.m_dialogHeightAnimation.hasActive());
+    std::this_thread::sleep_for(std::chrono::milliseconds(160));
+    host.m_dialogHeightAnimation.tick(0.0F);
+    TEST_CHECK(chevron->y() == restingY && chevron->rotation() == 0.0F);
 
     constexpr std::array<std::string_view, 7> expectedOptions{
         "SHA-256",
@@ -793,7 +791,6 @@ private:
 };
 
 int main() {
-  Style::setEmbeddedControls(true);
   return nythera::test::runTest([] {
     nythera::test::ScopedTestEnv env({.prefix = "nythera-fm-checksum-dialog"});
     FileManagerTestAccess::checkChecksumDialog(env.work());

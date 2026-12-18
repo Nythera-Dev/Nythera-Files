@@ -1694,7 +1694,6 @@ public:
 };
 
 int main(int argc, char** argv) {
-  Style::setEmbeddedControls(true);
   return nythera::test::runTest([&] {
     using Tests = FileManagerTestAccess;
     TEST_CHECK(argc == 1 || argc == 2);

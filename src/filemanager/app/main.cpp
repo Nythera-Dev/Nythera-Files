@@ -42,7 +42,6 @@ namespace {
 } // namespace
 
 int main(int argc, char** argv) {
-  Style::setEmbeddedControls(true);
   const bool stateLayoutReady = filemanager::FilesRuntimeState::prepareStateLayout();
   const auto stateDir = FileUtils::applicationStateDir("files");
   initLogFile(
