@@ -3,6 +3,7 @@
 #include "render/text/font_family_catalog.h"
 #include "system/icon_resolver.h"
 #include "theme/fixed_palette_json.h"
+#include "ui/settings/application_branding_settings.h"
 
 #include <algorithm>
 #include <charconv>
@@ -261,17 +262,34 @@ namespace filemanager {
         ctx.settings.iconThemeOverride(),
         &FileManagerSettings::setIconThemeOverride
     );
-    choicePreference(
-        interface,
-        ctx,
-        "Branding",
-        {},
-        {"files", "branding_mode"},
-        {"Full wordmark", "Compact (N)", "Off"},
-        {BrandingMode::Full, BrandingMode::Compact, BrandingMode::Off},
-        ctx.settings.brandingMode(),
-        &FileManagerSettings::setBrandingMode
-    );
+    {
+      const PreferencePath brandingKey{"files", "branding_mode"};
+      const bool brandingModified = ctx.settings.hasPreferenceKey(brandingKey);
+      addPreferenceRow(
+          interface,
+          ctx,
+          ui::makeApplicationBrandingSettingsRowProps({
+              .currentMode = ctx.settings.brandingMode(),
+              .scale = ctx.scale,
+              .showReset = brandingModified,
+              .onChange =
+                  [mutate = ctx.mutate](BrandingMode mode) {
+                    mutate([mode](FileManagerSettings& settings) {
+                      return settings.setBrandingMode(mode);
+                    });
+                  },
+              .onReset =
+                  [mutate = ctx.mutate, brandingKey] {
+                    mutate([brandingKey](FileManagerSettings& settings) {
+                      return settings.reset(brandingKey);
+                    });
+                  },
+          }),
+          0.F,
+          brandingModified,
+          joinPreferenceKey(brandingKey)
+      );
+    }
     togglePreference(
         interface,
         ctx,

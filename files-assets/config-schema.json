@@ -111,7 +111,7 @@
         },
         "branding_mode": {
           "type": "enum",
-          "values": ["full", "glyph", "off"],
+          "values": ["full", "glyph", "off", "app_name"],
           "default": "full",
           "category": "appearance"
         },

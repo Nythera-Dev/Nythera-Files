@@ -1996,18 +1996,13 @@ namespace filemanager {
 
   BrandingMode FileManagerSettings::brandingMode() const {
     const auto value = m_preferences["files"]["branding_mode"].value_or<std::string_view>("full");
-    if (value == "glyph")
-      return BrandingMode::Compact;
-    if (value == "off")
-      return BrandingMode::Off;
-    return BrandingMode::Full;
+    return ui::parseApplicationBrandingMode(value).value_or(ui::kDefaultApplicationBrandingMode);
   }
 
   bool FileManagerSettings::setBrandingMode(BrandingMode mode) {
-    const std::string_view key = mode == BrandingMode::Compact ? "glyph"
-        : mode == BrandingMode::Off                            ? "off"
-                                                               : "full";
-    return save({{{"files", "branding_mode"}, literal(std::string(key))}});
+    return save({
+        {{"files", "branding_mode"}, literal(std::string(ui::applicationBrandingModeKey(mode)))},
+    });
   }
 
   WindowDecorationsMode FileManagerSettings::windowDecorationsMode() const {

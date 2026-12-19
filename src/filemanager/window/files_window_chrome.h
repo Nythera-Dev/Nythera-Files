@@ -32,7 +32,6 @@
 namespace filemanager::chrome {
 
   inline constexpr float kSelectionOverlayOpacity = 0.42F;
-  inline constexpr float kAppBarOpacity = 0.72F;
   inline constexpr float kSidebarOpacity = 0.62F;
   inline constexpr float kLocationBarOpacity = 0.78F;
   inline constexpr float kGridOpacity = 0.72F;
@@ -40,7 +39,6 @@ namespace filemanager::chrome {
   inline constexpr float kStatusStripOpacity = 0.82F;
 
   inline constexpr float kWindowBorderOpacity = 0.72F;
-  inline constexpr float kAppBarBorderOpacity = 0.38F;
   inline constexpr float kSidebarBorderOpacity = 0.42F;
   inline constexpr float kLocationBarBorderOpacity = 0.28F;
   inline constexpr float kGridBorderOpacity = 0.26F;
@@ -99,23 +97,6 @@ namespace filemanager::chrome {
         .label = kFilledPrimarySelectionText,
     };
     button.setCustomPalette(palette);
-  }
-
-  inline void styleAppBar(Flex& appBar) {
-    appBar.setAlign(FlexAlign::Center);
-    appBar.setGap(Style::spaceSm);
-    appBar.setMinHeight(34.0F);
-    appBar.setPadding(Style::spaceSm, Style::spaceMd);
-    appBar.setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh, kAppBarOpacity));
-    appBar.setBorder(
-        colorSpecFromRole(
-            ColorRole::Primary,
-            kAppBarBorderOpacity /* palette-alpha-exception: The Files app bar has a muted accent
-                                    rim. An opaque primary rim changes its appearance. */
-        ),
-        Style::borderWidth
-    );
-    appBar.setRadius(Style::scaledRadiusMd(1.0F));
   }
 
   inline void styleSidebar(Flex& sidebar) {
@@ -186,31 +167,6 @@ namespace filemanager::chrome {
         Style::borderWidth
     );
     strip.setRadius(Style::scaledRadiusSm(1.0F));
-  }
-
-  inline std::unique_ptr<Flex>
-  buildBrandMark(Label** outNythera = nullptr, Label** outFiles = nullptr) {
-    auto appName = std::make_unique<Flex>();
-    appName->setHitTestVisible(false);
-    appName->setAlign(FlexAlign::Center);
-    appName->setGap(9.0F); // The display font's space advance is 360/1000 em at 25 px.
-    auto nytheraLabel = std::make_unique<Label>();
-    if (outNythera != nullptr)
-      *outNythera = nytheraLabel.get();
-    nytheraLabel->setText("NYTHERA");
-    nytheraLabel->setFontSize(25.0F);
-    nytheraLabel->setDirectDisplayFont(true);
-    nytheraLabel->setColor(colorSpecFromRole(ColorRole::OnSurface));
-    appName->addChild(std::move(nytheraLabel));
-    auto filesLabel = std::make_unique<Label>();
-    if (outFiles != nullptr)
-      *outFiles = filesLabel.get();
-    filesLabel->setText("FILES");
-    filesLabel->setFontSize(25.0F);
-    filesLabel->setDirectDisplayFont(true);
-    filesLabel->setColor(colorSpecFromRole(ColorRole::Primary));
-    appName->addChild(std::move(filesLabel));
-    return appName;
   }
 
   struct ViewSelectorOptions {

@@ -485,8 +485,37 @@ public:
     manager.m_menus.syncResponsiveMenuBar(1120);
     layoutWindow(1120.0F, 760.0F);
     TEST_CHECK(
-        areaAtCenter(manager.m_window.m_appBrandContainer) == manager.m_window.m_windowMoveArea
+        areaAtCenter(manager.m_window.m_appBar->brandContainer())
+        == manager.m_window.m_windowMoveArea
     );
+    TEST_CHECK(manager.m_window.m_appBar->brandVisible());
+    TEST_CHECK(manager.m_window.m_appBar->brandPrefixLabel()->text() == "NYTHERA");
+    TEST_CHECK(manager.m_window.m_appBar->brandApplicationLabel()->text() == "FILES");
+    TEST_CHECK(manager.m_window.m_appBar->brandApplicationLabel()->visible());
+
+    // Branding modes update the shared branded application bar live.
+    TEST_CHECK(manager.m_settings.setBrandingMode(filemanager::BrandingMode::Compact));
+    manager.m_window.updateAdminHeaderUi();
+    TEST_CHECK(manager.m_window.m_appBar->brandVisible());
+    TEST_CHECK(manager.m_window.m_appBar->brandPrefixLabel()->text() == "N");
+    TEST_CHECK(!manager.m_window.m_appBar->brandApplicationLabel()->visible());
+
+    TEST_CHECK(manager.m_settings.setBrandingMode(filemanager::BrandingMode::Off));
+    manager.m_window.updateAdminHeaderUi();
+    TEST_CHECK(!manager.m_window.m_appBar->brandVisible());
+
+    TEST_CHECK(manager.m_settings.setBrandingMode(filemanager::BrandingMode::ApplicationNameOnly));
+    manager.m_window.updateAdminHeaderUi();
+    TEST_CHECK(manager.m_window.m_appBar->brandVisible());
+    TEST_CHECK(!manager.m_window.m_appBar->brandPrefixLabel()->visible());
+    TEST_CHECK(manager.m_window.m_appBar->brandApplicationLabel()->visible());
+
+    TEST_CHECK(manager.m_settings.setBrandingMode(filemanager::BrandingMode::Full));
+    manager.m_window.updateAdminHeaderUi();
+    TEST_CHECK(manager.m_window.m_appBar->brandVisible());
+    TEST_CHECK(manager.m_window.m_appBar->brandPrefixLabel()->text() == "NYTHERA");
+    TEST_CHECK(manager.m_window.m_appBar->brandPrefixLabel()->visible());
+    TEST_CHECK(manager.m_window.m_appBar->brandApplicationLabel()->visible());
     TEST_CHECK(dispatcher.inputAreaAt(12.0F, 12.0F) == manager.m_window.m_windowMoveArea);
     TEST_CHECK(areaAtCenter(helpButton) == helpButton->inputArea());
     TEST_CHECK(items->visible());

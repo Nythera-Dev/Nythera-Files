@@ -15,6 +15,7 @@
 #include "render/scene/input_area.h"
 #include "render/wallpaper_palette_decoder.h"
 #include "ui/builders.h"
+#include "ui/controls/branded_application_bar.h"
 #include "ui/controls/joined_action_row.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/separator.h"
@@ -389,20 +390,21 @@ namespace filemanager::picker {
   }
 
   std::unique_ptr<Flex> PickerWindow::buildAppBar() {
-    auto appBar = std::make_unique<Flex>();
+    auto appBar = std::make_unique<ui::BrandedApplicationBar>(ui::BrandedApplicationBarProps{
+        .applicationName = "FILES",
+        .brandingMode = ui::ApplicationBrandingMode::Full,
+    });
     m_appBar = appBar.get();
-    chrome::styleAppBar(*appBar);
 
     m_windowMoveArea = static_cast<InputArea*>(
-        appBar->addChild(makeWindowMoveArea(m_input, m_surface, m_env.wayland))
+        appBar->setBackgroundNode(makeWindowMoveArea(m_input, m_surface, m_env.wayland))
     );
-    appBar->addChild(chrome::buildBrandMark());
 
     auto divider = std::make_unique<Box>();
     divider->setHitTestVisible(false);
     divider->setFrameSize(1.0F, 18.0F);
     divider->setFill(colorSpecFromRole(ColorRole::OutlineVariant));
-    appBar->addChild(std::move(divider));
+    appBar->addLeadingContent(std::move(divider));
 
     auto titleLabel = std::make_unique<Label>();
     titleLabel->setHitTestVisible(false);
@@ -410,12 +412,11 @@ namespace filemanager::picker {
     applyTypography(*titleLabel, TypographyRole::DialogueTitle);
     titleLabel->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
     titleLabel->setMaxLines(1);
-    titleLabel->setFlexGrow(1.0F);
-    appBar->addChild(std::move(titleLabel));
+    appBar->addLeadingContent(std::move(titleLabel));
 
     auto closeBtn = makeToolbarButton("", "x", "Close", [this] { stop(); });
     closeBtn->useDialogCloseAction();
-    appBar->addChild(std::move(closeBtn));
+    appBar->addTrailingContent(std::move(closeBtn));
     return appBar;
   }
 

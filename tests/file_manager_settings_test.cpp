@@ -666,6 +666,12 @@ list_column_widths = "0,110,150,144,152,152"
         BrandingMode::Compact
     );
     roundTrip(
+        {"files", "branding_mode"},
+        &FileManagerSettings::setBrandingMode,
+        &FileManagerSettings::brandingMode,
+        BrandingMode::ApplicationNameOnly
+    );
+    roundTrip(
         {"files", "window_decorations"},
         &FileManagerSettings::setWindowDecorationsMode,
         &FileManagerSettings::windowDecorationsMode,

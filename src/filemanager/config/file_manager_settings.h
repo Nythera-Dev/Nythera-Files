@@ -18,6 +18,7 @@
 #include "filemanager/search/search_scope.h"
 #include "filemanager/views/view_columns.h"
 #include "filemanager/workspace/tab_presentation.h"
+#include "ui/controls/branded_application_bar.h"
 #include "util/checksum_engine.h"
 
 #include <cstdint>
@@ -84,7 +85,7 @@ namespace filemanager {
 
   enum class StartupLocation : std::uint8_t { Home, Last, Custom };
   enum class ExternalOpenMode : std::uint8_t { NewTab, NewWindow };
-  enum class BrandingMode : std::uint8_t { Full, Compact, Off };
+  using BrandingMode = ui::ApplicationBrandingMode;
   enum class WindowDecorationsMode : std::uint8_t { Auto, On, Off };
   enum class NewTabLocation : std::uint8_t { Current, Home, Custom, Startup };
   enum class NewTabPosition : std::uint8_t { End, AfterCurrent };

@@ -311,13 +311,11 @@ namespace filemanager {
     m_appBar = nullptr;
     m_windowMoveArea = nullptr;
     m_windowResizeAreas.fill(nullptr);
-    m_appBrandContainer = nullptr;
     m_adminHeaderContainer = nullptr;
     m_adminHeaderSeparator = nullptr;
     m_adminHeaderShield = nullptr;
     m_adminHeaderLabel = nullptr;
     m_adminFinishButton = nullptr;
-    m_appBrandNythera = m_appBrandFiles = nullptr;
     m_sidebar = nullptr;
     m_places = nullptr;
     if (m_sidebarDivider)
@@ -443,17 +441,15 @@ namespace filemanager {
   }
 
   std::unique_ptr<Flex> MainWindowController::buildHeaderAppBar() {
-    auto appBar = std::make_unique<Flex>();
+    auto appBar = std::make_unique<ui::BrandedApplicationBar>(ui::BrandedApplicationBarProps{
+        .applicationName = "FILES",
+        .brandingMode = m_settings.brandingMode(),
+    });
     m_appBar = appBar.get();
-    filemanager::chrome::styleAppBar(*appBar);
 
     // The controls are added above this area so they keep their own pointer gestures.
     auto moveArea = filemanager::makeWindowMoveArea(m_dispatcher, m_surface, m_wayland);
-    m_windowMoveArea = static_cast<InputArea*>(appBar->addChild(std::move(moveArea)));
-
-    auto appName = filemanager::chrome::buildBrandMark(&m_appBrandNythera, &m_appBrandFiles);
-    m_appBrandContainer = appName.get();
-    appBar->addChild(std::move(appName));
+    m_windowMoveArea = static_cast<InputArea*>(appBar->setBackgroundNode(std::move(moveArea)));
 
     auto adminHeader = std::make_unique<Flex>();
     m_adminHeaderContainer = adminHeader.get();
@@ -494,13 +490,8 @@ namespace filemanager {
     finishButton->setOnClick([this] { m_callbacks.finishAdministrator(); });
     adminHeader->addChild(std::move(finishButton));
 
-    appBar->addChild(std::move(adminHeader));
-
-    auto appSpacer = std::make_unique<Flex>();
-    appSpacer->setFlexGrow(1.0F);
-    appSpacer->setHitTestVisible(false);
-    appBar->addChild(std::move(appSpacer));
-    m_callbacks.attachMenuBar(*appBar, kToolbarHeight);
+    appBar->addLeadingContent(std::move(adminHeader));
+    m_callbacks.attachMenuBar(appBar->menuSlot(), kToolbarHeight);
 
     updateAdminHeaderUi();
     return appBar;
@@ -637,16 +628,11 @@ namespace filemanager {
     // branding.
     const bool compactNarrowAdmin = adminActive && m_lastHeaderWidth < 760;
 
-    const auto branding = m_settings.brandingMode();
-    const bool showBrand = !compactNarrowAdmin && branding != filemanager::BrandingMode::Off;
-    const bool showWordmark = showBrand && branding == filemanager::BrandingMode::Full;
-    if (m_appBrandContainer) {
-      m_appBrandContainer->setVisible(showBrand);
-      m_appBrandContainer->setParticipatesInLayout(showBrand);
-      m_appBrandNythera->setText(showWordmark ? "NYTHERA" : "N");
-      m_appBrandFiles->setVisible(showWordmark);
-      m_appBrandFiles->setParticipatesInLayout(showWordmark);
-    }
+    const bool showBrand = m_appBar != nullptr && [&] {
+      m_appBar->setBrandingMode(m_settings.brandingMode());
+      m_appBar->setBrandingSuppressed(compactNarrowAdmin);
+      return m_appBar->brandVisible();
+    }();
     if (m_adminHeaderContainer != nullptr) {
       m_adminHeaderContainer->setVisible(adminActive);
       m_adminHeaderContainer->setParticipatesInLayout(adminActive);

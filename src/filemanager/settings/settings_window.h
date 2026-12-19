@@ -173,7 +173,7 @@ namespace filemanager {
     std::size_t m_pendingCacheRequests = 0;
     void manageCaches(std::optional<FilesCache> cache, bool clear);
     void refreshDependencies();
-    void toggleSection(std::string sectionKey);
+    void toggleSection(const std::string& sectionKey);
     std::vector<std::pair<Flex*, InputArea*>> m_sectionHeaders;
     std::vector<ui::SettingsCollapsibleCard> m_collapsibleCards;
     std::unordered_map<std::string, Node*> m_scrollTargets;

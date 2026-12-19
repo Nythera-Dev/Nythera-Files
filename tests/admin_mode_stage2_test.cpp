@@ -843,8 +843,9 @@ private:
         && !manager.m_window.m_adminHeaderContainer->visible()
     );
     TEST_CHECK(
-        manager.m_window.m_appBrandContainer != nullptr
-        && manager.m_window.m_appBrandContainer->visible()
+        manager.m_window.m_appBar != nullptr
+        && manager.m_window.m_appBar->brandContainer() != nullptr
+        && manager.m_window.m_appBar->brandContainer()->visible()
     );
     TEST_CHECK(manager.m_window.m_windowTitle == "alpha \xE2\x80\x94 Nythera Files");
 
@@ -858,7 +859,7 @@ private:
     // Header status is now visible beside the NYTHERA FILES branding with shield, "Administrator
     // Mode", and "Finish".
     TEST_CHECK(manager.m_window.m_adminHeaderContainer->visible());
-    TEST_CHECK(manager.m_window.m_appBrandContainer->visible());
+    TEST_CHECK(manager.m_window.m_appBar->brandContainer()->visible());
     TEST_CHECK(manager.m_window.m_adminHeaderSeparator->visible());
     TEST_CHECK(
         manager.m_window.m_adminHeaderShield != nullptr
@@ -884,7 +885,7 @@ private:
     // + Finish remain accessible.
     scene.relayout(manager, 560.0F, 760.0F);
     TEST_CHECK(manager.m_window.m_adminHeaderContainer->visible());
-    TEST_CHECK(!manager.m_window.m_appBrandContainer->visible());
+    TEST_CHECK(!manager.m_window.m_appBar->brandContainer()->visible());
     TEST_CHECK(!manager.m_window.m_adminHeaderSeparator->visible());
     TEST_CHECK(manager.m_window.m_adminFinishButton->visible());
     float finishX = 0.0F;
@@ -895,7 +896,7 @@ private:
 
     // Restore wide width -> branding returns.
     scene.relayout(manager, 1120.0F, 760.0F);
-    TEST_CHECK(manager.m_window.m_appBrandContainer->visible());
+    TEST_CHECK(manager.m_window.m_appBar->brandContainer()->visible());
     TEST_CHECK(manager.m_window.m_adminHeaderSeparator->visible());
 
     // The shield marks Administrator Mode independently of the active tab colour.

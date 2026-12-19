@@ -4,4 +4,4 @@ Files can inherit the Nythera Shell theme when Shell configuration is available.
 
 Appearance controls include a theme file, per-colour overrides, font family, icon theme, animations and animation speed, haze, transparency mode and branding. Changes are applied to Files without changing the Shell's settings. A selected theme file is watched for changes while Files is running. Configure these options in [Settings](preferences.md).
 
-The menu bar can be hidden, and the branding can use the full wordmark, a compact glyph or no branding. If an icon or font choice is not installed, Files falls back to the system's available resources. Theme file options and overrides are stored in the Files configuration; see [Configuration and storage](../reference/configuration-storage.md).
+The menu bar can be hidden. Under **Branding**, choose **Full wordmark**, **Application name only**, **Compact (N)** or **Off**. If an icon or font choice is not installed, Files falls back to the system's available resources. See [Configuration and storage](../reference/configuration-storage.md) for where Files stores theme settings.

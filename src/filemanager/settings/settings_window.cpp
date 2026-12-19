@@ -1,4 +1,3 @@
-#include "ui/window/detached_window_host.h"
 #include "filemanager/settings/settings_window.h"
 
 #include "core/ui_phase.h"
@@ -26,6 +25,7 @@
 #include "ui/style.h"
 #include "ui/tooltip/tooltip_manager.h"
 #include "ui/typography.h"
+#include "ui/window/detached_window_host.h"
 #include "wayland/wayland_connection.h"
 #include "xdg-shell-client-protocol.h"
 
@@ -147,7 +147,8 @@ namespace filemanager {
     m_dropdown = std::make_unique<SelectDropdownPopup>(m_wayland, m_renderContext);
     m_dropdown->setShadowConfig(m_inheritedPreferences.shadowConfig());
     m_dropdown->setParent(
-        m_surface->xdgSurface(), m_surface->wlSurface(),
+        m_surface->xdgSurface(),
+        m_surface->wlSurface(),
         m_wayland.outputForSurface(m_surface->wlSurface())
     );
     m_input.setTextInputContext(m_surface->wlSurface(), m_wayland.textInputService());
@@ -432,7 +433,7 @@ namespace filemanager {
     requestRebuild();
   }
 
-  void SettingsWindow::toggleSection(std::string sectionKey) {
+  void SettingsWindow::toggleSection(const std::string& sectionKey) {
     (void)m_disclosure.toggle("", sectionKey);
     persistCollapsedSections();
     requestRebuild();
@@ -714,7 +715,7 @@ namespace filemanager {
   }
 
   void SettingsWindow::navigateToSearchResult(const ui::SettingsSearchEntry& entry) {
-    const auto categoryIt = std::ranges::find_if(kSettingsCategories, [&](const auto& desc) {
+    const auto* const categoryIt = std::ranges::find_if(kSettingsCategories, [&](const auto& desc) {
       return desc.id == entry.categoryId;
     });
     if (categoryIt == kSettingsCategories.end())
@@ -770,7 +771,7 @@ namespace filemanager {
     for (const auto& result : results) {
       if (result.entry == nullptr)
         continue;
-      const auto descIt = std::ranges::find_if(kSettingsCategories, [&](const auto& desc) {
+      const auto* const descIt = std::ranges::find_if(kSettingsCategories, [&](const auto& desc) {
         return desc.id == result.entry->categoryId;
       });
       if (descIt == kSettingsCategories.end())
@@ -812,8 +813,7 @@ namespace filemanager {
       );
 
       for (const auto* entry : group.entries) {
-        const std::string label =
-            entry->groupLabel.empty() || entry->groupLabel == entry->title
+        const std::string label = entry->groupLabel.empty() || entry->groupLabel == entry->title
             ? entry->title
             : (entry->groupLabel + " — " + entry->title);
         auto rowCol = ui::column({.align = FlexAlign::Stretch, .gap = 2.0F * scale});
@@ -930,12 +930,10 @@ namespace filemanager {
 
     if (!m_folder) {
       if (auto* sidebar = m_frame.sidebar()) {
-        sidebar->setFill(
-            colorSpecFromRole(
-                ColorRole::SurfaceContainerLow,
-                panelCardOpacityForTransparencyMode(mode, bgOpacity)
-            )
-        );
+        sidebar->setFill(colorSpecFromRole(
+            ColorRole::SurfaceContainerLow,
+            panelCardOpacityForTransparencyMode(mode, bgOpacity)
+        ));
         sidebar->setFillHeight(true);
       }
 
@@ -947,10 +945,7 @@ namespace filemanager {
             .label = std::string(descriptor.label),
             .glyph = std::string(descriptor.glyph),
             .selected = !searchActive && descriptor.category == m_selectedCategory,
-            .onSelect =
-                [this, category = descriptor.category] {
-                  selectCategory(category);
-                },
+            .onSelect = [this, category = descriptor.category] { selectCategory(category); },
         });
       }
       m_frame.setSidebarItems(sidebarItems);
@@ -1062,7 +1057,7 @@ namespace filemanager {
       ctx.categoryId = currentDesc.id;
       ctx.categoryLabel = currentDesc.label;
       ctx.disclosure = &m_disclosure;
-      ctx.toggleSection = [this](std::string key) { toggleSection(std::move(key)); };
+      ctx.toggleSection = [this](const std::string& key) { toggleSection(key); };
       ctx.sectionHeaders = &m_sectionHeaders;
       ctx.rebuild = [this] { requestRebuild(); };
       buildFolderViewEditor(*pageBody, ctx, *m_folder);
@@ -1084,7 +1079,7 @@ namespace filemanager {
       ctx.disclosure = &m_disclosure;
       ctx.activeGroupId = &activeGroupId;
       ctx.activeGroupLabel = &activeGroupLabel;
-      ctx.toggleSection = [this](std::string key) { toggleSection(std::move(key)); };
+      ctx.toggleSection = [this](const std::string& key) { toggleSection(key); };
       ctx.sectionHeaders = &m_sectionHeaders;
       ctx.rebuild = [this] { requestRebuild(); };
       buildCategoryPage(m_selectedCategory, *pageBody, ctx);
@@ -1135,8 +1130,10 @@ namespace filemanager {
       if (const auto it = m_scrollTargets.find(m_nav.pendingScrollTargetKey());
           it != m_scrollTargets.end()) {
         target = it->second;
-      } else if (const auto groupIt = m_scrollTargets.find(m_nav.pendingScrollGroupId());
-                 groupIt != m_scrollTargets.end()) {
+      } else if (
+          const auto groupIt = m_scrollTargets.find(m_nav.pendingScrollGroupId());
+          groupIt != m_scrollTargets.end()
+      ) {
         target = groupIt->second;
       }
       if (target != nullptr)

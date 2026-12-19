@@ -1,6 +1,7 @@
 #pragma once
 
 #include "filemanager/window/window_decorations.h"
+#include "ui/controls/branded_application_bar.h"
 #include "ui/views/pane_divider.h"
 #include "wayland/toplevel_surface.h"
 
@@ -128,10 +129,9 @@ namespace filemanager {
     Button* m_minimizeButton = nullptr;
     Button* m_maximizeButton = nullptr;
     Button* m_closeButton = nullptr;
-    Flex* m_appBar = nullptr;
+    ui::BrandedApplicationBar* m_appBar = nullptr;
     InputArea* m_windowMoveArea = nullptr;
     std::array<InputArea*, 8> m_windowResizeAreas{};
-    Flex* m_appBrandContainer = nullptr;
     Flex* m_adminHeaderContainer = nullptr;
     Box* m_adminHeaderSeparator = nullptr;
     Glyph* m_adminHeaderShield = nullptr;
@@ -151,7 +151,5 @@ namespace filemanager {
     std::uint32_t m_sidebarPointerSerial = 0;
     float m_sidebarWidth = 220.0F;
     std::string m_windowTitle = "Nythera Files";
-    Label* m_appBrandNythera = nullptr;
-    Label* m_appBrandFiles = nullptr;
   };
 } // namespace filemanager

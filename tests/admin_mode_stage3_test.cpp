@@ -441,9 +441,14 @@ private:
     window.m_model.m_inode = state.st_ino;
     window.m_model.m_uid = state.st_uid;
     window.m_model.m_originalMode = 0600;
-    window.m_model.m_editedMode = 0640;
+    window.m_model.m_editedMode = 0600;
+    // The first hidden state creates the Cancel reveal slot, as on a clean Properties open.
     window.updateFooter();
     const auto& cancelSlot = *cancel.parent()->parent();
+    TEST_CHECK(!cancelSlot.visible() && primary.enabled() && primary.label()->text() == "Close");
+
+    window.m_model.m_editedMode = 0640;
+    window.updateFooter();
     TEST_CHECK(cancelSlot.visible() && primary.enabled() && primary.label()->text() == "Apply");
     TEST_CHECK(cancel.label()->text() == "Cancel");
 
