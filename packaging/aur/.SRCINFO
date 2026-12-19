@@ -20,7 +20,7 @@ pkgbase = nythera-files-git
 	depends = libnythera_core.so
 	depends = nythera-lib-config-git>=0.7.0
 	depends = libnythera_config.so
-	depends = nythera-lib-filesystem-git>=0.7.0
+	depends = nythera-lib-filesystem-git>=0.9.0
 	depends = libnythera_filesystem.so
 	depends = nythera-lib-network-git>=0.7.0
 	depends = libnythera_network.so
@@ -36,13 +36,13 @@ pkgbase = nythera-files-git
 	depends = libnythera_metadata_media.so
 	depends = nythera-lib-metadata-images-git>=0.7.0
 	depends = libnythera_metadata_images.so
-	depends = nythera-lib-theme-git>=0.7.0
+	depends = nythera-lib-theme-git>=0.9.0
 	depends = libnythera_theme.so
-	depends = nythera-lib-gui-git>=0.7.0
+	depends = nythera-lib-gui-git>=0.9.0
 	depends = libnythera_gui.so
-	depends = nythera-lib-widgets-git>=0.7.0
+	depends = nythera-lib-widgets-git>=0.9.0
 	depends = libnythera_widgets.so
-	depends = nythera-lib-filedialogs-git>=0.7.0
+	depends = nythera-lib-filedialogs-git>=0.9.0
 	depends = libnythera_filedialogs.so
 	depends = desktop-file-utils
 	depends = gdk-pixbuf2

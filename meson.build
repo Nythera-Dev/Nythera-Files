@@ -78,15 +78,15 @@ endif
 
 # ── Dependencies ──────────────────────────────────────────────────────────────
 nythera_lib_theme_dep = dependency('nythera-theme', method: 'pkg-config',
-  version: '>=0.7.0', static: false, allow_fallback: false)
+  version: '>=0.8.0', static: false, allow_fallback: false)
 nythera_lib_gui_dep = dependency('nythera-gui', method: 'pkg-config',
-  version: '>=0.7.0', static: false, allow_fallback: false)
+  version: '>=0.8.0', static: false, allow_fallback: false)
 nythera_lib_widgets_dep = dependency('nythera-widgets', method: 'pkg-config',
   version: '>=0.8.0', static: false, allow_fallback: false)
 nythera_lib_filedialogs_dep = dependency('nythera-filedialogs', method: 'pkg-config',
-  version: '>=0.7.0', static: false, allow_fallback: false)
+  version: '>=0.8.0', static: false, allow_fallback: false)
 nythera_lib_filesystem_dep = dependency('nythera-filesystem', method: 'pkg-config',
-  version: '>=0.7.0', static: false, allow_fallback: false)
+  version: '>=0.8.0', static: false, allow_fallback: false)
 nythera_lib_network_dep = dependency('nythera-network', method: 'pkg-config',
   version: '>=0.7.0', static: false, allow_fallback: false)
 nythera_lib_imaging_dep = dependency('nythera-imaging', method: 'pkg-config',
