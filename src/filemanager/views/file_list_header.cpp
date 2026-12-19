@@ -26,121 +26,129 @@ namespace filemanager {
         m_wayland(wayland),
         m_dispatcher(dispatcher),
         m_callbacks(std::move(callbacks)),
-        m_tableHeader(ui::TableHeader::Callbacks{
-            .onSortRequested =
-                [this](ui::TableColumnId id) {
-                  setSortField(columnSortField(static_cast<ViewColumn>(id)));
-                },
-            .onPreferredWidthsChanged =
-                [this](const std::unordered_map<ui::TableColumnId, float>& widths) {
-                  for (auto column : kViewColumns) {
-                    const auto it = widths.find(
-                        static_cast<ui::TableColumnId>(viewColumnIndex(column))
-                    );
-                    if (it != widths.end())
-                      m_preferredColumns[column] = it->second;
-                  }
-                  saveWidths();
-                },
-            .onDisplayWidthsChanged =
-                [this](const std::unordered_map<ui::TableColumnId, float>&) {
-                  const bool wasResizing = m_tableHeader.resizing();
-                  const auto before = m_listColumns;
-                  syncDisplayWidthsFromTable();
-                  if (wasResizing
-                      && m_callbacks.onResizePreviewChanged
-                      && !sameViewField(before, m_listColumns)) {
-                    m_callbacks.onResizePreviewChanged();
-                  }
-                  if (m_grid)
-                    m_grid->notifyDataChanged();
-                },
-            .onLayoutChanged =
-                [this](const ui::TableColumnLayout& layout) {
-                  for (std::size_t i = 0; i < layout.order.size() && i < m_columnLayout.order.size();
-                       ++i) {
-                    m_columnLayout.order[i] = static_cast<ViewColumn>(layout.order[i]);
-                  }
-                  m_columnLayout.visible.fill(false);
-                  for (ui::TableColumnId id : layout.visible) {
-                    if (id < m_columnLayout.visible.size())
-                      m_columnLayout.visible[id] = true;
-                  }
-                  m_visibleColumns = m_columnLayout.displayed();
-                  applyColumnWidths();
-                  if (m_grid)
-                    m_grid->notifyDataChanged();
-                  persistColumnLayout();
-                  if (m_callbacks.onRequestLayout)
-                    m_callbacks.onRequestLayout();
-                },
-            .onHeaderContextMenu =
-                [this](std::optional<ui::TableColumnId> col, float sceneX, float sceneY) {
-                  if (m_callbacks.openHeaderMenu) {
-                    m_callbacks.openHeaderMenu(
-                        col ? std::optional<ViewColumn>(static_cast<ViewColumn>(*col))
-                            : std::nullopt,
-                        sceneX,
-                        sceneY
-                    );
-                  }
-                },
-            .onMeasureColumn =
-                [this](Renderer& renderer, ui::TableColumnId id) {
-                  return m_callbacks.measureColumn
-                      ? m_callbacks.measureColumn(renderer, static_cast<ViewColumn>(id))
-                      : 0.0F;
-                },
-            .onViewportScrollChanged =
-                [this](float width, float scrollOffset) {
-                  if (m_grid && m_activeRenderer) {
-                    m_grid->visitVisibleTiles([&](Node& tile, std::size_t) {
-                      if (auto* row = dynamic_cast<FileEntryRow*>(&tile))
-                        row->setColumnViewport(*m_activeRenderer, width, scrollOffset);
-                    });
-                  }
-                },
-            .onRequestLayout =
-                [this] {
-                  if (m_callbacks.onRequestLayout)
-                    m_callbacks.onRequestLayout();
-                },
-            .onRequestRedraw =
-                [this] {
-                  if (m_callbacks.onRequestRedraw)
-                    m_callbacks.onRequestRedraw();
-                },
-            .canHandlePointer =
-                [this] {
-                  return !m_callbacks.canHandlePointer || m_callbacks.canHandlePointer();
-                },
-            .onSetCursorShape =
-                [this](std::uint32_t shape) {
-                  if (m_callbacks.pointerSerial) {
-                    if (const auto serial = m_callbacks.pointerSerial(); serial != 0U)
-                      m_wayland.setCursorShape(serial, shape);
-                  }
-                },
-            .onCancelPointerCapture = [this] { m_dispatcher.cancelPointerCapture(); },
-            .onPointerLeave = [this] { m_dispatcher.pointerLeave(); },
-        }) {}
+        m_tableHeader(
+            ui::TableHeader::Callbacks{
+                .onSortRequested =
+                    [this](ui::TableColumnId id) {
+                      setSortField(columnSortField(static_cast<ViewColumn>(id)));
+                    },
+                .onPreferredWidthsChanged =
+                    [this](const std::unordered_map<ui::TableColumnId, float>& widths) {
+                      for (auto column : kViewColumns) {
+                        const auto it =
+                            widths.find(static_cast<ui::TableColumnId>(viewColumnIndex(column)));
+                        if (it != widths.end())
+                          m_preferredColumns[column] = it->second;
+                      }
+                      saveWidths();
+                    },
+                .onDisplayWidthsChanged =
+                    [this](const std::unordered_map<ui::TableColumnId, float>&) {
+                      const bool wasResizing = m_tableHeader.resizing();
+                      const auto before = m_listColumns;
+                      syncDisplayWidthsFromTable();
+                      if (wasResizing
+                          && m_callbacks.onResizePreviewChanged
+                          && !sameViewField(before, m_listColumns)) {
+                        m_callbacks.onResizePreviewChanged();
+                      }
+                      if (m_grid)
+                        m_grid->notifyDataChanged();
+                    },
+                .onLayoutChanged =
+                    [this](const ui::TableColumnLayout& layout) {
+                      for (std::size_t i = 0;
+                           i < layout.order.size() && i < m_columnLayout.order.size();
+                           ++i) {
+                        m_columnLayout.order[i] = static_cast<ViewColumn>(layout.order[i]);
+                      }
+                      m_columnLayout.visible.fill(false);
+                      for (ui::TableColumnId id : layout.visible) {
+                        if (id < m_columnLayout.visible.size())
+                          m_columnLayout.visible[id] = true;
+                      }
+                      m_visibleColumns = m_columnLayout.displayed();
+                      applyColumnWidths();
+                      if (m_grid)
+                        m_grid->notifyDataChanged();
+                      persistColumnLayout();
+                      if (m_callbacks.onRequestLayout)
+                        m_callbacks.onRequestLayout();
+                    },
+                .onHeaderContextMenu =
+                    [this](std::optional<ui::TableColumnId> col, float sceneX, float sceneY) {
+                      if (m_callbacks.openHeaderMenu) {
+                        m_callbacks.openHeaderMenu(
+                            col ? std::optional<ViewColumn>(static_cast<ViewColumn>(*col))
+                                : std::nullopt,
+                            sceneX,
+                            sceneY
+                        );
+                      }
+                    },
+                .onMeasureColumn =
+                    [this](Renderer& renderer, ui::TableColumnId id) {
+                      return m_callbacks.measureColumn
+                          ? m_callbacks.measureColumn(renderer, static_cast<ViewColumn>(id))
+                          : 0.0F;
+                    },
+                .onViewportScrollChanged =
+                    [this](float width, float scrollOffset) {
+                      if (m_grid && m_activeRenderer) {
+                        m_grid->visitVisibleTiles([&](Node& tile, std::size_t) {
+                          if (auto* row = dynamic_cast<FileEntryRow*>(&tile))
+                            row->setColumnViewport(*m_activeRenderer, width, scrollOffset);
+                        });
+                      }
+                    },
+                .onRequestLayout =
+                    [this] {
+                      if (m_callbacks.onRequestLayout)
+                        m_callbacks.onRequestLayout();
+                    },
+                .onRequestRedraw =
+                    [this] {
+                      if (m_callbacks.onRequestRedraw)
+                        m_callbacks.onRequestRedraw();
+                    },
+                .canHandlePointer =
+                    [this] {
+                      return !m_callbacks.canHandlePointer || m_callbacks.canHandlePointer();
+                    },
+                .onSetCursorShape =
+                    [this](std::uint32_t shape) {
+                      if (m_callbacks.pointerSerial) {
+                        if (const auto serial = m_callbacks.pointerSerial(); serial != 0U)
+                          m_wayland.setCursorShape(serial, shape);
+                      }
+                    },
+                .onCancelPointerCapture = [this] { m_dispatcher.cancelPointerCapture(); },
+                .onPointerLeave = [this] { m_dispatcher.pointerLeave(); },
+                .containsBodyPoint =
+                    [this](float x, float y) {
+                      return m_grid != nullptr && m_grid->containsScenePoint(x, y);
+                    },
+            }
+        ) {}
 
   std::vector<ui::TableColumnSpec> FileListHeaderController::buildColumnSpecs() const {
     std::vector<ui::TableColumnSpec> specs;
     specs.reserve(kViewColumns.size());
     for (auto column : kViewColumns) {
-      specs.push_back(ui::TableColumnSpec{
-          .id = static_cast<ui::TableColumnId>(viewColumnIndex(column)),
-          .label = std::string(columnLabel(column)),
-          .minWidth = listColumnWidth(column, 0.0F),
-          .defaultWidth = m_preferredColumns[column],
-          .flexWeight = 0.0F,
-          .autoFill = (column == ViewColumn::Name),
-          .sortable = true,
-          .resizable = true,
-          .reorderable = true,
-          .textInset = columnTextInset(column),
-      });
+      specs.push_back(
+          ui::TableColumnSpec{
+              .id = static_cast<ui::TableColumnId>(viewColumnIndex(column)),
+              .label = std::string(columnLabel(column)),
+              .minWidth = listColumnWidth(column, 0.0F),
+              .defaultWidth = m_preferredColumns[column],
+              .flexWeight = 0.0F,
+              .autoFill = (column == ViewColumn::Name),
+              .sortable = true,
+              .resizable = true,
+              .reorderable = true,
+              .textInset = columnTextInset(column),
+          }
+      );
     }
     return specs;
   }
@@ -481,6 +489,35 @@ namespace filemanager {
     m_tableHeader.layoutVisibleMarkers(renderer);
   }
 
+  bool FileListHeaderController::syncLayout(
+      Renderer& renderer,
+      const std::function<void()>& onRelayout
+  ) {
+    auto* headerNode = m_tableHeader.headerNode();
+    if (!headerNode || m_mode != BrowseViewMode::List || m_visibleColumns.empty())
+      return false;
+    float leftGutter = 0.0F;
+    float viewportWidth = headerNode->width();
+    if (m_grid && m_grid->focusArea()->width() > 0.0F) {
+      float headerX = 0.0F, headerY = 0.0F, rowX = 0.0F, rowY = 0.0F;
+      Node::absolutePosition(headerNode, headerX, headerY);
+      Node::absolutePosition(m_grid->focusArea(), rowX, rowY);
+      leftGutter = std::max(0.0F, rowX - headerX);
+      viewportWidth = m_grid->focusArea()->width();
+    }
+    for (auto column : m_visibleColumns) {
+      m_tableHeader.setColumnTextInset(
+          static_cast<ui::TableColumnId>(viewColumnIndex(column)),
+          columnTextInset(column)
+      );
+    }
+    m_activeRenderer = &renderer;
+    const bool changed = m_tableHeader.syncLayout(renderer, viewportWidth, leftGutter, onRelayout);
+    m_activeRenderer = nullptr;
+    syncDisplayWidthsFromTable();
+    return changed;
+  }
+
   void FileListHeaderController::cancelGesture() {
     const bool wasResizing = m_tableHeader.resizing();
     m_tableHeader.cancelGesture();
@@ -489,8 +526,13 @@ namespace filemanager {
       m_callbacks.onResizePreviewChanged();
   }
 
-  bool FileListHeaderController::handlePointer(const PointerEvent& event, float x, float y) {
-    return m_tableHeader.handlePointer(event, x, y);
+  bool FileListHeaderController::handlePointer(
+      const PointerEvent& event,
+      float x,
+      float y,
+      std::uint32_t modifiers
+  ) {
+    return m_tableHeader.handlePointer(event, x, y, modifiers);
   }
 
 } // namespace filemanager

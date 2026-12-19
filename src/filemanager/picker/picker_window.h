@@ -205,7 +205,6 @@ namespace filemanager::picker {
     Flex* m_places = nullptr;
     std::vector<std::pair<Button*, std::filesystem::path>> m_placeButtons;
     AddressBar* m_addressBar = nullptr;
-    Separator* m_headerDivider = nullptr;
     Flex* m_searchBar = nullptr;
     Flex* m_newFolderBar = nullptr;
     Flex* m_previewDivider = nullptr;

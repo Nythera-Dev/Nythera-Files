@@ -111,7 +111,6 @@ namespace filemanager {
       AnimationManager::Id closeButtonAnimId = 0;
       std::unique_ptr<FileListHeaderController> listHeader;
       Node* listHeaderNode = nullptr;
-      Node* listHeaderSeparator = nullptr;
       Flex* listingRow = nullptr;
       Node* horizontalScrollbar = nullptr;
       VirtualGridView* grid = nullptr;

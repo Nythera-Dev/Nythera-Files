@@ -73,6 +73,7 @@ namespace filemanager {
     void arrangeAfterWidthChange(Renderer& renderer);
     void positionColumnMarkers();
     void layoutVisibleMarkers(Renderer& renderer);
+    bool syncLayout(Renderer& renderer, const std::function<void()>& onRelayout = {});
     void cancelGesture();
     void requestFit(std::optional<ViewColumn> column);
     void applyPendingFit(Renderer& renderer);
@@ -88,7 +89,7 @@ namespace filemanager {
     bool scrollHorizontally(float delta);
     void revealColumn(ViewColumn column);
     [[nodiscard]] bool headerAt(float x, float y) const;
-    bool handlePointer(const PointerEvent& event, float x, float y);
+    bool handlePointer(const PointerEvent& event, float x, float y, std::uint32_t modifiers = 0);
 
     [[nodiscard]] bool gridMode() const noexcept { return m_mode == BrowseViewMode::Grid; }
     [[nodiscard]] bool columnMode() const noexcept { return m_mode == BrowseViewMode::Column; }

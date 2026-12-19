@@ -666,12 +666,6 @@ namespace filemanager::picker {
     viewPane->setFlexGrow(1.0F);
 
     viewPane->addChild(m_listHeader.buildHeader());
-    m_headerDivider = static_cast<Separator*>(viewPane->addChild(
-        ui::separator({
-            .color = colorSpecFromRole(ColorRole::OutlineVariant, chrome::kHeaderDividerOpacity),
-            .gradientEdges = false,
-        })
-    ));
 
     auto viewContent = std::make_unique<Flex>();
     viewContent->setDirection(FlexDirection::Horizontal);
@@ -950,11 +944,10 @@ namespace filemanager::picker {
           .rowIndent = 12.0F,
           .rowGap = 2.0F,
           .tabFocusKey = "place-group:" + key,
-          .onToggle =
-              [this, key](bool expand) {
-                static_cast<void>(m_env.state.setPlacesSectionExpanded(key, expand));
-                m_surface.requestLayout();
-              },
+          .onToggle = [this, key](bool expand) {
+            static_cast<void>(m_env.state.setPlacesSectionExpanded(key, expand));
+            m_surface.requestLayout();
+          },
       });
       Flex* groupPtr = section.body;
       m_places->addChild(std::move(section.root));
@@ -1104,8 +1097,6 @@ namespace filemanager::picker {
         button->setSelected(m_listHeader.mode() == modes[i]);
       }
     }
-    if (m_headerDivider)
-      showNode(*m_headerDivider, m_listHeader.mode() == BrowseViewMode::List);
   }
 
   void PickerWindow::frame(bool layout) {
@@ -1146,12 +1137,7 @@ namespace filemanager::picker {
       m_root->setSize(width, height);
       m_root->layout(renderer);
       layoutWindowDragAreas(renderer, m_root->width(), m_root->height());
-      m_listHeader.applyPendingFit(renderer);
-      if (m_listHeader.applyColumnWidths())
-        m_root->layout(renderer);
-      m_listHeader.arrangeAfterWidthChange(renderer);
-      m_listHeader.positionColumnMarkers();
-      m_listHeader.layoutVisibleMarkers(renderer);
+      m_listHeader.syncLayout(renderer, [&] { m_root->layout(renderer); });
       if (showPreview) {
         const auto* file = previewEntry();
         const int pixels = std::clamp(
@@ -1818,7 +1804,7 @@ namespace filemanager::picker {
             }
           }
           if (old && *old < m_visible.size())
-            m_selection.setFocusIndex(*old);
+            m_selection.setFocusIndex(old);
           const auto focus = m_tab.selectedPath();
           m_tab.setSelection(std::move(paths), focus, focus);
           selectionChanged();
@@ -1869,7 +1855,7 @@ namespace filemanager::picker {
           }
           if (target) {
             m_syncingGridSelection = true;
-            m_grid->setSelectedIndex(*target, true);
+            m_grid->setSelectedIndex(target, true);
             m_syncingGridSelection = false;
             syncTabSelectionFromView();
             return;

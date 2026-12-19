@@ -1638,7 +1638,7 @@ public:
       return b->inputArea() != nullptr
           && b->inputArea()->tabFocusKey().starts_with("search-result:")
           && b->label() != nullptr
-          && b->label()->text().find("Wastebin") != std::string::npos;
+          && b->label()->text().contains("Wastebin");
     });
     TEST_CHECK(wastebinResult != resultButtons.end());
 
@@ -1661,7 +1661,7 @@ public:
       return b->inputArea() != nullptr
           && b->inputArea()->tabFocusKey().starts_with("search-result:files.")
           && b->label() != nullptr
-          && b->label()->text().find("Wastebin") != std::string::npos;
+          && b->label()->text().contains("Wastebin");
     });
     TEST_CHECK(targetResult != resultButtons.end());
 

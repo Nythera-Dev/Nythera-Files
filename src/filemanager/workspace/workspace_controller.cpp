@@ -202,30 +202,8 @@ bool WorkspaceController::handlePanePointer(
     if (slot.paneId != filemanager::kInvalidTabId
         && slot.listHeaderNode != nullptr
         && slot.listHeaderNode->visible()
-        && slot.listHeader->handlePointer(event, x, y))
+        && slot.listHeader->handlePointer(event, x, y, modifiers))
       return true;
-  }
-  if (event.type == PointerEvent::Type::Axis
-      && (event.axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL
-          || (event.axis == WL_POINTER_AXIS_VERTICAL_SCROLL && (modifiers & KeyMod::Shift)))) {
-    const InputArea::PointerData scroll{
-        .axis = event.axis,
-        .axisSource = event.axisSource,
-        .axisValue = event.axisValue,
-        .axisDiscrete = event.axisDiscrete,
-        .axisValue120 = event.axisValue120,
-        .axisLines = event.axisLines,
-    };
-    for (const auto& slot : m_paneSlots) {
-      if (slot.paneId == filemanager::kInvalidTabId
-          || slot.grid == nullptr
-          || slot.listingRow == nullptr
-          || !slot.listingRow->visible())
-        continue;
-      if ((slot.grid->containsScenePoint(x, y) || slot.listHeader->headerAt(x, y))
-          && slot.listHeader->scrollHorizontally(scroll.scrollDelta(32.0F)))
-        return true;
-    }
   }
 
   return false;
@@ -382,17 +360,6 @@ void WorkspaceController::buildSplitWorkspace(Flex& fileViewRow) {
     slot.closeButton = static_cast<Button*>(container->addChild(std::move(closeBtn)));
 
     slot.listHeaderNode = container->addChild(slot.listHeader->buildHeader());
-    slot.listHeaderSeparator = container->addChild(
-        ui::separator({
-            .color = colorSpecFromRole(
-                ColorRole::OutlineVariant,
-                filemanager::chrome::kHeaderDividerOpacity /* palette-alpha-exception: The list
-                                                              divider is deliberately softer than
-                                                              the opaque palette outline. */
-            ),
-            .gradientEdges = false,
-        })
-    );
 
     auto grid = std::make_unique<VirtualGridView>();
     slot.grid = grid.get();
@@ -537,7 +504,6 @@ void WorkspaceController::detachSplitWorkspace() {
     slot.folderColumns.reset();
     slot.grid = nullptr;
     slot.listHeaderNode = nullptr;
-    slot.listHeaderSeparator = nullptr;
     slot.listingRow = nullptr;
     slot.horizontalScrollbar = nullptr;
     slot.networkExplorer = nullptr;
@@ -623,7 +589,6 @@ void WorkspaceController::syncPaneNetworkMode(std::size_t slotIndex) {
     }
   };
   setVis(slot.listHeaderNode, !isNetwork);
-  setVis(slot.listHeaderSeparator, !isNetwork);
   setVis(slot.listingRow, !isNetwork);
   setVis(slot.horizontalScrollbar, !isNetwork);
   if (slot.networkExplorer != nullptr)
@@ -872,14 +837,11 @@ void WorkspaceController::syncSplitLayout(Renderer& renderer) {
           slot->folderColumns->synchronize(renderer, *pane, rect.width, rect.height - 4.0F);
         slot->container->arrange(renderer, rect);
         if (!isNetwork) {
-          slot->listHeader->applyPendingFit(renderer);
-          if (slot->listHeader->applyColumnWidths()) {
-            slot->container->arrange(renderer, rect);
+          if (slot->listHeader->syncLayout(renderer, [&] {
+                slot->container->arrange(renderer, rect);
+              })) {
             m_callbacks.requestLayout();
           }
-          slot->listHeader->arrangeAfterWidthChange(renderer);
-          slot->listHeader->positionColumnMarkers();
-          slot->listHeader->layoutVisibleMarkers(renderer);
         }
         if (slot->activeBar != nullptr && slot->activeBar->visible())
           slot->activeBar->arrange(renderer, {0.0F, 0.0F, rect.width, 2.0F});
