@@ -550,11 +550,10 @@ namespace filemanager {
         .leadingWidth = chrome::kRecentIconSize,
         .tabFocusKey = "place:" + place.identity,
         .tooltip = "Recent Files and Locations",
-        .onClick =
-            [this, path = place.path] {
-              if (m_callbacks.onNavigate)
-                m_callbacks.onNavigate(path, true);
-            },
+        .onClick = [this, path = place.path] {
+          if (m_callbacks.onNavigate)
+            m_callbacks.onNavigate(path, true);
+        },
     });
     recentBtn->setFlexGrow(1.0F);
     auto* recentBtnPtr = static_cast<Button*>(recentRow->addChild(std::move(recentBtn)));
@@ -787,8 +786,7 @@ namespace filemanager {
                 if (m_callbacks.onRequestLayout)
                   m_callbacks.onRequestLayout();
               },
-          .onRightClick =
-              name != "Personal"
+          .onRightClick = name != "Personal"
               ? std::function<void(float, float)>{[this](float x, float y) {
                   openPlacesVisibilityMenu(x, y);
                 }}
@@ -808,6 +806,11 @@ namespace filemanager {
     };
     auto insertionLine = [&](Flex& parent, std::string identity) {
       auto line = ui::makeSidebarInsertionLine(2.0F);
+      // Keep each insertion slot in the layout so it can be targeted before it is painted.
+      line->setVisible(true);
+      line->setParticipatesInLayout(true);
+      line->setHitTestVisible(false);
+      line->setFill(clearColorSpec());
       m_insertionLines.emplace_back(std::move(identity), line.get());
       parent.addChild(std::move(line));
     };
@@ -913,15 +916,13 @@ namespace filemanager {
                   if (place.mounted && m_callbacks.onNavigate)
                     m_callbacks.onNavigate(place.path, true);
                 },
-            .onMiddleClick =
-                (place.mounted && !place.path.empty())
+            .onMiddleClick = (place.mounted && !place.path.empty())
                 ? std::function<void()>{[this, place] {
                     if (m_callbacks.onMiddleClickPlace)
                       m_callbacks.onMiddleClickPlace(place);
                   }}
                 : nullptr,
-            .onRightClick =
-                [this, place](float x, float y) { openPlaceMenu(place, x, y); },
+            .onRightClick = [this, place](float x, float y) { openPlaceMenu(place, x, y); },
         });
         if (m_callbacks.onInputSerial) {
           row->setOnRightClickWithPointer(

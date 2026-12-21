@@ -2646,6 +2646,58 @@ public:
     Node::absolutePosition(slotA2, ax, ay);
     clickAt(ax + slotA2->width() * 0.5F, ay + slotA2->height() * 0.5F, serial, time);
     TEST_CHECK(manager.activeTab().id == tabA);
+
+    // Edge targets and direct bookmark reordering share the actual Places layout.
+    const std::vector<std::string> initialOrder{"saved:fixture-a", "saved:fixture-b"};
+    TEST_CHECK(manager.m_settings.saveSavedPlaces(
+        {{"fixture-a", dirA, "Fixture A"}, {"fixture-b", dirB, "Fixture B"}},
+        &initialOrder
+    ));
+    TEST_CHECK(manager.m_runtimeState.setPlacesSectionExpanded("personal_expanded", true));
+    manager.m_places.reloadPreferences();
+    manager.m_places.rebuild();
+    relayout();
+
+    auto& places = manager.m_places;
+    const auto source = std::ranges::find_if(places.m_placeRows, [](const auto& row) {
+      return row.second.identity == "saved:fixture-b";
+    });
+    const auto target = std::ranges::find_if(places.m_insertionLines, [](const auto& slot) {
+      return slot.first == "saved:fixture-a";
+    });
+    TEST_CHECK(source != places.m_placeRows.end() && target != places.m_insertionLines.end());
+    float fromX = 0.0F, fromY = 0.0F, toX = 0.0F, toY = 0.0F;
+    Node::absolutePosition(source->first, fromX, fromY);
+    Node::absolutePosition(target->second, toX, toY);
+    fromX += source->first->width() * 0.5F;
+    fromY += source->first->height() * 0.5F;
+    toX += target->second->width() * 0.5F;
+    toY += target->second->height() * 0.5F;
+    TEST_CHECK(places.placeInsertionAt(toX, toY, "Personal", true) == "saved:fixture-a");
+    TEST_CHECK(!places.placeInsertionAt(fromX, fromY, "Personal", true));
+    TEST_CHECK(places.tryBeginReorderPress(
+        PointerEvent{.type = PointerEvent::Type::Button, .button = BTN_LEFT, .pressed = true},
+        fromX,
+        fromY
+    ));
+    TEST_CHECK(places.handleActiveReorderPointer(
+        PointerEvent{.type = PointerEvent::Type::Motion},
+        toX,
+        toY,
+        serial++
+    ));
+    TEST_CHECK(places.isReordering());
+    TEST_CHECK(places.handleActiveReorderPointer(
+        PointerEvent{.type = PointerEvent::Type::Button, .button = BTN_LEFT},
+        toX,
+        toY,
+        serial++
+    ));
+    TEST_CHECK(!places.gestureActive());
+    const auto updatedOrder = manager.m_settings.loadPlaceOrder();
+    const auto a = std::ranges::find(updatedOrder, "saved:fixture-a");
+    const auto b = std::ranges::find(updatedOrder, "saved:fixture-b");
+    TEST_CHECK(a != updatedOrder.end() && b < a);
   }
 };
 
