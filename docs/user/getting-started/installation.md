@@ -2,9 +2,7 @@
 
 ## Arch Linux
 
-The [`nythera-files-git` AUR package](https://aur.archlinux.org/packages/nythera-files-git) tracks the `testing` branch and targets x86_64. The modular Files recipe requires all fourteen NytheraLib modules at version `0.7.0` or newer with matching SONAMEs.
-
-If you have the old `nythera-lib-git` aggregate installed, wait until the modular Lib and Files packages are both available. Close Files, uninstall the dependent applications and then remove the aggregate. Reinstall Files using your AUR helper. Rebuild any other local consumers against the modules.
+The [`nythera-files-git` AUR package](https://aur.archlinux.org/packages/nythera-files-git) tracks the `testing` branch and targets x86_64. Files requires the single `nythera-lib-git` package, which supplies all fourteen shared libraries.
 
 With an AUR helper, install the package and its dependencies:
 
@@ -13,7 +11,7 @@ yay -S nythera-files-git
 paru -S nythera-files-git
 ```
 
-Use the command for the AUR helper installed on your system. If you build Files directly from its AUR recipe, install the compatible NytheraLib module packages first with an AUR helper. `makepkg -s` uses `pacman` to resolve repository dependencies and cannot fetch AUR packages.
+Use the command for the AUR helper installed on your system. If you build Files directly from its AUR recipe, install `nythera-lib-git` first with an AUR helper. `makepkg -s` uses `pacman` to resolve repository dependencies and cannot fetch AUR packages.
 
 ```fish
 git clone https://aur.archlinux.org/nythera-files-git.git
@@ -25,7 +23,7 @@ The recipe builds Files from the `testing` branch, enables native archive suppor
 
 ## Updating
 
-Update `nythera-files-git` with your usual AUR helper or rebuild the checked-out recipe with `makepkg -si`. Because this is a development package, updates may include behaviour changes. Keep the NytheraLib modules updated with it. Package dependencies enforce their minimum versions and SONAMEs.
+Update `nythera-files-git` with your usual AUR helper or rebuild the checked-out recipe with `makepkg -si`. Because this is a development package, updates may include behaviour changes. Update `nythera-lib-git` alongside Files. The Files package specifies the minimum NytheraLib version and required library SONAMEs.
 
 ## Other systems
 
