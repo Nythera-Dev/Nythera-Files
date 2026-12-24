@@ -1840,6 +1840,24 @@ namespace filemanager {
     return save({{{"theme", "inherit_shell"}, literal(inherit)}});
   }
 
+  std::optional<ThemeMode> FileManagerSettings::themeModeOverride() const {
+    if (const auto value = m_preferences["theme"]["mode"].value_exact<std::string_view>()) {
+      return nythera::theme::parseThemeModeOverride(*value);
+    }
+    return std::nullopt;
+  }
+
+  bool FileManagerSettings::setThemeModeOverride(std::optional<ThemeMode> mode) {
+    if (!mode.has_value()) {
+      return reset({"theme", "mode"});
+    }
+    return save({{{"theme", "mode"}, literal(std::string(nythera::theme::themeModeToken(*mode)))}});
+  }
+
+  nythera::theme::ApplicationThemeOverrides FileManagerSettings::applicationThemeOverrides() const {
+    return nythera::theme::readApplicationThemeOverrides(m_preferences);
+  }
+
   fs::path FileManagerSettings::themeFile() const {
     return fs::path(m_preferences["theme"]["theme_file"].value_or<std::string_view>(""));
   }

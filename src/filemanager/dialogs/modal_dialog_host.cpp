@@ -1,4 +1,3 @@
-#include "ui/window/detached_window_host.h"
 #include "filemanager/dialogs/modal_dialog_host.h"
 
 #include "config/appearance.h"
@@ -27,6 +26,7 @@
 #include "ui/style.h"
 #include "ui/tooltip/tooltip_manager.h"
 #include "ui/typography.h"
+#include "ui/window/detached_window_host.h"
 #include "wayland/wayland_connection.h"
 
 #include <algorithm>
@@ -66,15 +66,47 @@ namespace filemanager {
         m_renderContext(renderContext),
         m_settings(settings),
         m_runtimeState(runtimeState),
-        m_callbacks(std::move(callbacks)) {
+        m_callbacks(std::move(callbacks)),
+        m_window(
+            wayland,
+            renderContext,
+            ui::DetachedWindowConfig{
+                .appId = "dev.nythera.FileManager.Dialog",
+                .resizable = false,
+                .maximizable = false,
+                .autoScrollFocusedIntoView = true,
+                .deferClose = false,
+                .onClose = [this] { closeDialog(-1); },
+                .onConfigure =
+                    [this](std::uint32_t width, std::uint32_t height) {
+                      recordConfiguredSize(width, height);
+                    },
+                .beforeLayout =
+                    [this](Renderer& renderer, float, float) {
+                      if (m_fitScroll)
+                        resizeToFitContent(renderer);
+                      if (m_root && m_customContent && m_customContent->compositorBorder)
+                        m_root->setRadius(Style::scaledRadiusMd(1.0F));
+                    },
+                .onLayout =
+                    [this](Renderer& renderer, float, float) {
+                      if (!m_root)
+                        return;
+                      if (m_style == DialogStyle::Warning && m_deleteWarning != nullptr)
+                        m_deleteWarning->setSourceFile(renderer, kDeleteWarning, 72);
+                      if (m_customContent && m_customContent->onPrepareLayout)
+                        m_customContent->onPrepareLayout(renderer);
+                      if (m_footer != nullptr)
+                        m_cornerArtwork.layout(renderer, *m_root, m_footer->artworkTop());
+                      syncTooltipHover();
+                    },
+            },
+            nullptr,
+            wayland.textInputService(),
+            &m_dialogHeightAnimation
+        ) {
     m_conflictController = std::make_unique<ConflictDialogController>(*this, m_callbacks, m_alive);
     m_symlinkController = std::make_unique<SymlinkDialogController>(*this);
-    m_dispatcher.setFocusChangeCallback([](InputArea*, InputArea* next) {
-      if (next == nullptr)
-        return;
-      if (auto* scroll = findEnclosingScrollView(next))
-        scrollNodeIntoScrollView(*scroll, nullptr, *next, Style::spaceSm);
-    });
   }
 
   ModalDialogHost::~ModalDialogHost() {
@@ -100,21 +132,15 @@ namespace filemanager {
     cancelDialogHeightAnimation();
     m_configuredDialogSize.reset();
     m_wayland.stopKeyRepeat();
-    m_dispatcher.setTextInputContext(nullptr, nullptr);
-    if (m_selectDropdown)
-      m_selectDropdown->closeSelectDropdown();
     if (m_customContent && m_customContent->onDismiss)
       m_customContent->onDismiss();
     m_customContent.reset();
-    m_dispatcher.setSceneRoot(nullptr);
-    if (m_surface)
-      m_surface->setSceneRoot(nullptr);
+    m_window.shutdown();
     m_cards.clear();
     m_deleteWarning = nullptr;
     m_fitScroll = nullptr;
+    m_titleRow = nullptr;
     m_root.reset();
-    m_selectDropdown.reset();
-    m_surface.reset();
     m_modalHint.reset();
     m_promptInput = nullptr;
     m_closeQueued = false;
@@ -122,8 +148,8 @@ namespace filemanager {
   }
 
   void ModalDialogHost::requestLayout() {
-    if (m_surface)
-      m_surface->requestLayout();
+    if (m_window.surface())
+      m_window.surface()->requestLayout();
     else if (m_pendingPresentation && !m_closeQueued && m_initialLayoutSource == 0)
       m_initialLayoutSource = g_idle_add(
           [](gpointer data) -> gboolean {
@@ -142,7 +168,7 @@ namespace filemanager {
     m_pendingPresentation.reset();
   }
 
-  void ModalDialogHost::setFocus(InputArea* area) { m_dispatcher.setFocus(area); }
+  void ModalDialogHost::setFocus(InputArea* area) { m_window.input().setFocus(area); }
 
   void ModalDialogHost::registerCard(Flex* card) {
     if (card != nullptr)
@@ -155,7 +181,7 @@ namespace filemanager {
       bool password,
       std::function<void(std::optional<std::string>)> response
   ) {
-    if (m_surface) {
+    if (m_window.surface()) {
       response(std::nullopt);
       return;
     }
@@ -322,8 +348,8 @@ namespace filemanager {
       if (m_applyingDialogSize
           || !previous
           || *previous == size
-          || !m_surface
-          || m_surface->isMaximized())
+          || !m_window.surface()
+          || m_window.surface()->isMaximized())
         return;
       cancelDialogHeightAnimation();
       m_fitSizeManuallySet = true;
@@ -362,7 +388,7 @@ namespace filemanager {
   }
 
   void ModalDialogHost::setCompactHeight(std::optional<float> height) {
-    if (!m_surface || !m_normalDialogSize || m_closeQueued)
+    if (!m_window.surface() || !m_normalDialogSize || m_closeQueued)
       return;
     const auto [width, normalHeight] = *m_normalDialogSize;
     const auto compact = compactExtent(height);
@@ -374,21 +400,21 @@ namespace filemanager {
 
   void ModalDialogHost::animateDialogHeight(std::uint32_t width, std::uint32_t height) {
     cancelDialogHeightAnimation();
-    if (m_surface->height() == height && m_surface->width() == width)
+    if (m_window.surface()->height() == height && m_window.surface()->width() == width)
       return;
     m_dialogHeightAnimationId = m_dialogHeightAnimation.animate(
-        static_cast<float>(m_surface->height()),
+        static_cast<float>(m_window.surface()->height()),
         static_cast<float>(height),
         175.0F,
         Easing::EaseInOutCubic,
         [this, width](float value) {
           m_applyingDialogSize = true;
-          m_surface->resizeClient(width, static_cast<std::uint32_t>(std::lround(value)));
+          m_window.surface()->resizeClient(width, static_cast<std::uint32_t>(std::lround(value)));
           m_applyingDialogSize = false;
         },
         [this] { m_dialogHeightAnimationId = 0; }
     );
-    m_surface->requestFrameTick();
+    m_window.surface()->requestFrameTick();
   }
 
   void ModalDialogHost::cancelDialogHeightAnimation() {
@@ -425,8 +451,7 @@ namespace filemanager {
     m_title = std::move(title);
     m_style = style;
     m_resizable = true;
-    m_resizeEdges.fill(nullptr);
-    m_moveHandle = nullptr;
+    m_titleRow = nullptr;
     m_titleRow = nullptr;
     m_titleLabel = nullptr;
     m_spacer = nullptr;
@@ -606,8 +631,8 @@ namespace filemanager {
 
   ScrollView* ModalDialogHost::wrapDialogBodyForScrolling() {
     UiPhaseScope layoutPhase(UiPhase::Layout);
-    const auto focus = m_dispatcher.captureTabFocus();
-    m_dispatcher.setSceneRoot(nullptr);
+    const auto focus = m_window.input().captureTabFocus();
+    m_window.input().setSceneRoot(nullptr);
     auto footer = m_root->removeChild(m_footer);
     auto spacer = m_root->removeChild(m_spacer);
     m_spacer->setFlexGrow(0.0F);
@@ -647,8 +672,8 @@ namespace filemanager {
     }
     m_root->addChild(std::move(spacer));
     m_root->addChild(std::move(footer));
-    m_dispatcher.setSceneRoot(m_root.get());
-    m_dispatcher.restoreTabFocus(focus);
+    m_window.input().setSceneRoot(m_root.get());
+    m_window.input().restoreTabFocus(focus);
     return viewport;
   }
 
@@ -672,7 +697,7 @@ namespace filemanager {
     const auto height = contentFittedHeight(renderer, width);
     const auto previous = std::exchange(m_fittedSize, DialogSize{width, height});
     // Keep a compositor- or user-chosen size and let the body scroll if needed.
-    if (!m_surface->isMaximized()
+    if (!m_window.surface()->isMaximized()
         && previous.first == width
         && (previous.second == currentHeight || m_dialogHeightAnimationId != 0)
         && previous.second != height) {
@@ -709,46 +734,51 @@ namespace filemanager {
 
   void
   ModalDialogHost::presentDialog(ToplevelSurface* parent, const ToplevelSurfaceConfig& requested) {
-    auto surface = std::make_unique<ui::DetachedWindowHost>(
-        m_wayland, m_renderContext, m_dialogHeightAnimation
-    );
-    surface->setHazeProfile("");
-    surface->setConfigureCallback([this](std::uint32_t width, std::uint32_t height) {
-      recordConfiguredSize(width, height);
-      if (m_surface)
-        m_surface->requestLayout();
-    });
-    surface->setClosedCallback([this] { closeDialog(-1); });
-    surface->setPrepareFrameCallback([this](bool update, bool layout) {
-      prepareFrame(update, layout);
-    });
-    surface->setSceneRoot(m_root.get());
     if (m_presentToplevelForTest) {
-      m_surface = std::move(surface);
-      m_presentToplevelForTest(*m_surface, parent, {requested.width, requested.height});
+      auto surface = std::make_unique<ui::DetachedWindowHost>(
+          m_wayland,
+          m_renderContext,
+          m_dialogHeightAnimation
+      );
+      surface->setHazeProfile("");
+      surface->setConfigureCallback([this](std::uint32_t width, std::uint32_t height) {
+        recordConfiguredSize(width, height);
+        m_window.requestLayout();
+      });
+      surface->setClosedCallback([this] { closeDialog(-1); });
+      surface->setPrepareFrameCallback([this](bool update, bool layout) {
+        prepareFrame(update, layout);
+      });
+      m_presentToplevelForTest(*surface, parent, {requested.width, requested.height});
+      m_window.setSurfaceForTesting(std::move(surface));
+      if (m_root) {
+        m_window.input().setSceneRoot(m_root.get());
+        if (m_window.surface())
+          m_window.surface()->setSceneRoot(m_root.get());
+      }
       return;
     }
-    auto config = requested;
-    config.parent = parent ? parent->xdgToplevel() : nullptr;
-    config.title = m_title;
-    config.appId = "dev.nythera.FileManager.Dialog";
-    auto* output = parent ? m_wayland.outputForSurface(parent->wlSurface()) : nullptr;
-    if (!output && !m_wayland.outputs().empty())
-      output = m_wayland.outputs().front().output;
-    if (surface->initialize(output, config)) {
-      if (m_normalDialogSize && config.parent) {
+    m_window.setParent(parent);
+    m_window.setTitle(m_title);
+    m_window.setInitialSize({requested.width, requested.height});
+    m_window.setMinimumSize({requested.minWidth, requested.minHeight});
+    m_window.setMaximumSize(
+        requested.maxWidth > 0 || requested.maxHeight > 0
+            ? std::optional<ui::WindowSize>{{requested.maxWidth, requested.maxHeight}}
+            : std::nullopt
+    );
+    m_window.setResizable(m_resizable);
+    m_window.setMaximizable(false);
+    if (m_window.show(m_root.get())) {
+      if (m_normalDialogSize && parent != nullptr && m_window.surface() != nullptr) {
         if (!m_modalManager)
           m_modalManager = ToplevelSurface::bindModalManager(m_wayland);
-        m_modalHint = surface->createModalHint(m_modalManager->get());
+        m_modalHint = m_window.surface()->createModalHint(m_modalManager->get());
       }
-      m_wayland.stopKeyRepeat();
-      m_surface = std::move(surface);
-      if (m_customContent && m_customContent->selectDropdowns) {
-        m_selectDropdown = std::make_unique<SelectDropdownPopup>(m_wayland, m_renderContext);
-        m_selectDropdown->setParent(m_surface->xdgSurface(), m_surface->wlSurface(), output);
-        m_root->setPopupContext(m_selectDropdown.get());
+      m_window.setHeaderNode(m_titleRow);
+      if (m_customContent && m_customContent->selectDropdowns && m_root) {
+        m_root->setPopupContext(&m_window.selectDropdown());
       }
-      m_dispatcher.setTextInputContext(m_surface->wlSurface(), m_wayland.textInputService());
     } else {
       auto failed = std::move(m_response);
       forceCloseImmediate();
@@ -763,8 +793,8 @@ namespace filemanager {
     m_title = std::move(title);
     if (m_titleLabel)
       m_titleLabel->setText(m_title);
-    if (m_surface)
-      m_surface->setTitle(m_title);
+    if (m_window.surface())
+      m_window.surface()->setTitle(m_title);
     requestLayout();
   }
 
@@ -781,10 +811,9 @@ namespace filemanager {
       TooltipManager::instance().forceDestroy();
     m_pointerInside = false;
     m_closeQueued = true;
-    if (m_selectDropdown)
-      m_selectDropdown->closeSelectDropdown();
+    m_window.selectDropdown().closeSelectDropdown();
     m_wayland.stopKeyRepeat();
-    m_dispatcher.setTextInputContext(nullptr, nullptr);
+    m_window.input().setTextInputContext(nullptr, nullptr);
     struct DialogCloseRequest {
       ModalDialogHost* self;
       std::weak_ptr<bool> alive;
@@ -810,11 +839,11 @@ namespace filemanager {
               && (!self->m_customContent
                   || (self->m_customContent->rememberSize
                       && self->m_customContent->sizeStateKey.empty()))
-              && self->m_surface
-              && self->m_surface->width() >= 360
-              && self->m_surface->height() >= 180) {
-            self->m_preferredWidth = self->m_surface->width();
-            self->m_preferredHeight = self->m_surface->height();
+              && self->m_window.surface()
+              && self->m_window.surface()->width() >= 360
+              && self->m_window.surface()->height() >= 180) {
+            self->m_preferredWidth = self->m_window.surface()->width();
+            self->m_preferredHeight = self->m_window.surface()->height();
             if (!self->m_runtimeState.saveDialogSize(
                     self->m_sizeStateKey,
                     self->m_preferredWidth,
@@ -828,15 +857,12 @@ namespace filemanager {
           if (self->m_customContent && self->m_customContent->onDismiss)
             self->m_customContent->onDismiss();
           self->m_customContent.reset();
-          self->m_dispatcher.setSceneRoot(nullptr);
-          if (self->m_surface)
-            self->m_surface->setSceneRoot(nullptr);
+          self->m_window.shutdown();
           self->m_cards.clear();
           self->m_deleteWarning = nullptr;
           self->m_fitScroll = nullptr;
+          self->m_titleRow = nullptr;
           self->m_root.reset();
-          self->m_selectDropdown.reset();
-          self->m_surface.reset();
           self->m_modalHint.reset();
           self->m_promptInput = nullptr;
           self->m_closeQueued = false;
@@ -850,48 +876,46 @@ namespace filemanager {
   }
 
   bool ModalDialogHost::ownsSurface(wl_surface* surface) const noexcept {
-    return surface
-        && (surface == wlSurface()
-            || (m_selectDropdown && surface == m_selectDropdown->wlSurface()));
+    return m_window.ownsSurface(surface);
   }
 
   bool ModalDialogHost::hoverTooltipsEnabled() const noexcept {
-    return m_surface
+    return m_window.isOpen()
         && !m_closeQueued
         && m_customContent
         && m_customContent->hoverTooltips
-        && !(m_selectDropdown && m_selectDropdown->isSelectDropdownOpen());
+        && !m_window.selectDropdown().isSelectDropdownOpen();
   }
 
   void ModalDialogHost::syncTooltipHover() {
-    if (!m_pointerInside || !m_surface || m_closeQueued)
+    if (!m_pointerInside || !m_window.surface() || m_closeQueued)
       return;
-    m_dispatcher.syncPointerHover();
+    m_window.input().syncPointerHover();
     if (!hoverTooltipsEnabled())
       return;
     auto& tooltip = TooltipManager::instance();
     tooltip.setPointerPosition(m_pointerX, m_pointerY);
     tooltip.onHoverChange(
-        m_dispatcher.hoveredArea(),
-        m_surface->xdgSurface(),
-        m_wayland.outputForSurface(m_surface->wlSurface())
+        m_window.input().hoveredArea(),
+        m_window.surface()->xdgSurface(),
+        m_wayland.outputForSurface(m_window.surface()->wlSurface())
     );
   }
 
   void ModalDialogHost::handlePointer(const PointerEvent& event) {
-    if (!m_surface || m_closeQueued)
+    if (!m_window.isOpen() || m_closeQueued)
       return;
-    if (m_selectDropdown && m_selectDropdown->isSelectDropdownOpen()) {
+    if (m_window.selectDropdown().isSelectDropdownOpen()) {
       if (m_customContent && m_customContent->hoverTooltips)
         TooltipManager::instance().forceDestroy();
-      if (m_selectDropdown->onPointerEvent(event))
+      if (m_window.onPopupPointerEvent(event))
         return;
       if (event.type == PointerEvent::Type::Button && event.pressed) {
-        m_selectDropdown->closeSelectDropdown();
+        m_window.selectDropdown().closeSelectDropdown();
         return;
       }
     }
-    if (event.surface != m_surface->wlSurface())
+    if (!m_window.surface() || event.surface != m_window.surface()->wlSurface())
       return;
     const auto x = static_cast<float>(event.sx), y = static_cast<float>(event.sy);
     auto& tooltip = TooltipManager::instance();
@@ -901,51 +925,24 @@ namespace filemanager {
             || event.type == PointerEvent::Type::Axis
             || (event.type == PointerEvent::Type::Button && event.pressed)))
       tooltip.forceDestroy();
-    switch (event.type) {
-    case PointerEvent::Type::Enter:
+    if (event.type == PointerEvent::Type::Enter || event.type == PointerEvent::Type::Motion) {
       m_pointerInside = true;
       m_pointerX = x;
       m_pointerY = y;
-      m_dispatcher.pointerEnter(x, y, event.serial);
-      break;
-    case PointerEvent::Type::Leave:
+    } else if (event.type == PointerEvent::Type::Leave) {
       m_pointerInside = false;
-      m_dispatcher.pointerLeave();
-      break;
-    case PointerEvent::Type::Motion:
-      m_pointerInside = true;
+    } else if (event.type == PointerEvent::Type::Axis) {
       m_pointerX = x;
       m_pointerY = y;
-      m_dispatcher.pointerMotion(x, y, event.serial);
-      break;
-    case PointerEvent::Type::Button:
-      if (event.button == BTN_LEFT)
-        m_dispatcher
-            .pointerButton(x, y, event.button, event.pressed, event.serial, event.time, false);
-      break;
-    case PointerEvent::Type::Axis:
-      m_pointerX = x;
-      m_pointerY = y;
-      m_dispatcher.pointerAxis(
-          x,
-          y,
-          event.axis,
-          event.axisSource,
-          event.axisValue,
-          event.axisDiscrete,
-          event.axisValue120,
-          event.axisLines,
-          event.axisGestureSerial
-      );
-      break;
     }
+    (void)m_window.onPointerEvent(event);
     if (tooltips
         && (event.type == PointerEvent::Type::Enter || event.type == PointerEvent::Type::Motion)) {
       tooltip.setPointerPosition(x, y);
       tooltip.onHoverChange(
-          m_dispatcher.hoveredArea(),
-          m_surface->xdgSurface(),
-          m_wayland.outputForSurface(m_surface->wlSurface())
+          m_window.input().hoveredArea(),
+          m_window.surface()->xdgSurface(),
+          m_wayland.outputForSurface(m_window.surface()->wlSurface())
       );
     }
   }
@@ -961,19 +958,18 @@ namespace filemanager {
         closeDialog(0);
       return;
     }
-    if (!m_surface)
+    if (!m_window.surface())
       return;
-    if (m_selectDropdown && m_selectDropdown->isSelectDropdownOpen()) {
-      m_selectDropdown->onKeyboardEvent(event);
+    if (m_window.onPopupKeyboardEvent(event))
       return;
-    }
     if (!event.pressed) {
-      m_dispatcher.keyEvent(event.sym, event.utf32, event.modifiers, false, event.preedit, false);
+      m_window.input()
+          .keyEvent(event.sym, event.utf32, event.modifiers, false, event.preedit, false);
       return;
     }
     if (event.preedit) {
       if (!event.repeat)
-        m_dispatcher.keyEvent(event.sym, event.utf32, event.modifiers, true, true, false);
+        m_window.input().keyEvent(event.sym, event.utf32, event.modifiers, true, true, false);
       return;
     }
     if (event.sym == XKB_KEY_Escape && event.modifiers == 0U && !event.repeat) {
@@ -982,7 +978,7 @@ namespace filemanager {
     }
     if (m_customContent && m_customContent->onKeyEvent && m_customContent->onKeyEvent(event))
       return;
-    m_dispatcher.keyEvent(
+    m_window.input().keyEvent(
         event.sym,
         event.utf32,
         event.modifiers,
@@ -1040,15 +1036,7 @@ namespace filemanager {
       message->setMaxLines(6);
       text->addChild(std::move(message));
       if (m_resizable) {
-        auto moveHandle = makeWindowMoveArea(
-            m_dispatcher,
-            m_surface,
-            m_wayland,
-            WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_MOVE
-        );
-        m_moveHandle = moveHandle.get();
         m_titleRow = text.get();
-        text->addChild(std::move(moveHandle));
       }
       content->addChild(std::move(text));
       m_root->addChild(std::move(content));
@@ -1070,16 +1058,6 @@ namespace filemanager {
         titleRow->setAlign(FlexAlign::Center);
         heading->setFlexGrow(1.0F);
         titleRow->addChild(std::move(heading));
-        if (m_resizable) {
-          auto moveHandle = makeWindowMoveArea(
-              m_dispatcher,
-              m_surface,
-              m_wayland,
-              WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_MOVE
-          );
-          m_moveHandle = moveHandle.get();
-          titleRow->addChild(std::move(moveHandle));
-        }
         if (headerClose) {
           titleRow->setGap(Style::spaceSm);
           auto close = std::make_unique<Button>();
@@ -1164,74 +1142,23 @@ namespace filemanager {
     }
     m_spacer = spacer.get();
     m_root->addChild(std::move(spacer));
-    auto footer = std::make_unique<Flex>();
-    footer->setDirection(FlexDirection::Vertical);
-    footer->setAlign(FlexAlign::Stretch);
-    footer->setGap(8.0F);
-    auto divider = std::make_unique<Separator>();
-    divider->setOrientation(SeparatorOrientation::HorizontalRule);
-    divider->setColor(colorSpecFromRole(ColorRole::OutlineVariant));
-    footer->addChild(std::move(divider));
-    footer->addChild(std::move(row));
-    m_footer = footer.get();
-    m_root->addChild(std::move(footer));
-    if (m_resizable) {
-      const std::array<std::uint32_t, 8> edges{
-          XDG_TOPLEVEL_RESIZE_EDGE_TOP,
-          XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM,
-          XDG_TOPLEVEL_RESIZE_EDGE_LEFT,
-          XDG_TOPLEVEL_RESIZE_EDGE_RIGHT,
-          XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT,
-          XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT,
-          XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT,
-          XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT
-      };
-      const std::array<std::uint32_t, 8> cursors{
-          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NS_RESIZE,
-          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NS_RESIZE,
-          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE,
-          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE,
-          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE,
-          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE,
-          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE,
-          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE
-      };
-      for (std::size_t i = 0; i < edges.size(); ++i) {
-        auto edge = std::make_unique<InputArea>();
-        edge->setParticipatesInLayout(false);
-        edge->setAcceptedButtons(InputArea::buttonMask(BTN_LEFT));
-        edge->setCursorShape(cursors[i]);
-        edge->setOnPress([this, side = edges[i]](const InputArea::PointerData& data) {
-          if (data.pressed
-              && m_surface
-              && !m_compactDialogHeight
-              && (m_fitScroll || m_dialogHeightAnimationId == 0)) {
-            if (m_fitScroll)
-              cancelDialogHeightAnimation();
-            xdg_toplevel_resize(m_surface->xdgToplevel(), m_wayland.seat(), data.serial, side);
-          }
-        });
-        m_resizeEdges[i] = edge.get();
-        m_root->addChild(std::move(edge));
-      }
-      m_dispatcher.setCursorShapeCallback([this](std::uint32_t serial, std::uint32_t shape) {
-        m_wayland.setCursorShape(serial, shape);
-      });
-    }
+    auto footer = std::make_unique<ui::DetachedWindowFooter>(false);
+    footer->setActions(std::move(row));
+    m_footer = static_cast<ui::DetachedWindowFooter*>(m_root->addChild(std::move(footer)));
     if (m_customContent && m_customContent->afterBuild)
       m_customContent->afterBuild();
     updateTheme();
-    m_dispatcher.setSceneRoot(m_root.get());
+    m_window.input().setSceneRoot(m_root.get());
     if (m_customContent
         && m_customContent->initialFocus
         && m_customContent->initialFocus() != nullptr)
-      m_dispatcher.setFocus(m_customContent->initialFocus());
+      m_window.input().setFocus(m_customContent->initialFocus());
     else if (m_promptInput)
-      m_dispatcher.setFocus(m_promptInput->inputArea());
+      m_window.input().setFocus(m_promptInput->inputArea());
     else if (safeFocus != nullptr)
-      m_dispatcher.setFocus(safeFocus);
-    else if (auto* first = m_dispatcher.firstTabFocusUnder(m_root.get()))
-      m_dispatcher.setFocus(first);
+      m_window.input().setFocus(safeFocus);
+    else if (auto* first = m_window.input().firstTabFocusUnder(m_root.get()))
+      m_window.input().setFocus(first);
   }
 
   void ModalDialogHost::updateTheme() {
@@ -1250,10 +1177,12 @@ namespace filemanager {
   }
 
   void ModalDialogHost::prepareFrame(bool, bool needsLayout) {
-    if (!m_surface || m_surface->width() == 0 || m_surface->height() == 0)
+    if (!m_window.surface()
+        || m_window.surface()->width() == 0
+        || m_window.surface()->height() == 0)
       return;
-    m_renderContext.makeCurrent(m_surface->renderTarget());
-    auto& renderer = m_surface->renderTarget().renderer();
+    m_renderContext.makeCurrent(m_window.surface()->renderTarget());
+    auto& renderer = m_window.surface()->renderTarget().renderer();
     if (needsLayout) {
       UiPhaseScope layoutPhase(UiPhase::Layout);
       if (m_fitScroll)
@@ -1262,43 +1191,11 @@ namespace filemanager {
         m_root->setRadius(Style::scaledRadiusMd(1.0F));
       m_root->setPosition(0.0F, 0.0F);
       m_root->setSize(
-          static_cast<float>(m_surface->width()),
-          static_cast<float>(m_surface->height())
+          static_cast<float>(m_window.surface()->width()),
+          static_cast<float>(m_window.surface()->height())
       );
       m_root->layout(renderer);
-      if (m_moveHandle && m_titleRow) {
-        m_moveHandle->setPosition(0.0F, 0.0F);
-        const bool headerClose = m_customContent && m_customContent->headerCloseButton;
-        m_moveHandle->setSize(
-            headerClose && m_titleLabel ? m_titleLabel->width() : m_titleRow->width(),
-            m_titleRow->height()
-        );
-        m_moveHandle->layout(renderer);
-      }
-      if (m_style == DialogStyle::Warning)
-        m_deleteWarning->setSourceFile(renderer, kDeleteWarning, 72);
-      if (m_customContent && m_customContent->onPrepareLayout)
-        m_customContent->onPrepareLayout(renderer);
-      m_cornerArtwork.layout(renderer, *m_root, m_footer->y());
-      if (m_resizable) {
-        const float width = m_root->width();
-        const float height = m_root->height();
-        const std::array<std::array<float, 4>, 8> bounds{
-            {{10.0F, 0.0F, width - 20.0F, 10.0F},
-             {10.0F, height - 10.0F, width - 20.0F, 10.0F},
-             {0.0F, 10.0F, 10.0F, height - 20.0F},
-             {width - 10.0F, 10.0F, 10.0F, height - 20.0F},
-             {0.0F, 0.0F, 10.0F, 10.0F},
-             {width - 10.0F, 0.0F, 10.0F, 10.0F},
-             {0.0F, height - 10.0F, 10.0F, 10.0F},
-             {width - 10.0F, height - 10.0F, 10.0F, 10.0F}}
-        };
-        for (std::size_t i = 0; i < bounds.size(); ++i) {
-          m_resizeEdges[i]->setPosition(bounds[i][0], bounds[i][1]);
-          m_resizeEdges[i]->setSize(bounds[i][2], bounds[i][3]);
-          m_resizeEdges[i]->layout(renderer);
-        }
-      }
+      m_cornerArtwork.layout(renderer, *m_root, m_footer->artworkTop());
       syncTooltipHover();
     }
   }

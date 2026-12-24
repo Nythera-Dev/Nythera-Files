@@ -25,9 +25,7 @@
 #include "ui/style.h"
 #include "ui/tooltip/tooltip_manager.h"
 #include "ui/typography.h"
-#include "ui/window/detached_window_host.h"
 #include "wayland/wayland_connection.h"
-#include "xdg-shell-client-protocol.h"
 
 #include <algorithm>
 #include <glib.h>
@@ -36,24 +34,6 @@
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace filemanager {
-
-  namespace {
-    constexpr float kResizeEdgeThickness = 6.0F;
-    constexpr float kCornerResizeSize = 12.0F;
-
-    constexpr std::array<std::pair<std::uint32_t, wp_cursor_shape_device_v1_shape>, 8> kResizeEdges{
-        {
-            {XDG_TOPLEVEL_RESIZE_EDGE_TOP, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_N_RESIZE},
-            {XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_S_RESIZE},
-            {XDG_TOPLEVEL_RESIZE_EDGE_LEFT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_W_RESIZE},
-            {XDG_TOPLEVEL_RESIZE_EDGE_RIGHT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_E_RESIZE},
-            {XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NW_RESIZE},
-            {XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NE_RESIZE},
-            {XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_SW_RESIZE},
-            {XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_SE_RESIZE},
-        }
-    };
-  } // namespace
 
   SettingsWindow::SettingsWindow(
       WaylandConnection& wayland,
@@ -70,7 +50,106 @@ namespace filemanager {
         m_settings(settings),
         m_runtimeState(runtimeState),
         m_callbacks(std::move(callbacks)),
-        m_folder(std::move(folder)) {
+        m_folder(std::move(folder)),
+        m_window(
+            wayland,
+            renderContext,
+            ui::DetachedWindowConfig{
+                .title =
+                    m_folder ? "Configure View — " + m_folder->name : "Settings — Nythera Files",
+                .appId = "dev.nythera.FileManager",
+                .initialSize = {m_folder ? 660U : 860U, 620U},
+                .minimumSize = {640U, 420U},
+                .fallbackOutputSize = {1280U, 800U},
+                .resizable = true,
+                .maximizable = true,
+                .enableTooltips = true,
+                .autoScrollFocusedIntoView = true,
+                .deferClose = false,
+                .loadSize = [this] -> std::optional<ui::WindowSize> {
+                  if (m_folder) {
+                    return std::nullopt;
+                  }
+                  return m_runtimeState.loadSettingsWindowSize();
+                },
+                .saveSize =
+                    [this](ui::WindowSize size) {
+                      if (!m_folder && size.first >= 640 && size.second >= 420) {
+                        (void)m_runtimeState.saveSettingsWindowSize(size.first, size.second);
+                      }
+                    },
+                .onClose = [this] { deferClose(); },
+                .onRefresh =
+                    [this](Renderer* renderer) {
+                      if (renderer != nullptr && m_window.surface() != nullptr) {
+                        updateScene(
+                            *renderer,
+                            m_window.surface()->width(),
+                            m_window.surface()->height()
+                        );
+                      }
+                    },
+                .onLayout =
+                    [this](Renderer& renderer, float w, float h) {
+                      if (m_root) {
+                        layoutScene(*m_root, renderer, w, h);
+                      }
+                    },
+                .beforePointerEvent =
+                    [this](const PointerEvent& event) {
+                      return !m_folder
+                          && m_frame.handlePointer(
+                              event,
+                              static_cast<float>(event.sx),
+                              static_cast<float>(event.sy)
+                          );
+                    },
+                .beforeKeyEvent =
+                    [this](const KeyboardEvent& event) {
+                      if (auto* area = m_window.input().focusedArea();
+                          area && area->capturesAllKeys()) {
+                        if (!event.repeat) {
+                          area->dispatchKey(
+                              event.sym,
+                              event.utf32,
+                              event.modifiers,
+                              event.pressed,
+                              event.preedit
+                          );
+                        }
+                        m_window.requestUpdate();
+                        return true;
+                      }
+                      if (event.pressed
+                          && !event.repeat
+                          && event.sym == XKB_KEY_Escape
+                          && (event.modifiers
+                              & (KeyMod::Ctrl | KeyMod::Shift | KeyMod::Alt | KeyMod::Super))
+                              == 0U) {
+                        if (m_shortcutEditor.pending) {
+                          m_shortcutEditor.pending.reset();
+                          requestRebuild();
+                          return true;
+                        }
+                        if (m_confirmingPageReset || m_confirmingGlobalReset) {
+                          m_confirmingPageReset = false;
+                          m_confirmingGlobalReset = false;
+                          requestRebuild();
+                          return true;
+                        }
+                        if (!m_searchQuery.empty()) {
+                          m_searchQuery.clear();
+                          m_contentScrollState.offset = 0.0F;
+                          requestRebuild();
+                          return true;
+                        }
+                        deferClose();
+                        return true;
+                      }
+                      return false;
+                    },
+            }
+        ) {
     if (m_folder) {
       m_selectedCategory = SettingsCategory::FilesAndFolders;
       m_preferredWidth = 660;
@@ -84,20 +163,19 @@ namespace filemanager {
   }
 
   wl_surface* SettingsWindow::wlSurface() const noexcept {
-    return m_surface ? m_surface->wlSurface() : nullptr;
+    return m_window.surface() ? m_window.surface()->wlSurface() : nullptr;
   }
 
   bool SettingsWindow::ownsSurface(wl_surface* surface) const noexcept {
     if (surface == nullptr)
       return false;
-    if (surface == wlSurface() || (m_folderWindow && m_folderWindow->ownsSurface(surface)))
-      return true;
-    return m_dropdown && m_dropdown->isSelectDropdownOpen() && m_dropdown->wlSurface() == surface;
+    return m_window.ownsSurface(surface)
+        || (m_folderWindow && m_folderWindow->ownsSurface(surface));
   }
 
   bool SettingsWindow::open(ToplevelSurface* parent) {
-    if (m_surface) {
-      m_wayland.activateSurface(m_surface->wlSurface());
+    if (m_window.isOpen()) {
+      m_wayland.activateSurface(m_window.surface()->wlSurface());
       return true;
     }
     if (!m_folder) {
@@ -122,55 +200,14 @@ namespace filemanager {
     m_confirmingGlobalReset = false;
     m_contentDirty = true;
 
-    auto host = std::make_unique<ui::DetachedWindowHost>(m_wayland, m_renderContext, m_animations);
-    host->setHazeProfile("");
-    auto* detached = host.get();
-    m_surface = std::move(host);
-    m_surface->setPrepareFrameCallback([this](bool update, bool layout) {
-      prepareFrame(update, layout);
-    });
-    m_surface->setClosedCallback([this] { deferClose(); });
-
-    ToplevelSurfaceConfig config{
-        .width = m_preferredWidth,
-        .height = m_preferredHeight,
-        .minWidth = 640,
-        .minHeight = 420,
-        .title = m_folder ? "Configure View — " + m_folder->name : "Settings — Nythera Files",
-        .appId = "dev.nythera.FileManager",
-    };
-    if (!detached->open(parent, config, 1280, 800)) {
-      m_surface.reset();
+    m_window.setParent(parent);
+    m_window.setInitialSize({m_preferredWidth, m_preferredHeight});
+    m_window.setShadowConfig(m_inheritedPreferences.shadowConfig());
+    m_root = std::make_unique<Flex>();
+    if (!m_window.show(m_root.get())) {
+      m_root.reset();
       return false;
     }
-    m_wayland.stopKeyRepeat();
-    m_dropdown = std::make_unique<SelectDropdownPopup>(m_wayland, m_renderContext);
-    m_dropdown->setShadowConfig(m_inheritedPreferences.shadowConfig());
-    m_dropdown->setParent(
-        m_surface->xdgSurface(),
-        m_surface->wlSurface(),
-        m_wayland.outputForSurface(m_surface->wlSurface())
-    );
-    m_input.setTextInputContext(m_surface->wlSurface(), m_wayland.textInputService());
-    m_input.setCursorShapeCallback([this](std::uint32_t serial, std::uint32_t shape) {
-      m_wayland.setCursorShape(serial, static_cast<wp_cursor_shape_device_v1_shape>(shape));
-    });
-    m_input.setHoverChangeCallback([this](InputArea*, InputArea* next) {
-      if (m_surface) {
-        TooltipManager::instance().onHoverChange(
-            next,
-            m_surface->xdgSurface(),
-            m_wayland.outputForSurface(m_surface->wlSurface())
-        );
-      }
-    });
-    m_input.setFocusChangeCallback([](InputArea*, InputArea* next) {
-      if (next != nullptr) {
-        if (auto* scroll = findEnclosingScrollView(next))
-          scrollNodeIntoScrollView(*scroll, nullptr, *next, Style::spaceSm);
-      }
-    });
-    m_surface->requestLayout();
     return true;
   }
 
@@ -192,7 +229,7 @@ namespace filemanager {
   }
 
   void SettingsWindow::openFolderView(FolderViewTarget folder) {
-    if (m_surface && !folderViewWindow(std::move(folder)).open(m_surface.get()))
+    if (m_window.surface() && !folderViewWindow(std::move(folder)).open(m_window.surface()))
       showStatus("Could not open Configure View", true);
   }
 
@@ -222,37 +259,23 @@ namespace filemanager {
     m_dependencyRefreshPending = false;
     m_scrollToDependencies = false;
     m_optionalDependenciesSection = nullptr;
-    if (!m_folder && m_surface && m_surface->width() >= 640 && m_surface->height() >= 420)
-      (void)m_runtimeState.saveSettingsWindowSize(m_surface->width(), m_surface->height());
-    if (m_dropdown)
-      m_dropdown->closeSelectDropdown();
-    m_dropdown.reset();
-    m_input.setTextInputContext(nullptr, nullptr);
-    m_input.pointerLeave();
-    m_input.setSceneRoot(nullptr);
     m_frame.detach();
     m_sidebar = nullptr;
     m_sidebarNav = nullptr;
     m_contentScroll = nullptr;
-    m_moveHandle = nullptr;
     m_headerRow = nullptr;
     m_modifiedFilter = nullptr;
     m_statusBanner = nullptr;
     m_sectionHeaders.clear();
     m_collapsibleCards.clear();
     m_scrollTargets.clear();
-    m_resizeEdges.fill(nullptr);
+    m_window.shutdown();
     m_root.reset();
-    if (m_surface) {
-      m_surface->setSceneRoot(nullptr);
-      m_surface.reset();
-    }
   }
 
   void SettingsWindow::requestRebuild() {
     m_contentDirty = true;
-    if (m_surface)
-      m_surface->requestLayout();
+    m_window.requestLayout();
   }
 
   void SettingsWindow::selectCategory(SettingsCategory category) {
@@ -265,7 +288,7 @@ namespace filemanager {
     m_nav.setActiveCategoryAndSection(std::string(categoryDescriptor(category).id));
     if (category != SettingsCategory::Integrations)
       m_scrollToDependencies = false;
-    else if (m_surface && !m_dependencyStatus)
+    else if (m_window.surface() && !m_dependencyStatus)
       refreshDependencies();
     m_contentScrollState.offset = 0.0F;
     m_confirmingPageReset = false;
@@ -275,10 +298,9 @@ namespace filemanager {
   void SettingsWindow::updateTheme() {
     if (m_folderWindow)
       m_folderWindow->updateTheme();
-    if (!m_surface)
+    if (!m_window.isOpen())
       return;
-    if (m_dropdown)
-      m_dropdown->setShadowConfig(m_inheritedPreferences.shadowConfig());
+    m_window.setShadowConfig(m_inheritedPreferences.shadowConfig());
     requestRebuild();
   }
 
@@ -401,16 +423,14 @@ namespace filemanager {
     m_statusMessage = std::move(message);
     m_statusIsError = isError;
     m_frame.setStatusMessage(m_statusMessage, m_statusIsError);
-    if (m_surface)
-      m_surface->requestLayout();
+    m_window.requestLayout();
   }
 
   void SettingsWindow::dismissStatus() {
     m_statusMessage.clear();
     m_statusIsError = false;
     m_frame.clearStatusMessage();
-    if (m_surface)
-      m_surface->requestLayout();
+    m_window.requestLayout();
   }
 
   void SettingsWindow::persistCollapsedSections() {
@@ -581,49 +601,6 @@ namespace filemanager {
     };
   }
 
-  void SettingsWindow::addResizeEdges(Flex& root) {
-    for (std::size_t i = 0; i < kResizeEdges.size(); ++i) {
-      const auto [edge, cursor] = kResizeEdges[i];
-      auto area = std::make_unique<InputArea>();
-      area->setParticipatesInLayout(false);
-      area->setAcceptedButtons(InputArea::buttonMask(BTN_LEFT));
-      area->setCursorShape(cursor);
-      area->setPropagateEvents(false);
-      area->setOnPress([this, edge](const InputArea::PointerData& data) {
-        if (data.pressed
-            && data.serial
-            && m_surface
-            && m_surface->xdgToplevel()
-            && m_wayland.seat()) {
-          m_input.cancelPointerCapture();
-          xdg_toplevel_resize(m_surface->xdgToplevel(), m_wayland.seat(), data.serial, edge);
-        }
-      });
-      m_resizeEdges[i] = static_cast<InputArea*>(root.addChild(std::move(area)));
-    }
-  }
-
-  void SettingsWindow::layoutResizeEdges(float width, float height) {
-    const float e = kResizeEdgeThickness;
-    const float c = kCornerResizeSize;
-    const std::array<LayoutRect, 8> rects{{
-        {c, 0.0F, std::max(0.0F, width - 2.0F * c), e},
-        {c, std::max(0.0F, height - e), std::max(0.0F, width - 2.0F * c), e},
-        {0.0F, c, e, std::max(0.0F, height - 2.0F * c)},
-        {std::max(0.0F, width - e), c, e, std::max(0.0F, height - 2.0F * c)},
-        {0.0F, 0.0F, c, c},
-        {std::max(0.0F, width - c), 0.0F, c, c},
-        {0.0F, std::max(0.0F, height - c), c, c},
-        {std::max(0.0F, width - c), std::max(0.0F, height - c), c, c},
-    }};
-    for (std::size_t i = 0; i < m_resizeEdges.size(); ++i) {
-      if (m_resizeEdges[i] != nullptr) {
-        m_resizeEdges[i]->setPosition(rects[i].x, rects[i].y);
-        m_resizeEdges[i]->setSize(rects[i].width, rects[i].height);
-      }
-    }
-  }
-
   void SettingsWindow::buildSceneForTesting(
       Renderer& renderer,
       std::uint32_t width,
@@ -742,7 +719,7 @@ namespace filemanager {
     m_contentScrollState.offset = 0.0F;
     if (m_selectedCategory != SettingsCategory::Integrations)
       m_scrollToDependencies = false;
-    else if (m_surface && !m_dependencyStatus)
+    else if (m_window.surface() && !m_dependencyStatus)
       refreshDependencies();
     requestRebuild();
   }
@@ -857,22 +834,19 @@ namespace filemanager {
     const auto h = static_cast<float>(height);
     constexpr float scale = 1.0F;
 
-    if (m_dropdown)
-      m_dropdown->closeSelectDropdown();
-    auto focus = m_input.captureTabFocus();
-    m_input.setSceneRoot(nullptr);
+    m_window.selectDropdown().closeSelectDropdown();
+    auto focus = m_window.input().captureTabFocus();
+    m_window.input().setSceneRoot(nullptr);
     m_frame.detach();
     m_sidebar = nullptr;
     m_sidebarNav = nullptr;
     m_contentScroll = nullptr;
-    m_moveHandle = nullptr;
     m_headerRow = nullptr;
     m_modifiedFilter = nullptr;
     m_statusBanner = nullptr;
     m_sectionHeaders.clear();
     m_collapsibleCards.clear();
     m_scrollTargets.clear();
-    m_resizeEdges.fill(nullptr);
 
     const auto& currentDesc = categoryDescriptor(m_selectedCategory);
     const bool searchActive = !m_folder && !m_searchQuery.empty();
@@ -905,22 +879,13 @@ namespace filemanager {
               if (m_pointerSerial != 0U)
                 m_wayland.setCursorShape(m_pointerSerial, shape);
             },
-        .onCancelPointerCapture = [this] { m_input.cancelPointerCapture(); },
-        .onPointerLeave = [this] { m_input.pointerLeave(); },
-        .onRequestLayout =
-            [this] {
-              if (m_surface)
-                m_surface->requestLayout();
-            },
-        .onRequestRedraw =
-            [this] {
-              if (m_surface)
-                m_surface->requestRedraw();
-            },
+        .onCancelPointerCapture = [this] { m_window.input().cancelPointerCapture(); },
+        .onPointerLeave = [this] { m_window.input().pointerLeave(); },
+        .onRequestLayout = [this] { m_window.requestLayout(); },
+        .onRequestRedraw = [this] { m_window.requestUpdate(); },
     });
     root->setSize(w, h);
-    if (m_dropdown)
-      root->setPopupContext(m_dropdown.get());
+    root->setPopupContext(&m_window.selectDropdown());
 
     const auto mode = m_settings.transparencyMode();
     const float bgOpacity = detachedPanelBackgroundOpacityForTransparencyMode(mode);
@@ -1009,12 +974,6 @@ namespace filemanager {
             })
         );
       }
-    }
-
-    if (auto* headerRow = m_frame.headerRow()) {
-      m_moveHandle = static_cast<InputArea*>(
-          headerRow->insertChildAt(0, makeWindowMoveArea(m_input, m_surface, m_wayland))
-      );
     }
 
     if (!m_statusMessage.empty())
@@ -1112,14 +1071,15 @@ namespace filemanager {
       m_frame.showEmptyState(true);
     }
 
-    addResizeEdges(*root);
-
     layoutScene(*root, renderer, w, h);
     m_root = std::move(root);
-    m_input.setSceneRoot(m_root.get());
-    m_input.restoreTabFocus(std::move(focus));
-    if (m_surface)
-      m_surface->setSceneRoot(m_root.get());
+    if (m_window.isOpen()) {
+      (void)m_window.show(m_root.get());
+    } else {
+      m_window.input().setSceneRoot(m_root.get());
+    }
+    m_window.setHeaderNode(m_headerRow);
+    m_window.input().restoreTabFocus(std::move(focus));
     m_contentDirty = false;
   }
 
@@ -1144,10 +1104,6 @@ namespace filemanager {
       m_scrollToDependencies = false;
       m_frame.scrollToTarget(m_optionalDependenciesSection, 0.0F);
     }
-    if (m_moveHandle && m_headerRow) {
-      m_moveHandle->setPosition(0.0F, 0.0F);
-      m_moveHandle->setSize(m_headerRow->width(), m_headerRow->height());
-    }
     for (const auto& card : m_collapsibleCards)
       card.syncHeaderHitArea();
     for (const auto& [header, hit] : m_sectionHeaders) {
@@ -1156,7 +1112,6 @@ namespace filemanager {
         hit->setSize(header->width(), header->height());
       }
     }
-    layoutResizeEdges(width, height);
   }
 
   void SettingsWindow::updateScene(Renderer& renderer, std::uint32_t width, std::uint32_t height) {
@@ -1169,60 +1124,24 @@ namespace filemanager {
   }
 
   void SettingsWindow::prepareFrame(bool update, bool layout) {
-    if (!m_surface || m_surface->width() == 0 || m_surface->height() == 0)
+    if (!m_window.surface()
+        || m_window.surface()->width() == 0
+        || m_window.surface()->height() == 0)
       return;
-    m_renderContext.makeCurrent(m_surface->renderTarget());
-    auto& renderer = m_surface->renderTarget().renderer();
+    m_renderContext.makeCurrent(m_window.surface()->renderTarget());
+    auto& renderer = m_window.surface()->renderTarget().renderer();
     if (layout || update || m_contentDirty)
-      updateScene(renderer, m_surface->width(), m_surface->height());
+      updateScene(renderer, m_window.surface()->width(), m_window.surface()->height());
   }
 
   bool SettingsWindow::handlePointer(const PointerEvent& event) {
     if (m_folderWindow && m_folderWindow->ownsSurface(event.surface))
       return m_folderWindow->handlePointer(event);
-    if (m_dropdown && m_dropdown->onPointerEvent(event))
+    if (m_window.onPopupPointerEvent(event))
       return true;
-    if (!m_surface || event.surface != m_surface->wlSurface())
-      return false;
-    const auto x = static_cast<float>(event.sx);
-    const auto y = static_cast<float>(event.sy);
     if (event.serial != 0U)
       m_pointerSerial = event.serial;
-    if (!m_folder && m_frame.handlePointer(event, x, y)) {
-      m_surface->requestUpdate();
-      return true;
-    }
-    if (event.type == PointerEvent::Type::Enter || event.type == PointerEvent::Type::Motion)
-      TooltipManager::instance().setPointerPosition(x, y);
-    switch (event.type) {
-    case PointerEvent::Type::Enter:
-      m_input.pointerEnter(x, y, event.serial);
-      break;
-    case PointerEvent::Type::Leave:
-      m_input.pointerLeave();
-      break;
-    case PointerEvent::Type::Motion:
-      m_input.pointerMotion(x, y, event.serial);
-      break;
-    case PointerEvent::Type::Button:
-      m_input.pointerButton(x, y, event.button, event.pressed, event.serial, event.time, false);
-      break;
-    case PointerEvent::Type::Axis:
-      m_input.pointerAxis(
-          x,
-          y,
-          event.axis,
-          event.axisSource,
-          event.axisValue,
-          event.axisDiscrete,
-          event.axisValue120,
-          event.axisLines,
-          event.axisGestureSerial
-      );
-      break;
-    }
-    m_surface->requestUpdate();
-    return true;
+    return m_window.onPointerEvent(event);
   }
 
   void SettingsWindow::handleKeyboard(const KeyboardEvent& event) {
@@ -1230,51 +1149,9 @@ namespace filemanager {
       m_folderWindow->handleKeyboard(event);
       return;
     }
-    if (m_dropdown && m_dropdown->isSelectDropdownOpen()) {
-      m_dropdown->onKeyboardEvent(event);
+    if (m_window.onPopupKeyboardEvent(event))
       return;
-    }
-    if (auto* area = m_input.focusedArea(); area && area->capturesAllKeys()) {
-      if (!event.repeat)
-        area->dispatchKey(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit);
-      if (m_surface)
-        m_surface->requestUpdate();
-      return;
-    }
-    if (event.pressed
-        && !event.repeat
-        && event.sym == XKB_KEY_Escape
-        && (event.modifiers & (KeyMod::Ctrl | KeyMod::Shift | KeyMod::Alt | KeyMod::Super)) == 0U) {
-      if (m_shortcutEditor.pending) {
-        m_shortcutEditor.pending.reset();
-        requestRebuild();
-        return;
-      }
-      if (m_confirmingPageReset || m_confirmingGlobalReset) {
-        m_confirmingPageReset = false;
-        m_confirmingGlobalReset = false;
-        requestRebuild();
-        return;
-      }
-      if (!m_searchQuery.empty()) {
-        m_searchQuery.clear();
-        m_contentScrollState.offset = 0.0F;
-        requestRebuild();
-        return;
-      }
-      deferClose();
-      return;
-    }
-    m_input.keyEvent(
-        event.sym,
-        event.utf32,
-        event.modifiers,
-        event.pressed,
-        event.preedit,
-        event.repeat
-    );
-    if (m_surface)
-      m_surface->requestUpdate();
+    (void)m_window.onKeyboardEvent(event);
   }
 
 } // namespace filemanager

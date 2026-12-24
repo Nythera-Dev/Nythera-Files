@@ -86,7 +86,6 @@ namespace filemanager::picker {
       }
     });
     GioPollSource gio;
-    ConfigPollSource config(env.inheritedPreferences);
     FileWatchPollSource fileWatch(env.watcher);
     TimerPollSource timers;
     KeyRepeatPollSource repeat(env.wayland);
@@ -96,7 +95,8 @@ namespace filemanager::picker {
         [&] {
           return std::vector<PollSource*>{
               &gio,
-              &config,
+              &env.applicationTheme.pollSource(),
+              &env.httpPoll,
               &env.settings,
               &fileWatch,
               &timers,

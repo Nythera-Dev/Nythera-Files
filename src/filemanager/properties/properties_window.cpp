@@ -1,4 +1,3 @@
-#include "ui/window/properties_presentation.h"
 #include "filemanager/properties/properties_window.h"
 
 #include "core/ui_phase.h"
@@ -33,6 +32,8 @@
 #include "ui/settings_layout.h"
 #include "ui/style.h"
 #include "ui/tooltip/tooltip_manager.h"
+#include "ui/window/detached_window.h"
+#include "ui/window/properties_presentation.h"
 #include "util/string_utils.h"
 #include "wayland/wayland_connection.h"
 #include "xdg-shell-client-protocol.h"
@@ -96,8 +97,8 @@ PropertiesWindow::PropertiesWindow(
                         m_settings
                     );
                     m_contentDirty = true;
-                    if (m_surface)
-                      m_surface->requestLayout();
+                    if (m_window.surface())
+                      m_window.surface()->requestLayout();
                   },
               .onSelectionCompleted =
                   [this](const filemanager::FolderSizeResult& result) {
@@ -124,8 +125,8 @@ PropertiesWindow::PropertiesWindow(
                         m_scanner.result(),
                         m_settings
                     );
-                    if (m_surface)
-                      m_surface->requestLayout();
+                    if (m_window.surface())
+                      m_window.surface()->requestLayout();
                   },
           }
       ),
@@ -135,17 +136,17 @@ PropertiesWindow::PropertiesWindow(
           m_model,
           m_scanner,
           filemanager::PropertiesSessionController::HostCallbacks{
-              .isOpen = [this] { return m_surface != nullptr; },
+              .isOpen = [this] { return m_window.surface() != nullptr; },
               .markDirtyAndRequestLayout =
                   [this] {
                     m_contentDirty = true;
-                    if (m_surface)
-                      m_surface->requestLayout();
+                    if (m_window.surface())
+                      m_window.surface()->requestLayout();
                   },
               .requestLayout =
                   [this] {
-                    if (m_surface)
-                      m_surface->requestLayout();
+                    if (m_window.surface())
+                      m_window.surface()->requestLayout();
                   },
               .updatePermissionControls =
                   [this] {
@@ -156,8 +157,8 @@ PropertiesWindow::PropertiesWindow(
               .stopKeyRepeat = [this] { m_wayland.stopKeyRepeat(); },
               .updateTitle =
                   [this](const std::string& title) {
-                    if (m_surface)
-                      xdg_toplevel_set_title(m_surface->xdgToplevel(), title.c_str());
+                    if (m_window.surface())
+                      xdg_toplevel_set_title(m_window.surface()->xdgToplevel(), title.c_str());
                   },
               .onRenameCommitted =
                   [this] {
@@ -187,6 +188,127 @@ PropertiesWindow::PropertiesWindow(
                     }
                   },
           }
+      ),
+      m_window(
+          wayland,
+          renderer,
+          ui::DetachedWindowConfig{
+              .appId = "dev.nythera.FileManager.Properties",
+              .initialSize = {500, 620},
+              .minimumSize = {440, 400},
+              .fallbackOutputSize = {500, 620},
+              .resizable = true,
+              .maximizable = true,
+              .enableTooltips = true,
+              .autoScrollFocusedIntoView = true,
+              .deferClose = false,
+              .onRefresh = [this](Renderer*) { prepareFrame(true, false); },
+              .onLayout =
+                  [this](Renderer& layoutRenderer, float w, float) {
+                    if (m_root) {
+                      if (m_outgoingScroll && m_tabProgress >= 1.0F) {
+                        m_tabViewport->removeChild(m_outgoingScroll);
+                        m_outgoingScroll = nullptr;
+                      }
+                      if (m_tabWidgets.filenameLabel)
+                        m_tabWidgets.filenameLabel->setMaxWidth(std::max(1.0F, w - 160.0F));
+                      positionTabTransition();
+                      if (m_footer)
+                        m_cornerArtwork.layout(layoutRenderer, *m_root, m_footer->artworkTop());
+                    }
+                  },
+              .beforePointerEvent =
+                  [this](const PointerEvent& event) {
+                    if (event.type != PointerEvent::Type::Button)
+                      return false;
+                    if (event.button == BTN_LEFT) {
+                      if (event.pressed) {
+                        auto* area = m_window.input().inputAreaAt(
+                            static_cast<float>(event.sx),
+                            static_cast<float>(event.sy)
+                        );
+                        m_cancelNameOnRelease = m_editingName
+                            && m_tabWidgets.nameInput
+                            && !m_session.applying()
+                            && area != m_tabWidgets.nameInput->inputArea()
+                            && area != m_primaryFooterButton->inputArea()
+                            && area != m_cancelButton->inputArea();
+                        if (m_cancelNameOnRelease
+                            && m_headerRow != nullptr
+                            && ui::isPointInDetachedHeader(
+                                std::span(&m_headerRow, 1),
+                                static_cast<float>(event.sx),
+                                static_cast<float>(event.sy)
+                            )
+                            && area == nullptr) {
+                          cancelNameEdit();
+                        }
+                      } else if (
+                          std::exchange(m_cancelNameOnRelease, false)
+                          && m_editingName
+                          && !m_session.applying()
+                      ) {
+                        // Leave the pressed control in place until the dispatcher delivers its
+                        // release.
+                        cancelNameEdit();
+                      }
+                    }
+                    if (event.pressed && event.button == BTN_RIGHT && m_window.surface()) {
+                      auto* area = m_window.input().inputAreaAt(
+                          static_cast<float>(event.sx),
+                          static_cast<float>(event.sy)
+                      );
+                      const auto found = m_tabWidgets.readOnlyInputs.find(area);
+                      if (found != m_tabWidgets.readOnlyInputs.end()) {
+                        m_window.input().pointerLeave();
+                        if (m_tooltipOwned)
+                          TooltipManager::instance().forceDestroy();
+                        m_tooltipOwned = false;
+                        m_window.selectDropdown().closeSelectDropdown();
+                        auto* output = m_wayland.outputForSurface(m_window.surface()->wlSurface());
+                        const auto revision = ++m_copyTargetRevision;
+                        const std::weak_ptr<bool> alive = m_alive;
+                        ContextMenuControlEntry copyEntry{
+                            .id = 1,
+                            .label = "Copy",
+                            .enabled = found->second->hasTextSelection(),
+                            .shortcut = "Ctrl+C"
+                        };
+                        m_copyMenu->setOnActivate([input = found->second, revision, alive, this](
+                                                      const ContextMenuControlEntry& entry
+                                                  ) {
+                          const auto token = alive.lock();
+                          if (token && *token && revision == m_copyTargetRevision && entry.id == 1)
+                            (void)input->copySelectedText();
+                        });
+                        m_copyMenu->open(
+                            ContextMenuPopupRequest{
+                                .entries = {std::move(copyEntry)},
+                                .anchor =
+                                    PopupAnchorRect{
+                                        .x = static_cast<std::int32_t>(event.sx),
+                                        .y = static_cast<std::int32_t>(event.sy),
+                                        .width = 1,
+                                        .height = 1
+                                    },
+                                .parent =
+                                    PopupSurfaceParent{
+                                        .xdgSurface = m_window.surface()->xdgSurface(),
+                                        .output = output
+                                    },
+                                .pointerParentSurface = m_window.surface()->wlSurface(),
+                                .inputSerial = event.serial,
+                            }
+                        );
+                        return true;
+                      }
+                    }
+                    return false;
+                  },
+          },
+          nullptr,
+          wayland.textInputService(),
+          &m_animations
       ) {}
 
 PropertiesWindow::~PropertiesWindow() {
@@ -195,13 +317,11 @@ PropertiesWindow::~PropertiesWindow() {
 }
 
 wl_surface* PropertiesWindow::wlSurface() const noexcept {
-  return m_surface ? m_surface->wlSurface() : nullptr;
+  return m_window.surface() ? m_window.surface()->wlSurface() : nullptr;
 }
 
 bool PropertiesWindow::ownsSurface(wl_surface* surface) const noexcept {
-  return surface == wlSurface()
-      || (m_dropdown && m_dropdown->isSelectDropdownOpen())
-      || (m_copyMenu && m_copyMenu->ownsSurface(surface));
+  return m_window.ownsSurface(surface) || (m_copyMenu && m_copyMenu->ownsSurface(surface));
 }
 
 bool PropertiesWindow::open(
@@ -241,8 +361,8 @@ bool PropertiesWindow::openTarget(
     const filemanager::Place* volume,
     AdministratorTab administratorTab
 ) {
-  if (m_surface) {
-    m_wayland.activateSurface(m_surface->wlSurface());
+  if (m_window.isOpen()) {
+    m_wayland.activateSurface(m_window.surface()->wlSurface());
     return true;
   }
   const auto* tab = administratorTab ? administratorTab() : nullptr;
@@ -265,15 +385,17 @@ bool PropertiesWindow::openTarget(
   m_contentDirty = true;
   m_discardRequested = false;
 
-  m_surface = std::make_unique<PropertiesSurface>(m_wayland, m_renderer, m_animations);
-  m_surface->setHazeProfile("");
-  m_surface->setPrepareFrameCallback([this](bool update, bool layout) {
-    prepareFrame(update, layout);
-  });
-  m_surface->setClosedCallback([this, generation] {
+  m_window.setParent(parent);
+  m_window.setInitialSize({m_model.m_preferredWidth, m_model.m_preferredHeight});
+  m_window.setTitle(
+      m_model.m_multipleSelection
+          ? "Properties — " + std::to_string(m_model.m_selectionPaths.size()) + " items"
+          : "Properties — " + (volume ? volume->label : path.filename().string())
+  );
+  m_window.setCloseCallback([this, generation] {
     // xdg close is a request. Keep the surface drawable for discard confirmation
     // or while the already-authorised asynchronous Apply finishes.
-    m_surface->keepOpen();
+    m_window.keepOpen();
     auto* pending = new DeferredWindowCall{this, m_alive, generation, {}};
     g_idle_add(
         [](gpointer data) -> gboolean {
@@ -291,20 +413,13 @@ bool PropertiesWindow::openTarget(
         pending
     );
   });
-  ToplevelSurfaceConfig config{
-      .width = m_model.m_preferredWidth,
-      .height = m_model.m_preferredHeight,
-      .minWidth = 440,
-      .minHeight = 400,
-      .title = m_model.m_multipleSelection
-          ? "Properties — " + std::to_string(m_model.m_selectionPaths.size()) + " items"
-          : "Properties — " + (volume ? volume->label : path.filename().string()),
-      .appId = "dev.nythera.FileManager.Properties"
-  };
-  if (!m_surface->open(parent, config, 500, 620)) {
-    m_surface.reset();
+  m_root = std::make_unique<Flex>();
+  if (!m_window.show(m_root.get())) {
+    m_root.reset();
     return false;
   }
+  m_root.reset();
+  m_window.selectDropdown().setHighlightOnOpen(false);
   m_wayland.stopKeyRepeat();
   if (m_model.m_multipleSelection) {
     m_model.m_folderDetailsExpanded = false;
@@ -334,13 +449,13 @@ void PropertiesWindow::cancelNameEdit() {
   m_contentDirty = true;
   m_discardRequested = false;
   updateFooter();
-  if (m_surface)
-    m_surface->requestLayout();
+  if (m_window.surface())
+    m_window.surface()->requestLayout();
 }
 
 void PropertiesWindow::chooseFolderIcon() {
   if (!m_iconDependencies
-      || !m_surface
+      || !m_window.surface()
       || m_model.m_multipleSelection
       || m_model.m_volumeOnly
       || (!m_model.m_directory && !m_model.m_symlinkToDirectory)
@@ -354,8 +469,8 @@ void PropertiesWindow::chooseFolderIcon() {
   const auto alive = std::weak_ptr<bool>(m_alive);
   m_folderIconLoading = true;
   m_contentDirty = true;
-  if (m_surface)
-    m_surface->requestLayout();
+  if (m_window.surface())
+    m_window.surface()->requestLayout();
   m_iconDependencies->read(
       path,
       [this, alive, generation, path](
@@ -367,7 +482,7 @@ void PropertiesWindow::chooseFolderIcon() {
             || !*token
             || generation != m_session.generation()
             || path != m_model.m_path
-            || !m_surface)
+            || !m_window.surface())
           return;
         if (!m_folderIconStaged || !m_originalFolderIconLoaded) {
           m_originalFolderIcon = association;
@@ -389,7 +504,7 @@ void PropertiesWindow::chooseFolderIcon() {
                   && *alive
                   && request->generation == request->window->m_session.generation()
                   && request->path == request->window->m_model.m_path
-                  && request->window->m_surface) {
+                  && request->window->m_window.surface()) {
                 auto* window = request->window;
                 window->m_folderIconLoading = false;
                 window->showFolderIconPicker(
@@ -404,8 +519,8 @@ void PropertiesWindow::chooseFolderIcon() {
                       + std::string(taskError->message);
                   window->m_contentDirty = true;
                   window->updateFooter();
-                  if (window->m_surface)
-                    window->m_surface->requestLayout();
+                  if (window->m_window.surface())
+                    window->m_window.surface()->requestLayout();
                 }
               }
               g_clear_error(&taskError);
@@ -439,7 +554,7 @@ void PropertiesWindow::showFolderIconPicker(
 ) {
   const auto alive = std::weak_ptr<bool>(m_alive);
   if (!m_iconDependencies
-      || !m_surface
+      || !m_window.surface()
       || generation != m_session.generation()
       || path != m_model.m_path)
     return;
@@ -448,8 +563,8 @@ void PropertiesWindow::showFolderIconPicker(
   else
     m_folderIconError.clear();
   m_contentDirty = true;
-  if (m_surface)
-    m_surface->requestLayout();
+  if (m_window.surface())
+    m_window.surface()->requestLayout();
 
   IconPickerOptions options;
   options.catalogue.emplace().reserve(allIcons.size());
@@ -513,7 +628,7 @@ void PropertiesWindow::showFolderIconPicker(
         || !*token
         || generation != m_session.generation()
         || path != m_model.m_path
-        || !m_surface)
+        || !m_window.surface())
       return;
     if (!m_originalFolderIcon && selected && selected->themed && selected->icon == defaultName)
       selected.reset();
@@ -523,7 +638,7 @@ void PropertiesWindow::showFolderIconPicker(
     m_discardRequested = false;
     m_contentDirty = true;
     updateFooter();
-    m_surface->requestLayout();
+    m_window.surface()->requestLayout();
   };
   options.onRestoreDefault = [this, alive, stage] {
     const auto token = alive.lock();
@@ -544,7 +659,7 @@ void PropertiesWindow::showFolderIconPicker(
       {{"Cancel", 0, filemanager::DialogChoiceStyle::Cancel},
        {"Apply", 1, filemanager::DialogChoiceStyle::Primary}},
       {},
-      m_surface.get(),
+      m_window.surface(),
       filemanager::ModalDialogHost::CustomContent{
           .buildFields =
               [this, owner](Flex& root, float) {
@@ -601,8 +716,8 @@ void PropertiesWindow::showFolderIconPicker(
     m_folderIconError = "Could not open the folder icon picker.";
     m_contentDirty = true;
     updateFooter();
-    if (m_surface)
-      m_surface->requestLayout();
+    if (m_window.surface())
+      m_window.surface()->requestLayout();
   }
 }
 
@@ -611,7 +726,7 @@ void PropertiesWindow::browseFolderIconImage() {
       || !m_folderIconPickerOpen
       || !m_activeIconPicker
       || m_folderIconPickerBrowsePending
-      || !m_surface)
+      || !m_window.surface())
     return;
   FileDialogOptions options{
       .mode = FileDialogMode::Open,
@@ -645,8 +760,8 @@ void PropertiesWindow::browseFolderIconImage() {
     m_folderIconError = "Could not open the image picker.";
     m_contentDirty = true;
     updateFooter();
-    if (m_surface)
-      m_surface->requestLayout();
+    if (m_window.surface())
+      m_window.surface()->requestLayout();
   }
 }
 
@@ -687,8 +802,8 @@ void PropertiesWindow::applyStagedFolderIcon(std::function<void(bool)> completio
         }
         m_contentDirty = true;
         updateFooter();
-        if (m_surface)
-          m_surface->requestLayout();
+        if (m_window.surface())
+          m_window.surface()->requestLayout();
         completion(success);
       }
   );
@@ -703,7 +818,7 @@ void PropertiesWindow::clearFolderIconStage() {
 }
 
 void PropertiesWindow::chooseApplication(Button* anchor) {
-  if (!m_dropdown || m_session.applying() || m_session.refreshing())
+  if (!m_window.isOpen() || m_session.applying() || m_session.refreshing())
     return;
   const auto choices = m_model.m_applications;
   SelectPopupContext::DropdownRequest request;
@@ -723,7 +838,7 @@ void PropertiesWindow::chooseApplication(Button* anchor) {
     if (selected && g_app_info_equal(choices[i].get(), selected.get()))
       request.selectedIndex = i;
   }
-  m_dropdown->openSelectDropdown(
+  m_window.selectDropdown().openSelectDropdown(
       request,
       {.onSelect =
            [this, choices](std::size_t index) {
@@ -735,7 +850,7 @@ void PropertiesWindow::chooseApplication(Button* anchor) {
                  : choices[index];
              m_discardRequested = false;
              m_contentDirty = true;
-             m_surface->requestLayout();
+             m_window.surface()->requestLayout();
            },
        .onDismiss = {}}
   );
@@ -816,8 +931,8 @@ void PropertiesWindow::updatePermissionControls() {
       }
   }
   updateFooter();
-  if (m_surface)
-    m_surface->requestLayout();
+  if (m_window.surface())
+    m_window.surface()->requestLayout();
 }
 
 void PropertiesWindow::close(bool finishOperation) {
@@ -834,11 +949,10 @@ void PropertiesWindow::close(bool finishOperation) {
   m_model.m_metadataEntry.reset();
   refreshExtendedMetadata();
   m_propertyThumbnail.clear();
-  if (m_surface && m_root)
-    m_renderer.makeCurrent(m_surface->renderTarget());
+  if (m_window.surface() && m_root)
+    m_renderer.makeCurrent(m_window.surface()->renderTarget());
   m_propertyThumbnail.releaseRetired();
   m_wayland.stopKeyRepeat();
-  m_input.setTextInputContext(nullptr, nullptr);
   ++m_copyTargetRevision;
   m_tabWidgets.reset();
   m_scanner.cancel();
@@ -846,23 +960,18 @@ void PropertiesWindow::close(bool finishOperation) {
     TooltipManager::instance().forceDestroy();
   m_tooltipOwned = false;
   m_session.cancelForClose(finishOperation);
-  if (m_dropdown)
-    m_dropdown->closeSelectDropdown();
   if (m_copyMenu)
     m_copyMenu->close();
   m_copyMenu.reset();
-  m_dropdown.reset();
   if (!m_model.m_multipleSelection
-      && m_surface
-      && m_surface->width() >= 440
-      && m_surface->height() >= 400) {
-    m_model.m_preferredWidth = m_surface->width();
-    m_model.m_preferredHeight = m_surface->height();
+      && m_window.surface()
+      && m_window.surface()->width() >= 440
+      && m_window.surface()->height() >= 400) {
+    m_model.m_preferredWidth = m_window.surface()->width();
+    m_model.m_preferredHeight = m_window.surface()->height();
     (void)m_runtimeState.savePropertiesSize(m_model.m_preferredWidth, m_model.m_preferredHeight);
   }
-  m_input.setSceneRoot(nullptr);
-  if (m_surface)
-    m_surface->setSceneRoot(nullptr);
+  m_window.shutdown();
   m_animations.cancelAll();
   m_tabAnimation = 0;
   m_tabProgress = 1.0F;
@@ -870,13 +979,12 @@ void PropertiesWindow::close(bool finishOperation) {
   m_tabViewport = nullptr;
   m_scroll = m_outgoingScroll = nullptr;
   m_tabUnderline = nullptr;
-  m_footerSeparator = nullptr;
+  m_footer = nullptr;
+  m_headerRow = nullptr;
   m_body = nullptr;
-  m_resizeEdges = {};
   m_cancelButton = m_primaryFooterButton = nullptr;
   m_footerStatus = nullptr;
   m_tabButtons.fill(nullptr);
-  m_surface.reset();
 }
 
 void PropertiesWindow::deferClose(bool discard) {
@@ -921,9 +1029,16 @@ void PropertiesWindow::positionTabTransition() {
   const auto* button = m_tabButtons[static_cast<std::size_t>(m_renderedTab)];
   const auto* label = button->label();
   ui::PropertiesPageTransition::position(
-      *m_scroll, m_outgoingScroll, *m_tabUnderline, m_slideDirection, m_tabProgress,
-      m_underlineStartX, m_underlineStartWidth,
-      button->x() + label->x(), label->width(), button->y() + button->height()
+      *m_scroll,
+      m_outgoingScroll,
+      *m_tabUnderline,
+      m_slideDirection,
+      m_tabProgress,
+      m_underlineStartX,
+      m_underlineStartWidth,
+      button->x() + label->x(),
+      label->width(),
+      button->y() + button->height()
   );
 }
 
@@ -933,8 +1048,8 @@ filemanager::PropertiesTabCallbacks PropertiesWindow::tabCallbacks() {
       .markDirtyAndRequestLayout =
           [this] {
             m_contentDirty = true;
-            if (m_surface)
-              m_surface->requestLayout();
+            if (m_window.surface())
+              m_window.surface()->requestLayout();
           },
       .updateFooter = [this] { updateFooter(); },
       .updatePermissionControls = [this] { updatePermissionControls(); },
@@ -948,8 +1063,8 @@ filemanager::PropertiesTabCallbacks PropertiesWindow::tabCallbacks() {
             m_wayland.stopKeyRepeat();
             m_editingName = m_focusNameEditor = true;
             m_contentDirty = true;
-            if (m_surface)
-              m_surface->requestLayout();
+            if (m_window.surface())
+              m_window.surface()->requestLayout();
           },
       .onChooseApplication = [this](Button* anchor) { chooseApplication(anchor); },
       .onRefreshSize =
@@ -981,8 +1096,8 @@ filemanager::PropertiesTabCallbacks PropertiesWindow::tabCallbacks() {
 }
 
 void PropertiesWindow::requestThumbnailUpdate() {
-  if (m_surface)
-    m_surface->requestLayout();
+  if (m_window.surface())
+    m_window.surface()->requestLayout();
 }
 
 void PropertiesWindow::updateHeaderThumbnail(Renderer& renderer) {
@@ -1016,15 +1131,14 @@ void PropertiesWindow::rebuildTab() {
     m_copyMenu->close();
   ++m_copyTargetRevision;
   m_tabWidgets.reset();
-  auto focus = m_input.captureTabFocus();
-  m_input.setFocus(nullptr);
+  auto focus = m_window.input().captureTabFocus();
+  m_window.input().setFocus(nullptr);
   if (m_tooltipOwned)
     TooltipManager::instance().forceDestroy();
   m_tooltipOwned = false;
-  if (m_dropdown)
-    m_dropdown->closeSelectDropdown();
+  m_window.selectDropdown().closeSelectDropdown();
   if (m_renderedTab >= 0 && m_renderedTab != m_tab) {
-    m_input.pointerLeave();
+    m_window.input().pointerLeave();
     m_animations.cancel(m_tabAnimation);
     if (m_outgoingScroll)
       m_tabViewport->removeChild(m_outgoingScroll);
@@ -1053,7 +1167,7 @@ void PropertiesWindow::rebuildTab() {
         [this] {
           m_tabAnimation = 0;
           // Destroy the old view during prepareFrame with this surface's renderer current.
-          m_surface->requestLayout();
+          m_window.surface()->requestLayout();
         },
         this
     );
@@ -1119,38 +1233,31 @@ void PropertiesWindow::rebuildTab() {
   }
   m_renderedTab = m_tab;
   m_contentDirty = false;
-  m_input.restoreTabFocus(std::move(focus));
+  m_window.input().restoreTabFocus(std::move(focus));
   if (std::exchange(m_focusNameEditor, false) && m_tabWidgets.nameInput) {
-    m_input.setFocus(m_tabWidgets.nameInput->inputArea());
+    m_window.input().setFocus(m_tabWidgets.nameInput->inputArea());
     m_scroll->requestScrollIntoView(m_tabWidgets.nameInput);
   } else if (
-      m_input.focusedArea() == nullptr
+      m_window.input().focusedArea() == nullptr
       && m_tab >= 0
       && m_tab < static_cast<int>(m_tabButtons.size())
       && m_tabButtons[static_cast<std::size_t>(m_tab)]
   ) {
-    m_input.setFocus(m_tabButtons[static_cast<std::size_t>(m_tab)]->inputArea());
+    m_window.input().setFocus(m_tabButtons[static_cast<std::size_t>(m_tab)]->inputArea());
   }
 }
 
 void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
-  if (!m_surface || !m_surface->width() || !m_surface->height())
+  auto* surface = m_window.surface();
+  if (!surface || !surface->width() || !surface->height())
     return;
-  m_renderer.makeCurrent(m_surface->renderTarget());
-  auto& renderer = m_surface->renderTarget().renderer();
+  m_renderer.makeCurrent(surface->renderTarget());
+  auto& renderer = surface->renderTarget().renderer();
   (void)m_thumbnails.uploadPending(renderer.textureManager());
   if (!m_root) {
-    m_dropdown = std::make_unique<SelectDropdownPopup>(m_wayland, m_renderer);
-    m_dropdown->setHighlightOnOpen(false);
-    m_dropdown->setParent(
-        m_surface->xdgSurface(),
-        m_surface->wlSurface(),
-        m_wayland.outputForSurface(m_surface->wlSurface())
-    );
     m_copyMenu = std::make_unique<ContextMenuPopup>(m_wayland, m_renderer);
     m_copyMenu->setHighlightOnOpen(false);
     m_root = std::make_unique<Flex>();
-    m_root->setPopupContext(m_dropdown.get());
     m_root->setDirection(FlexDirection::Vertical);
     m_root->setAlign(FlexAlign::Stretch);
     m_root->setGap(10);
@@ -1184,7 +1291,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
           return;
         m_tab = i;
         m_contentDirty = true;
-        m_surface->requestLayout();
+        m_window.surface()->requestLayout();
       });
       tabs->addChild(std::move(tab));
     }
@@ -1206,7 +1313,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
     tabs->addChild(std::move(underline));
     header->addChild(std::move(tabs));
     header->addChild(std::make_unique<Separator>());
-    m_root->addChild(std::move(header));
+    m_headerRow = m_root->addChild(std::move(header));
     auto tabViewport = std::make_unique<Flex>();
     tabViewport->setDirection(FlexDirection::Vertical);
     tabViewport->setAlign(FlexAlign::Stretch);
@@ -1215,21 +1322,8 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
     m_tabViewport = tabViewport.get();
     createTabScroll();
     m_root->addChild(std::move(tabViewport));
-    auto footerSeparator = std::make_unique<Separator>();
-    m_footerSeparator = m_root->addChild(std::move(footerSeparator));
-    auto footer = std::make_unique<Flex>();
-    footer->setDirection(FlexDirection::Horizontal);
-    footer->setJustify(FlexJustify::End);
-    footer->setAlign(FlexAlign::Center);
-    footer->setGap(8.0F);
-    auto footerStatus = std::make_unique<Label>();
-    footerStatus->setFontSize(Style::fontSizeBody * 0.85F);
-    footerStatus->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
-    footerStatus->setFlexGrow(1.0F);
-    footerStatus->setMaxLines(1);
-    footerStatus->setEllipsize(TextEllipsize::End);
-    m_footerStatus = footerStatus.get();
-    footer->addChild(std::move(footerStatus));
+    auto footer = std::make_unique<ui::DetachedWindowFooter>(true);
+    m_footerStatus = footer->statusLabel();
     auto footerActions = std::make_unique<JoinedActionRow>();
     auto cancel = std::make_unique<Button>();
     cancel->setOnClick([this] {
@@ -1250,36 +1344,12 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
     });
     m_primaryFooterButton =
         footerActions->addAction(std::move(primary), JoinedActionRow::Action::Primary);
-    footer->addChild(std::move(footerActions));
+    footer->setActions(std::move(footerActions));
     updateFooter();
-    m_root->addChild(std::move(footer));
-    m_resizeEdges = m_surface->addResizeEdges(*m_root);
-    m_input.setTextInputContext(m_surface->wlSurface(), m_wayland.textInputService());
-    m_input.setFocusChangeCallback([](InputArea*, InputArea* next) {
-      if (next == nullptr)
-        return;
-      if (auto* scroll = findEnclosingScrollView(next))
-        scrollNodeIntoScrollView(*scroll, nullptr, *next, Style::spaceSm);
-    });
-    m_input.setSceneRoot(m_root.get());
-    m_input.setFocus(m_tabButtons[0]->inputArea());
-    m_input.setCursorShapeCallback([this](std::uint32_t serial, std::uint32_t shape) {
-      m_wayland.setCursorShape(serial, shape);
-    });
-    m_input.setHoverChangeCallback([this](InputArea*, InputArea* next) {
-      if (!m_surface)
-        return;
-      if (m_tooltipOwned)
-        TooltipManager::instance().forceDestroy();
-      m_tooltipOwned = next && next->hasTooltip();
-      if (m_tooltipOwned)
-        TooltipManager::instance().onHoverChange(
-            next,
-            m_surface->xdgSurface(),
-            m_wayland.outputForSurface(m_surface->wlSurface())
-        );
-    });
-    m_surface->setSceneRoot(m_root.get());
+    m_footer = static_cast<ui::DetachedWindowFooter*>(m_root->addChild(std::move(footer)));
+    (void)m_window.show(m_root.get());
+    m_window.setHeaderNode(m_headerRow);
+    m_window.input().setFocus(m_tabButtons[0]->inputArea());
     needsLayout = true;
   }
   if (m_contentDirty || m_renderedTab != m_tab)
@@ -1293,15 +1363,13 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
       m_tabViewport->removeChild(m_outgoingScroll);
       m_outgoingScroll = nullptr;
     }
-    const auto w = static_cast<float>(m_surface->width()),
-               h = static_cast<float>(m_surface->height());
+    const auto w = static_cast<float>(surface->width()), h = static_cast<float>(surface->height());
     if (m_tabWidgets.filenameLabel)
       m_tabWidgets.filenameLabel->setMaxWidth(std::max(1.0F, w - 160.0F));
     m_root->setSize(w, h);
     m_root->layout(renderer);
     positionTabTransition();
-    m_cornerArtwork.layout(renderer, *m_root, m_footerSeparator->y());
-    ui::DetachedWindowHost::layoutResizeEdges(m_resizeEdges, w, h);
+    m_cornerArtwork.layout(renderer, *m_root, m_footer->artworkTop());
   }
 }
 
@@ -1310,27 +1378,25 @@ void PropertiesWindow::handleKeyboard(const KeyboardEvent& event) {
     m_copyMenu->onKeyboardEvent(event);
     return;
   }
-  if (m_dropdown && m_dropdown->isSelectDropdownOpen()) {
-    m_dropdown->onKeyboardEvent(event);
+  if (m_window.onPopupKeyboardEvent(event))
     return;
-  }
-  if (!m_surface || m_wayland.lastKeyboardSurface() != m_surface->wlSurface())
+  if (!m_window.surface() || m_wayland.lastKeyboardSurface() != m_window.surface()->wlSurface())
     return;
   handleKeyForRoot(event);
 }
 
 void PropertiesWindow::handleKeyForRoot(const KeyboardEvent& event) {
   if (!event.pressed) {
-    m_input.keyEvent(event.sym, event.utf32, event.modifiers, false, event.preedit, false);
+    m_window.input().keyEvent(event.sym, event.utf32, event.modifiers, false, event.preedit, false);
     return;
   }
   if (event.preedit) {
     if (!event.repeat)
-      m_input.keyEvent(event.sym, event.utf32, event.modifiers, true, true, false);
+      m_window.input().keyEvent(event.sym, event.utf32, event.modifiers, true, true, false);
     return;
   }
   const bool renamingFocused = m_tabWidgets.nameInput != nullptr
-      && m_input.focusedArea() == m_tabWidgets.nameInput->inputArea();
+      && m_window.input().focusedArea() == m_tabWidgets.nameInput->inputArea();
   if (renamingFocused) {
     if (!event.repeat
         && event.modifiers == 0U
@@ -1346,7 +1412,7 @@ void PropertiesWindow::handleKeyForRoot(const KeyboardEvent& event) {
       cancelNameEdit();
       return;
     }
-    m_input.keyEvent(
+    m_window.input().keyEvent(
         event.sym,
         event.utf32,
         event.modifiers,
@@ -1360,8 +1426,8 @@ void PropertiesWindow::handleKeyForRoot(const KeyboardEvent& event) {
     if (m_discardRequested) {
       m_discardRequested = false;
       updateFooter();
-      if (m_surface)
-        m_surface->requestLayout();
+      if (m_window.surface())
+        m_window.surface()->requestLayout();
       return;
     }
     deferClose();
@@ -1396,8 +1462,8 @@ void PropertiesWindow::handleKeyForRoot(const KeyboardEvent& event) {
         m_wayland.stopKeyRepeat();
         m_editingName = m_focusNameEditor = true;
         m_contentDirty = true;
-        if (m_surface)
-          m_surface->requestLayout();
+        if (m_window.surface())
+          m_window.surface()->requestLayout();
         return;
       }
     }
@@ -1407,11 +1473,11 @@ void PropertiesWindow::handleKeyForRoot(const KeyboardEvent& event) {
     if (nextTab != m_tab) {
       m_tab = nextTab;
       m_contentDirty = true;
-      if (m_surface)
-        m_surface->requestLayout();
+      if (m_window.surface())
+        m_window.surface()->requestLayout();
     }
     if (focusButton && m_tabButtons[static_cast<std::size_t>(nextTab)] != nullptr)
-      m_input.setFocus(m_tabButtons[static_cast<std::size_t>(nextTab)]->inputArea());
+      m_window.input().setFocus(m_tabButtons[static_cast<std::size_t>(nextTab)]->inputArea());
   };
   if (!event.repeat
       && (event.modifiers == KeyMod::Ctrl
@@ -1428,7 +1494,7 @@ void PropertiesWindow::handleKeyForRoot(const KeyboardEvent& event) {
     return;
   }
   if (event.modifiers == 0U && (event.sym == XKB_KEY_Left || event.sym == XKB_KEY_Right)) {
-    const auto* focused = m_input.focusedArea();
+    const auto* focused = m_window.input().focusedArea();
     for (int i = 0; i < static_cast<int>(m_tabButtons.size()); ++i) {
       if (m_tabButtons[static_cast<std::size_t>(i)] != nullptr
           && focused == m_tabButtons[static_cast<std::size_t>(i)]->inputArea()) {
@@ -1438,7 +1504,7 @@ void PropertiesWindow::handleKeyForRoot(const KeyboardEvent& event) {
       }
     }
   }
-  m_input.keyEvent(
+  m_window.input().keyEvent(
       event.sym,
       event.utf32,
       event.modifiers,
@@ -1459,135 +1525,16 @@ void PropertiesWindow::handlePointer(const PointerEvent& event) {
       return;
     }
   }
-  if (m_dropdown
-      && m_dropdown->isSelectDropdownOpen()
-      && event.surface != m_dropdown->wlSurface()
+  if (m_window.selectDropdown().isSelectDropdownOpen()
+      && event.surface != m_window.selectDropdown().wlSurface()
       && event.type == PointerEvent::Type::Button
       && event.pressed) {
-    m_dropdown->closeSelectDropdown();
+    m_window.selectDropdown().closeSelectDropdown();
     return;
   }
-  if (m_dropdown && m_dropdown->onPointerEvent(event))
+  if (m_window.onPopupPointerEvent(event))
     return;
-  if (!m_surface || event.surface != m_surface->wlSurface())
-    return;
-  if (event.type == PointerEvent::Type::Enter || event.type == PointerEvent::Type::Motion)
-    TooltipManager::instance().setPointerPosition(
-        static_cast<float>(event.sx),
-        static_cast<float>(event.sy)
-    );
-  if ((event.type == PointerEvent::Type::Axis || event.type == PointerEvent::Type::Leave)
-      && m_tooltipOwned) {
-    TooltipManager::instance().forceDestroy();
-    m_tooltipOwned = false;
-  }
-  switch (event.type) {
-  case PointerEvent::Type::Enter:
-    m_input.pointerEnter(static_cast<float>(event.sx), static_cast<float>(event.sy), event.serial);
-    break;
-  case PointerEvent::Type::Leave:
-    m_input.pointerLeave();
-    break;
-  case PointerEvent::Type::Motion:
-    m_input.pointerMotion(static_cast<float>(event.sx), static_cast<float>(event.sy), event.serial);
-    break;
-  case PointerEvent::Type::Button:
-    if (event.button == BTN_LEFT) {
-      if (event.pressed) {
-        auto* area =
-            m_input.inputAreaAt(static_cast<float>(event.sx), static_cast<float>(event.sy));
-        m_cancelNameOnRelease = m_editingName
-            && m_tabWidgets.nameInput
-            && !m_session.applying()
-            && area != m_tabWidgets.nameInput->inputArea()
-            && area != m_primaryFooterButton->inputArea()
-            && area != m_cancelButton->inputArea();
-      } else if (
-          std::exchange(m_cancelNameOnRelease, false) && m_editingName && !m_session.applying()
-      ) {
-        // Leave the pressed control in place until the dispatcher delivers its release.
-        cancelNameEdit();
-      }
-    }
-    if (event.pressed && event.button == BTN_RIGHT) {
-      auto* area = m_input.inputAreaAt(static_cast<float>(event.sx), static_cast<float>(event.sy));
-      const auto found = m_tabWidgets.readOnlyInputs.find(area);
-      if (found != m_tabWidgets.readOnlyInputs.end()) {
-        m_input.pointerLeave();
-        if (m_tooltipOwned)
-          TooltipManager::instance().forceDestroy();
-        m_tooltipOwned = false;
-        if (m_dropdown && m_dropdown->isSelectDropdownOpen())
-          m_dropdown->closeSelectDropdown();
-        auto* output = m_wayland.outputForSurface(m_surface->wlSurface());
-        const auto revision = ++m_copyTargetRevision;
-        const std::weak_ptr<bool> alive = m_alive;
-        ContextMenuControlEntry copyEntry{
-            .id = 1,
-            .label = "Copy",
-            .enabled = found->second->hasTextSelection(),
-            .shortcut = "Ctrl+C"
-        };
-        m_copyMenu->setOnActivate(
-            [input = found->second, revision, alive, this](const ContextMenuControlEntry& entry) {
-              const auto token = alive.lock();
-              if (token && *token && revision == m_copyTargetRevision && entry.id == 1)
-                (void)input->copySelectedText();
-            }
-        );
-        m_copyMenu->open(
-            ContextMenuPopupRequest{
-                .entries = {std::move(copyEntry)},
-                .anchor =
-                    PopupAnchorRect{
-                        .x = static_cast<std::int32_t>(event.sx),
-                        .y = static_cast<std::int32_t>(event.sy),
-                        .width = 1,
-                        .height = 1
-                    },
-                .parent =
-                    PopupSurfaceParent{.xdgSurface = m_surface->xdgSurface(), .output = output},
-                .pointerParentSurface = m_surface->wlSurface(),
-                .inputSerial = event.serial,
-            }
-        );
-        return;
-      }
-    }
-    if (event.pressed
-        && event.button == BTN_LEFT
-        && event.sy < 52.0
-        && m_input.inputAreaAt(static_cast<float>(event.sx), static_cast<float>(event.sy))
-            == nullptr) {
-      if (m_cancelNameOnRelease)
-        cancelNameEdit();
-      m_surface->beginMove(event.serial);
-      break;
-    }
-    m_input.pointerButton(
-        static_cast<float>(event.sx),
-        static_cast<float>(event.sy),
-        event.button,
-        event.pressed,
-        event.serial,
-        event.time,
-        false
-    );
-    break;
-  case PointerEvent::Type::Axis:
-    m_input.pointerAxis(
-        static_cast<float>(event.sx),
-        static_cast<float>(event.sy),
-        event.axis,
-        event.axisSource,
-        event.axisValue,
-        event.axisDiscrete,
-        event.axisValue120,
-        event.axisLines,
-        event.axisGestureSerial
-    );
-    break;
-  }
+  (void)m_window.onPointerEvent(event);
 }
 
 void PropertiesWindow::refreshDisplayFormatting() {
@@ -1595,7 +1542,6 @@ void PropertiesWindow::refreshDisplayFormatting() {
     return;
   if (m_model.refreshDisplayFormatting(m_scanner.complete(), m_scanner.result(), m_settings)) {
     m_contentDirty = true;
-    if (m_surface)
-      m_surface->requestLayout();
+    m_window.requestLayout();
   }
 }

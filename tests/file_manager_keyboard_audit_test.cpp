@@ -480,7 +480,7 @@ public:
       choice = button->inputArea();
     };
     modal.buildDialog(480.0F);
-    TEST_CHECK(choice != nullptr && modal.m_dispatcher.focusedArea() == choice);
+    TEST_CHECK(choice != nullptr && modal.m_window.input().focusedArea() == choice);
     modal.m_customContent.reset();
   }
 
@@ -507,19 +507,19 @@ public:
       tab = button.get();
       properties.m_root->addChild(std::move(button));
     }
-    properties.m_input.setSceneRoot(properties.m_root.get());
-    properties.m_input.setFocus(properties.m_tabButtons[0]->inputArea());
+    properties.m_window.input().setSceneRoot(properties.m_root.get());
+    properties.m_window.input().setFocus(properties.m_tabButtons[0]->inputArea());
     key(XKB_KEY_Right);
     TEST_CHECK(
         properties.m_tab == 1
-        && properties.m_input.focusedArea() == properties.m_tabButtons[1]->inputArea()
+        && properties.m_window.input().focusedArea() == properties.m_tabButtons[1]->inputArea()
     );
     key(XKB_KEY_Right, 0, true);
     TEST_CHECK(properties.m_tab == 1);
     key(XKB_KEY_Left);
     TEST_CHECK(
         properties.m_tab == 0
-        && properties.m_input.focusedArea() == properties.m_tabButtons[0]->inputArea()
+        && properties.m_window.input().focusedArea() == properties.m_tabButtons[0]->inputArea()
     );
     key(XKB_KEY_Page_Up, KeyMod::Ctrl);
     TEST_CHECK(properties.m_tab == 2);
@@ -553,7 +553,7 @@ public:
     TEST_CHECK(properties.m_discardRequested);
     key(XKB_KEY_Escape);
     TEST_CHECK(!properties.m_discardRequested);
-    properties.m_input.setSceneRoot(nullptr);
+    properties.m_window.input().setSceneRoot(nullptr);
   }
 
   static void run(const std::filesystem::path& root) {

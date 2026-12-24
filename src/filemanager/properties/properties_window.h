@@ -9,9 +9,8 @@
 #include "filemanager/search/search_thumbnails.h"
 #include "render/animation/animation_manager.h"
 #include "render/render_context.h"
-#include "render/scene/input_dispatcher.h"
 #include "ui/controls/context_menu_popup.h"
-#include "ui/window/detached_window_host.h"
+#include "ui/window/detached_window.h"
 #include "wayland/wayland_seat.h"
 
 #include <array>
@@ -89,7 +88,7 @@ public:
   void prepareFrame(bool update, bool layout);
   void handleKeyboard(const KeyboardEvent& event);
   void handlePointer(const PointerEvent& event);
-  [[nodiscard]] bool isOpen() const noexcept { return m_surface != nullptr; }
+  [[nodiscard]] bool isOpen() const noexcept { return m_window.isOpen(); }
   void refreshDisplayFormatting();
   void refreshExtendedMetadata();
   void requestThumbnailUpdate();
@@ -99,13 +98,6 @@ public:
 private:
   friend class FileManagerTestAccess;
 
-  // Properties can defer a compositor close request while confirming staged edits.
-  // Keep this policy local rather than changing other native window hosts.
-  class PropertiesSurface final : public ui::DetachedWindowHost {
-  public:
-    using DetachedWindowHost::DetachedWindowHost;
-    void keepOpen() { setRunning(true); }
-  };
   using PropertySectionId = filemanager::PropertySectionId;
   using PropertyRowId = filemanager::PropertyRowId;
   using PropertyRow = filemanager::PropertyRow;
@@ -176,12 +168,11 @@ private:
   int m_tab = 0;
   int m_renderedTab = -1;
 
-  std::array<InputArea*, 8> m_resizeEdges{};
-  std::unique_ptr<SelectDropdownPopup> m_dropdown;
+  Node* m_headerRow = nullptr;
   std::unique_ptr<ContextMenuPopup> m_copyMenu;
   std::uint64_t m_copyTargetRevision = 0;
   AnimationManager m_animations;
-  std::unique_ptr<PropertiesSurface> m_surface;
+  ui::DetachedWindow m_window;
   std::unique_ptr<Flex> m_root;
   Flex* m_tabViewport = nullptr;
   ScrollView* m_scroll = nullptr;
@@ -196,9 +187,8 @@ private:
   Button* m_cancelButton = nullptr;
   Button* m_primaryFooterButton = nullptr;
   filemanager::DialogCornerArtwork m_cornerArtwork;
-  Node* m_footerSeparator = nullptr;
+  ui::DetachedWindowFooter* m_footer = nullptr;
   Label* m_footerStatus = nullptr;
   std::array<Button*, 4> m_tabButtons{};
-  InputDispatcher m_input;
   std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
 };

@@ -18,6 +18,7 @@
 #include "filemanager/search/search_scope.h"
 #include "filemanager/views/view_columns.h"
 #include "filemanager/workspace/tab_presentation.h"
+#include "theme/application_theme_overrides.h"
 #include "ui/controls/branded_application_bar.h"
 #include "util/checksum_engine.h"
 
@@ -345,12 +346,15 @@ namespace filemanager {
     // Stage 2: Appearance preferences
     [[nodiscard]] bool inheritShellTheme() const;
     [[nodiscard]] bool setInheritShellTheme(bool inherit);
+    [[nodiscard]] std::optional<ThemeMode> themeModeOverride() const;
+    [[nodiscard]] bool setThemeModeOverride(std::optional<ThemeMode> mode);
     [[nodiscard]] std::filesystem::path themeFile() const;
     [[nodiscard]] bool setThemeFile(const std::filesystem::path& path);
     [[nodiscard]] std::map<ColorRole, Color> themeColorOverrides() const;
     [[nodiscard]] std::optional<Color> themeColorOverride(ColorRole role) const;
     [[nodiscard]] bool setThemeColorOverride(ColorRole role, std::optional<Color> color);
     [[nodiscard]] bool clearAllThemeColorOverrides();
+    [[nodiscard]] nythera::theme::ApplicationThemeOverrides applicationThemeOverrides() const;
     [[nodiscard]] std::optional<std::string> fontFamilyOverride() const;
     [[nodiscard]] std::string effectiveFontFamily() const;
     [[nodiscard]] bool setFontFamilyOverride(std::optional<std::string> family);

@@ -448,7 +448,13 @@ namespace filemanager {
     m_appBar = appBar.get();
 
     // The controls are added above this area so they keep their own pointer gestures.
-    auto moveArea = filemanager::makeWindowMoveArea(m_dispatcher, m_surface, m_wayland);
+    auto moveArea = filemanager::makeWindowMoveArea(
+        m_dispatcher,
+        m_surface,
+        m_wayland,
+        WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRAB,
+        [this] { toggleMaximizeMainWindow(); }
+    );
     m_windowMoveArea = static_cast<InputArea*>(appBar->setBackgroundNode(std::move(moveArea)));
 
     auto adminHeader = std::make_unique<Flex>();
@@ -508,65 +514,34 @@ namespace filemanager {
   }
 
   std::unique_ptr<Flex> MainWindowController::buildWindowDecorationStrip() {
-    auto strip = std::make_unique<Flex>();
+    auto strip = std::make_unique<ui::WindowDecorationStrip>(
+        m_dispatcher,
+        [this] -> ToplevelSurface* { return m_surface.get(); },
+        m_wayland,
+        ui::WindowDecorationStrip::Callbacks{
+            .onMinimize = [this] { minimizeMainWindow(); },
+            .onToggleMaximize = [this] { toggleMaximizeMainWindow(); },
+            .onClose = [this] { closeMainWindowFromDecoration(); },
+        }
+    );
     m_decorationStrip = strip.get();
-    strip->setAlign(FlexAlign::Center);
-    strip->setGap(2.0F);
-    strip->setMinHeight(26.0F);
-    strip->setPadding(0.0F, 2.0F);
-
-    auto moveArea = filemanager::makeWindowMoveArea(m_dispatcher, m_surface, m_wayland);
-    m_decorationMoveArea = static_cast<InputArea*>(strip->addChild(std::move(moveArea)));
-
-    auto spacer = std::make_unique<Flex>();
-    spacer->setFlexGrow(1.0F);
-    spacer->setHitTestVisible(false);
-    strip->addChild(std::move(spacer));
-
-    auto makeWindowControlButton = [](std::string_view glyph,
-                                      std::string_view tooltip,
-                                      std::function<void()> action,
-                                      Button** out) {
-      auto button = std::make_unique<Button>();
-      button->setGlyph(glyph);
-      button->setGlyphSize(14.0F);
-      button->setVariant(ButtonVariant::Ghost);
-      button->useForegroundHover();
-      button->setControlHeight(24.0F);
-      button->setMinWidth(24.0F);
-      button->setMaxWidth(24.0F);
-      button->setPadding(2.0F);
-      button->setRadius(Style::scaledRadiusSm(1.0F));
-      button->setFocusHighlightEnabled(false);
-      button->setTooltip(tooltip);
-      button->setOnClick(std::move(action));
-      if (out != nullptr)
-        *out = button.get();
-      return button;
-    };
-
-    strip->addChild(makeWindowControlButton(
-        "minus",
-        "Minimise",
-        [this] { minimizeMainWindow(); },
-        &m_minimizeButton
-    ));
-    strip->addChild(makeWindowControlButton(
-        "square",
-        "Maximise",
-        [this] { toggleMaximizeMainWindow(); },
-        &m_maximizeButton
-    ));
-    strip->addChild(makeWindowControlButton(
-        "x",
-        "Close",
-        [this] { closeMainWindowFromDecoration(); },
-        &m_closeButton
-    ));
+    m_decorationMoveArea = strip->moveArea();
+    m_minimizeButton = strip->minimizeButton();
+    m_maximizeButton = strip->maximizeButton();
+    m_closeButton = strip->closeButton();
     return strip;
   }
 
   void MainWindowController::syncWindowDecorations(bool sendPreference) {
+    if (m_decorationStrip != nullptr) {
+      m_decorationStrip->sync(
+          filemanager::toSharedWindowDecorationsMode(m_settings.windowDecorationsMode()),
+          m_desktopDecorationPolicy,
+          m_surface.get(),
+          sendPreference
+      );
+      return;
+    }
     const auto negotiatedMode =
         m_surface ? m_surface->decorationMode() : ToplevelDecorationMode::Unknown;
     const auto resolved = filemanager::resolveWindowDecorations(
@@ -576,20 +551,7 @@ namespace filemanager {
     );
     if (sendPreference && m_surface)
       m_surface->setDecorationPreference(resolved.requestedPreference);
-
-    const bool showStrip = resolved.showClientDecorationStrip;
-    bool changedLayout = false;
-    if (m_decorationStrip != nullptr) {
-      changedLayout = m_decorationStrip->visible() != showStrip;
-      m_decorationStrip->setVisible(showStrip);
-      m_decorationStrip->setParticipatesInLayout(showStrip);
-    }
-    if (m_maximizeButton != nullptr) {
-      const bool maximized = m_surface && m_surface->isMaximized();
-      m_maximizeButton->setGlyph(maximized ? "copy" : "square");
-      m_maximizeButton->setTooltip(maximized ? "Restore" : "Maximise");
-    }
-    if (m_surface && (changedLayout || sendPreference))
+    if (m_surface && sendPreference)
       m_surface->requestLayout();
   }
 

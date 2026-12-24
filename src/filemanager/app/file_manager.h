@@ -43,11 +43,13 @@
 #include "filemanager/workspace/tab_manager.h"
 #include "filemanager/workspace/workspace_controller.h"
 #include "net/http_client.h"
+#include "net/http_client_poll_source.h"
 #include "render/animation/animation_manager.h"
 #include "render/core/thumbnail_service.h"
 #include "render/gl_shared_context.h"
 #include "render/render_context.h"
 #include "render/scene/input_dispatcher.h"
+#include "theme/application_theme.h"
 #include "theme/theme_service.h"
 #include "ui/controls/context_menu_popup.h"
 #include "ui/controls/virtual_grid_view.h"
@@ -280,18 +282,18 @@ private:
   }
   void applyFilesPreferences(const toml::table& previous);
 
-  filemanager::InheritedPreferences m_inheritedPreferences;
+  HttpClient m_httpClient;
+  HttpClientPollSource m_httpPollSource{m_httpClient};
+  nythera::theme::ApplicationTheme m_applicationTheme;
+  filemanager::InheritedPreferences m_inheritedPreferences{m_applicationTheme.appearance()};
   filemanager::FileManagerSettings m_settings{m_inheritedPreferences};
   filemanager::FilesRuntimeState m_runtimeState;
   std::shared_ptr<filemanager::folder_icons::FolderIconService> m_folderIcons;
   filemanager::RecentActivityStore m_recentActivity;
   filemanager::SearchHistoryStore m_searchHistory;
-  HttpClient m_httpClient;
-  nythera::theme::ThemeService m_themeService;
   FileWatcher m_settingsFileWatcher;
   FileWatchPollSource m_settingsFileWatchSource{m_settingsFileWatcher};
   filemanager::FilesAppearanceController m_appearance;
-  ConfigPollSource<filemanager::InheritedPreferences> m_configPollSource{m_inheritedPreferences};
   NativeDataTransfer m_transfer;
   std::unique_ptr<NativeTextClipboard> m_textClipboard;
   TextInputService m_textInputService;

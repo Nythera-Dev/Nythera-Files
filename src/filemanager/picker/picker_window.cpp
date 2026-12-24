@@ -112,7 +112,7 @@ namespace filemanager::picker {
   } // namespace
 
   PickerEnvironment::PickerEnvironment()
-      : theme(inheritedPreferences, http.downloader(), nythera::theme::decodeWallpaperPalette) {
+      : applicationTheme(http.downloader(), nythera::theme::decodeWallpaperPalette) {
     const auto stateDir = state.stateDir();
     recent.setStoragePath(stateDir / "history/recent_activity.json");
     recent.setLockPath(stateDir / "locks/recent_activity.json.lock");
@@ -125,10 +125,12 @@ namespace filemanager::picker {
     render.initialize(gl);
     render.setTextBaseDirection(i18n::Service::instance().rtl());
     TooltipManager::instance().initialize(wayland, &inheritedPreferences, &render);
-    appearance.applyThemeAndAppearance();
-    theme.setResolvedCallback([this](const auto& palette, std::string_view) {
-      appearance.applyFilesPalette(palette);
+    applicationTheme.setShellReloadCallback([this](const toml::table& merged) {
+      if (inheritedPreferences.updateFromMergedConfig(merged, /*notify=*/true)) {
+        appearance.applyThemeAndAppearance(/*animate=*/true);
+      }
     });
+    appearance.applyThemeAndAppearance(/*animate=*/false);
   }
 
   PickerEnvironment::~PickerEnvironment() { TooltipManager::instance().shutdown(); }

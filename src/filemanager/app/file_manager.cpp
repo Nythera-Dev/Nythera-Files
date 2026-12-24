@@ -744,25 +744,9 @@ FileManager::FileManager(
     StartupOptions options,
     std::shared_ptr<filemanager::folder_icons::FolderIconService> folderIcons
 )
-    : m_folderIcons(std::move(folderIcons)),
-      m_themeService(
-          m_inheritedPreferences,
-          m_httpClient.downloader(),
-          nythera::theme::decodeWallpaperPalette
-      ),
-      m_appearance(
-          m_inheritedPreferences,
-          m_settings,
-          m_themeService,
-          m_renderContext,
-          m_settingsFileWatcher,
-          [this] {
-            if (m_settingsWindow)
-              m_settingsWindow->updateTheme();
-            if (m_window.surface())
-              m_window.surface()->requestLayout();
-          }
-      ),
+    : m_applicationTheme(m_httpClient.downloader(), nythera::theme::decodeWallpaperPalette),
+      m_folderIcons(std::move(folderIcons)),
+      m_appearance(m_inheritedPreferences, m_settings, m_applicationTheme, m_renderContext),
       m_patternBar(
           m_menuAnimations,
           {
@@ -2009,9 +1993,19 @@ int FileManager::run() {
   std::setlocale(LC_NUMERIC, "C");
   i18n::Service::instance().init();
   Style::setRtl(i18n::Service::instance().rtl());
+  m_applicationTheme.setShellReloadCallback([this](const toml::table& merged) {
+    (void)m_inheritedPreferences.updateFromMergedConfig(merged, /*notify=*/true);
+  });
+  m_applicationTheme.setChangeCallback([this] {
+    if (m_window.surface())
+      m_window.surface()->requestUpdate();
+    if (m_modalDialog.isOpen())
+      m_modalDialog.requestLayout();
+    m_customSearches.requestLayoutIfOpen();
+  });
   m_inheritedPreferences.setReloadCallback([this] {
     Input::setReadlineShortcutsEnabled(m_settings.readlineShortcuts());
-    m_appearance.applyThemeAndAppearance();
+    m_appearance.applyThemeAndAppearance(/*animate=*/true);
     IconResolver::invalidateThemeContent();
     if (auto* grid = m_workspace.activeGrid())
       grid->notifyDataChanged();
@@ -2048,12 +2042,7 @@ int FileManager::run() {
   m_operations.setUndoHistoryLimit(static_cast<std::size_t>(m_settings.undoHistoryLimit()));
   syncRelativeTimeRefreshTimer();
   m_wastebinMaintenance->sync(true, false);
-  m_themeService.setResolvedCallback(
-      [this](const nythera::theme::GeneratedPalette& generated, std::string_view) {
-        m_appearance.applyFilesPalette(generated);
-      }
-  );
-  m_appearance.applyThemeAndAppearance();
+  m_appearance.applyThemeAndAppearance(/*animate=*/false);
   m_wayland.setNativeDataTransfer(&m_transfer);
   m_wayland.setTextInputService(&m_textInputService);
   m_input.bindKeyboardFocus();
@@ -2261,7 +2250,8 @@ int FileManager::run() {
       [this, &timers, &keyRepeat] {
         return std::vector<PollSource*>{
             m_gioPollSource.get(),
-            &m_configPollSource,
+            &m_applicationTheme.pollSource(),
+            &m_httpPollSource,
             &m_settings,
             &m_pickerThumbnails,
             &timers,

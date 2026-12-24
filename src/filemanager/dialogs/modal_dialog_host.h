@@ -4,8 +4,7 @@
 #include "filemanager/dialogs/dialog_corner_artwork.h"
 #include "filemanager/operations/file_operation_manager.h"
 #include "render/animation/animation_manager.h"
-#include "render/scene/input_dispatcher.h"
-#include "wayland/toplevel_surface.h"
+#include "ui/window/detached_window.h"
 #include "wayland/wayland_seat.h"
 
 #include <array>
@@ -173,7 +172,7 @@ namespace filemanager {
     [[nodiscard]] std::uint32_t normalHeight() const noexcept;
     void setCompactHeight(std::optional<float> height);
     void setFocus(InputArea* area);
-    [[nodiscard]] InputArea* focusedArea() const noexcept { return m_dispatcher.focusedArea(); }
+    [[nodiscard]] InputArea* focusedArea() const noexcept { return m_window.input().focusedArea(); }
     void registerCard(Flex* card);
 
     [[nodiscard]] FileOperationManager::ConflictResolver
@@ -183,15 +182,17 @@ namespace filemanager {
     [[nodiscard]] static std::string sanitizeConflictDisplayText(std::string_view text);
 
     [[nodiscard]] bool isOpen() const noexcept {
-      return m_surface != nullptr || m_pendingPresentation.has_value();
+      return m_window.isOpen() || m_pendingPresentation.has_value();
     }
     [[nodiscard]] bool hoverTooltipsEnabled() const noexcept;
-    [[nodiscard]] bool pointerCaptured() const noexcept { return m_dispatcher.pointerCaptured(); }
+    [[nodiscard]] bool pointerCaptured() const noexcept {
+      return m_window.input().pointerCaptured();
+    }
     [[nodiscard]] bool closeQueued() const noexcept { return m_closeQueued; }
     [[nodiscard]] bool backgroundConflictPending() const noexcept;
-    [[nodiscard]] ToplevelSurface* surface() const noexcept { return m_surface.get(); }
+    [[nodiscard]] ToplevelSurface* surface() const noexcept { return m_window.surface(); }
     [[nodiscard]] wl_surface* wlSurface() const noexcept {
-      return m_surface ? m_surface->wlSurface() : nullptr;
+      return m_window.surface() ? m_window.surface()->wlSurface() : nullptr;
     }
     [[nodiscard]] bool ownsSurface(wl_surface* surface) const noexcept;
 
@@ -226,7 +227,8 @@ namespace filemanager {
     FilesRuntimeState& m_runtimeState;
     Callbacks m_callbacks;
 
-    std::unique_ptr<ToplevelSurface> m_surface;
+    AnimationManager m_dialogHeightAnimation;
+    ui::DetachedWindow m_window;
     struct PendingPresentation {
       ToplevelSurface* parent;
       ToplevelSurfaceConfig config;
@@ -235,9 +237,7 @@ namespace filemanager {
     unsigned int m_initialLayoutSource = 0;
     std::optional<ToplevelSurface::ModalManager> m_modalManager;
     ToplevelSurface::ModalHint m_modalHint;
-    InputDispatcher m_dispatcher;
     std::unique_ptr<Flex> m_root;
-    std::unique_ptr<SelectDropdownPopup> m_selectDropdown;
     std::vector<Flex*> m_cards;
     std::function<void(int)> m_response;
     std::string m_title;
@@ -253,15 +253,12 @@ namespace filemanager {
     std::optional<std::uint32_t> m_compactDialogHeight;
     std::uint32_t m_dialogMinHeight = 0;
     bool m_applyingDialogSize = false;
-    AnimationManager m_dialogHeightAnimation;
     AnimationManager::Id m_dialogHeightAnimationId = 0;
     Timer m_dialogSizeSave;
-    std::array<InputArea*, 8> m_resizeEdges{};
-    InputArea* m_moveHandle = nullptr;
     Flex* m_titleRow = nullptr;
     Label* m_titleLabel = nullptr;
     Flex* m_spacer = nullptr;
-    Flex* m_footer = nullptr;
+    ui::DetachedWindowFooter* m_footer = nullptr;
     DialogCornerArtwork m_cornerArtwork;
     Image* m_deleteWarning = nullptr;
     ScrollView* m_fitScroll = nullptr;

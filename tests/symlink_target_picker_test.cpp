@@ -213,8 +213,10 @@ public:
         absX + dialog.m_symlinkController->m_symlinkBrowseButton->inputArea()->width() * 0.5F;
     const float clickY =
         absY + dialog.m_symlinkController->m_symlinkBrowseButton->inputArea()->height() * 0.5F;
-    TEST_CHECK(dialog.m_dispatcher.pointerButton(clickX, clickY, BTN_LEFT, true, 1, 10, false));
-    TEST_CHECK(dialog.m_dispatcher.pointerButton(clickX, clickY, BTN_LEFT, false, 2, 20, false));
+    TEST_CHECK(dialog.m_window.input().pointerButton(clickX, clickY, BTN_LEFT, true, 1, 10, false));
+    TEST_CHECK(
+        dialog.m_window.input().pointerButton(clickX, clickY, BTN_LEFT, false, 2, 20, false)
+    );
   }
 
   static void run(const nythera::test::ScopedTestEnv& env) {
@@ -423,7 +425,7 @@ public:
     TEST_CHECK(!dialog.m_symlinkController->m_symlinkTarget->invalid());
     TEST_CHECK(dialog.m_symlinkController->m_symlinkError->text() == " ");
     TEST_CHECK(
-        dialog.m_dispatcher.focusedArea()
+        dialog.m_window.input().focusedArea()
         == dialog.m_symlinkController->m_symlinkTarget->inputArea()
     );
 

@@ -73,8 +73,12 @@ public:
     auto& modal = manager.m_modalDialog;
     modal.m_initialLayoutRendererForTest = &renderer;
     modal.m_presentToplevelForTest = [](auto&, auto*, auto) {};
-    window.m_surface = std::make_unique<PropertiesWindow::PropertiesSurface>(
-        manager.m_wayland, window.m_renderer, window.m_animations
+    window.m_window.setSurfaceForTesting(
+        std::make_unique<ui::DetachedWindowHost>(
+            manager.m_wayland,
+            window.m_renderer,
+            window.m_animations
+        )
     );
     auto& session = window.m_session;
     auto& model = window.m_model;

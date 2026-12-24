@@ -4,6 +4,7 @@
 #include "system/icon_resolver.h"
 #include "theme/fixed_palette_json.h"
 #include "ui/settings/application_branding_settings.h"
+#include "ui/settings/application_theme_settings.h"
 
 #include <algorithm>
 #include <charconv>
@@ -12,52 +13,6 @@
 namespace filemanager {
   namespace {
     using StringOverride = bool (FileManagerSettings::*)(std::optional<std::string>);
-
-    struct PaletteGroup {
-      std::string_view prefix;
-      std::string_view title;
-    };
-
-    constexpr PaletteGroup kPaletteGroups[]{
-        {"primary", "Primary"},
-        {"secondary", "Secondary"},
-        {"tertiary", "Tertiary"},
-        {"error", "Error"},
-        {"surface", "Surfaces"},
-        {"", "Interaction and effects"},
-    };
-
-    const PaletteGroup& paletteGroup(std::string_view token) {
-      if (token.starts_with("on_"))
-        token.remove_prefix(3);
-      const auto family = token.substr(0, token.find('_'));
-      return *std::ranges::find_if(kPaletteGroups, [family](const PaletteGroup& group) {
-        return group.prefix == family || group.prefix.empty();
-      });
-    }
-
-    void addColourRole(Flex& group, const SettingsPageContext& ctx, const ColorRoleToken& entry) {
-      std::string label(entry.token);
-      std::ranges::replace(label, '_', ' ');
-      label.front() = static_cast<char>(label.front() - 'a' + 'A');
-
-      const auto role = entry.role;
-      const auto overrideColor = ctx.settings.themeColorOverride(role);
-      paletteColourPreference(
-          group,
-          ctx,
-          std::move(label),
-          {},
-          {"theme", "colors", std::string(entry.token)},
-          overrideColor ? std::optional(fixedColorSpec(*overrideColor)) : std::nullopt,
-          colorSpecFromRole(role),
-          {},
-          [role](FileManagerSettings& settings, ColorSpec spec) {
-            return settings.setThemeColorOverride(role, resolveColorSpec(spec));
-          },
-          12.F
-      );
-    }
 
     void catalogPreference(
         Flex& card,
@@ -102,68 +57,78 @@ namespace filemanager {
 
   void buildAppearanceSettingsPage(Flex& parent, const SettingsPageContext& ctx) {
     auto& theme = *addPreferenceCard(parent, "Theme", "palette", ctx);
-    togglePreference(
-        theme,
-        ctx,
-        "Inherit Nythera Shell appearance",
-        "Files overrides apply on top.",
-        {"theme", "inherit_shell"},
-        ctx.settings.inheritShellTheme(),
-        &FileManagerSettings::setInheritShellTheme
-    );
-    const auto currentFile = ctx.settings.themeFile();
-    auto themeActions = std::make_unique<Flex>();
-    themeActions->setGap(Style::spaceXs * ctx.scale);
-    themeActions->addChild(
-        ui::button({
-            .text = "Import…",
-            .onClick = [choose = ctx.chooseFile, mutate = ctx.mutate, status = ctx.showStatus] {
+    const ui::ApplicationThemeSettingsProps themeProps{
+        .overrides = ctx.settings.applicationThemeOverrides(),
+        .scale = ctx.scale,
+        .scopeKey =
+            ctx.categoryId.empty() ? std::string("appearance") : std::string(ctx.categoryId),
+        .applicationName = "Files",
+        .defaultExportFilename = "Nythera-Files.json",
+        .importTitle = "Import Files theme",
+        .exportTitle = "Export Files theme",
+        .modifiedOnly = ctx.modifiedOnly,
+        .onInheritShellChanged =
+            [mutate = ctx.mutate](bool inherit) {
+              mutate([inherit](FileManagerSettings& settings) {
+                return settings.setInheritShellTheme(inherit);
+              });
+            },
+        .onModeOverrideChanged =
+            [mutate = ctx.mutate](std::optional<ThemeMode> mode) {
+              mutate([mode](FileManagerSettings& settings) {
+                return settings.setThemeModeOverride(mode);
+              });
+            },
+        .onThemeFileChanged =
+            [mutate = ctx.mutate](const std::filesystem::path& path) {
+              mutate([path](FileManagerSettings& settings) { return settings.setThemeFile(path); });
+            },
+        .onThemeFileReset =
+            [mutate = ctx.mutate] {
+              mutate([](FileManagerSettings& settings) { return settings.setThemeFile({}); });
+            },
+        .onExportTheme = ctx.exportTheme,
+        .onColorOverrideChanged =
+            [mutate = ctx.mutate](ColorRole role, const Color& color) {
+              mutate([role, color](FileManagerSettings& settings) {
+                return settings.setThemeColorOverride(role, color);
+              });
+            },
+        .onColorOverrideReset =
+            [mutate = ctx.mutate](ColorRole role) {
+              mutate([role](FileManagerSettings& settings) {
+                return settings.setThemeColorOverride(role, std::nullopt);
+              });
+            },
+        .onClearAllColorOverrides =
+            [mutate = ctx.mutate] {
+              mutate([](FileManagerSettings& settings) {
+                return settings.clearAllThemeColorOverrides();
+              });
+            },
+        .chooseFile =
+            [choose = ctx.chooseFile](
+                bool saveMode,
+                const std::vector<std::string>& extensions,
+                std::string defaultFilename,
+                std::string title,
+                std::function<void(const std::filesystem::path&)> onSelected
+            ) {
+              if (!choose) {
+                return;
+              }
               choose(
-                  {.extensions = {"json"}, .title = "Import Files theme"},
-                  [mutate, status](const auto& path) {
-                    if (!nythera::theme::parseUiPaletteFile(path)) {
-                      status("The selected file is not a supported Nythera palette", true);
-                      return;
-                    }
-                    mutate([path](FileManagerSettings& settings) {
-                      return settings.setThemeFile(path);
-                    });
-                  }
+                  {.mode = saveMode ? FileDialogMode::Save : FileDialogMode::Open,
+                   .extensions = extensions,
+                   .defaultFilename = std::move(defaultFilename),
+                   .title = std::move(title)},
+                  std::move(onSelected)
               );
             },
-        })
-    );
-    themeActions->addChild(
-        ui::button({
-            .text = "Export…",
-            .onClick = [choose = ctx.chooseFile, save = ctx.exportTheme, status = ctx.showStatus] {
-              choose(
-                  {.mode = FileDialogMode::Save,
-                   .extensions = {"json"},
-                   .defaultFilename = "Nythera-Files.json",
-                   .title = "Export Files theme"},
-                  [save, status](const auto& path) {
-                    std::string error;
-                    const bool ok = save && save(path, error);
-                    status(
-                        ok ? "Theme exported"
-                            : error.empty() ? "Could not export the theme"
-                                            : error,
-                        !ok
-                    );
-                  }
-              );
-            },
-        })
-    );
-    preferenceRow(
-        theme,
-        ctx,
-        "Custom theme file",
-        currentFile.empty() ? "Use a Nythera palette JSON file." : currentFile.filename().string(),
-        {"theme", "theme_file"},
-        std::move(themeActions)
-    );
+        .pickColor = ctx.pickColor,
+        .showStatus = ctx.showStatus,
+    };
+    ui::addApplicationThemeSettingsRows(theme, themeProps);
     using Transparency = std::optional<PanelTransparencyMode>;
     choicePreference(
         theme,
@@ -181,67 +146,7 @@ namespace filemanager {
     );
 
     auto& colors = *addPreferenceCard(parent, "Colour overrides", "color-swatch", ctx);
-    const bool hasColourOverrides = !ctx.settings.themeColorOverrides().empty();
-    if (!ctx.modifiedOnly || hasColourOverrides)
-      colors.addChild(
-          ui::row(
-              {.justify = FlexJustify::End},
-              ui::button({
-                  .text = "Reset all colours",
-                  .enabled = hasColourOverrides,
-                  .onClick = [mutate = ctx.mutate] {
-                    mutate([](FileManagerSettings& settings) {
-                      return settings.clearAllThemeColorOverrides();
-                    });
-                  },
-              })
-          )
-      );
-
-    bool firstVisibleGroup = true;
-    for (const auto& group : kPaletteGroups) {
-      if (ctx.modifiedOnly
-          && !std::ranges::any_of(kColorRoleTokens, [&](const ColorRoleToken& entry) {
-               return &paletteGroup(entry.token) == &group
-                   && ctx.settings.hasPreferenceKey({"theme", "colors", std::string(entry.token)});
-             }))
-        continue;
-      // Moving the divider below the heading relocates its old height and card gap.
-      // Keep that space above later groups, plus one extra standard gap.
-      const float topInset = firstVisibleGroup
-          ? 0.F
-          : (2.F * Style::spaceSm + 2.F * Style::spaceXs + Style::borderWidth) * ctx.scale;
-      const std::string groupKey =
-          (ctx.categoryId.empty() ? std::string("appearance") : std::string(ctx.categoryId))
-          + ":Colour overrides:"
-          + std::string(group.title);
-      const bool groupExpanded = addCollapsibleHeader(
-          colors,
-          {.sectionKey = groupKey,
-           .title = group.title,
-           .glyph = {},
-           .fontWeight = FontWeight::Bold,
-           .textColor = colorSpecFromRole(ColorRole::OnSurface),
-           .topPadding = topInset,
-           .showSeparator = true},
-          ctx
-      );
-      firstVisibleGroup = false;
-      Flex* groupBody = nullptr;
-      colors.addChild(
-          ui::column(
-              {.out = &groupBody, .align = FlexAlign::Stretch, .gap = Style::spaceSm * ctx.scale}
-          )
-      );
-      for (const auto& entry : kColorRoleTokens) {
-        if (&paletteGroup(entry.token) == &group
-            && (!ctx.modifiedOnly
-                || ctx.settings.hasPreferenceKey({"theme", "colors", std::string(entry.token)})))
-          addColourRole(*groupBody, ctx, entry);
-      }
-      groupBody->setVisible(groupExpanded);
-      groupBody->setParticipatesInLayout(groupExpanded);
-    }
+    ui::addApplicationThemeColorOverrideRows(colors, themeProps);
 
     auto& interface = *addPreferenceCard(parent, "Interface", "layout", ctx);
     catalogPreference(

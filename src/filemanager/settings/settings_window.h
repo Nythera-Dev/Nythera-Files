@@ -5,16 +5,13 @@
 #include "filemanager/dialogs/integration_dialog_controller.h"
 #include "filemanager/settings/settings_category.h"
 #include "filemanager/settings/settings_pages.h"
-#include "render/animation/animation_manager.h"
-#include "render/scene/input_dispatcher.h"
 #include "ui/controls/scroll_view.h"
-#include "ui/controls/select_dropdown_popup.h"
 #include "ui/palette.h"
 #include "ui/settings/settings_disclosure.h"
 #include "ui/settings/settings_frame.h"
 #include "ui/settings/settings_navigation.h"
 #include "ui/settings/settings_search.h"
-#include "wayland/toplevel_surface.h"
+#include "ui/window/detached_window.h"
 
 #include <array>
 #include <cstdint>
@@ -84,11 +81,11 @@ namespace filemanager {
     void close();
 
     [[nodiscard]] bool isOpen() const noexcept {
-      return m_surface != nullptr && m_surface->isRunning();
+      return m_window.isOpen() && m_window.surface() && m_window.surface()->isRunning();
     }
     [[nodiscard]] wl_surface* wlSurface() const noexcept;
     [[nodiscard]] bool ownsSurface(wl_surface* surface) const noexcept;
-    [[nodiscard]] ToplevelSurface* surface() const noexcept { return m_surface.get(); }
+    [[nodiscard]] ToplevelSurface* surface() const noexcept { return m_window.surface(); }
 
     void prepareFrame(bool update, bool layout);
     [[nodiscard]] bool handlePointer(const PointerEvent& event);
@@ -125,8 +122,6 @@ namespace filemanager {
     void resetAllPreferences();
     void showStatus(std::string message, bool isError);
     void dismissStatus();
-    void addResizeEdges(Flex& root);
-    void layoutResizeEdges(float width, float height);
     [[nodiscard]] SettingsPageContext makePageContext();
 
     WaylandConnection& m_wayland;
@@ -138,20 +133,15 @@ namespace filemanager {
     const std::optional<FolderViewTarget> m_folder;
     std::unique_ptr<SettingsWindow> m_folderWindow;
 
-    AnimationManager m_animations;
-    InputDispatcher m_input;
-    std::unique_ptr<ToplevelSurface> m_surface;
-    std::unique_ptr<SelectDropdownPopup> m_dropdown;
+    ui::DetachedWindow m_window;
     std::unique_ptr<Flex> m_root;
     ui::SettingsFrame m_frame;
     Flex* m_sidebar = nullptr;
     RovingListNavHost* m_sidebarNav = nullptr;
     ScrollView* m_contentScroll = nullptr;
-    InputArea* m_moveHandle = nullptr;
     Flex* m_headerRow = nullptr;
     Flex* m_modifiedFilter = nullptr;
     Flex* m_statusBanner = nullptr;
-    std::array<InputArea*, 8> m_resizeEdges{};
 
     ScrollViewState m_sidebarScrollState;
     ScrollViewState m_contentScrollState;

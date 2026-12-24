@@ -1,42 +1,39 @@
 #pragma once
 
 #include "filemanager/config/file_manager_settings.h"
-#include "wayland/toplevel_surface.h"
-
-#include <cstdint>
-#include <string>
+#include "ui/window/window_decorations.h"
 
 namespace filemanager {
 
-  struct DesktopEnvironmentInfo {
-    std::string umbrielSocket;
-    std::string hyprlandSignature;
-    std::string niriSocket;
-    std::string swaySocket;
-    std::string mangoSignature;
-    std::string xdgCurrentDesktop;
-    std::string xdgSessionDesktop;
-    std::string desktopSession;
-  };
+  using ui::currentDesktopEnvironmentInfo;
+  using ui::DesktopDecorationPolicy;
+  using ui::DesktopEnvironmentInfo;
+  using ui::detectDesktopDecorationPolicy;
+  using ui::ResolvedWindowDecorations;
 
-  enum class DesktopDecorationPolicy : std::uint8_t {
-    PreferServerSide,
-    PreferClientSide,
-    Frameless,
-  };
+  [[nodiscard]] inline ui::WindowDecorationsMode
+  toSharedWindowDecorationsMode(WindowDecorationsMode mode) noexcept {
+    switch (mode) {
+    case WindowDecorationsMode::On:
+      return ui::WindowDecorationsMode::On;
+    case WindowDecorationsMode::Off:
+      return ui::WindowDecorationsMode::Off;
+    case WindowDecorationsMode::Auto:
+      return ui::WindowDecorationsMode::Auto;
+    }
+    return ui::WindowDecorationsMode::Auto;
+  }
 
-  struct ResolvedWindowDecorations {
-    ToplevelDecorationPreference requestedPreference = ToplevelDecorationPreference::ClientSide;
-    bool showClientDecorationStrip = false;
-  };
-
-  [[nodiscard]] DesktopEnvironmentInfo currentDesktopEnvironmentInfo();
-  [[nodiscard]] DesktopDecorationPolicy
-  detectDesktopDecorationPolicy(const DesktopEnvironmentInfo& env);
-  [[nodiscard]] ResolvedWindowDecorations resolveWindowDecorations(
+  [[nodiscard]] inline ResolvedWindowDecorations resolveWindowDecorations(
       WindowDecorationsMode mode,
       DesktopDecorationPolicy desktopPolicy,
       ToplevelDecorationMode negotiatedMode
-  );
+  ) {
+    return ui::resolveWindowDecorations(
+        toSharedWindowDecorationsMode(mode),
+        desktopPolicy,
+        negotiatedMode
+    );
+  }
 
 } // namespace filemanager

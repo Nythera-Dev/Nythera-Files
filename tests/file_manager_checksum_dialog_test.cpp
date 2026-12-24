@@ -192,7 +192,7 @@ public:
     TEST_CHECK(
         select.enabled() && select.selectedText() == "SHA-256" && select.selectedIndex() == 0
     );
-    auto* trigger = host.m_dispatcher.firstTabFocusUnder(&select);
+    auto* trigger = host.m_window.input().firstTabFocusUnder(&select);
     TEST_CHECK(trigger);
     const auto& row = select.parent()->children();
     TEST_CHECK(row.size() == 2 && row.back().get() == &select);
@@ -226,8 +226,8 @@ public:
     );
     float left = 0.0F, top = 0.0F, right = 0.0F, bottom = 0.0F;
     Node::transformedBounds(trigger, left, top, right, bottom);
-    host.m_dispatcher.pointerEnter((left + right) / 2.0F, (top + bottom) / 2.0F, 0);
-    TEST_CHECK(host.m_dispatcher.hoveredArea() == trigger);
+    host.m_window.input().pointerEnter((left + right) / 2.0F, (top + bottom) / 2.0F, 0);
+    TEST_CHECK(host.m_window.input().hoveredArea() == trigger);
     TEST_CHECK(
         value->color() == colorForRole(ColorRole::Primary) && ink->color() == value->color()
     );
@@ -237,7 +237,7 @@ public:
     TEST_CHECK(chevron->y() == restingY + 2.5F && chevron->rotation() == 0.0F);
     arrange(size.second);
     TEST_CHECK(chevron->y() == restingY + 2.5F);
-    host.m_dispatcher.pointerLeave();
+    host.m_window.input().pointerLeave();
     TEST_CHECK(
         value->color() == colorForRole(ColorRole::OnSurface)
         && ink->color() == colorForRole(ColorRole::Primary)
@@ -294,8 +294,10 @@ public:
     auto* calculate = findButton("Calculate");
     auto* verify = findButton("Verify");
     const auto* copy = findButton("Copy");
-    const bool grouped =
-        dynamic_cast<JoinedActionRow*>(host.m_footer->children().back().get()) != nullptr;
+    const bool grouped = host.m_footer != nullptr
+        && host.m_footer->actionRow() != nullptr
+        && dynamic_cast<JoinedActionRow*>(host.m_footer->actionRow()->children().back().get())
+            != nullptr;
     TEST_CHECK(grouped);
     const auto headerButtons = collect<Button>(*host.m_titleRow);
     auto* close = grouped && !headerButtons.empty() ? headerButtons.front() : findButton("Close");
@@ -487,7 +489,7 @@ public:
     TEST_CHECK(std::abs((*divider)->x() + (*divider)->width() - options->x()) < 0.01F);
 
     {
-      const auto& actions = *host.m_footer->children().back();
+      const auto& actions = *host.m_footer->actionRow()->children().back();
       const auto positionInRow = [&actions](const Node& action) {
         LayoutRect position;
         float rootX = 0.0F;

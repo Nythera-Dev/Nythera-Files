@@ -3,6 +3,7 @@
 #include "filemanager/window/window_decorations.h"
 #include "ui/controls/branded_application_bar.h"
 #include "ui/views/pane_divider.h"
+#include "ui/window/window_decoration_strip.h"
 #include "wayland/toplevel_surface.h"
 
 #include <array>
@@ -124,7 +125,7 @@ namespace filemanager {
     std::unique_ptr<ToplevelSurface> m_surface;
     filemanager::DesktopDecorationPolicy m_desktopDecorationPolicy =
         filemanager::DesktopDecorationPolicy::Frameless;
-    Flex* m_decorationStrip = nullptr;
+    ui::WindowDecorationStrip* m_decorationStrip = nullptr;
     InputArea* m_decorationMoveArea = nullptr;
     Button* m_minimizeButton = nullptr;
     Button* m_maximizeButton = nullptr;

@@ -104,13 +104,12 @@ public:
     const auto areaAtCenter = [&](const Node* node) {
       float x = 0.0F, y = 0.0F;
       Node::mapToScene(node, node->width() * 0.5F, node->height() * 0.5F, x, y);
-      return window.m_input.inputAreaAt(x, y);
+      return window.m_window.input().inputAreaAt(x, y);
     };
     std::vector<const Label*> titles;
     collectNodes(window.m_headerRow, titles);
     TEST_CHECK(!titles.empty());
-    TEST_CHECK(areaAtCenter(titles.front()) == window.m_moveHandle);
-
+    Node* headerNode = window.m_headerRow;
     float x = 0.0F, y = 0.0F;
     Node::mapToScene(
         titles.front(),
@@ -119,21 +118,16 @@ public:
         x,
         y
     );
-    TEST_CHECK(!window.m_input.pointerButton(x, y, BTN_RIGHT, true, 1, 1, false));
-    TEST_CHECK(window.m_input.pointerButton(x, y, BTN_LEFT, true, 2, 2, false));
-    TEST_CHECK(window.m_input.pointerButton(x, y, BTN_LEFT, false, 3, 3, false));
+    TEST_CHECK(ui::isPointInDetachedHeader(std::span(&headerNode, 1), x, y));
+    TEST_CHECK(areaAtCenter(titles.front()) == nullptr);
 
-    const auto* filter = window.m_input.firstTabFocusUnder(window.m_modifiedFilter);
+    const auto* filter = window.m_window.input().firstTabFocusUnder(window.m_modifiedFilter);
     TEST_CHECK(filter && areaAtCenter(filter) == filter);
     std::vector<const Button*> buttons;
     collectNodes(window.m_headerRow, buttons);
     TEST_CHECK(!buttons.empty());
     for (const auto* button : buttons)
       TEST_CHECK(areaAtCenter(button) == button->inputArea());
-    for (const auto* edge : window.m_resizeEdges) {
-      TEST_CHECK(edge && areaAtCenter(edge) == edge);
-      TEST_CHECK(edge->acceptsButton(BTN_LEFT) && !edge->acceptsButton(BTN_RIGHT));
-    }
   }
 
   static void runWindowAndCategoryTests() {
@@ -213,16 +207,16 @@ public:
     Node::absolutePosition(*appearance, x, y);
     x += (*appearance)->width() / 2.F;
     y += (*appearance)->height() / 2.F;
-    win.m_input.pointerEnter(x, y, 1);
-    TEST_CHECK(win.m_input.pointerButton(x, y, BTN_LEFT, true, 1, 1, false));
-    TEST_CHECK(win.m_input.pointerCaptured());
+    win.m_window.input().pointerEnter(x, y, 1);
+    TEST_CHECK(win.m_window.input().pointerButton(x, y, BTN_LEFT, true, 1, 1, false));
+    TEST_CHECK(win.m_window.input().pointerCaptured());
     const float contentWidth = win.m_contentScroll->width();
     win.updateScene(renderer, 860, 620);
     TEST_CHECK(win.m_contentScroll->width() == contentWidth);
     win.updateScene(renderer, 862, 622);
     TEST_CHECK(win.m_contentScroll->width() >= contentWidth);
-    TEST_CHECK(win.m_input.pointerCaptured());
-    TEST_CHECK(win.m_input.pointerButton(x, y, BTN_LEFT, false, 2, 2, false));
+    TEST_CHECK(win.m_window.input().pointerCaptured());
+    TEST_CHECK(win.m_window.input().pointerButton(x, y, BTN_LEFT, false, 2, 2, false));
     TEST_CHECK(win.selectedCategory() == SettingsCategory::Appearance);
 
     // Build every category page in standalone mode (no Shell config)
@@ -455,8 +449,8 @@ public:
         return button->label() && button->label()->text() == label;
       });
       TEST_CHECK(it != scopedButtons.end() && (*it)->enabled());
-      window.m_input.setFocus((*it)->inputArea());
-      window.m_input.keyEvent(XKB_KEY_space, 0, 0, true);
+      window.m_window.input().setFocus((*it)->inputArea());
+      window.m_window.input().keyEvent(XKB_KEY_space, 0, 0, true);
     };
     float initialX = 0.F, ignoredY = 0.F;
     Node::absolutePosition(primarySelect(), initialX, ignoredY);
@@ -576,14 +570,14 @@ public:
         return input->tabFocusKey() == "preferences:modified-only";
       });
       TEST_CHECK(it != inputs.end());
-      window.m_input.setFocus(const_cast<InputArea*>(*it));
-      window.m_input.keyEvent(XKB_KEY_Return, 0, 0, true);
+      window.m_window.input().setFocus(const_cast<InputArea*>(*it));
+      window.m_window.input().keyEvent(XKB_KEY_Return, 0, 0, true);
       rebuild();
     };
 
     rebuild();
     TEST_CHECK(!window.m_modifiedOnly);
-    const auto* filter = window.m_input.firstTabFocusUnder(window.m_modifiedFilter);
+    const auto* filter = window.m_window.input().firstTabFocusUnder(window.m_modifiedFilter);
     TEST_CHECK(filter && filter->tabFocusKey() == "preferences:modified-only");
     const auto tooltip = filter->tooltipContent();
     const auto* tooltipText = std::get_if<std::string>(&tooltip);
@@ -596,13 +590,17 @@ public:
     float filterX = 0.0F;
     float filterY = 0.0F;
     Node::mapToScene(filter, filter->width() * .5F, filter->height() * .5F, filterX, filterY);
-    TEST_CHECK(window.m_input.inputAreaAt(filterX, filterY) == filter);
-    TEST_CHECK(window.m_input.pointerButton(filterX, filterY, BTN_LEFT, true, 1, 1, false));
-    TEST_CHECK(window.m_input.pointerButton(filterX, filterY, BTN_LEFT, false, 2, 2, false));
-    TEST_CHECK(window.m_modifiedOnly && !window.m_input.focusedArea());
+    TEST_CHECK(window.m_window.input().inputAreaAt(filterX, filterY) == filter);
+    TEST_CHECK(
+        window.m_window.input().pointerButton(filterX, filterY, BTN_LEFT, true, 1, 1, false)
+    );
+    TEST_CHECK(
+        window.m_window.input().pointerButton(filterX, filterY, BTN_LEFT, false, 2, 2, false)
+    );
+    TEST_CHECK(window.m_modifiedOnly && !window.m_window.input().focusedArea());
     rebuild();
     checkEmptyState();
-    TEST_CHECK(!window.m_input.focusedArea());
+    TEST_CHECK(!window.m_window.input().focusedArea());
     toggleFilter();
     TEST_CHECK(!window.m_modifiedOnly);
     toggleFilter();
@@ -988,7 +986,7 @@ public:
     checkColumns(860);
 
     auto* query = area("shortcut-search");
-    win.m_input.setFocus(query);
+    win.m_window.input().setFocus(query);
     for (const char value : std::string_view("new folder"))
       win.handleKeyboard(
           {.sym = static_cast<std::uint32_t>(value),
@@ -998,7 +996,7 @@ public:
     TEST_CHECK(win.m_shortcutEditor.query == "new folder");
 
     auto* alternate = area("shortcut-new-folder-1");
-    win.m_input.setFocus(alternate);
+    win.m_window.input().setFocus(alternate);
     alternate->dispatchPress(3.0F, 3.0F, BTN_LEFT, true);
     TEST_CHECK(alternate->capturesAllKeys());
     win.handleKeyboard({.sym = XKB_KEY_F5, .pressed = true, .preedit = true});
@@ -1665,15 +1663,16 @@ public:
     });
     TEST_CHECK(targetResult != resultButtons.end());
 
-    // Click the search result to navigate to Files & Folders, expand Wastebin, clear search, and scroll.
+    // Click the search result to navigate to Files & Folders, expand Wastebin, clear search, and
+    // scroll.
     float rx = 0.0F;
     float ry = 0.0F;
     Node::absolutePosition(*targetResult, rx, ry);
     rx += (*targetResult)->width() * 0.5F;
     ry += (*targetResult)->height() * 0.5F;
-    win.m_input.pointerEnter(rx, ry, 1);
-    TEST_CHECK(win.m_input.pointerButton(rx, ry, BTN_LEFT, true, 1, 1, false));
-    TEST_CHECK(win.m_input.pointerButton(rx, ry, BTN_LEFT, false, 2, 2, false));
+    win.m_window.input().pointerEnter(rx, ry, 1);
+    TEST_CHECK(win.m_window.input().pointerButton(rx, ry, BTN_LEFT, true, 1, 1, false));
+    TEST_CHECK(win.m_window.input().pointerButton(rx, ry, BTN_LEFT, false, 2, 2, false));
 
     win.buildSceneForTesting(renderer, 860, 420);
     TEST_CHECK(win.selectedCategory() == SettingsCategory::FilesAndFolders);

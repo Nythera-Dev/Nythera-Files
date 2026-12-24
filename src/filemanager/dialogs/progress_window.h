@@ -1,7 +1,6 @@
 #pragma once
 
-#include "render/scene/input_dispatcher.h"
-#include "wayland/toplevel_surface.h"
+#include "ui/window/detached_window.h"
 #include "wayland/wayland_seat.h"
 
 #include <functional>
@@ -11,7 +10,9 @@ class Button;
 class FileOperationManager;
 class Flex;
 class Label;
+class Node;
 class RenderContext;
+class ToplevelSurface;
 class WaylandConnection;
 
 namespace filemanager {
@@ -33,30 +34,27 @@ namespace filemanager {
     void handlePointer(const PointerEvent& event);
     void handleKeyboard(const KeyboardEvent& event);
 
-    [[nodiscard]] bool isOpen() const noexcept { return m_surface != nullptr; }
-    [[nodiscard]] ToplevelSurface* surface() const noexcept { return m_surface.get(); }
+    [[nodiscard]] bool isOpen() const noexcept { return m_window.isOpen(); }
+    [[nodiscard]] ToplevelSurface* surface() const noexcept { return m_window.surface(); }
     [[nodiscard]] wl_surface* wlSurface() const noexcept {
-      return m_surface ? m_surface->wlSurface() : nullptr;
+      return m_window.surface() ? m_window.surface()->wlSurface() : nullptr;
     }
     [[nodiscard]] bool ownsSurface(wl_surface* surface) const noexcept {
-      return m_surface && surface == m_surface->wlSurface();
+      return m_window.ownsSurface(surface);
     }
 
   private:
-    void prepareFrame(bool needsUpdate, bool needsLayout);
+    void buildContent();
 
     WaylandConnection& m_wayland;
-    RenderContext& m_renderContext;
     const FileManagerSettings& m_settings;
     FileOperationManager& m_operations;
     std::function<void(ToplevelSurface*)> m_onRequestQuit;
-    std::unique_ptr<ToplevelSurface> m_surface;
-    InputDispatcher m_dispatcher;
+    ui::DetachedWindow m_window;
     std::unique_ptr<Flex> m_root;
-    InputArea* m_moveHandle = nullptr;
+    Node* m_heading = nullptr;
     Label* m_label = nullptr;
     Button* m_cancelButton = nullptr;
-    bool m_closed = false;
     bool m_backgroundConflictPending = false;
     ToplevelSurface* m_lastParent = nullptr;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);

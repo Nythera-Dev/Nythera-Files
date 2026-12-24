@@ -16,6 +16,7 @@
 #include "ui/controls/virtual_grid_view.h"
 #include "ui/palette.h"
 #include "ui/style.h"
+#include "ui/window/window_chrome.h"
 #include "wayland/wayland_connection.h"
 
 #include <algorithm>
@@ -217,24 +218,7 @@ namespace filemanager::chrome {
       const std::function<xdg_toplevel*()>& toplevel,
       const WaylandConnection& wayland
   ) {
-    for (std::size_t i = 0; i < kWindowResizeHandles.size(); ++i) {
-      const auto [edge, cursor] = kWindowResizeHandles[i];
-      auto area = std::make_unique<InputArea>();
-      area->setParticipatesInLayout(false);
-      area->setAcceptedButtons(InputArea::buttonMask(BTN_LEFT));
-      area->setCursorShape(cursor);
-      area->setOnPress(
-          [&dispatcher, toplevel, &wayland, edge](const InputArea::PointerData& event) {
-            if (event.pressed && event.serial && wayland.seat()) {
-              if (auto* handle = toplevel()) {
-                dispatcher.cancelPointerCapture();
-                xdg_toplevel_resize(handle, wayland.seat(), event.serial, edge);
-              }
-            }
-          }
-      );
-      outAreas[i] = static_cast<InputArea*>(root.addChild(std::move(area)));
-    }
+    outAreas = ui::addWindowResizeEdges(root, dispatcher, toplevel, wayland);
   }
 
   inline void layoutWindowResizeAreas(
@@ -243,22 +227,14 @@ namespace filemanager::chrome {
       float width,
       float height
   ) {
-    constexpr float corner = kWindowResizeCorner;
-    constexpr float inset = kWindowResizeInset;
-    const std::array<LayoutRect, kWindowResizeHandles.size()> bounds{{
-        {corner, 0.0F, std::max(0.0F, width - 2.0F * corner), inset},
-        {corner, height - inset, std::max(0.0F, width - 2.0F * corner), inset},
-        {0.0F, corner, inset, std::max(0.0F, height - 2.0F * corner)},
-        {width - inset, corner, inset, std::max(0.0F, height - 2.0F * corner)},
-        {0.0F, 0.0F, corner, corner},
-        {width - corner, 0.0F, corner, corner},
-        {0.0F, height - corner, corner, corner},
-        {width - corner, height - corner, corner, corner},
-    }};
-    for (std::size_t i = 0; i < bounds.size(); ++i) {
-      if (areas[i] != nullptr)
-        areas[i]->arrange(renderer, bounds[i]);
-    }
+    ui::layoutWindowResizeEdges(
+        renderer,
+        areas,
+        width,
+        height,
+        kWindowResizeInset,
+        kWindowResizeCorner
+    );
   }
 
 } // namespace filemanager::chrome

@@ -19,9 +19,11 @@
 #include "filemanager/window/files_window_chrome.h"
 #include "filemanager/workspace/browser_tab.h"
 #include "net/http_client.h"
+#include "net/http_client_poll_source.h"
 #include "render/gl_shared_context.h"
 #include "render/render_context.h"
 #include "render/scene/input_dispatcher.h"
+#include "theme/application_theme.h"
 #include "theme/theme_service.h"
 #include "ui/controls/context_menu_popup.h"
 #include "ui/controls/select_dropdown_popup.h"
@@ -59,7 +61,10 @@ namespace filemanager {
 
 namespace filemanager::picker {
   struct PickerEnvironment {
-    InheritedPreferences inheritedPreferences;
+    HttpClient http;
+    HttpClientPollSource httpPoll{http};
+    nythera::theme::ApplicationTheme applicationTheme;
+    InheritedPreferences inheritedPreferences{applicationTheme.appearance()};
     FileManagerSettings settings{inheritedPreferences};
     FilesRuntimeState state;
     PlacesModel places;
@@ -68,13 +73,8 @@ namespace filemanager::picker {
     TextInputService textInput;
     GlSharedContext gl;
     RenderContext render;
-    HttpClient http;
-    nythera::theme::ThemeService theme;
     FileWatcher watcher;
-    FilesAppearanceController
-        appearance{inheritedPreferences, settings, theme, render, watcher, [this] {
-                     appearance.applyThemeAndAppearance();
-                   }};
+    FilesAppearanceController appearance{inheritedPreferences, settings, applicationTheme, render};
     ThumbnailService thumbnails{
         ThumbnailService::CacheBackend::FreedesktopPng,
         preview::provideThumbnail,
