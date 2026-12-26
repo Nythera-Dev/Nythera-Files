@@ -11,6 +11,7 @@
 #include "filemanager/settings/settings_window.h"
 #include "filemanager/views/file_list_columns.h"
 #include "filemanager/views/view_columns.h"
+#include "render/animation/animation_manager.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
 #include "render/render_context.h"
@@ -499,7 +500,8 @@ public:
     TEST_CHECK(!reopened.inheritShellTheme());
     TEST_CHECK(reopened.brandingMode() == BrandingMode::Compact);
 
-    // Collapsible headers accept BTN_LEFT and colour override groups default to expanded.
+    // Shared colour override disclosure headers accept BTN_LEFT, default to expanded,
+    // toggle collapse/expansion, and persist across rebuilds and reopened windows.
     {
       WaylandConnection wayland;
       RenderContext renderContext;
@@ -507,20 +509,92 @@ public:
       SettingsWindow win(wayland, renderContext, shellConfig, reopened, runtimeState, {});
       win.selectCategory(filemanager::SettingsCategory::Appearance);
       win.buildSceneForTesting(renderer, 860, 620);
-      TEST_CHECK(!win.m_sectionHeaders.empty());
-      for (const auto& [header, hit] : win.m_sectionHeaders) {
-        (void)header;
-        TEST_CHECK(hit != nullptr && hit->acceptsButton(BTN_LEFT));
+
+      struct DisclosureGroup {
+        InputArea* hit = nullptr;
+        Flex* body = nullptr;
+      };
+      const auto findColorGroup = [&](std::string_view title) -> DisclosureGroup {
+        std::vector<const Label*> labels;
+        collectNodes(win.m_contentScroll, labels);
+        for (const auto* label : labels) {
+          if (label->text() != title)
+            continue;
+          const auto* header = label->parent();
+          const auto* clickable = header ? header->parent() : nullptr;
+          const auto* wrapper = clickable ? clickable->parent() : nullptr;
+          const auto* cardBody = wrapper ? wrapper->parent() : nullptr;
+          if (!clickable || !wrapper || !cardBody)
+            continue;
+          InputArea* hit = nullptr;
+          for (const auto& child : clickable->children()) {
+            if (auto* area = dynamic_cast<InputArea*>(child.get())) {
+              hit = area;
+              break;
+            }
+          }
+          Flex* body = nullptr;
+          const auto& siblings = cardBody->children();
+          for (std::size_t i = 0; i + 1 < siblings.size(); ++i) {
+            if (siblings[i].get() == wrapper) {
+              body = dynamic_cast<Flex*>(siblings[i + 1].get());
+              break;
+            }
+          }
+          if (hit != nullptr && body != nullptr)
+            return {hit, body};
+        }
+        return {};
+      };
+
+      constexpr std::array<std::string_view, 6> kGroups{
+          "Primary",
+          "Secondary",
+          "Tertiary",
+          "Error",
+          "Surfaces",
+          "Interaction and effects",
+      };
+      for (const auto title : kGroups) {
+        const auto group = findColorGroup(title);
+        TEST_CHECK(group.hit != nullptr && group.body != nullptr);
+        TEST_CHECK(group.hit->acceptsButton(BTN_LEFT));
       }
-      // Collapse Primary colour override group and verify it persists across rebuilds.
+
       const std::string primaryKey = "appearance:Colour overrides:Primary";
-      TEST_CHECK(win.m_disclosure.isExpanded({}, primaryKey));
-      win.toggleSection(primaryKey);
-      TEST_CHECK(!win.m_disclosure.isExpanded({}, primaryKey));
+      TEST_CHECK(win.m_disclosure.isExpanded("appearance", "Colour overrides:Primary"));
+      auto primary = findColorGroup("Primary");
+      TEST_CHECK(primary.body != nullptr && primary.body->visible());
+
+      primary.hit->dispatchPress(2.0F, 2.0F, BTN_LEFT, true);
+      primary.hit->dispatchPress(2.0F, 2.0F, BTN_LEFT, false);
+      TEST_CHECK(!win.m_disclosure.isExpanded("appearance", "Colour overrides:Primary"));
+      TEST_CHECK(std::ranges::contains(runtimeState.loadCollapsedSettingsSections(), primaryKey));
+
       win.buildSceneForTesting(renderer, 860, 620);
-      TEST_CHECK(!win.m_disclosure.isExpanded({}, primaryKey));
-      win.toggleSection(primaryKey);
-      TEST_CHECK(win.m_disclosure.isExpanded({}, primaryKey));
+      TEST_CHECK(!win.m_disclosure.isExpanded("appearance", "Colour overrides:Primary"));
+      primary = findColorGroup("Primary");
+      TEST_CHECK(primary.body != nullptr && !primary.body->visible());
+
+      {
+        SettingsWindow reopenedWin(wayland, renderContext, shellConfig, reopened, runtimeState, {});
+        const auto collapsed = runtimeState.loadCollapsedSettingsSections();
+        reopenedWin.m_disclosure.loadCollapsedKeys(
+            std::unordered_set<std::string>(collapsed.begin(), collapsed.end())
+        );
+        reopenedWin.selectCategory(filemanager::SettingsCategory::Appearance);
+        reopenedWin.buildSceneForTesting(renderer, 860, 620);
+        TEST_CHECK(!reopenedWin.m_disclosure.isExpanded("appearance", "Colour overrides:Primary"));
+      }
+
+      primary.hit->dispatchPress(2.0F, 2.0F, BTN_LEFT, true);
+      primary.hit->dispatchPress(2.0F, 2.0F, BTN_LEFT, false);
+      TEST_CHECK(win.m_disclosure.isExpanded("appearance", "Colour overrides:Primary"));
+      TEST_CHECK(!std::ranges::contains(runtimeState.loadCollapsedSettingsSections(), primaryKey));
+
+      win.buildSceneForTesting(renderer, 860, 620);
+      primary = findColorGroup("Primary");
+      TEST_CHECK(primary.body != nullptr && primary.body->visible());
     }
   }
 
@@ -914,6 +988,10 @@ public:
         settings,
         runtimeState,
         {.onPreferencesChanged = [&](const toml::table&) { ++saves; }}
+    );
+    AnimationManager animations;
+    win.m_window.setSurfaceForTesting(
+        std::make_unique<ui::DetachedWindowHost>(wayland, renderContext, animations)
     );
     win.selectCategory(SettingsCategory::Shortcuts);
     win.buildSceneForTesting(renderer, 860, 620);

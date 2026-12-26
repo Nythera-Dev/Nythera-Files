@@ -413,11 +413,14 @@ bool PropertiesWindow::openTarget(
         pending
     );
   });
+  m_cornerArtwork.detach();
   m_root = std::make_unique<Flex>();
   if (!m_window.show(m_root.get())) {
+    m_cornerArtwork.detach();
     m_root.reset();
     return false;
   }
+  m_cornerArtwork.detach();
   m_root.reset();
   m_window.selectDropdown().setHighlightOnOpen(false);
   m_wayland.stopKeyRepeat();
@@ -975,6 +978,7 @@ void PropertiesWindow::close(bool finishOperation) {
   m_animations.cancelAll();
   m_tabAnimation = 0;
   m_tabProgress = 1.0F;
+  m_cornerArtwork.detach();
   m_root.reset();
   m_tabViewport = nullptr;
   m_scroll = m_outgoingScroll = nullptr;
@@ -1257,6 +1261,7 @@ void PropertiesWindow::prepareFrame(bool, bool needsLayout) {
   if (!m_root) {
     m_copyMenu = std::make_unique<ContextMenuPopup>(m_wayland, m_renderer);
     m_copyMenu->setHighlightOnOpen(false);
+    m_cornerArtwork.detach();
     m_root = std::make_unique<Flex>();
     m_root->setDirection(FlexDirection::Vertical);
     m_root->setAlign(FlexAlign::Stretch);

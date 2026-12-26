@@ -67,6 +67,8 @@ namespace filemanager {
         .importTitle = "Import Files theme",
         .exportTitle = "Export Files theme",
         .modifiedOnly = ctx.modifiedOnly,
+        .disclosureState = ctx.modifiedOnly ? nullptr : ctx.disclosure,
+        .onDisclosureChanged = ctx.onDisclosureChanged,
         .onInheritShellChanged =
             [mutate = ctx.mutate](bool inherit) {
               mutate([inherit](FileManagerSettings& settings) {

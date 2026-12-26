@@ -140,6 +140,7 @@ namespace filemanager {
     m_deleteWarning = nullptr;
     m_fitScroll = nullptr;
     m_titleRow = nullptr;
+    m_cornerArtwork.detach();
     m_root.reset();
     m_modalHint.reset();
     m_promptInput = nullptr;
@@ -862,6 +863,7 @@ namespace filemanager {
           self->m_deleteWarning = nullptr;
           self->m_fitScroll = nullptr;
           self->m_titleRow = nullptr;
+          self->m_cornerArtwork.detach();
           self->m_root.reset();
           self->m_modalHint.reset();
           self->m_promptInput = nullptr;
@@ -992,6 +994,7 @@ namespace filemanager {
     UiPhaseScope layoutPhase(UiPhase::Layout);
     m_cards.clear();
     m_deleteWarning = nullptr;
+    m_cornerArtwork.detach();
     m_root = std::make_unique<Flex>();
     m_root->setDirection(FlexDirection::Vertical);
     m_root->setAlign(FlexAlign::Stretch);

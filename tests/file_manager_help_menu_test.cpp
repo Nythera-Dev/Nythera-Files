@@ -864,6 +864,27 @@ public:
           )
           == 2
       );
+      TEST_CHECK(modal.m_cornerArtwork.topArtwork() != nullptr);
+      TEST_CHECK(modal.m_cornerArtwork.bottomArtwork() != nullptr);
+      modal.forceCloseImmediate();
+      TEST_CHECK(modal.m_cornerArtwork.topArtwork() == nullptr);
+      TEST_CHECK(modal.m_cornerArtwork.bottomArtwork() == nullptr);
+      modal.m_title = "About Nythera Files";
+      modal.m_message.clear();
+      modal.m_choices = {{"Close", 0}};
+      modal.m_customContent = manager.m_helpDialog.makeAboutCustomContent();
+      modal.buildDialog(500.0F);
+      TEST_CHECK(
+          std::ranges::count_if(
+              modal.m_root->children(),
+              [](const auto& child) {
+                return dynamic_cast<const DialogBackgroundArtwork*>(child.get()) != nullptr;
+              }
+          )
+          == 2
+      );
+      TEST_CHECK(modal.m_cornerArtwork.topArtwork() != nullptr);
+      TEST_CHECK(modal.m_cornerArtwork.bottomArtwork() != nullptr);
       TEST_CHECK(modal.m_deleteWarning == nullptr);
       TEST_CHECK(
           modal.m_footer && dynamic_cast<const Separator*>(modal.m_footer->children().front().get())

@@ -79,9 +79,10 @@ namespace filemanager {
     std::set<std::string_view>* expandedColumnCategories = nullptr;
     std::string_view categoryId;
     std::string_view categoryLabel;
-    const ui::SettingsDisclosureState* disclosure = nullptr;
+    ui::SettingsDisclosureState* disclosure = nullptr;
     const std::set<std::string>* collapsedSections = nullptr;
     std::function<void(std::string)> toggleSection;
+    std::function<void()> onDisclosureChanged;
     std::vector<std::pair<Flex*, InputArea*>>* sectionHeaders = nullptr;
     std::vector<ui::SettingsCollapsibleCard>* collapsibleCards = nullptr;
     std::string* activeGroupId = nullptr;

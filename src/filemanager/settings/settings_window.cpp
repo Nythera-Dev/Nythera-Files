@@ -1017,6 +1017,10 @@ namespace filemanager {
       ctx.categoryLabel = currentDesc.label;
       ctx.disclosure = &m_disclosure;
       ctx.toggleSection = [this](const std::string& key) { toggleSection(key); };
+      ctx.onDisclosureChanged = [this] {
+        persistCollapsedSections();
+        requestRebuild();
+      };
       ctx.sectionHeaders = &m_sectionHeaders;
       ctx.rebuild = [this] { requestRebuild(); };
       buildFolderViewEditor(*pageBody, ctx, *m_folder);
@@ -1039,6 +1043,10 @@ namespace filemanager {
       ctx.activeGroupId = &activeGroupId;
       ctx.activeGroupLabel = &activeGroupLabel;
       ctx.toggleSection = [this](const std::string& key) { toggleSection(key); };
+      ctx.onDisclosureChanged = [this] {
+        persistCollapsedSections();
+        requestRebuild();
+      };
       ctx.sectionHeaders = &m_sectionHeaders;
       ctx.rebuild = [this] { requestRebuild(); };
       buildCategoryPage(m_selectedCategory, *pageBody, ctx);

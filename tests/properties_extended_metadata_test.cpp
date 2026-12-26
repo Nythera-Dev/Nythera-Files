@@ -179,7 +179,27 @@ public:
     TEST_CHECK(iconClicks == 1);
     dispatcher.setSceneRoot(nullptr);
 
+    properties.m_root = std::make_unique<Flex>();
+    properties.m_cornerArtwork.attach(*properties.m_root);
+    TEST_CHECK(properties.m_cornerArtwork.topArtwork() != nullptr);
+    TEST_CHECK(properties.m_cornerArtwork.bottomArtwork() != nullptr);
     properties.close();
+    TEST_CHECK(properties.m_cornerArtwork.topArtwork() == nullptr);
+    TEST_CHECK(properties.m_cornerArtwork.bottomArtwork() == nullptr);
+    properties.m_root = std::make_unique<Flex>();
+    properties.m_cornerArtwork.attach(*properties.m_root);
+    TEST_CHECK(
+        std::ranges::count_if(
+            properties.m_root->children(),
+            [](const auto& child) {
+              return dynamic_cast<const DialogBackgroundArtwork*>(child.get()) != nullptr;
+            }
+        )
+        == 2
+    );
+    properties.close();
+    TEST_CHECK(properties.m_cornerArtwork.topArtwork() == nullptr);
+    TEST_CHECK(properties.m_cornerArtwork.bottomArtwork() == nullptr);
     TEST_CHECK(
         !properties.m_session.m_extendedMetadata
         && properties.m_session.m_extendedMetadataClient == 0
